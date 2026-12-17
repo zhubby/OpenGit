@@ -1,0 +1,30 @@
+# [INPUT]: 工作区共享版本与依赖
+# [OUTPUT]: opengit-core 库
+# [POS]: 事务、权限、Git 会话与协作服务
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "opengit-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+opengit-git.workspace = true
+opengit-git-storage.workspace = true
+opengit-git-protocol.workspace = true
+git2.workspace = true
+opengit-proto.workspace = true
+anyhow.workspace = true
+hex.workspace = true
+prost.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tokio-stream.workspace = true
+tonic.workspace = true
+uuid.workspace = true
+ssh-key.workspace = true

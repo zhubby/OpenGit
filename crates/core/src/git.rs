@@ -1,0 +1,277 @@
+// [INPUT]: 仓库角色、git2 对象库和写入意图
+// [OUTPUT]: 引用读取、写入前规则检查、隔离包提交和中断恢复
+// [POS]: 协议推送与业务写入在同一授权与审计边界提交
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::store::*;
+use git2::{Oid, Repository as Bare};
+use opengit_git_storage::Quarantine;
+pub const ZERO: &str = "0000000000000000000000000000000000000000";
+pub fn path(c: &Ctx, r: &Repository) -> PathBuf {
+    c.root.join("repos").join(&r.id)
+}
+pub fn oid(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+pub fn reference(key: &str) -> R<()> {
+    ensure!(
+        (key.starts_with("refs/heads/") || key.starts_with("refs/tags/"))
+            && key.len() < 512
+            && !key.contains('\0')
+            && git2::Reference::is_valid_name(key),
+        bad("invalid ref")
+    );
+    Ok(())
+}
+pub fn init(c: &Ctx, r: &Repository, readme: bool) -> R<()> {
+    reference(&format!("refs/heads/{}", r.branch))?;
+    let tmp = tempfile::tempdir_in(c.root.join("tmp"))?;
+    opengit_git::init(tmp.path(), &r.branch, readme.then_some(r.name.as_str()))?;
+    fs::rename(tmp.path(), path(c, r))?;
+    Ok(())
+}
+pub fn current_oid(dir: &Path, key: &str) -> R<String> {
+    reference(key)?;
+    Ok(opengit_git::current(&Bare::open_bare(dir)?, key)?.to_string())
+}
+pub fn exact(dir: &Path, key: &str) -> R<String> {
+    let oid = current_oid(dir, key)?;
+    ensure!(oid != ZERO, absent());
+    Ok(oid)
+}
+pub fn resolve(dir: &Path, rev: &str) -> R<String> {
+    if !rev.is_empty() && rev != "HEAD" && !oid(rev) {
+        reference(&if rev.starts_with("refs/") {
+            rev.to_owned()
+        } else {
+            format!("refs/heads/{rev}")
+        })?;
+    }
+    opengit_git::resolve(dir, rev).map_err(|_| absent())
+}
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Change {
+    pub key: String,
+    pub old: String,
+    pub new: String,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Pending {
+    uid: String,
+    actor: String,
+    changes: Vec<Change>,
+    merge: i64,
+}
+fn intent(c: &Ctx, r: &Repository, changes: Vec<Change>, merge: i64) -> R<()> {
+    let mut f = tempfile::NamedTempFile::new_in(c.root.join("tmp"))?;
+    serde_json::to_writer(
+        &mut f,
+        &Pending {
+            uid: id(),
+            actor: c.user.clone(),
+            changes,
+            merge,
+        },
+    )?;
+    f.as_file().sync_all()?;
+    let parent = c.root.join("pending");
+    f.persist_noclobber(parent.join(&r.id))?;
+    fs::File::open(parent)?.sync_all()?;
+    Ok(())
+}
+pub fn allow_direct_update(r: &Repository, key: &str, old: &str) -> R<()> {
+    // 空仓库允许首次建立默认分支。已有默认分支遵循 MR 规则。
+    if old != ZERO && key.strip_prefix("refs/heads/") == Some(r.branch.as_str()) {
+        ensure!(
+            !r.rules.as_ref().is_some_and(|rules| rules.require_mr),
+            blocked("merge request required")
+        );
+    }
+    Ok(())
+}
+fn policy(c: &Ctx, r: &Repository, v: &Change, objects: &Bare) -> R<()> {
+    reference(&v.key)?;
+    ensure!(oid(&v.old) && oid(&v.new), bad("oid"));
+    let rules = r.rules.as_ref().unwrap();
+    if let Some(tag) = v.key.strip_prefix("refs/tags/") {
+        ensure!(!rules.protect_tags || r.role >= 4, denied());
+        let published:bool=c.db.query_row("SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND json_extract(body,'$.published')>0)",params![r.id,tag],|row|row.get(0))?;
+        ensure!(!published, blocked("released tag"));
+    } else if v.key == format!("refs/heads/{}", r.branch) {
+        ensure!(v.new != ZERO, blocked("default branch"));
+        if v.old != ZERO {
+            allow_direct_update(r, &v.key, &v.old)?;
+            ensure!(
+                v.old == v.new
+                    || objects
+                        .graph_descendant_of(Oid::from_str(&v.new)?, Oid::from_str(&v.old)?)?,
+                blocked("non fast-forward")
+            );
+        }
+    }
+    Ok(())
+}
+
+fn commit(
+    c: &Ctx,
+    r: &Repository,
+    changes: Vec<Change>,
+    merge: i64,
+    verify: Option<(&str, &str)>,
+    staged: Option<(&Quarantine, &Bare)>,
+) -> R<()> {
+    let dir = path(c, r);
+    let repo = Bare::open_bare(&dir)?;
+    let expected = if let Some((key, oid)) = verify {
+        reference(key)?;
+        Some((key, Oid::from_str(oid)?))
+    } else {
+        None
+    };
+    let mut ops = Vec::new();
+    for v in &changes {
+        reference(&v.key)?;
+        ensure!(oid(&v.old) && oid(&v.new), bad("oid"));
+        let old = Oid::from_str(&v.old)?;
+        ensure!(opengit_git::current(&repo, &v.key)? == old, stale());
+        ops.push((v.key.as_str(), old, Oid::from_str(&v.new)?));
+    }
+    let objects = staged.map_or(&repo, |(_, objects)| objects);
+    for v in &changes {
+        if v.key.starts_with("refs/heads/") && v.new != ZERO {
+            objects.find_commit(Oid::from_str(&v.new)?)?;
+        }
+        if merge == 0 {
+            policy(c, r, v, objects)?;
+        }
+    }
+    if staged.is_some() {
+        // 隔离目录在仓库内，usage 已计入收到的 pack 与索引。
+        ensure!(crate::maintenance::usage(c, r)? <= r.quota, full());
+    }
+    // 缺少锁时可以直接重试。开始提交后若失败，保留日志逐条核对实际引用。
+    opengit_git::apply(&repo, &ops, expected, || {
+        if let Some((stage, _)) = staged {
+            stage.promote(&dir)?;
+            repo.odb()?.refresh()?;
+        }
+        intent(c, r, changes.clone(), merge)
+    })?;
+    finish(c, r)
+}
+pub fn update(
+    c: &Ctx,
+    r: &Repository,
+    v: Change,
+    merge: i64,
+    verify: Option<(&str, &str)>,
+) -> R<()> {
+    c.writable(&r.id)?;
+    commit(c, r, vec![v], merge, verify, None)
+}
+
+pub fn publish(
+    root: &Path,
+    digest: &str,
+    id: &str,
+    updates: &[opengit_git_protocol::Update],
+    stage: Option<&Quarantine>,
+    cancelled: &std::sync::atomic::AtomicBool,
+) -> R<()> {
+    // Session 已持有单仓写锁。遍历对象图期间允许其他仓库提交事务。
+    let isolated = if let Some(stage) = stage {
+        let repo = Bare::open_bare(root.join("repos").join(id))?;
+        let targets = updates
+            .iter()
+            .map(|u| u.new)
+            .filter(|id| !id.is_zero())
+            .collect::<Vec<_>>();
+        Some(stage.validate(&repo, &targets)?)
+    } else {
+        None
+    };
+    let mut db = connect(root)?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let c = auth(&tx, root, digest)?;
+    let r = c.repo(id, 3)?;
+    c.writable(id)?;
+    let changes = updates
+        .iter()
+        .map(|u| Change {
+            key: u.key.clone(),
+            old: u.old.to_string(),
+            new: u.new.to_string(),
+        })
+        .collect();
+    ensure!(
+        !cancelled.load(std::sync::atomic::Ordering::Acquire),
+        blocked("cancelled")
+    );
+    commit(&c, &r, changes, 0, None, stage.zip(isolated.as_ref()))?;
+    drop(c);
+    tx.commit()?;
+    fs::remove_file(root.join("pending").join(id))?;
+    Ok(())
+}
+pub fn finish(c: &Ctx, r: &Repository) -> R<()> {
+    let file = c.root.join("pending").join(&r.id);
+    if !file.exists() {
+        return Ok(());
+    }
+    let p: Pending = serde_json::from_reader(fs::File::open(file)?)?;
+    if c.db.execute(
+        "INSERT OR IGNORE INTO settings VALUES(?, 'done')",
+        [format!("op/{}", p.uid)],
+    )? == 1
+    {
+        let actor = Ctx {
+            user: p.actor,
+            ..auth(c.db, c.root, "")?
+        };
+        for change in p.changes {
+            let actual = current_oid(&path(c, r), &change.key)?;
+            if actual == change.new {
+                actor.event(&r.id, "push", &encode(&change)?, 0)?;
+                if p.merge > 0 {
+                    crate::merge::complete(&actor, r, p.merge, &actual)?;
+                }
+            } else {
+                ensure!(actual == change.old, blocked("ambiguous ref"));
+            }
+        }
+    }
+    *c.journal.borrow_mut() = r.id.clone();
+    Ok(())
+}
+pub fn recover(root: &Path, db: &mut Connection) -> R<()> {
+    for id in list(db, "SELECT id FROM repos", [], |r| r.get::<_, String>(0))? {
+        let dir = root.join("repos").join(id);
+        if dir.is_dir() {
+            opengit_git_storage::cleanup(&dir)?;
+        }
+    }
+    for entry in fs::read_dir(root.join("pending"))? {
+        let file = entry?.path();
+        let key = file.file_name().unwrap().to_string_lossy();
+        let tx = db.transaction()?;
+        let c = auth(&tx, root, "")?;
+        let r = c.lookup(&key)?;
+        finish(&c, &r)?;
+        drop(c);
+        tx.commit()?;
+        fs::remove_file(file)?;
+    }
+    Ok(())
+}
+pub fn check_revocation(c: &Ctx, login: &str) -> R<()> {
+    for entry in fs::read_dir(c.root.join("pending"))? {
+        let f = match fs::File::open(entry?.path()) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let p: Pending = serde_json::from_reader(f)?;
+        ensure!(p.actor != login, Status::aborted("retry after ref update"));
+    }
+    Ok(())
+}

@@ -1,0 +1,287 @@
+// [INPUT]: gRPC、HTTP 或 SSH 输入流与认证身份
+// [OUTPUT]: 嵌入式 Git 会话、授权复核与有界输出流
+// [POS]: 阻塞线程运行协议，异步任务负责取消与撤权
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::{git, store::*};
+use opengit_git_protocol as wire;
+use std::{
+    io::{self, BufReader, BufWriter, Read, Write},
+    sync::atomic::{AtomicBool, Ordering},
+};
+use tokio::{io::AsyncReadExt, sync::mpsc, time::timeout};
+pub type Stream<T> = tokio_stream::wrappers::ReceiverStream<Result<T, Status>>;
+pub type SendTo<T> = mpsc::Sender<Result<T, Status>>;
+pub fn pipe<T: Send + 'static, F: Future<Output = R<()>> + Send + 'static>(
+    work: impl FnOnce(SendTo<T>) -> F + Send + 'static,
+) -> Response<Stream<T>> {
+    let (tx, rx) = mpsc::channel(8);
+    tokio::spawn(async move {
+        let action = work(tx.clone());
+        tokio::select! {
+        _=tx.closed()=>(),
+        outcome=action=>if let Err(e)=outcome{let _=tx.send(Err(status(e))).await;}
+        }
+    });
+    Response::new(Stream::new(rx))
+}
+struct Session {
+    app: App,
+    repo: Repository,
+    write: bool,
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        if self.write {
+            self.app.writes.lock().unwrap().remove(&self.repo.id);
+        }
+    }
+}
+pub struct Access {
+    digest: String,
+    login: Option<String>,
+}
+
+impl Access {
+    pub fn basic(login: String, token: &str) -> Self {
+        Self {
+            digest: hash(token),
+            login: Some(login),
+        }
+    }
+    pub async fn verified_key(app: &App, fingerprint: String) -> Result<Self, Status> {
+        app.run(String::new(),move |c|{
+            let id:String=c.db.query_row(
+                "SELECT k.id FROM ssh_keys k JOIN principals p ON k.login=p.name WHERE k.fingerprint=? AND NOT p.disabled",
+                [fingerprint],|r|r.get(0))?;
+            Ok(Self{digest:format!("ssh:{id}"),login:None})
+        }).await
+    }
+}
+
+pub fn repository_path(path: &str) -> Option<String> {
+    let (owner, repo) = path.strip_prefix('/').unwrap_or(path).split_once('/')?;
+    let repo = repo.strip_suffix(".git").unwrap_or(repo);
+    Some(format!("{}/{}", name(owner).ok()?, name(repo).ok()?))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Protocol {
+    Grpc,
+    Ssh,
+    Advertise,
+    Http,
+}
+
+pub async fn open(
+    app: &App,
+    req: Request<tonic::Streaming<Frame>>,
+) -> Result<Response<Stream<Frame>>, Status> {
+    let digest = bearer(&req)?;
+    let mut input = req.into_inner();
+    let first = timeout(Duration::from_secs(10), input.message())
+        .await
+        .map_err(|_| Status::deadline_exceeded("handshake"))??
+        .ok_or_else(|| Status::invalid_argument("missing handshake"))?;
+    use tokio_stream::StreamExt;
+    if !first.data.is_empty() || first.ready {
+        return Err(Status::invalid_argument("invalid handshake"));
+    }
+    let frames = input.map(|result| {
+        let frame = result.map_err(std::io::Error::other)?;
+        if frame.data.len() > 65536 || !frame.repo.is_empty() || frame.push || frame.ready {
+            return Err(std::io::Error::other("invalid Git frame"));
+        }
+        Ok(std::io::Cursor::new(frame.data))
+    });
+    let reader = tokio_util::io::StreamReader::new(frames);
+    let access = Access {
+        digest,
+        login: None,
+    };
+    pack(app, access, first.repo, first.push, Protocol::Grpc, reader)
+        .await
+        .map(Response::new)
+}
+
+pub async fn pack(
+    app: &App,
+    access: Access,
+    repo_key: String,
+    push: bool,
+    protocol: Protocol,
+    mut input: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+) -> Result<Stream<Frame>, Status> {
+    let Access { digest, login } = access;
+    let permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| full())?;
+    let app = app.clone();
+    let write = push && protocol != Protocol::Advertise;
+    let session = app
+        .run(digest.clone(), move |c| {
+            if let Some(login) = login {
+                ensure!(c.user.eq_ignore_ascii_case(&login), unauth());
+            }
+            let repo = c.repo(&repo_key, if push { 3 } else { 1 })?;
+            let app = c.app.unwrap().clone();
+            if write {
+                c.writable(&repo.id)?;
+                app.writes.lock().unwrap().insert(repo.id.clone());
+            }
+            Ok(Session { app, repo, write })
+        })
+        .await?;
+    let (tx, rx) = mpsc::channel(8);
+    if protocol == Protocol::Grpc {
+        tx.try_send(Ok(Frame {
+            ready: true,
+            ..Default::default()
+        }))
+        .map_err(|_| full())?;
+    }
+    let (send, recv) = mpsc::channel(4);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let id = session.repo.id.clone();
+    let mut work = tokio::task::spawn_blocking({
+        let tx = tx.clone();
+        let cancel = cancel.clone();
+        let digest = digest.clone();
+        move || {
+            let _permit = permit;
+            let mut reader = BufReader::new(Incoming {
+                recv,
+                chunk: io::Cursor::default(),
+            });
+            let mut out = BufWriter::with_capacity(
+                65536,
+                Outgoing {
+                    tx,
+                    cancel: cancel.clone(),
+                },
+            );
+            let repo =
+                git2::Repository::open_bare(session.app.root.join("repos").join(&session.repo.id))?;
+            if protocol != Protocol::Http {
+                wire::advertise(&repo, push, &mut out)?;
+            }
+            if protocol != Protocol::Advertise {
+                if push {
+                    wire::receive(
+                        &repo,
+                        &mut reader,
+                        &mut out,
+                        session.repo.quota as u64,
+                        |ops, stage| {
+                            ensure!(!cancel.load(Ordering::Acquire), blocked("cancelled"));
+                            git::publish(
+                                &session.app.root,
+                                &digest,
+                                &session.repo.id,
+                                ops,
+                                stage,
+                                &cancel,
+                            )
+                        },
+                    )?;
+                } else {
+                    wire::send(&repo, &mut reader, &mut out, protocol == Protocol::Http)?;
+                }
+            }
+            out.flush()?;
+            drop(session);
+            Ok::<_, anyhow::Error>(())
+        }
+    });
+    tokio::spawn(async move {
+        let upload = async move {
+            loop {
+                let mut buf = vec![0; 65536];
+                let n = input.read(&mut buf).await?;
+                if n == 0 {
+                    break;
+                }
+                buf.truncate(n);
+                if send.send(buf).await.is_err() {
+                    break;
+                }
+            }
+            drop(send);
+            std::future::pending::<R<()>>().await
+        };
+        let validate = async {
+            loop {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let repo = id.clone();
+                if let Err(e) = app
+                    .run(digest.clone(), move |c| {
+                        c.repo(&repo, if push { 3 } else { 1 })
+                    })
+                    .await
+                {
+                    break Err::<(), anyhow::Error>(e.into());
+                }
+            }
+        };
+        let result = tokio::select! {
+            _=tx.closed()=>Err(blocked("cancelled")),
+            _=tokio::time::sleep(Duration::from_secs(900))=>Err(blocked("session timeout")),
+            res=upload=>res,
+            res=validate=>res,
+            res=&mut work=>res.unwrap_or_else(|_|Err(blocked("Git worker aborted"))),
+        };
+        if let Err(e) = result {
+            cancel.store(true, Ordering::Release);
+            let _ = tx.send(Err(status(e))).await;
+        }
+    });
+    Ok(Stream::new(rx))
+}
+struct Incoming {
+    recv: mpsc::Receiver<Vec<u8>>,
+    chunk: io::Cursor<Vec<u8>>,
+}
+impl Read for Incoming {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.chunk.position() as usize == self.chunk.get_ref().len() {
+            let Some(chunk) = self.recv.blocking_recv() else {
+                return Ok(0);
+            };
+            self.chunk = io::Cursor::new(chunk);
+        }
+        Read::read(&mut self.chunk, buf)
+    }
+}
+struct Outgoing {
+    tx: SendTo<Frame>,
+    cancel: Arc<AtomicBool>,
+}
+impl Write for Outgoing {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.cancel.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        let n = buf.len().min(65536);
+        self.tx
+            .blocking_send(Ok(Frame {
+                data: buf[..n].to_vec(),
+                ..Default::default()
+            }))
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+pub async fn guard(app: &App, digest: &str, key: &str) -> R<()> {
+    let key = key.to_owned();
+    app.run(digest.to_owned(), move |c| {
+        c.repo(&key, 1)?;
+        Ok(())
+    })
+    .await?;
+    Ok(())
+}

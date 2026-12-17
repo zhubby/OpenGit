@@ -1,0 +1,187 @@
+// [INPUT]: 授权仓库、提交和相对路径
+// [OUTPUT]: 代码查询、归档流和文件与引用写入
+// [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::{
+    git::{self, *},
+    store::*,
+    transport::*,
+};
+use std::io::Write;
+use tokio::sync::mpsc;
+fn valid(s: &str) -> R<()> {
+    ensure!(
+        s.len() <= 4096
+            && !s.contains(['\0', '\n', '\r'])
+            && s.split('/')
+                .all(|p| !matches!(p, "" | "." | "..") && !p.eq_ignore_ascii_case(".git")),
+        bad("path")
+    );
+    Ok(())
+}
+pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
+    let r = c.repo(&x.repo, 1)?;
+    let dir = path(c, &r);
+    if !x.path.is_empty() {
+        valid(&x.path)?;
+    }
+    let rev = if x.action == "refs" {
+        String::new()
+    } else {
+        resolve(&dir, &x.revision)?
+    };
+    match x.action.as_str() {
+        "file" | "blame" => valid(&x.path)?,
+        "search" => ensure!(!x.query.is_empty() && x.query.len() < 512, bad("query")),
+        "refs" | "log" | "tree" | "security" | "diff" => (),
+        _ => return Err(bad("code action")),
+    }
+    let base = if x.action == "diff" {
+        resolve(&dir, &x.base)?
+    } else {
+        String::new()
+    };
+    let (data, truncated) = opengit_git::query(
+        &dir,
+        opengit_git::Query {
+            action: &x.action,
+            rev: &rev,
+            base: &base,
+            path: &x.path,
+            skip: x.skip.max(0) as usize,
+            limit: limit(x.limit) as usize,
+            text: &x.query,
+        },
+    )
+    .map_err(|_| absent())?;
+    Ok(CodeData {
+        data,
+        truncated,
+        oid: rev,
+    })
+}
+pub fn commit_file(c: &Ctx, x: FileChange) -> R<Commit> {
+    let r = c.repo(&x.repo, 3)?;
+    c.writable(&r.id)?;
+    valid(&x.path)?;
+    let dir = path(c, &r);
+    let key = format!("refs/heads/{}", x.branch);
+    let old = current_oid(&dir, &key)?;
+    let parent = (old != ZERO).then_some(old.as_str());
+    ensure!(parent.unwrap_or("") == x.expected, stale());
+    allow_direct_update(&r, &key, &old)?;
+    ensure!(
+        !x.message.trim().is_empty() && x.message.len() < 8192,
+        bad("message")
+    );
+    if !x.delete {
+        ensure!(
+            x.content.len() as i64 <= r.quota - crate::maintenance::usage(c, &r)?,
+            full()
+        );
+    }
+    ensure!(
+        x.path.split('/').count() <= 128 && !x.message.contains('\0'),
+        bad("path or message")
+    );
+    let oid = opengit_git::commit_file(
+        &dir,
+        parent,
+        &x.path,
+        (!x.delete).then_some(x.content.as_slice()),
+        &x.message,
+        &c.user,
+    )
+    .map_err(|_| blocked("file change rejected"))?;
+    git::update(
+        c,
+        &r,
+        Change {
+            key,
+            old,
+            new: oid.clone(),
+        },
+        0,
+        None,
+    )?;
+    Ok(Commit { oid })
+}
+pub fn change_ref(c: &Ctx, x: RefChange) -> R<Commit> {
+    let r = c.repo(&x.repo, 3)?;
+    let dir = path(c, &r);
+    let old = if x.expected.is_empty() {
+        ZERO.into()
+    } else {
+        x.expected
+    };
+    let new = if x.target.is_empty() {
+        ensure!(old != ZERO, bad("expected"));
+        ZERO.into()
+    } else {
+        resolve(&dir, &x.target)?
+    };
+    update(
+        c,
+        &r,
+        Change {
+            key: x.name,
+            old,
+            new: new.clone(),
+        },
+        0,
+        None,
+    )?;
+    Ok(Commit { oid: new })
+}
+pub async fn archive(
+    app: &App,
+    req: Request<CodeQuery>,
+) -> Result<Response<Stream<Chunk>>, Status> {
+    let digest = bearer(&req)?;
+    let x = req.into_inner();
+    let (dir, rev, key) = app
+        .run(digest.clone(), move |c| {
+            let r = c.repo(&x.repo, 1)?;
+            let dir = path(c, &r);
+            let rev = resolve(&dir, &x.revision)?;
+            Ok((dir, rev, r.id))
+        })
+        .await?;
+    let app = app.clone();
+    let permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| full())?;
+    Ok(pipe(move |tx| async move {
+        let (send, mut read) = mpsc::channel(4);
+        let worker = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            opengit_git::archive(&dir, &rev, ArchiveWriter(send))
+        });
+        let mut check = std::time::Instant::now();
+        while let Some(data) = read.recv().await {
+            if check.elapsed().as_secs() >= 1 {
+                guard(&app, &digest, &key).await?;
+                check = std::time::Instant::now();
+            }
+            tx.send(Ok(Chunk { data, meta: None })).await?;
+        }
+        worker.await??;
+        Ok(())
+    }))
+}
+struct ArchiveWriter(mpsc::Sender<Vec<u8>>);
+impl Write for ArchiveWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let n = data.len().min(65536);
+        self.0
+            .blocking_send(data[..n].to_vec())
+            .map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}

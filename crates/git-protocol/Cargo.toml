@@ -1,0 +1,17 @@
+# [INPUT]: 工作区版本、git2 与本地依赖
+# [OUTPUT]: opengit-git-protocol
+# [POS]: Git v0 服务端协商与状态报告
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "opengit-git-protocol"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+git2.workspace = true
+anyhow.workspace = true
+opengit-git-storage.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

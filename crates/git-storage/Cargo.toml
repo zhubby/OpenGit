@@ -1,0 +1,16 @@
+# [INPUT]: 工作区版本、git2 与本地依赖
+# [OUTPUT]: opengit-git-storage
+# [POS]: 对象校验、Pack 隔离与回收
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "opengit-git-storage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+git2.workspace = true
+anyhow.workspace = true
+tempfile.workspace = true
+flate2.workspace = true
+ring.workspace = true

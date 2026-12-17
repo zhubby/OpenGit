@@ -183,7 +183,7 @@ async fn big_git() {
             ..Default::default()
         }
     );
-    let url = format!("odyssey://{}/alice/big", server.1);
+    let url = format!("opengit://{}/alice/big", server.1);
     let g = |args: &[&str]| git(root, &server.1, &a, args, true);
     g(&["init", "-b", "main", "data-src"]);
     let mut source = fs::File::open("/dev/urandom").unwrap();

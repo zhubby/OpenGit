@@ -1,9 +1,48 @@
 // [INPUT]: 临时实例和生成的客户端
-// [OUTPUT]: 拒绝路径、恢复和并发验收
+// [OUTPUT]: 拒绝路径、WAL 快照、版本保护和并发验收
 // [POS]: 与正常旅程分开，故障只注入临时数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
+
+#[tokio::test]
+async fn backup_includes_wal_with_an_old_reader() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("data");
+    let (server, mut c) = start(&dir).await;
+    activate(&mut c).await;
+    drop(server);
+    let db = dir.join("meta.db");
+    let reader = rusqlite::Connection::open(&db).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT * FROM settings;")
+        .unwrap();
+    let writer = rusqlite::Connection::open(&db).unwrap();
+    writer
+        .execute("INSERT INTO settings VALUES('test-wal','latest')", [])
+        .unwrap();
+    let backup = tmp.path().join("backup");
+    let result = Command::new(SERVER)
+        .env("OPENGIT_DATA", &dir)
+        .arg("backup")
+        .arg(&backup)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let saved = rusqlite::Connection::open(backup.join("meta.db")).unwrap();
+    let value: String = saved
+        .query_row(
+            "SELECT value FROM settings WHERE key='test-wal'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(value, "latest");
+}
 
 #[tokio::test]
 async fn transfer_hides_private_repositories() {
@@ -534,7 +573,7 @@ async fn recovery_keeps_intent_when_git_is_unavailable() {
     fs::write(&pending, op.to_string()).unwrap();
     let verify = || {
         Command::new(SERVER)
-            .env("ODYSSEY_DATA", root)
+            .env("OPENGIT_DATA", root)
             .arg("verify")
             .output()
             .unwrap()
@@ -631,7 +670,7 @@ async fn upgrade_and_damaged_backup() {
     let backup = tmp.path().join("backup");
     let backup_op = || {
         Command::new(SERVER)
-            .env("ODYSSEY_DATA", &dir)
+            .env("OPENGIT_DATA", &dir)
             .arg("backup")
             .arg(&backup)
             .output()
@@ -645,8 +684,8 @@ async fn upgrade_and_damaged_backup() {
     fs::write(backup.join("meta.db"), "damaged").unwrap();
     let dest = tmp.path().join("dest");
     let result = Command::new(SERVER)
-        .env("ODYSSEY_DATA", &dest)
-        .env("ODYSSEY_RECOVERY_TOKEN", SECRET)
+        .env("OPENGIT_DATA", &dest)
+        .env("OPENGIT_RECOVERY_TOKEN", SECRET)
         .arg("restore")
         .arg(&backup)
         .output()
@@ -655,9 +694,22 @@ async fn upgrade_and_damaged_backup() {
     let db = rusqlite::Connection::open(dir.join("meta.db")).unwrap();
     db.execute_batch("PRAGMA user_version=99").unwrap();
     drop(db);
+    for action in ["verify", "gc", "recover-admin"] {
+        assert!(
+            !Command::new(SERVER)
+                .env("OPENGIT_DATA", &dir)
+                .env("OPENGIT_RECOVERY_TOKEN", SECRET)
+                .arg(action)
+                .output()
+                .unwrap()
+                .status
+                .success(),
+            "{action} accepted a newer database"
+        );
+    }
     assert!(
         !Command::new(SERVER)
-            .env("ODYSSEY_DATA", dir)
+            .env("OPENGIT_DATA", dir)
             .output()
             .unwrap()
             .status

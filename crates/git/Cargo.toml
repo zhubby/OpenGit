@@ -1,0 +1,15 @@
+# [INPUT]: 工作区版本、git2 与本地依赖
+# [OUTPUT]: opengit-git
+# [POS]: 裸仓库操作、代码读取和合并
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "opengit-git"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+git2.workspace = true
+anyhow.workspace = true
+opengit-git-storage.workspace = true
+tar.workspace = true

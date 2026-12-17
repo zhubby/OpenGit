@@ -1,0 +1,24 @@
+# [INPUT]: 工作区共享版本、命令行解析和 gRPC 客户端
+# [OUTPUT]: opengit-cli 库
+# [POS]: og 通过服务接口访问数据，不依赖服务端存储
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "opengit-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+http.workspace = true
+opengit-proto.workspace = true
+opengit-remote.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tonic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+tempfile.workspace = true

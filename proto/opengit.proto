@@ -1,0 +1,438 @@
+// [INPUT]: Git 原生字节流与协作资源
+// [OUTPUT]: opengit.v1 的类型与 RPC
+// [POS]: Rust 服务与客户端共享的网络边界
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+// 除激活、接受邀请和健康检查，所有 RPC 需要 authorization: Bearer <token>。
+// repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
+service OpenGit {
+  rpc Health(Empty) returns (HealthInfo);
+  rpc Activate(Signup) returns (Credential);
+  rpc Invite(Login) returns (Credential);
+  rpc AcceptInvite(Signup) returns (Credential);
+  rpc Profile(User) returns (User);
+  rpc ListUsers(Page) returns (Users);
+  rpc SetDisabled(User) returns (Empty);
+  rpc MintToken(TokenSpec) returns (Credential);
+  rpc ListTokens(Empty) returns (Tokens);
+  rpc RevokeToken(Key) returns (Empty);
+  // 用户公钥仅授予 Git 会话。删除时使用返回的 id。
+  rpc AddSshKey(NewSshKey) returns (SshKey);
+  rpc ListSshKeys(Empty) returns (SshKeys);
+  rpc DeleteSshKey(Key) returns (Empty);
+  rpc CreateOrganization(Org) returns (Org);
+  rpc ListOrganizations(Empty) returns (Orgs);
+  rpc SetMember(Member) returns (Empty);
+  rpc ListMembers(Org) returns (Members);
+  rpc SetTeamMember(Member) returns (Empty);
+
+  rpc CreateRepository(NewRepo) returns (Repository);
+  rpc GetRepository(Repo) returns (Repository);
+  rpc ListRepositories(Page) returns (Repositories);
+  rpc UpdateRepository(RepoPatch) returns (Repository);
+  rpc TransferRepository(Transfer) returns (Repository);
+  rpc SetCollaborator(Grant) returns (Empty);
+  rpc ListCollaborators(Repo) returns (Grants);
+  rpc SetRules(Rules) returns (Repository);
+  rpc DeleteRepository(Repo) returns (Empty);
+  rpc RestoreRepository(Repo) returns (Repository);
+  rpc PurgeRepository(Repo) returns (Empty);
+
+  rpc ReadCode(CodeQuery) returns (CodeData);
+  rpc CommitFile(FileChange) returns (Commit);
+  rpc ChangeRef(RefChange) returns (Commit);
+
+  rpc PutLabel(Label) returns (Label);
+  rpc PutMilestone(Milestone) returns (Milestone);
+  rpc ListMetadata(Repo) returns (Metadata);
+  rpc CreateIssue(NewItem) returns (Item);
+  rpc GetItem(ItemKey) returns (Item);
+  rpc UpdateItem(EditItem) returns (Item);
+  rpc ListItems(Filter) returns (Items);
+  rpc Comment(Discussion) returns (Discussion);
+  rpc ListComments(ItemKey) returns (Discussions);
+  rpc Timeline(ItemKey) returns (Events);
+
+  rpc CreateMergeRequest(NewItem) returns (Item);
+  rpc Review(Decision) returns (Decision);
+  rpc ListReviews(ItemKey) returns (Decisions);
+  rpc ReportCheck(Check) returns (Check);
+  rpc ListChecks(CodeQuery) returns (Checks);
+  rpc MergeStatus(ItemKey) returns (Eligibility);
+  rpc Merge(MergeSpec) returns (Item);
+
+  rpc CreateRelease(Release) returns (Release);
+  rpc UpdateRelease(Release) returns (Release);
+  rpc DeleteRelease(ReleaseKey) returns (Empty);
+  rpc GetRelease(ReleaseKey) returns (Release);
+  rpc ListReleases(Repo) returns (Releases);
+  rpc ListAssets(ReleaseKey) returns (Assets);
+  rpc DeleteAsset(AssetKey) returns (Empty);
+
+  rpc SetPreference(Preference) returns (Preference);
+  rpc GetPreference(Repo) returns (Preference);
+  rpc ListEvents(EventQuery) returns (Events);
+  rpc ListNotifications(Inbox) returns (Notifications);
+  rpc MarkRead(Inbox) returns (Empty);
+  rpc Audit(EventQuery) returns (Events);
+  rpc Stats(Empty) returns (HealthInfo);
+
+  rpc Git(stream Frame) returns (stream Frame);
+  rpc Archive(CodeQuery) returns (stream Chunk);
+  rpc Upload(stream Chunk) returns (Asset);
+  rpc Download(AssetKey) returns (stream Chunk);
+  rpc Subscribe(EventQuery) returns (stream Event);
+  rpc Export(Repo) returns (stream Chunk);
+}
+
+message Empty {  }
+message NewSshKey { string title = 1; string public_key = 2; }
+message SshKey {
+  string id = 1;
+  string title = 2;
+  string public_key = 3;
+  string fingerprint = 4;
+  int64 created = 5;
+}
+message SshKeys { repeated SshKey keys = 1; }
+message Key { string id = 1; }
+message Login { string login = 1; }
+message Signup { string login = 1; string secret = 2; }
+message Credential { string token = 1; string id = 2; int64 expires = 3; }
+message TokenSpec {
+  string repo = 1;
+  int64 role = 2;
+  int64 ttl = 3;
+  bool service = 4;
+  string name = 5;
+}
+message Tokens { repeated CredentialInfo tokens = 1; }
+message CredentialInfo {
+  string id = 1;
+  string repo = 2;
+  int64 role = 3;
+  int64 expires = 4;
+  bool service = 5;
+  string name = 6;
+  int64 last_used = 7;
+}
+message User {
+  string login = 1;
+  string display = 2;
+  bool disabled = 3;
+  bool admin = 4;
+}
+message Users { repeated User users = 1; }
+message Org { string name = 1; string description = 2; }
+message Orgs { repeated Org organizations = 1; }
+// role 为 owner、member 或 remove。团队成员关系用 member/remove。
+message Member {
+  string org = 1;
+  string login = 2;
+  string team = 3;
+  string role = 4;
+}
+message Members { repeated Member members = 1; }
+message Page {
+  int64 after = 1;
+  int64 limit = 2;
+  string query = 3;
+  bool deleted = 4;
+}
+message Repo { string repo = 1; }
+message NewRepo {
+  string owner = 1;
+  string name = 2;
+  string description = 3;
+  bool internal = 4;
+  string branch = 5;
+  bool readme = 6;
+}
+message Repository {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string description = 4;
+  bool internal = 5;
+  string branch = 6;
+  bool archived = 7;
+  int64 deleted = 8;
+  int64 version = 9;
+  int64 role = 10;
+  string transfer_to = 11;
+  Rules rules = 12;
+  int64 quota = 13;
+  repeated string topics = 14;
+  int64 cursor = 15;
+  repeated string sources = 16;
+}
+message Repositories { repeated Repository repositories = 1; }
+message RepoPatch {
+  string repo = 1;
+  int64 version = 2;
+  optional string name = 3;
+  optional string description = 4;
+  optional bool internal = 5;
+  optional bool archived = 6;
+  optional string branch = 7;
+  optional int64 quota = 8;
+  Strings topics = 9;
+}
+message Strings { repeated string values = 1; }
+message Transfer { string repo = 1; string owner = 2; bool accept = 3; }
+// role 取 0 删除、1 读取、2 分流、3 写入、4 维护、5 管理。
+message Grant {
+  string repo = 1;
+  string login = 2;
+  string team = 3;
+  int64 role = 4;
+}
+message Grants { repeated Grant grants = 1; }
+// checks 每项为受信服务令牌 ID 加斜杠和检查名。
+message Rules {
+  string repo = 1;
+  bool require_mr = 2;
+  int64 approvals = 3;
+  repeated string checks = 4;
+  bool resolve_threads = 5;
+  bool protect_tags = 6;
+}
+// 首帧声明仓库和方向，等待 ready 后透传字节。
+message Frame {
+  string repo = 1;
+  bool push = 2;
+  bytes data = 3;
+  bool ready = 4;
+}
+// action 支持 refs/log/tree/file/diff/blame/search/security。revision 为分支、标签或可达提交。
+message CodeQuery {
+  string repo = 1;
+  string action = 2;
+  string revision = 3;
+  string path = 4;
+  string base = 5;
+  int64 limit = 6;
+  string query = 7;
+  int64 skip = 8;
+}
+message CodeData { bytes data = 1; bool truncated = 2; string oid = 3; }
+message FileChange {
+  string repo = 1;
+  string branch = 2;
+  string path = 3;
+  bytes content = 4;
+  string message = 5;
+  string expected = 6;
+  bool delete = 7;
+}
+// name 为 refs/heads/... 或 refs/tags/...。空 target 删除，空 expected 创建。
+message RefChange {
+  string repo = 1;
+  string name = 2;
+  string target = 3;
+  string expected = 4;
+}
+message Commit { string oid = 1; }
+message Label {
+  string repo = 1;
+  string name = 2;
+  string color = 3;
+  bool remove = 4;
+  string description = 5;
+}
+message Milestone {
+  string repo = 1;
+  string name = 2;
+  string description = 3;
+  bool closed = 4;
+  bool remove = 5;
+}
+message Metadata { repeated Label labels = 1; repeated Milestone milestones = 2; repeated string templates = 3; }
+message ItemKey { string repo = 1; int64 number = 2; }
+message NewItem {
+  string repo = 1;
+  string title = 2;
+  string body = 3;
+  repeated string labels = 4;
+  string assignee = 5;
+  string milestone = 6;
+  string head = 7;
+  string base = 8;
+  bool draft = 9;
+  repeated string reviewers = 10;
+  repeated int64 closes = 11;
+  string template = 12;
+}
+message Item {
+  string repo = 1;
+  int64 number = 2;
+  string kind = 3;
+  string title = 4;
+  string body = 5;
+  string author = 6;
+  string state = 7;
+  repeated string labels = 8;
+  string assignee = 9;
+  string milestone = 10;
+  string head = 11;
+  string base = 12;
+  bool draft = 13;
+  repeated string reviewers = 14;
+  repeated int64 closes = 15;
+  string merged_oid = 16;
+  int64 version = 17;
+  int64 created = 18;
+  int64 updated = 19;
+}
+message EditItem {
+  string repo = 1;
+  int64 number = 2;
+  int64 version = 3;
+  optional string title = 4;
+  optional string body = 5;
+  optional string state = 6;
+  Strings labels = 7;
+  optional string assignee = 8;
+  optional string milestone = 9;
+  optional bool draft = 10;
+  Strings reviewers = 11;
+}
+// kind 为 issue 或 mr。after 为上一页末尾编号。
+message Filter {
+  string repo = 1;
+  string kind = 2;
+  string state = 3;
+  string author = 4;
+  string assignee = 5;
+  string label = 6;
+  string query = 7;
+  int64 after = 8;
+  int64 limit = 9;
+  string milestone = 10;
+}
+message Items { repeated Item items = 1; }
+message Discussion {
+  string repo = 1;
+  int64 number = 2;
+  int64 id = 3;
+  string author = 4;
+  string body = 5;
+  string path = 6;
+  int64 line = 7;
+  string oid = 8;
+  bool resolved = 9;
+  int64 reply_to = 10;
+  bool outdated = 11;
+  int64 created = 12;
+  bool edit = 13;
+  optional bool resolve = 14;
+}
+message Discussions { repeated Discussion comments = 1; }
+// verdict 为 approve、changes 或 comment。
+message Decision {
+  string repo = 1;
+  int64 number = 2;
+  string reviewer = 3;
+  string verdict = 4;
+  string body = 5;
+  string head = 6;
+  int64 created = 7;
+}
+message Decisions { repeated Decision reviews = 1; }
+// status 为 queued、running、success、failure 或 cancelled。
+message Check {
+  string repo = 1;
+  string oid = 2;
+  string name = 3;
+  int64 run = 4;
+  string status = 5;
+  string details = 6;
+  string issuer = 7;
+}
+message Checks { repeated Check checks = 1; }
+message Eligibility {
+  string head = 1;
+  string base = 2;
+  repeated string reasons = 3;
+  int64 approvals = 4;
+}
+message MergeSpec {
+  string repo = 1;
+  int64 number = 2;
+  string head = 3;
+  string base = 4;
+  bool squash = 5;
+}
+message Release {
+  string repo = 1;
+  string tag = 2;
+  string target = 3;
+  string name = 4;
+  string body = 5;
+  bool draft = 6;
+  bool prerelease = 7;
+  string oid = 8;
+  string author = 9;
+  int64 created = 10;
+  int64 version = 11;
+  int64 published = 12;
+}
+message Releases { repeated Release releases = 1; }
+message ReleaseKey { string repo = 1; string tag = 2; }
+message AssetKey { string repo = 1; string tag = 2; string name = 3; }
+message Asset {
+  string repo = 1;
+  string tag = 2;
+  string name = 3;
+  int64 size = 4;
+  string sha256 = 5;
+  string id = 6;
+}
+message Assets { repeated Asset assets = 1; }
+// 上传首帧只发 meta，后续只发 data。
+message Chunk { Asset meta = 1; bytes data = 2; }
+message Preference {
+  string repo = 1;
+  bool star = 2;
+  bool watch = 3;
+  bool mute = 4;
+}
+// 续读时传入上一页的 epoch 和最后一条 id。
+message EventQuery {
+  string repo = 1;
+  int64 after = 2;
+  int64 limit = 3;
+  string epoch = 4;
+}
+message Event {
+  int64 id = 1;
+  string repo = 2;
+  string actor = 3;
+  string action = 4;
+  string detail = 5;
+  int64 number = 6;
+  int64 created = 7;
+  string epoch = 8;
+}
+message Events { repeated Event events = 1; string epoch = 2; }
+message Inbox {
+  int64 after = 1;
+  int64 limit = 2;
+  bool unread = 3;
+  int64 id = 4;
+}
+message Notice { Event event = 1; bool read = 2; }
+message Notifications { repeated Notice notifications = 1; }
+message HealthInfo {
+  string version = 1;
+  bool ready = 2;
+  int64 repositories = 3;
+  int64 users = 4;
+  int64 events = 5;
+  int64 bytes = 6;
+  string epoch = 7;
+  string sqlite = 8;
+}

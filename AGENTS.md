@@ -1,23 +1,29 @@
-# Odyssey · 仅通过 gRPC 提供代码托管服务
+# OpenGit · gRPC 管理与原生 Git 代码托管
 
-当前实现为 1.0.0，覆盖 M0 至 M2 基础工作流。
+服务命令为 opengit。客户端命令为 og。协议服务为 opengit.v1.OpenGit。
+当前版本为 1.1.0。1.0.0 是已发布的单端口版本。
+og 使用 clap 4.6.10。示例见 [og 指南](docs/cli.md)。
+工作区使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
 验证版本为 Rust 1.100.1、tonic 0.14.10、prost 0.14.6。
 rusqlite 0.41.1 内置 SQLite 3.54.1。
-Git 验证版本为 2.39.5 与 2.56.1，protoc 为 25.3。
+服务端使用 git2 0.21.0 内置 libgit2 1.9.8。无需 Git 可执行文件。
+客户端验证使用 Git 2.43.0 与 2.56.1，protoc 为 25.3。
 
 ## 项目地图
 
-- [src/](src/AGENTS.md) 实现服务、客户端库和 Git 适配器。
-- [proto/](proto/AGENTS.md) 定义唯一对外协议。
-- [migrations/](migrations/AGENTS.md) 提供两个有序 SQLite 迁移。
+- [src/](src/AGENTS.md) 装配服务、og 与新旧 Git 适配器入口。
+- [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
+- [proto/](proto/AGENTS.md) 定义 gRPC 管理接口与可选 Git 双向流。
+- [migrations/](migrations/AGENTS.md) 提供三个有序 SQLite 迁移。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
 - [.github/](.github/AGENTS.md) 在 Linux AMD64 和 ARM64 上验证并发布构建产物。
 - [docs/](docs/AGENTS.md) 保存架构决策、运维与验收记录。
 - [README.md](README.md) 提供首次安装和接入步骤。
+- [发布审查](docs/review.md) 记录版本风险、修复位置与回归测试。
 - [Cargo.toml](Cargo.toml) 定义构建依赖。Cargo.lock 固定解析结果。
-- [build.rs](build.rs) 从协议生成服务端与客户端。
-- 从[产品规划](docs/product.md)进入，按[实施计划](docs/plans/2026-12-15-001-feat-odyssey-code-hosting-plan.md)核对交付。
+- [build.rs](crates/proto/build.rs) 从协议生成服务端与客户端。
+- 从[产品规划](docs/product.md)进入，按[实施计划](docs/plans/2026-12-15-001-feat-opengit-code-hosting-plan.md)核对交付。
 
 ## 维护约定
 

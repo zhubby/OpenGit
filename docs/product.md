@@ -1,17 +1,17 @@
 <!--
-[INPUT]: 私有部署、轻量、Rust、仅 gRPC 和 GitHub 参考语义。
+[INPUT]: 私有部署、轻量、Rust、管理接口仅用 gRPC 和 GitHub 参考语义。
 [OUTPUT]: 产品边界、能力分期和端到端验收场景。
 [POS]: 产品范围的依据。架构与实施计划使用本页的阶段编号。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# Odyssey 产品规划
+# OpenGit 产品规划
 
-Odyssey 让个人和团队在自己的机器上托管代码，完成从提出需求到交付版本的全过程。
+OpenGit 让个人和团队在自己的机器上托管代码，完成从提出需求到交付版本的全过程。
 开发者用 Git 同步代码。IDE、内部工具、机器人和自动化任务通过 gRPC 使用其他能力。
 管理员可以在断网环境安装、备份、迁移和升级实例。
 
-**已明确的约束**是轻量私有部署、Rust、仅 gRPC、无界面、参考 GitHub 的资源与协作语义。
+**已明确的约束**是轻量私有部署、Rust、管理接口仅用 gRPC、无界面、参考 GitHub 的资源与协作语义。
 以下分期用于界定产品范围。1.0 已实现基础工作流。交付细节见[兼容说明](compatibility.md)和[验收记录](validation.md)。
 
 ## 如何判断首版可用
@@ -54,10 +54,10 @@ Odyssey 让个人和团队在自己的机器上托管代码，完成从提出需
 ### GitHub 语义与兼容范围
 
 - 采用 `owner/repo`、仓库内 `#编号`、分支、标签和提交 ID。个人与组织共用名称空间。
-- GitHub Pull Request 在 Odyssey 中称为 Merge Request，简称 MR。两者只对应一个资源。Issue 与 MR 共用编号、评论、标签、指派和时间线。
+- GitHub Pull Request 在 OpenGit 中称为 Merge Request，简称 MR。两者只对应一个资源。Issue 与 MR 共用编号、评论、标签、指派和时间线。
 - 通过 gRPC 提供资源、分页、过滤、字段更新和事件语义。客户端从版本化协议生成。GitHub REST/GraphQL 客户端需要适配。
 - 默认关闭匿名访问和公开注册。首版支持私有和实例内可见。后者给已登录用户基础角色，包含读取与讨论权限。
-- Git 客户端需要一次安装 `git-remote-odyssey`。服务端不开放 SSH、Smart HTTP、REST、GraphQL、网页或独立文件下载端口。
+- 1.1.0 服务端内置 libgit2。客户端支持标准 Git 的 Smart HTTP(S) 和 SSH。`opengit://` 地址使用 `git-remote-opengit`。无 REST、GraphQL、网页或独立文件下载端口。
 - 无界面仍要提供项目、评审线程、通知等结构化数据。网页渲染、编辑器和交互式管理面板不在产品范围内。
 - 原生 LFS HTTP、OCI Registry、Pages、浏览器登录回调与现成 Actions 执行环境均不承诺兼容。需要其他协议时，由独立集成方消费 gRPC。首版不要求任何网关。
 - 不引入公有社区推荐、广告、计费、应用市场或托管开发环境。扩展按私有团队的使用需求评估。
@@ -80,4 +80,4 @@ Odyssey 让个人和团队在自己的机器上托管代码，完成从提出需
 | 工作流与安全扫描 | Runner 在独立信任域执行。任务限定仓库、提交、权限、时限与密钥范围 | 不受信任的变更读不到发布密钥，取消后回收资源，重试保留历史 |
 | 大文件、包与远端存储 | 先量化磁盘使用、传输成本与保留策略。扩展沿用 gRPC 分块传输 | 摘要校验、权限和恢复与本地后端一致，关闭扩展后核心仍可启动 |
 
-架构约束见[技术设计](architecture.md)。交付顺序和测试场景见[项目实施计划](plans/2026-12-15-001-feat-odyssey-code-hosting-plan.md)。
+架构约束见[技术设计](architecture.md)。交付顺序和测试场景见[项目实施计划](plans/2026-12-15-001-feat-opengit-code-hosting-plan.md)。

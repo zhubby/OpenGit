@@ -1,0 +1,21 @@
+# [INPUT]: 工作区共享版本与依赖
+# [OUTPUT]: opengit-http 库
+# [POS]: Git Smart HTTP 与 HTTPS 入口
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "opengit-http"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+opengit-core.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tonic.workspace = true
+base64.workspace = true
+tokio-stream.workspace = true
+tokio-util.workspace = true
+axum = "0.8"
+axum-server = { version = "0.9", features = ["tls-rustls-ring"] }
+async-compression = { version = "0.4", features = ["tokio","gzip"] }

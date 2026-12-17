@@ -3,7 +3,7 @@
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use odyssey::api::{odyssey_client::OdysseyClient, *};
+use opengit_proto::api::{open_git_client::OpenGitClient, *};
 use std::{
     env, fs,
     io::{BufRead, BufReader},
@@ -11,10 +11,10 @@ use std::{
     process::{Child, Command, Stdio},
 };
 use tonic::{Code, Request, transport::Channel};
-const SERVER: &str = env!("CARGO_BIN_EXE_odyssey");
-const HELPER: &str = env!("CARGO_BIN_EXE_git-remote-odyssey");
+const SERVER: &str = env!("CARGO_BIN_EXE_opengit");
+const HELPER: &str = env!("CARGO_BIN_EXE_git-remote-opengit");
 const SECRET: &str = "integration-only-bootstrap-random-000";
-type Client = OdysseyClient<Channel>;
+type Client = OpenGitClient<Channel>;
 struct Server(Child, String);
 impl Drop for Server {
     fn drop(&mut self) {
@@ -23,10 +23,21 @@ impl Drop for Server {
     }
 }
 async fn start(root: &Path) -> (Server, Client) {
-    let mut child = Command::new(SERVER)
-        .env("ODYSSEY_BOOTSTRAP", SECRET)
-        .env("ODYSSEY_DATA", root)
-        .env("ODYSSEY_LISTEN", "127.0.0.1:0")
+    let (server, client, _) = launch(root, false).await;
+    (server, client)
+}
+async fn launch(root: &Path, native: bool) -> (Server, Client, Vec<String>) {
+    let mut command = Command::new(SERVER);
+    if native {
+        command
+            .env("OPENGIT_GIT_HTTP_LISTEN", "127.0.0.1:0")
+            .env("OPENGIT_GIT_SSH_LISTEN", "127.0.0.1:0");
+    }
+    let mut child = command
+        .env("PATH", "")
+        .env("OPENGIT_BOOTSTRAP", SECRET)
+        .env("OPENGIT_DATA", root)
+        .env("OPENGIT_LISTEN", "127.0.0.1:0")
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -36,7 +47,12 @@ async fn start(root: &Path) -> (Server, Client) {
         .unwrap();
     let host = line.split_whitespace().nth(1).unwrap().to_string();
     let client = Client::connect(format!("http://{host}")).await.unwrap();
-    (Server(child, host), client)
+    let addresses = line
+        .split_whitespace()
+        .skip(2)
+        .map(|v| v.split_once('=').unwrap().1.to_owned())
+        .collect();
+    (Server(child, host), client, addresses)
 }
 fn req<T>(token: &str, value: T) -> Request<T> {
     let mut r = Request::new(value);
@@ -83,9 +99,9 @@ fn git(dir: &Path, host: &str, token: &str, args: &[&str], success: bool) -> Str
         .current_dir(dir)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("ODYSSEY_TOKEN", token)
-        .env("ODYSSEY_HOST", host)
-        .env("ODYSSEY_PLAINTEXT", "1")
+        .env("OPENGIT_TOKEN", token)
+        .env("OPENGIT_HOST", host)
+        .env("OPENGIT_PLAINTEXT", "1")
         .env(
             "PATH",
             format!(
@@ -123,7 +139,7 @@ async fn actual_git() {
         }
     );
     let host = &server.1;
-    let url = format!("odyssey://{host}/alice/demo");
+    let url = format!("opengit://{host}/alice/demo");
     let g = |args: &[&str]| git(root, host, &a, args, true);
     g(&["init", "-b", "main", "src"]);
     fs::write(root.join("src/file"), "first").unwrap();
@@ -131,6 +147,8 @@ async fn actual_git() {
     g(&["-C", "src", "commit", "-m", "first"]);
     g(&["-C", "src", "push", &url, "main"]);
     g(&["clone", &url, "dst"]);
+    let legacy = format!("odyssey://{host}/alice/demo");
+    assert_eq!(g(&["ls-remote", &legacy]), g(&["ls-remote", &url]));
     assert_eq!(fs::read(root.join("dst/file")).unwrap(), b"first");
     git(root, host, &b, &["ls-remote", &url], false);
     g(&["-C", "src", "commit", "--allow-empty", "-m", "next"]);
@@ -163,11 +181,11 @@ async fn actual_git() {
         }
     );
     assert_eq!(ev.events.iter().filter(|v| v.action == "push").count(), 3);
-    // Git 会跳过缺失的钩子。服务必须在启动 receive-pack 前拒绝写入。
-    let hook = root.join("data/hooks/pre-receive");
-    fs::remove_file(&hook).unwrap();
-    git(root, host, &a, &["-C", "src", "push", &url, "main"], false);
-    std::os::unix::fs::symlink("/bin/true", hook).unwrap();
+    // 旧版钩子目录即使被创建或替换，也无法绕过内置策略。
+    let hooks = root.join("data/hooks");
+    assert!(!hooks.exists());
+    fs::create_dir(&hooks).unwrap();
+    std::os::unix::fs::symlink("/bin/true", hooks.join("pre-receive")).unwrap();
     git(root, host, &a, &["-C", "src", "push", &url, "main"], false);
     assert_eq!(
         g(&["-C", "dst", "rev-parse", "origin/main"]),
@@ -467,8 +485,8 @@ async fn team_release_restore() {
     for (op, path) in [("backup", &root), ("restore", &dest), ("verify", &dest)] {
         assert!(
             Command::new(SERVER)
-                .env("ODYSSEY_DATA", path)
-                .env("ODYSSEY_RECOVERY_TOKEN", SECRET)
+                .env("OPENGIT_DATA", path)
+                .env("OPENGIT_RECOVERY_TOKEN", SECRET)
                 .arg(op)
                 .arg(&backup)
                 .status()
@@ -493,5 +511,11 @@ async fn team_release_restore() {
 #[cfg(target_os = "linux")]
 #[path = "scenarios/budget.rs"]
 mod budget;
+#[path = "scenarios/embedded.rs"]
+mod embedded;
 #[path = "scenarios/failures.rs"]
 mod failures;
+#[path = "scenarios/native.rs"]
+mod native;
+#[path = "scenarios/og.rs"]
+mod og;
