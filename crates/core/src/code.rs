@@ -62,22 +62,44 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
     })
 }
 pub fn commit_file(c: &Ctx, x: FileChange) -> R<Commit> {
+    commit_files(c, FileBatch { files: vec![x] })
+}
+pub fn commit_files(c: &Ctx, batch: FileBatch) -> R<Commit> {
+    let x = batch.files.first().ok_or_else(|| bad("empty batch"))?;
+    ensure!(batch.files.len() <= 256, bad("too many files"));
+    let mut paths = std::collections::HashSet::new();
+    for file in &batch.files {
+        valid(&file.path)?;
+        ensure!(
+            file.repo == x.repo
+                && file.expected == x.expected
+                && file.message == x.message
+                && file.branch == x.branch
+                && paths.insert(&file.path)
+                && file.path.split('/').count() <= 128,
+            bad("inconsistent batch")
+        );
+    }
     let r = c.repo(&x.repo, 3)?;
     c.writable(&r.id)?;
-    valid(&x.path)?;
     let dir = path(c, &r);
     let key = format!("refs/heads/{}", x.branch);
     let old = current_oid(&dir, &key)?;
     let parent = (old != ZERO).then_some(old.as_str());
     ensure!(parent.unwrap_or("") == x.expected, stale());
-    allow_direct_update(&r, &key, &old)?;
+    crate::policy::allow_edit(c, &r, &key, &old)?;
     ensure!(
         !x.message.trim().is_empty() && x.message.len() < 8192,
         bad("message")
     );
-    if !x.delete {
+    if batch.files.iter().any(|f| !f.delete) {
         ensure!(
-            x.content.len() as i64 <= r.quota - crate::maintenance::usage(c, &r)?,
+            batch
+                .files
+                .iter()
+                .map(|f| f.content.len() as i64)
+                .sum::<i64>()
+                <= r.quota - crate::maintenance::usage(c, &r)?,
             full()
         );
     }
@@ -85,15 +107,43 @@ pub fn commit_file(c: &Ctx, x: FileChange) -> R<Commit> {
         x.path.split('/').count() <= 128 && !x.message.contains('\0'),
         bad("path or message")
     );
-    let oid = opengit_git::commit_file(
+    let oid = opengit_git::commit_files(
         &dir,
         parent,
-        &x.path,
-        (!x.delete).then_some(x.content.as_slice()),
+        batch
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), (!f.delete).then_some(f.content.as_slice()))),
         &x.message,
         &c.user,
     )
     .map_err(|_| blocked("file change rejected"))?;
+    git::update(
+        c,
+        &r,
+        Change {
+            key,
+            old,
+            new: oid.clone(),
+        },
+        0,
+        None,
+    )?;
+    Ok(Commit { oid })
+}
+pub fn apply_commit(c: &Ctx, x: CommitAction) -> R<Commit> {
+    let r = c.repo(&x.repo, 3)?;
+    c.writable(&r.id)?;
+    let dir = path(c, &r);
+    let key = format!("refs/heads/{}", x.branch);
+    let old = exact(&dir, &key)?;
+    ensure!(old == x.expected, stale());
+    crate::policy::allow_edit(c, &r, &key, &old)?;
+    ensure!(git::oid(&x.oid), bad("oid"));
+    let source = resolve(&dir, &x.oid)?;
+    let oid = opengit_git::apply_commit(&dir, &old, &source, x.revert, x.mainline)
+        .map_err(|_| blocked("commit cannot be applied"))?;
+    ensure!(crate::maintenance::usage(c, &r)? <= r.quota, full());
     git::update(
         c,
         &r,
@@ -142,6 +192,7 @@ pub async fn archive(
     let x = req.into_inner();
     let (dir, rev, key) = app
         .run(digest.clone(), move |c| {
+            c.require("code:read")?;
             let r = c.repo(&x.repo, 1)?;
             let dir = path(c, &r);
             let rev = resolve(&dir, &x.revision)?;

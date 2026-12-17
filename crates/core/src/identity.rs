@@ -4,10 +4,12 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
-pub fn health(_: &Ctx, _: Empty) -> R<HealthInfo> {
+pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
     Ok(HealthInfo {
         version: env!("CARGO_PKG_VERSION").into(),
         ready: true,
+        database: c.db.dialect("sqlite", "postgres").into(),
+        schema_version: crate::migrations::CURRENT,
         ..Default::default()
     })
 }
@@ -23,6 +25,13 @@ fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
             },
     };
     db.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,?,?,?,?,?)",params![value.id,hash(&value.token),login,t.repo,t.role,value.expires,t.service,t.name])?;
+    crate::security::validate(&t.scopes)?;
+    if !t.scopes.is_empty() {
+        db.execute(
+            "INSERT INTO token_scopes VALUES(?,?)",
+            params![value.id, t.scopes.join(",")],
+        )?;
+    }
     Ok(value)
 }
 fn register(c: &Ctx, login: &str, admin: bool) -> R<Credential> {
@@ -44,7 +53,7 @@ pub fn activate(c: &Ctx, x: Signup) -> R<Credential> {
     ensure!(
         c.db.execute(
             "DELETE FROM settings WHERE key='bootstrap' AND value=?",
-            [hash(x.secret)]
+            [&hash(x.secret)]
         )? == 1,
         unauth()
     );
@@ -67,7 +76,7 @@ pub fn invite(c: &Ctx, x: Login) -> R<Credential> {
         expires: now() + 86400,
     };
     c.db.execute(
-        "INSERT OR REPLACE INTO invitations VALUES(?,?,?)",
+        "INSERT INTO invitations VALUES(?,?,?) ON CONFLICT(login) DO UPDATE SET digest=excluded.digest, expires=excluded.expires",
         params![v.id, hash(&v.token), v.expires],
     )?;
     c.event("", "invite", &v.id, 0)?;
@@ -84,7 +93,7 @@ pub fn accept_invite(c: &Ctx, x: Signup) -> R<Credential> {
     );
     register(c, &login, false)
 }
-fn user_row(r: &rusqlite::Row) -> rusqlite::Result<User> {
+fn user_row(r: &Row) -> R<User> {
     Ok(User {
         login: r.get(0)?,
         display: r.get(1)?,
@@ -106,18 +115,18 @@ pub fn profile(c: &Ctx, x: User) -> R<User> {
             params![x.display, login],
         )?;
     }
-    Ok(c.db.query_row(
+    c.db.query_row(
         "SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND name=?",
-        [login],
+        [&login],
         user_row,
-    )?)
+    )
 }
 pub fn list_users(c: &Ctx, x: Page) -> R<Users> {
     c.unrestricted()?;
     Ok(Users {
         users: list(
             c.db,
-            "SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND instr(name,?) ORDER BY name LIMIT ? OFFSET ?",
+            c.db.dialect("SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND instr(name,?) ORDER BY name LIMIT ? OFFSET ?","SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND strpos(name,?)>0 ORDER BY name LIMIT ? OFFSET ?"),
             params![x.query, limit(x.limit), x.after],
             user_row,
         )?,
@@ -164,7 +173,7 @@ pub fn list_tokens(c: &Ctx, _: Empty) -> R<Tokens> {
     Ok(Tokens {
         tokens: list(
             c.db,
-            "SELECT id,repo,role,expires,service,name,last_used FROM tokens WHERE login=?",
+            "SELECT t.id,repo,role,expires,service,name,last_used,coalesce(scopes,'') FROM tokens t LEFT JOIN token_scopes s ON t.id=s.id WHERE login=?",
             [&c.user],
             |r| {
                 Ok(CredentialInfo {
@@ -175,6 +184,11 @@ pub fn list_tokens(c: &Ctx, _: Empty) -> R<Tokens> {
                     service: r.get(4)?,
                     name: r.get(5)?,
                     last_used: r.get(6)?,
+                    scopes: r
+                        .get::<_, String>(7)?
+                        .split_terminator(',')
+                        .map(str::to_owned)
+                        .collect(),
                 })
             },
         )?,
@@ -232,7 +246,7 @@ pub fn owns(c: &Ctx, owner: &str) -> R<bool> {
     Ok(c.user==owner||c.db.query_row("SELECT EXISTS(SELECT 1 FROM members WHERE org=? AND login=? AND role='owner' AND team='')",params![owner,c.user],|r|r.get::<_,bool>(0))?)
 }
 fn owners(c: &Ctx) -> R<()> {
-    let missing:bool=c.db.query_row("SELECT EXISTS(SELECT 1 FROM principals o WHERE kind='org' AND NOT EXISTS (SELECT 1 FROM members JOIN principals ON login=name WHERE org=o.name AND team='' AND role='owner' AND disabled=0))",[],|r|r.get(0))?;
+    let missing:bool=c.db.query_row("SELECT EXISTS(SELECT 1 FROM principals o WHERE kind='org' AND NOT EXISTS (SELECT 1 FROM members JOIN principals ON login=name WHERE org=o.name AND team='' AND role='owner' AND NOT disabled))",[],|r|r.get(0))?;
     ensure!(!missing, blocked("last owner"));
     Ok(())
 }
@@ -270,7 +284,7 @@ fn member(c: &Ctx, x: Member) -> R<Empty> {
             )?;
         }
         c.db.execute(
-            "INSERT OR REPLACE INTO members VALUES(?,?,?,?)",
+            "INSERT INTO members VALUES(?,?,?,?) ON CONFLICT(org,login,team) DO UPDATE SET role=excluded.role",
             params![x.org, x.login, x.team, x.role],
         )?;
     }
@@ -297,7 +311,7 @@ pub fn list_members(c: &Ctx, x: Org) -> R<Members> {
         members: list(
             c.db,
             "SELECT org,login,team,role FROM members WHERE org=? ORDER BY team,login",
-            [x.name],
+            [&x.name],
             |r| {
                 Ok(Member {
                     org: r.get(0)?,

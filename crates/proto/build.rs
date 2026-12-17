@@ -1,5 +1,5 @@
 // [INPUT]: ../../proto/opengit.proto 与 protoc
-// [OUTPUT]: Rust 客户端、服务端和协议描述
+// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无 assignees 的旧工作项
 // [POS]: 构建时生成协议，保持单一来源
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -10,6 +10,7 @@ fn main() {
             std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("opengit.bin"),
         )
         .type_attribute(".", "#[derive(serde::Serialize, serde::Deserialize)]")
+        .field_attribute(".opengit.v1.Item.assignees", "#[serde(default)]")
         .compile_protos(&["../../proto/opengit.proto"], &["../../proto"])
         .expect("生成 gRPC 契约");
 }

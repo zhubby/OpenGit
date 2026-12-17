@@ -1,5 +1,5 @@
 // [INPUT]: 仓库定位、工作项编号和合并准入快照
-// [OUTPUT]: Issue 和 MR 的查询、协作、评审与合并
+// [OUTPUT]: Issue 多人指派与关联，MR 跨仓协作、评审、排队与多策略合并
 // [POS]: 共享编号先检查工作项类型，写入携带版本或提交 ID
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,20 +11,27 @@ pub(super) struct New {
     title: String,
     #[arg(short, long, default_value = "")]
     body: String,
-    #[arg(short, long, default_value = "")]
-    assignee: String,
+    /// Issue 可重复指定或用逗号分隔，MR 只接受一人
+    #[arg(short, long, value_delimiter = ',')]
+    assignee: Vec<String>,
     #[arg(short, long, value_delimiter = ',')]
     label: Vec<String>,
     #[arg(short, long, default_value = "")]
     milestone: String,
 }
 impl New {
-    fn item(self, repo: String) -> NewItem {
+    fn item(mut self, repo: String) -> NewItem {
+        let assignee = if self.assignee.len() == 1 {
+            self.assignee.pop().unwrap_or_default()
+        } else {
+            String::new()
+        };
         NewItem {
             repo,
             title: self.title,
             body: self.body,
-            assignee: self.assignee,
+            assignee,
+            assignees: self.assignee,
             labels: self.label,
             milestone: self.milestone,
             ..Default::default()
@@ -36,6 +43,28 @@ impl New {
 pub(super) enum Issue {
     /// 创建 Issue
     Create(New),
+    /// 替换全部指派人，使用 --clear 清空
+    Assign {
+        number: i64,
+        #[arg(value_delimiter = ',', required_unless_present = "clear")]
+        logins: Vec<String>,
+        #[arg(long, conflicts_with = "logins")]
+        clear: bool,
+    },
+    /// 设置子任务、前置依赖或普通关联，使用 --remove 解除
+    Link {
+        number: i64,
+        #[arg(value_parser = ["subtask", "depends-on", "related"])]
+        relation: String,
+        other: i64,
+        /// 目标仓库，默认使用当前仓库
+        #[arg(long, default_value = "", value_name = "OWNER/REPO")]
+        target: String,
+        #[arg(long)]
+        remove: bool,
+    },
+    /// 查看本项作为任一端的全部可见关联
+    Relations { number: i64 },
     #[command(flatten)]
     Shared(Shared),
 }
@@ -48,6 +77,9 @@ pub(super) enum Mr {
         item: New,
         #[arg(short = 'H', long)]
         head: Option<String>,
+        /// 从关联的派生仓库发起跨仓合并
+        #[arg(long)]
+        source: Option<String>,
         #[arg(short = 'B', long)]
         base: Option<String>,
         #[arg(short = 'd', long)]
@@ -63,8 +95,18 @@ pub(super) enum Mr {
     Ready { number: i64 },
     /// 检查准入条件和阻塞原因
     Status { number: i64 },
+    /// 查看待检查的合并预览提交
+    Preview { number: i64 },
+    /// 取消排队的合并请求
+    Cancel { number: i64 },
     /// 比较目标提交和源提交
-    Diff { number: i64 },
+    Diff {
+        number: i64,
+        #[arg(long)]
+        version: Option<i64>,
+    },
+    /// 列出每次评审使用的提交和共同祖先
+    Versions { number: i64 },
     /// 列出当前提交的检查
     Checks { number: i64 },
     /// 查看评审记录
@@ -85,8 +127,13 @@ pub(super) enum Mr {
     /// 合并已满足规则的 MR
     Merge {
         number: i64,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "method")]
         squash: bool,
+        #[arg(long,value_parser=["merge","squash","rebase","ff"])]
+        method: Option<String>,
+        /// 等待服务端准入检查通过后合并
+        #[arg(long)]
+        enqueue: bool,
         /// 仅合并指定的源提交
         #[arg(long)]
         match_head_commit: Option<String>,
@@ -143,6 +190,13 @@ pub(super) enum Shared {
 }
 
 fn describe(item: &Item) -> String {
+    let assigned = if !item.assignees.is_empty() {
+        format!("\n指派给 @{}", item.assignees.join(", @"))
+    } else if !item.assignee.is_empty() {
+        format!("\n指派给 @{}", item.assignee)
+    } else {
+        String::new()
+    };
     let branches = if item.kind == "mr" {
         format!(
             "\n{} → {}{}",
@@ -154,7 +208,7 @@ fn describe(item: &Item) -> String {
         String::new()
     };
     format!(
-        "#{} {} · {} · @{}{}\n{}",
+        "#{} {} · {} · @{}{}{assigned}\n{}",
         item.number, item.title, item.state, item.author, branches, item.body
     )
 }
@@ -299,6 +353,55 @@ pub(super) async fn issue(cx: &mut Client, cmd: Issue) -> Result<()> {
             let item = rpc!(cx, create_issue, new.item(repo));
             cx.show(&item, describe(&item))
         }
+        Issue::Assign { number, logins, .. } => {
+            let key = ItemKey { repo, number };
+            let item = get(cx, &key, "issue").await?;
+            let result = rpc!(
+                cx,
+                set_assignees,
+                Assignment {
+                    repo: key.repo,
+                    number,
+                    version: item.version,
+                    assignees: logins,
+                }
+            );
+            cx.show(&result, describe(&result))
+        }
+        Issue::Link {
+            number,
+            relation,
+            other,
+            target,
+            remove,
+        } => {
+            let link = IssueRelation {
+                repo,
+                number,
+                relation,
+                target,
+                other,
+                remove,
+            };
+            rpc!(cx, set_relation, link.clone());
+            let action = if remove { "已解除" } else { "已关联" };
+            cx.show(
+                &link,
+                format!(
+                    "{action} #{number} {} {}#{other}",
+                    link.relation, link.target
+                ),
+            )
+        }
+        Issue::Relations { number } => {
+            let data = rpc!(cx, list_relations, ItemKey { repo, number });
+            cx.list(&data.relations, "来源\t关系\t目标", |link| {
+                format!(
+                    "{}#{}\t{}\t{}#{}",
+                    link.repo, link.number, link.relation, link.target, link.other
+                )
+            })
+        }
         Issue::Shared(action) => shared(cx, repo, "issue", action).await,
     }
 }
@@ -314,11 +417,13 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
         Mr::Create {
             item,
             head,
+            source,
             base,
             draft,
             reviewer,
             closes,
         } => {
+            ensure!(item.assignee.len() <= 1, "MR 只能指派给一人");
             let head = match head {
                 Some(h) => h,
                 None => repo::git_value(&["symbolic-ref", "--short", "HEAD"])
@@ -328,18 +433,37 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                 Some(b) => b,
                 None => cx.repository(repo.clone()).await?.branch,
             };
-            rpc!(
-                cx,
-                create_merge_request,
-                NewItem {
-                    head,
-                    base,
-                    draft,
-                    reviewers: reviewer,
-                    closes,
-                    ..item.item(repo)
-                }
-            )
+            let input = NewItem {
+                head,
+                base,
+                draft,
+                reviewers: reviewer,
+                closes,
+                ..item.item(repo)
+            };
+            if let Some(source) = source {
+                rpc!(
+                    cx,
+                    cross_merge,
+                    CrossSpec {
+                        source,
+                        item: Some(input)
+                    }
+                )
+            } else {
+                rpc!(cx, create_merge_request, input)
+            }
+        }
+        Mr::Preview { number } => {
+            let result = rpc!(cx, merge_preview, key(number));
+            return cx.show(&result, &result.oid);
+        }
+        Mr::Cancel { number } => {
+            rpc!(cx, cancel_merge, key(number));
+            return cx.show(
+                &json!({"cancelled":number}),
+                format!("已取消 #{number} 排队"),
+            );
         }
         Mr::Ready { number } => {
             update(
@@ -390,8 +514,20 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                 format!("{}\t{}\t{}", c.name, c.status, c.details)
             });
         }
-        Mr::Diff { number } => {
-            let status = rpc!(cx, merge_status, key(number));
+        Mr::Versions { number } => {
+            let history = rpc!(cx, list_merge_versions, key(number));
+            return cx.list(&history.versions, "版本\t源提交\t目标提交", |v| {
+                format!("{}\t{}\t{}", v.version, v.head, v.base)
+            });
+        }
+        Mr::Diff { number, version } => {
+            let history = rpc!(cx, list_merge_versions, key(number));
+            let status = history
+                .versions
+                .into_iter()
+                .rev()
+                .find(|v| version.is_none_or(|n| n == v.version))
+                .context("找不到评审版本")?;
             let data = rpc!(
                 cx,
                 read_code,
@@ -399,7 +535,7 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                     repo,
                     action: "diff".into(),
                     revision: status.head,
-                    base: status.base,
+                    base: status.ancestor,
                     ..Default::default()
                 }
             );
@@ -441,6 +577,8 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
         Mr::Merge {
             number,
             squash,
+            method,
+            enqueue,
             match_head_commit,
         } => {
             let s = rpc!(cx, merge_status, key(number));
@@ -448,18 +586,41 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                 match_head_commit.as_ref().is_none_or(|oid| oid == &s.head),
                 "源提交已变化"
             );
-            ensure!(s.reasons.is_empty(), "无法合并 · {}", s.reasons.join(", "));
-            rpc!(
-                cx,
-                merge,
-                MergeSpec {
-                    repo,
-                    number,
-                    head: s.head,
-                    base: s.base,
-                    squash
+            ensure!(
+                enqueue || s.reasons.is_empty(),
+                "无法合并 · {}",
+                s.reasons.join(", ")
+            );
+            let spec = MergeSpec {
+                repo,
+                number,
+                head: s.head,
+                base: s.base,
+                squash,
+            };
+            let method = method.unwrap_or_else(|| {
+                if squash {
+                    "squash".into()
+                } else {
+                    "merge".into()
                 }
-            )
+            });
+            let merged = rpc!(
+                cx,
+                merge_with,
+                MergePlan {
+                    spec: Some(spec),
+                    method,
+                    enqueue
+                }
+            );
+            if enqueue {
+                return cx.show(
+                    &json!({"queued":true,"item":merged}),
+                    format!("已加入合并队列 #{number}"),
+                );
+            }
+            merged
         }
     };
     cx.show(&item, describe(&item))

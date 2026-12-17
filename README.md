@@ -7,20 +7,25 @@
 
 # OpenGit 1.2.0-dev
 
-Rust 私有代码托管服务。单进程使用 SQLite 和独立 Git 裸仓库。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
+Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
 
 ## 部署
 
-使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均启用 TLS 并持久化 SQLite、裸仓库、附件和 SSH 主机密钥。开发版使用本次源码构建的镜像。
+使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均支持两种存储模式并启用 TLS。开发版使用本次源码构建的镜像。
 
-新实例使用空数据目录。服务只打开当前 OpenGit 格式的数据库。使用 `opengit`、`OPENGIT_*` 和 `opengit.v1.OpenGit`，Git 适配器为 `git-remote-opengit`。
+| 部署方式 | 元数据 | 应用数据 |
+|---|---|---|
+| 单机快速部署（默认） | SQLite WAL | `OPENGIT_DATA` 内的 `meta.db`、仓库、LFS、附件和 SSH 主机密钥 |
+| 正式部署 | 独立 PostgreSQL 数据库 | 同一持久卷上的仓库、LFS、附件、SSH 主机密钥和数据库配对标识 |
+
+新实例使用空目录。从 OpenGit 格式 1 开始支持连续升级，启动自动迁移，也可以先停服执行 `opengit migrate`。切换数据库请按[升级和迁移说明](docs/database.md)备份并恢复到新目录。使用 `opengit`、`OPENGIT_*` 和 `opengit.v1.OpenGit`，Git 适配器为 `git-remote-opengit`。
 
 ## 本机启动
 
 服务端内置 git2 和 libgit2，无需安装 Git、SSH 服务或外部钩子。客户端使用标准 Git。使用 gRPC 远端时需要额外安装适配器。
 运行预编译包时先核对 `SHA256SUMS`，将解包后的 `bin` 加入 PATH。
-从源码构建还需 Rust 2024 工具链、C 编译器、pkg-config 和支持 proto3 optional 的 protoc。集成测试需要 Git、OpenSSH 客户端和 ssh-keygen。源码构建使用以下命令。
+从源码构建还需 Rust 2024 工具链、C 编译器、pkg-config 和支持 proto3 optional 的 protoc。集成测试需要 Git、Git LFS、OpenSSH 客户端和 ssh-keygen。源码构建使用以下命令。
 
 ```sh
 cargo build --workspace --locked --release --bins
@@ -31,6 +36,7 @@ export PATH="$PWD/target/release:$PATH"
 
 ```sh
 umask 077
+export OPENGIT_DATABASE=sqlite OPENGIT_DATA="$PWD/data"
 export OPENGIT_GIT_HTTP_LISTEN=127.0.0.1:8080
 export OPENGIT_GIT_SSH_LISTEN=127.0.0.1:2222
 opengit

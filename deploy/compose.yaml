@@ -1,6 +1,6 @@
-# [INPUT]: OpenGit 镜像、TLS 文件与宿主机端口
-# [OUTPUT]: 带持久卷的 gRPC、Git HTTPS 与 SSH 服务
-# [POS]: 常规启动仅挂载 TLS 文件。空卷首次启动叠加 compose.init.yaml
+# [INPUT]: OpenGit 镜像、TLS 文件、应用卷与宿主机端口
+# [OUTPUT]: SQLite 与应用文件共用一个数据目录的单实例
+# [POS]: 正式部署叠加 compose.postgres.yaml，首次激活叠加 compose.init.yaml
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 name: opengit
@@ -15,6 +15,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
+      OPENGIT_DATABASE: sqlite
       OPENGIT_DATA: /var/lib/opengit/data
       OPENGIT_LISTEN: 0.0.0.0:50051
       OPENGIT_GIT_HTTP_LISTEN: 0.0.0.0:8443
@@ -30,7 +31,7 @@ services:
       - "${OPENGIT_BIND:-127.0.0.1}:${OPENGIT_HTTPS_PORT:-8443}:8443"
       - "${OPENGIT_BIND:-127.0.0.1}:${OPENGIT_SSH_PORT:-2222}:2222"
     volumes:
-      - data:/var/lib/opengit
+      - "${OPENGIT_VOLUME:-data}:/var/lib/opengit"
     tmpfs:
       - /tmp:mode=1777,noexec,nosuid,size=32m
     secrets: [cert, key, ca]

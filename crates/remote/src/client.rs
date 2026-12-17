@@ -1,5 +1,5 @@
 // [INPUT]: 主机、TLS 设置和当前用户的登录文件
-// [OUTPUT]: 受信 gRPC 连接、单主机凭证和移除密钥的 Git 命令
+// [OUTPUT]: 受信 gRPC 连接、单主机凭证和隔离登录与数据库密钥的 Git 命令
 // [POS]: og 与 Git 适配器共用连接规则。凭证不进入 URL 或参数
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -15,7 +15,15 @@ use tonic::transport::{Certificate, Channel, ClientTlsConfig};
 
 pub fn git_command() -> std::process::Command {
     let mut cmd = std::process::Command::new("git");
-    for key in ["BOOTSTRAP", "BOOTSTRAP_FILE", "RECOVERY_TOKEN", "TOKEN"] {
+    for key in [
+        "BOOTSTRAP",
+        "BOOTSTRAP_FILE",
+        "RECOVERY_TOKEN",
+        "TOKEN",
+        "DATABASE_URL",
+        "DATABASE_URL_FILE",
+        "DATABASE_CA",
+    ] {
         cmd.env_remove(format!("OPENGIT_{key}"));
     }
     cmd

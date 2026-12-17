@@ -18,10 +18,10 @@ protoc -I proto --include_imports --include_source_info \
 # 白名单复制部署文件。密钥、配置和本地构建输出均不属于离线包。
 chart=deploy/helm/opengit
 mkdir -p "$tmp/$name/$chart/templates"
-cp deploy/compose.yaml deploy/compose.init.yaml deploy/init-local.sh "$tmp/$name/deploy/"
+cp deploy/compose.yaml deploy/compose.init.yaml deploy/compose.postgres.yaml deploy/init-local.sh "$tmp/$name/deploy/"
 cp "$chart/Chart.yaml" "$chart/values.yaml" "$chart/.helmignore" "$tmp/$name/$chart/"
 cp "$chart/templates/service.yaml" "$chart/templates/statefulset.yaml" "$tmp/$name/$chart/templates/"
-cp docs/deploy.md docs/cli.md docs/operations.md docs/compatibility.md "$tmp/$name/docs/"
+cp docs/database.md docs/policy.md docs/lfs.md docs/deploy.md docs/cli.md docs/operations.md docs/compatibility.md "$tmp/$name/docs/"
 cp packaging/Containerfile README.md "$tmp/$name/"
 (cd "$tmp/$name" && shasum -a 256 bin/* proto/* docs/* Containerfile README.md deploy/*.yaml deploy/*.sh "$chart"/*.yaml "$chart"/.helmignore "$chart"/templates/*.yaml > SHA256SUMS)
 COPYFILE_DISABLE=1 tar -C "$tmp" -czf "target/$name.tar.gz" "$name"

@@ -23,7 +23,11 @@ pub fn refs(repo: &Repository, internal: bool) -> Result<BTreeMap<String, Oid>> 
     for reference in repo.references()? {
         let r = reference?;
         let key = r.name()?;
-        if internal || key.starts_with("refs/heads/") || key.starts_with("refs/tags/") {
+        if internal
+            || key.starts_with("refs/heads/")
+            || key.starts_with("refs/tags/")
+            || key.starts_with("refs/notes/")
+        {
             ensure!(r.symbolic_target()?.is_none(), "indirect ref");
             out.insert(
                 key.to_owned(),

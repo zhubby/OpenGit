@@ -73,6 +73,7 @@ async fn serve(app: App) -> anyhow::Result<()> {
         services.spawn(opengit_ssh::serve(ssh, app.clone(), key));
     }
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    tokio::spawn(app.clone().process_queue());
     println!("{ready}");
     let grpc = server
         .add_service(opengit_proto::api::open_git_server::OpenGitServer::new(app))

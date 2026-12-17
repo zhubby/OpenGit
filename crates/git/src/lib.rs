@@ -3,6 +3,7 @@
 // [POS]: git2 只生成对象，业务层先写意图日志再更新引用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+mod atomic;
 mod read;
 use anyhow::{Result, ensure};
 use git2::{ErrorCode, ObjectType, Oid, Repository, RepositoryInitOptions, Signature, Tree};
@@ -63,6 +64,12 @@ pub fn apply(
     }
     if let Some((key, id)) = verify {
         ensure!(current(repo, key)? == id, "stale verification")
+    }
+    if changes.len() > 1 {
+        for &(name, old, _) in changes {
+            ensure!(current(repo, name)? == old, "stale ref");
+        }
+        return atomic::replace(repo, changes, prepare);
     }
     let sig = service()?;
     for &(key, old, new) in changes {
@@ -184,13 +191,25 @@ pub fn commit_file(
     message: &str,
     user: &str,
 ) -> Result<String> {
+    commit_files(dir, old, [(path, content)], message, user)
+}
+pub fn commit_files<'a>(
+    dir: &Path,
+    old: Option<&str>,
+    changes: impl IntoIterator<Item = (&'a str, Option<&'a [u8]>)>,
+    message: &str,
+    user: &str,
+) -> Result<String> {
     let repo = Repository::open_bare(dir)?;
     let parent = old
         .map(|s| repo.find_commit(Oid::from_str(s)?))
         .transpose()?;
-    let base = parent.as_ref().map(|c| c.tree()).transpose()?;
-    let blob = content.map(|data| repo.blob(data)).transpose()?;
-    let tree = repo.find_tree(edit(&repo, base.as_ref(), path, blob)?)?;
+    let mut base = parent.as_ref().map(|c| c.tree()).transpose()?;
+    for (path, content) in changes {
+        let blob = content.map(|data| repo.blob(data)).transpose()?;
+        base = Some(repo.find_tree(edit(&repo, base.as_ref(), path, blob)?)?);
+    }
+    let tree = base.ok_or_else(|| anyhow::anyhow!("empty batch"))?;
     let author = Signature::now(user, &format!("{user}@opengit.invalid"))?;
     Ok(repo
         .commit(
@@ -202,4 +221,69 @@ pub fn commit_file(
             &parent.iter().collect::<Vec<_>>(),
         )?
         .to_string())
+}
+
+fn replay(repo: &Repository, onto: Oid, source: Oid, revert: bool, mainline: u32) -> Result<Oid> {
+    let ours = repo.find_commit(onto)?;
+    let other = repo.find_commit(source)?;
+    ensure!(
+        if other.parent_count() > 1 {
+            (1..=other.parent_count()).contains(&(mainline as usize))
+        } else {
+            mainline == 0
+        },
+        "mainline"
+    );
+    let mut index = if revert {
+        repo.revert_commit(&other, &ours, mainline, None)?
+    } else {
+        repo.cherrypick_commit(&other, &ours, mainline, None)?
+    };
+    ensure!(!index.has_conflicts(), "conflict");
+    let tree = repo.find_tree(index.write_tree_to(repo)?)?;
+    ensure!(tree.id() != ours.tree_id(), "empty change");
+    let sig = service()?;
+    let author = if revert { service()? } else { other.author() };
+    let msg = if revert {
+        format!("Revert {source}")
+    } else {
+        other.message()?.into()
+    };
+    Ok(repo.commit(None, &author, &sig, &msg, &tree, &[&ours])?)
+}
+
+pub fn apply_commit(
+    dir: &Path,
+    onto: &str,
+    source: &str,
+    revert: bool,
+    mainline: u32,
+) -> Result<String> {
+    let repo = Repository::open_bare(dir)?;
+    Ok(replay(&repo, onto.parse()?, source.parse()?, revert, mainline)?.to_string())
+}
+
+pub fn linear_merge(dir: &Path, base: &str, head: &str, ff: bool) -> Result<String> {
+    let repo = Repository::open_bare(dir)?;
+    let mut onto: Oid = base.parse()?;
+    let mut cursor: Oid = head.parse()?;
+    let fork = repo.merge_base(onto, cursor)?;
+    if fork == onto {
+        return Ok(head.into());
+    }
+    ensure!(!ff, "fast-forward impossible");
+    let mut chain = Vec::new();
+    while cursor != fork {
+        let commit = repo.find_commit(cursor)?;
+        ensure!(
+            commit.parent_count() == 1 && chain.len() < 1024,
+            "linear history required"
+        );
+        chain.push(cursor);
+        cursor = commit.parent_id(0)?;
+    }
+    for source in chain.into_iter().rev() {
+        onto = replay(&repo, onto, source, false, 0)?;
+    }
+    Ok(onto.to_string())
 }

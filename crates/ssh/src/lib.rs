@@ -37,17 +37,21 @@ pub async fn serve(listener: TcpListener, app: App, key: PrivateKey) -> anyhow::
 }
 struct GitServer(App);
 struct Client {
+    peer: Option<SocketAddr>,
     app: App,
     access: Option<Access>,
+    v2: bool,
     channel: Option<Channel<Msg>>,
 }
 impl server::Server for GitServer {
     type Handler = Client;
-    fn new_client(&mut self, _: Option<SocketAddr>) -> Client {
+    fn new_client(&mut self, peer: Option<SocketAddr>) -> Client {
         Client {
+            peer,
             app: self.0.clone(),
             access: None,
             channel: None,
+            v2: false,
         }
     }
 }
@@ -70,7 +74,7 @@ impl server::Handler for Client {
         user: &str,
         key: VerifiedPublicKey<'_>,
     ) -> Result<server::Auth, Self::Error> {
-        if user != "git" {
+        if user != "git" || self.peer.is_some_and(|p| !self.app.allow_peer(p.ip())) {
             return Ok(server::Auth::reject());
         }
         let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
@@ -110,6 +114,20 @@ impl server::Handler for Client {
         session.channel_failure(id)?;
         session.close(id)
     }
+    async fn env_request(
+        &mut self,
+        id: ChannelId,
+        name: &str,
+        value: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        if name == "GIT_PROTOCOL" && value == "version=2" {
+            self.v2 = true;
+            session.channel_success(id)
+        } else {
+            session.channel_failure(id)
+        }
+    }
     async fn exec_request(
         &mut self,
         id: ChannelId,
@@ -126,7 +144,20 @@ impl server::Handler for Client {
             return session.close(id);
         }
         let (input, mut writer) = tokio::io::split(channel.into_stream());
-        let Ok(output) = pack(&self.app, access, repo, push, Protocol::Ssh, input).await else {
+        let Ok(output) = pack(
+            &self.app,
+            access,
+            repo,
+            push,
+            if self.v2 && !push {
+                Protocol::SshV2
+            } else {
+                Protocol::Ssh
+            },
+            input,
+        )
+        .await
+        else {
             session.channel_failure(id)?;
             return session.close(id);
         };

@@ -1,6 +1,6 @@
 # [INPUT]: OpenGit 镜像、TLS Secret、可选激活 Secret 与存储参数
 # [OUTPUT]: 固定单副本的 StatefulSet 和持久卷声明
-# [POS]: 同一个卷存放数据库、仓库、附件及 SSH 主机密钥
+# [POS]: 单机卷容纳 SQLite。正式部署从 Secret 读取 PostgreSQL 地址。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 apiVersion: apps/v1
@@ -48,6 +48,19 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
+            {{- if not (has .Values.database.mode (list "sqlite" "postgres")) }}
+            {{- fail "database.mode must be sqlite or postgres" }}
+            {{- end }}
+            - name: OPENGIT_DATABASE
+              value: {{ .Values.database.mode | quote }}
+            {{- if eq .Values.database.mode "postgres" }}
+            - name: OPENGIT_DATABASE_URL_FILE
+              value: /database/database.url
+            {{- if .Values.database.caKey }}
+            - name: OPENGIT_DATABASE_CA
+              value: /database/ca.crt
+            {{- end }}
+            {{- end }}
             - name: OPENGIT_DATA
               value: /var/lib/opengit/data
             - name: OPENGIT_LISTEN
@@ -88,6 +101,11 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            {{- if eq .Values.database.mode "postgres" }}
+            - name: database
+              mountPath: /database
+              readOnly: true
+            {{- end }}
             - name: data
               mountPath: /var/lib/opengit
             - name: tls
@@ -101,6 +119,19 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if eq .Values.database.mode "postgres" }}
+        - name: database
+          secret:
+            secretName: {{ required "database.existingSecret is required" .Values.database.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: database.url
+                path: database.url
+              {{- with .Values.database.caKey }}
+              - key: {{ . | quote }}
+                path: ca.crt
+              {{- end }}
+        {{- end }}
         - name: tmp
           emptyDir:
             sizeLimit: 32Mi

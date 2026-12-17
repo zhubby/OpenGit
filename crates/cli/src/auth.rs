@@ -1,5 +1,5 @@
 // [INPUT]: 显式地址、受信环境变量、标准输入与本地登录记录
-// [OUTPUT]: 经 Profile 验证的客户端、登录状态和私有邀请文件
+// [OUTPUT]: 经 Profile 验证的客户端、登录状态和私有邀请或令牌文件
 // [POS]: 只在登录命令保存令牌。禁止凭证随目标主机变化
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -12,6 +12,9 @@ use std::{
 
 #[derive(Subcommand)]
 pub(super) enum Action {
+    /// 按仓库或角色签发、轮换和撤销令牌
+    #[command(subcommand)]
+    Token(super::admin::Token),
     /// 使用 OPENGIT_TOKEN 或标准输入登录，覆盖本地登录记录
     Login {
         /// 从标准输入读取令牌
@@ -57,9 +60,11 @@ fn from_env(options: &Options, host: String) -> Result<Server> {
 }
 
 async fn client(options: Options, session: Session) -> Result<Client> {
-    let api = OpenGitClient::new(session.server.connect().await?);
+    let channel = session.server.connect().await?;
+    let api = OpenGitClient::new(channel.clone());
     Ok(Client {
         api,
+        channel,
         options,
         session,
     })
@@ -116,6 +121,10 @@ pub(super) async fn connect(options: Options, anonymous: bool) -> Result<Client>
 }
 
 pub(super) async fn run(options: Options, action: Action) -> Result<()> {
+    if let Action::Token(command) = action {
+        let mut cx = connect(options, false).await?;
+        return super::admin::token(&mut cx, command).await;
+    }
     if let Action::Invite { login, output } = action {
         ensure!(!output.try_exists()?, "目标文件已存在");
         let parent = output

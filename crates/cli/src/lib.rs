@@ -1,5 +1,5 @@
 // [INPUT]: 终端参数、主机绑定凭证与 OpenGit gRPC 客户端
-// [OUTPUT]: og 命令树、文本或 JSON 输出和退出码
+// [OUTPUT]: og 协作、管理与外部集成命令，文本或 JSON 输出和退出码
 // [POS]: 统一请求鉴权与错误处理，领域模块只构造协议消息
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -24,10 +24,16 @@ macro_rules! rpc {
 }
 
 mod account;
+mod admin;
+mod api;
 mod auth;
+mod code;
+mod delivery;
 mod items;
+mod mirror;
 mod release;
 mod repo;
+mod state;
 
 #[derive(Parser)]
 #[command(
@@ -69,6 +75,36 @@ struct Options {
 
 #[derive(Subcommand)]
 enum Command {
+    /// 将仓库事件签名后发送到 Webhook
+    Webhook(delivery::Webhook),
+    /// 使用加密 SMTP 转发仓库事件
+    Email(delivery::Email),
+    /// 离线查看镜像或通知任务的执行历史
+    TaskStatus { state: PathBuf },
+    /// 按内置描述符调用一元 gRPC 接口
+    Api(api::Call),
+    /// 实例统计、审计、账号和配额
+    #[command(subcommand)]
+    Admin(admin::Action),
+    /// 分支操作和引用保护
+    #[command(subcommand)]
+    Branch(code::Branch),
+    /// 查询当前版本、代码和文件
+    #[command(subcommand)]
+    Code(code::Code),
+    /// 查看提交或检查签名
+    #[command(subcommand)]
+    Commit(code::CommitAction),
+    /// 比较两个版本
+    Compare {
+        base: String,
+        head: String,
+        #[arg(long)]
+        path: Option<String>,
+    },
+    /// 查看、添加和撤销仓库部署公钥
+    #[command(subcommand)]
+    DeployKey(admin::Deploy),
     /// 激活、登录、查看当前账号和退出
     #[command(subcommand)]
     Auth(auth::Action),
@@ -100,6 +136,7 @@ enum Command {
 
 struct Client {
     api: OpenGitClient<Channel>,
+    channel: Channel,
     session: Session,
     options: Options,
 }
@@ -181,11 +218,26 @@ pub fn run() -> ExitCode {
 
 #[tokio::main(flavor = "current_thread")]
 async fn execute(Cli { options, command }: Cli) -> Result<()> {
+    if let Command::TaskStatus { state } = command {
+        return state::status(&options, &state);
+    }
     if let Command::Auth(action) = command {
         return auth::run(options, action).await;
     }
     let mut cx = auth::connect(options, matches!(command, Command::Health)).await?;
     match command {
+        Command::Webhook(x) => delivery::webhook(&mut cx, x).await,
+        Command::Email(x) => delivery::email(&mut cx, x).await,
+        Command::TaskStatus { .. } => unreachable!(),
+        Command::Api(x) => api::run(&cx, x).await,
+        Command::Admin(x) => admin::run(&mut cx, x).await,
+        Command::Branch(x) => code::branch(&mut cx, x).await,
+        Command::Code(x) => code::run(&mut cx, x).await,
+        Command::Commit(x) => code::commit(&mut cx, x).await,
+        Command::Compare { base, head, path } => {
+            code::compare(&mut cx, base, head, path.unwrap_or_default()).await
+        }
+        Command::DeployKey(x) => admin::deploy(&mut cx, x).await,
         Command::Health => {
             let health = cx.api.health(Empty {}).await?.into_inner();
             cx.show(

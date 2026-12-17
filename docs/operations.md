@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# 单机运维
+# OpenGit 运维
 
 ## 安装与访问
 
@@ -30,7 +30,7 @@
 
 ## 实例格式
 
-首次启动使用空目录。服务在同一事务内写入 [OpenGit 表结构](../crates/core/src/schema.sql)和激活密钥摘要。此后按应用标识与格式号打开数据。数据库或备份格式不匹配时拒绝启动或恢复。请另建空卷，保留原数据。
+首次启动使用空目录。服务在同一事务内初始化数据库和激活密钥摘要。以后按顺序升级并检查迁移记录。详见[数据库模式、升级与恢复](database.md)。
 
 使用 [Docker Compose 或 Helm](deploy.md) 时，将数据卷挂载到 `/var/lib/opengit`。应用在其下创建私有的 `data` 子目录。
 
@@ -81,7 +81,7 @@ docker run --rm -p 50051:50051 -p 8443:8443 -p 2222:2222 -v opengit:/var/lib/ope
 
 以下命令对 `OPENGIT_DATA` 指向的实例执行。先断开长流并停服。备份和恢复的目标目录都必须尚不存在。使用专用加密磁盘，备份本身是明文。只从受信来源恢复，单独保护清单和加密密钥。
 
-1. 执行 `opengit verify` 检查 SQLite、外键、Git 和附件。执行 `opengit backup 备份路径`。这会核对未决变更，通过 SQLite 备份接口保存含 WAL 已提交事务的快照，复制裸仓库和附件并生成摘要清单。
+1. 执行 `opengit verify` 检查元数据、Git、LFS 和附件。执行 `opengit backup 备份路径`。这会核对未决变更，把 PostgreSQL 或 SQLite 的已提交元数据保存到便携快照，复制裸仓库和附件并生成摘要清单。
 2. 把整份备份转移到独立介质。恢复前注入新 `OPENGIT_RECOVERY_TOKEN`。把 `OPENGIT_DATA` 指向新的不存在的目录，执行 `opengit restore 备份路径`。恢复拒绝校验不通过的数据。
 3. 执行 `opengit verify`。先仅绑定回环地址。使用恢复令牌通过 MintToken 生成新的个人令牌，再撤销恢复令牌。恢复将失效旧令牌、邀请和事件游标。复核离职成员与备份后的权限变动。
 4. 停服后按用户分别注入不同的恢复令牌，执行 `opengit recover-user 用户名`。遗失管理员令牌时执行 `opengit recover-admin`。两者都会撤销该账号的现有令牌。通过安全渠道交付新令牌。重建 CI 令牌，并修改必需检查中的令牌 ID。

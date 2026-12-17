@@ -4,6 +4,7 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 mod fetch;
+mod v2;
 use anyhow::{Result, ensure};
 use git2::{ObjectType, Oid, Repository};
 use opengit_git_storage::{Quarantine, refs};
@@ -11,6 +12,7 @@ use std::{
     collections::HashSet,
     io::{BufRead, Write},
 };
+pub use v2::{SessionMode, advertise_v2, serve_v2};
 
 pub struct Update {
     pub key: String,
@@ -21,7 +23,7 @@ pub struct Update {
 pub fn advertise(repo: &Repository, push: bool, out: &mut impl Write) -> Result<()> {
     let mut entries = refs(repo, false)?;
     let mut caps = if push {
-        "report-status delete-refs ofs-delta".to_owned()
+        "report-status delete-refs ofs-delta atomic push-options".to_owned()
     } else {
         let mut caps =
             "multi_ack_detailed side-band-64k ofs-delta shallow include-tag no-progress".to_owned();
@@ -66,11 +68,15 @@ fn packet(w: &mut impl Write, line: &str) -> Result<()> {
     Ok(())
 }
 fn line(reader: &mut impl BufRead) -> Result<Option<String>> {
+    read_packet(reader, false)
+}
+fn read_packet(reader: &mut impl BufRead, header: bool) -> Result<Option<String>> {
     let mut len = [0; 4];
+    // 报文边界只在 v2 请求头内允许分隔包。
     reader.read_exact(&mut len)?;
     ensure!(len.iter().all(u8::is_ascii_hexdigit), "packet header");
     let n = usize::from_str_radix(std::str::from_utf8(&len)?, 16)?;
-    if n == 0 {
+    if n == 0 || (header && n == 1) {
         return Ok(None);
     }
     ensure!((5..=65520).contains(&n), "packet length");
@@ -94,15 +100,19 @@ pub fn receive(
     input: &mut impl BufRead,
     out: &mut impl Write,
     limit: u64,
-    publish: impl FnOnce(&[Update], Option<&Quarantine>) -> Result<()>,
+    publish: impl FnOnce(&[Update], Option<&Quarantine>, &[String]) -> Result<()>,
 ) -> Result<()> {
     let mut batch = Vec::new();
     let mut report = false;
+    let mut options_enabled = false;
     let mut names = HashSet::new();
     while let Some(line) = line(input)? {
         ensure!(batch.len() < 4096, "too many updates");
         let cmd = if let Some((cmd, options)) = line.split_once('\0') {
             ensure!(batch.is_empty(), "unexpected capabilities");
+            options_enabled = options
+                .split_ascii_whitespace()
+                .any(|v| v == "push-options");
             report = options
                 .split_ascii_whitespace()
                 .any(|opt| opt == "report-status");
@@ -119,7 +129,9 @@ pub fn receive(
                 && old != new
                 && key.len() < 512
                 && !key.contains('\0')
-                && (key.starts_with("refs/heads/") || key.starts_with("refs/tags/"))
+                && (key.starts_with("refs/heads/")
+                    || key.starts_with("refs/tags/")
+                    || key.starts_with("refs/notes/"))
                 && git2::Reference::is_valid_name(key)
                 && names.insert(key.to_owned()),
             "invalid ref"
@@ -132,6 +144,16 @@ pub fn receive(
     }
     if batch.is_empty() {
         return Ok(());
+    }
+    let mut options = Vec::new();
+    if options_enabled {
+        while let Some(opt) = line(input)? {
+            ensure!(
+                options.len() < 32 && opt.len() <= 1024 && !opt.contains(['\0', '\n']),
+                "invalid push option"
+            );
+            options.push(opt);
+        }
     }
     let stage = if batch.iter().any(|update| !update.new.is_zero()) {
         match Quarantine::receive(repo, input, limit) {
@@ -150,7 +172,7 @@ pub fn receive(
     } else {
         None
     };
-    let result = publish(&batch, stage.as_ref());
+    let result = publish(&batch, stage.as_ref(), &options);
     if !report {
         return result;
     }
@@ -204,7 +226,7 @@ mod tests {
                 &mut request.as_slice(),
                 &mut output,
                 limit,
-                |_, _| panic!("published broken pack"),
+                |_, _, _| panic!("published broken pack"),
             )?;
             assert!(String::from_utf8(output)?.contains("ng refs/tags/v1 unpack failed"));
             assert!(repo.find_reference("refs/tags/v1").is_err());

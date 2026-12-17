@@ -1,12 +1,12 @@
-// [INPUT]: Git 原生字节流与协作资源
-// [OUTPUT]: opengit.v1 的类型与 RPC
+// [INPUT]: Git 原生字节流、协作资源、Issue 指派与关联
+// [OUTPUT]: opengit.v1 的管理、代码检索、版本比较及发布来源接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 syntax = "proto3";
 package opengit.v1;
 
-// 除激活、接受邀请和健康检查，所有 RPC 需要 authorization: Bearer <token>。
+// 除激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
 service OpenGit {
   rpc Health(Empty) returns (HealthInfo);
@@ -25,9 +25,14 @@ service OpenGit {
   rpc DeleteSshKey(Key) returns (Empty);
   rpc CreateOrganization(Org) returns (Org);
   rpc ListOrganizations(Empty) returns (Orgs);
+  rpc RenameOrganization(OrgRename) returns (Org);
+  rpc DeleteOrganization(Org) returns (Empty);
   rpc SetMember(Member) returns (Empty);
   rpc ListMembers(Org) returns (Members);
   rpc SetTeamMember(Member) returns (Empty);
+  rpc SetTeamParent(TeamParent) returns (Empty);
+  rpc SetOrgDefault(OrgDefault) returns (Empty);
+  rpc GetOrgPolicy(Org) returns (OrgPolicy);
 
   rpc CreateRepository(NewRepo) returns (Repository);
   rpc GetRepository(Repo) returns (Repository);
@@ -41,7 +46,19 @@ service OpenGit {
   rpc RestoreRepository(Repo) returns (Repository);
   rpc PurgeRepository(Repo) returns (Empty);
 
+  rpc ForkRepository(ForkSpec) returns (Repository);
+  rpc SyncFork(Repo) returns (Repository);
+  rpc CrossMerge(CrossSpec) returns (Item);
+  rpc MergeWith(MergePlan) returns (Item);
+  rpc CancelMerge(ItemKey) returns (Empty);
+  rpc ApplyCommit(CommitAction) returns (Commit);
+  rpc CommitFiles(FileBatch) returns (Commit);
+  rpc VerifyRepository(Repo) returns (Empty);
+  rpc RestoreRef(RefChange) returns (Commit);
+  rpc ListDeletedRefs(Repo) returns (DeletedRefs);
   rpc ReadCode(CodeQuery) returns (CodeData);
+  rpc SearchCode(CodeSearch) returns (SearchResults);
+  rpc CompareVersions(VersionComparisonQuery) returns (VersionComparison);
   rpc CommitFile(FileChange) returns (Commit);
   rpc ChangeRef(RefChange) returns (Commit);
 
@@ -51,6 +68,9 @@ service OpenGit {
   rpc CreateIssue(NewItem) returns (Item);
   rpc GetItem(ItemKey) returns (Item);
   rpc UpdateItem(EditItem) returns (Item);
+  rpc SetAssignees(Assignment) returns (Item);
+  rpc SetRelation(IssueRelation) returns (Empty);
+  rpc ListRelations(ItemKey) returns (IssueRelations);
   rpc ListItems(Filter) returns (Items);
   rpc Comment(Discussion) returns (Discussion);
   rpc ListComments(ItemKey) returns (Discussions);
@@ -61,6 +81,7 @@ service OpenGit {
   rpc ListReviews(ItemKey) returns (Decisions);
   rpc ReportCheck(Check) returns (Check);
   rpc ListChecks(CodeQuery) returns (Checks);
+  rpc ListMergeVersions(ItemKey) returns (MergeVersions);
   rpc MergeStatus(ItemKey) returns (Eligibility);
   rpc Merge(MergeSpec) returns (Item);
 
@@ -70,6 +91,8 @@ service OpenGit {
   rpc GetRelease(ReleaseKey) returns (Release);
   rpc ListReleases(Repo) returns (Releases);
   rpc ListAssets(ReleaseKey) returns (Assets);
+  rpc GenerateReleaseNotes(ReleaseKey) returns (ReleaseNotes);
+  rpc GetReleaseProvenance(ReleaseKey) returns (ReleaseProvenance);
   rpc DeleteAsset(AssetKey) returns (Empty);
 
   rpc SetPreference(Preference) returns (Preference);
@@ -77,6 +100,7 @@ service OpenGit {
   rpc ListEvents(EventQuery) returns (Events);
   rpc ListNotifications(Inbox) returns (Notifications);
   rpc MarkRead(Inbox) returns (Empty);
+  rpc ListAccessLog(Page) returns (Events);
   rpc Audit(EventQuery) returns (Events);
   rpc Stats(Empty) returns (HealthInfo);
 
@@ -86,8 +110,24 @@ service OpenGit {
   rpc Download(AssetKey) returns (stream Chunk);
   rpc Subscribe(EventQuery) returns (stream Event);
   rpc Export(Repo) returns (stream Chunk);
+  rpc SetRefRule(RefRule) returns (RefRule);
+  rpc ListRefRules(Repo) returns (RefRules);
+  rpc AddDeployKey(DeployKey) returns (DeployKey);
+  rpc DeleteDeployKey(DeployKey) returns (Empty);
+  rpc ListDeployKeys(Repo) returns (DeployKeys);
+  rpc SetSshKeyExpiry(DeployKey) returns (DeployKey);
+  rpc ListKeyUsage(Empty) returns (DeployKeys);
+  rpc VerifySignature(CodeQuery) returns (SignatureInfo);
+  rpc MergePreview(ItemKey) returns (Commit);
 }
 
+message ForkSpec { string repo = 1; string owner = 2; string name = 3; bool template = 4; }
+message CrossSpec { string source = 1; NewItem item = 2; }
+message MergePlan { MergeSpec spec = 1; string method = 2; bool enqueue = 3; }
+message CommitAction { string repo = 1; string branch = 2; string expected = 3; string oid = 4; bool revert = 5; uint32 mainline = 6; }
+message FileBatch { repeated FileChange files = 1; }
+message DeletedRef { string name = 1; string oid = 2; int64 expires = 3; }
+message DeletedRefs { repeated DeletedRef refs = 1; }
 message Empty {  }
 message NewSshKey { string title = 1; string public_key = 2; }
 message SshKey {
@@ -108,6 +148,7 @@ message TokenSpec {
   int64 ttl = 3;
   bool service = 4;
   string name = 5;
+  repeated string scopes = 6;
 }
 message Tokens { repeated CredentialInfo tokens = 1; }
 message CredentialInfo {
@@ -118,6 +159,7 @@ message CredentialInfo {
   bool service = 5;
   string name = 6;
   int64 last_used = 7;
+  repeated string scopes = 8;
 }
 message User {
   string login = 1;
@@ -128,6 +170,11 @@ message User {
 message Users { repeated User users = 1; }
 message Org { string name = 1; string description = 2; }
 message Orgs { repeated Org organizations = 1; }
+message OrgRename { string org = 1; string name = 2; }
+// 子团队成员继承父团队权限。删除指定的继承关系时传 remove=true。
+message TeamParent { string org = 1; string parent = 2; string child = 3; bool remove = 4; }
+message OrgDefault { string org = 1; int64 role = 2; }
+message OrgPolicy { string org = 1; int64 role = 2; repeated TeamParent parents = 3; }
 // role 为 owner、member 或 remove。团队成员关系用 member/remove。
 message Member {
   string org = 1;
@@ -206,6 +253,7 @@ message Frame {
   bool push = 2;
   bytes data = 3;
   bool ready = 4;
+  bool protocol_v2 = 5;
 }
 // action 支持 refs/log/tree/file/diff/blame/search/security。revision 为分支、标签或可达提交。
 message CodeQuery {
@@ -219,6 +267,59 @@ message CodeQuery {
   int64 skip = 8;
 }
 message CodeData { bytes data = 1; bool truncated = 2; string oid = 3; }
+// 跨可见仓库搜索。after 是全局匹配偏移，结果稳定性依赖提交引用，调用方应在同一 revision 下续读。
+message CodeSearch {
+  repeated string repos = 1;
+  string query = 2;
+  string revision = 3;
+  string path = 4;
+  int64 after = 5;
+  int64 limit = 6;
+}
+message SearchHit {
+  string repo = 1;
+  string path = 2;
+  int64 line = 3;
+  string snippet = 4;
+  string oid = 5;
+}
+message SearchResults {
+  repeated SearchHit hits = 1;
+  int64 next = 2;
+  bool truncated = 3;
+  // 因扫描预算、文件编码或大小限制未覆盖全部文件。与分页标志独立。
+  bool incomplete = 4;
+}
+message VersionComparisonQuery {
+  string repo = 1;
+  string base = 2;
+  string head = 3;
+  string path = 4;
+  int64 after = 5;
+  int64 limit = 6;
+  int64 file_after = 7;
+}
+message VersionCommit {
+  string oid = 1;
+  string author = 2;
+  string summary = 3;
+  int64 created = 4;
+}
+message VersionFile {
+  string path = 1;
+  int64 additions = 2;
+  int64 deletions = 3;
+}
+message VersionComparison {
+  string base = 1;
+  string head = 2;
+  repeated VersionCommit commits = 3;
+  repeated VersionFile files = 4;
+  int64 next = 5;
+  bool truncated = 6;
+  int64 next_file = 7;
+  bool files_truncated = 8;
+}
 message FileChange {
   string repo = 1;
   string branch = 2;
@@ -252,6 +353,24 @@ message Milestone {
 }
 message Metadata { repeated Label labels = 1; repeated Milestone milestones = 2; repeated string templates = 3; }
 message ItemKey { string repo = 1; int64 number = 2; }
+// 用指定版本原子替换 Issue 的全部指派，空列表清除指派。
+message Assignment {
+  string repo = 1;
+  int64 number = 2;
+  int64 version = 3;
+  repeated string assignees = 4;
+}
+// subtask 表示源包含目标，depends-on 表示源依赖目标，related 是无向关联。
+// target 留空表示同仓。读回时 repo 和 target 均为稳定 ID，保持依赖和父子方向。
+message IssueRelation {
+  string repo = 1;
+  int64 number = 2;
+  string relation = 3;
+  string target = 4;
+  int64 other = 5;
+  bool remove = 6;
+}
+message IssueRelations { repeated IssueRelation relations = 1; }
 message NewItem {
   string repo = 1;
   string title = 2;
@@ -265,6 +384,8 @@ message NewItem {
   repeated string reviewers = 10;
   repeated int64 closes = 11;
   string template = 12;
+  // Issue 可传完整名单，与旧字段 assignee 互斥。
+  repeated string assignees = 13;
 }
 message Item {
   string repo = 1;
@@ -286,6 +407,8 @@ message Item {
   int64 version = 17;
   int64 created = 18;
   int64 updated = 19;
+  // 第一位同步至 assignee，兼容旧客户端。
+  repeated string assignees = 20;
 }
 message EditItem {
   string repo = 1;
@@ -353,6 +476,8 @@ message Check {
   string issuer = 7;
 }
 message Checks { repeated Check checks = 1; }
+message MergeVersion { int64 version = 1; string head = 2; string base = 3; string ancestor = 4; }
+message MergeVersions { repeated MergeVersion versions = 1; }
 message Eligibility {
   string head = 1;
   string base = 2;
@@ -392,6 +517,30 @@ message Asset {
   string id = 6;
 }
 message Assets { repeated Asset assets = 1; }
+message ReleaseNotes {
+  string repo = 1;
+  string tag = 2;
+  string previous = 3;
+  string target = 4;
+  string body = 5;
+  repeated VersionCommit commits = 6;
+  bool truncated = 7;
+}
+message ReleaseProvenance {
+  string repo = 1;
+  string tag = 2;
+  string oid = 3;
+  string target = 4;
+  string author = 5;
+  int64 created = 6;
+  int64 published = 7;
+  SignatureInfo signature = 8;
+  repeated Asset assets = 9;
+  repeated Check checks = 10;
+  bool verified = 11;
+  string tag_oid = 12;
+  SignatureInfo tag_signature = 13;
+}
 // 上传首帧只发 meta，后续只发 data。
 message Chunk { Asset meta = 1; bytes data = 2; }
 message Preference {
@@ -435,4 +584,52 @@ message HealthInfo {
   int64 bytes = 6;
   string epoch = 7;
   string sqlite = 8;
+  string database = 9;
+  int64 schema_version = 10;
+  uint64 free_bytes = 11;
+  uint64 transactions = 12;
+  uint64 transaction_micros = 13;
+  uint64 git_in_bytes = 14;
+  uint64 git_out_bytes = 15;
+  uint64 active_streams = 16;
+}
+
+// 规则叠加执行。pattern 为 refs/heads/* 或 refs/tags/* 下的引用匹配式。
+message RefRule {
+  string repo = 1;
+  string pattern = 2;
+  bool require_mr = 3;
+  int64 approvals = 4;
+  repeated string checks = 5;
+  bool resolve_threads = 6;
+  bool deny_force = 7;
+  bool deny_delete = 8;
+  // 名单项为 login 或 team/name。空名单沿用仓库权限。
+  repeated string push_allow = 9;
+  repeated string merge_allow = 10;
+  bool up_to_date = 11;
+  bool signed = 12;
+  bool codeowners = 13;
+  repeated string merge_checks = 14;
+  bool remove = 15;
+}
+message RefRules { repeated RefRule rules = 1; }
+// expires 为 Unix 秒，零表示长期有效。部署密钥默认只读。
+message DeployKey {
+  string repo = 1;
+  string id = 2;
+  string title = 3;
+  string public_key = 4;
+  string fingerprint = 5;
+  bool writable = 6;
+  int64 created = 7;
+  int64 expires = 8;
+  int64 last_used = 9;
+}
+message DeployKeys { repeated DeployKey keys = 1; }
+message SignatureInfo {
+  string oid = 1;
+  string signer = 2;
+  string fingerprint = 3;
+  bool verified = 4;
 }

@@ -1,0 +1,149 @@
+// [INPUT]: 组织名称、成员关系、仓库所有权和历史 Git 路径
+// [OUTPUT]: 组织改名、组织删除及关联权限的事务性变更
+// [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库或未决转移的组织
+// [PROTOCOL]: Update this header, then check AGENTS.md
+
+use crate::{identity::owns, store::*};
+
+/// Renames an organization while preserving stable repository identifiers.
+pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
+    c.unrestricted()?;
+    let old = name(&x.org)?;
+    let target = name(&x.name)?;
+    ensure!(old != target, bad("organization name unchanged"));
+    ensure!(owns(c, &old)?, denied());
+    c.db.query_row(
+        "SELECT 1 FROM principals WHERE name=? AND kind='org'",
+        [&old],
+        |_| Ok(()),
+    )?;
+    ensure!(
+        c.db.query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM principals WHERE name=?)",
+            [&target],
+            |row| row.get::<_, bool>(0),
+        )?,
+        Status::already_exists("organization name")
+    );
+
+    // Decode once so all target paths and body updates are validated before writes.
+    let owned: Vec<(String, Repository)> = list(
+        c.db,
+        "SELECT id,body FROM repos WHERE owner=? ORDER BY id",
+        [&old],
+        |row| Ok((row.get(0)?, decode(&row.get::<_, String>(1)?)?)),
+    )?;
+    let transfers: Vec<(String, Repository)> = list(
+        c.db,
+        "SELECT id,body FROM repos WHERE owner<>?",
+        [&old],
+        |row| {
+            let id: String = row.get(0)?;
+            let repo: Repository = decode(&row.get::<_, String>(1)?)?;
+            Ok((id, repo))
+        },
+    )?
+    .into_iter()
+    .filter(|(_, repo)| repo.transfer_to == old)
+    .collect();
+    for (id, repo) in &owned {
+        let path = format!("{target}/{}", repo.name);
+        let existing: Option<String> =
+            c.db.query_row("SELECT id FROM paths WHERE path=?", [&path], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        ensure!(
+            existing.as_deref().is_none_or(|value| value == id),
+            Status::already_exists("repository path")
+        );
+    }
+
+    // Add the replacement principal first. This keeps foreign-key checks active
+    // while the dependent rows move from the old name to the new name.
+    c.db.execute(
+        "INSERT INTO principals(name,kind,display,admin,disabled) SELECT ?,kind,display,admin,disabled FROM principals WHERE name=?",
+        params![target, old],
+    )?;
+    // Update children before removing the old principal because the baseline
+    // foreign keys intentionally avoid ON UPDATE CASCADE on both databases.
+    c.db.execute("UPDATE members SET org=? WHERE org=?", params![target, old])?;
+    c.db.execute(
+        "UPDATE nested_teams SET org=? WHERE org=?",
+        params![target, old],
+    )?;
+    c.db.execute(
+        "UPDATE org_defaults SET org=? WHERE org=?",
+        params![target, old],
+    )?;
+    for (id, mut repo) in owned {
+        repo.owner = target.clone();
+        if repo.transfer_to == old {
+            repo.transfer_to = target.clone();
+        }
+        repo.version += 1;
+        c.db.execute(
+            "UPDATE repos SET owner=?,body=? WHERE id=?",
+            params![target, encode(&repo)?, id],
+        )?;
+        let path = format!("{target}/{}", repo.name);
+        c.db.execute(
+            "INSERT INTO paths(path,id) VALUES(?,?) ON CONFLICT(path) DO NOTHING",
+            params![path, repo.id],
+        )?;
+    }
+    for (id, mut repo) in transfers {
+        repo.transfer_to = target.clone();
+        repo.version += 1;
+        c.db.execute(
+            "UPDATE repos SET body=? WHERE id=?",
+            params![encode(&repo)?, id],
+        )?;
+    }
+    c.db.execute("DELETE FROM principals WHERE name=? AND kind='org'", [&old])?;
+    c.event("", "org.renamed", &format!("{old}/{target}"), 0)?;
+    Ok(Org {
+        name: target.clone(),
+        description: c.db.query_row(
+            "SELECT display FROM principals WHERE name=?",
+            [&target],
+            |row| row.get(0),
+        )?,
+    })
+}
+
+/// Deletes an empty organization and its derived team policy records.
+pub fn delete_organization(c: &Ctx, x: Org) -> R<Empty> {
+    c.unrestricted()?;
+    let org = name(&x.name)?;
+    ensure!(owns(c, &org)?, denied());
+    c.db.query_row(
+        "SELECT 1 FROM principals WHERE name=? AND kind='org'",
+        [&org],
+        |_| Ok(()),
+    )?;
+    let repositories: i64 =
+        c.db.query_row("SELECT COUNT(*) FROM repos WHERE owner=?", [&org], |row| {
+            row.get(0)
+        })?;
+    ensure!(repositories == 0, blocked("organization has repositories"));
+
+    // A pending transfer would otherwise retain a target that no longer exists.
+    let incoming: Vec<String> = list(c.db, "SELECT body FROM repos", [], |row| row.get(0))?;
+    for body in incoming {
+        let repo: Repository = decode(&body)?;
+        ensure!(
+            repo.transfer_to != org,
+            blocked("organization has pending repository transfers")
+        );
+    }
+
+    c.db.execute("DELETE FROM nested_teams WHERE org=?", [&org])?;
+    c.db.execute("DELETE FROM org_defaults WHERE org=?", [&org])?;
+    c.db.execute("DELETE FROM members WHERE org=?", [&org])?;
+    // Historical paths may still identify a repository transferred elsewhere.
+    // Keep them so old Git remotes remain valid and authorization is recalculated.
+    c.db.execute("DELETE FROM principals WHERE name=? AND kind='org'", [&org])?;
+    c.event("", "org.deleted", &org, 0)?;
+    Ok(Empty {})
+}

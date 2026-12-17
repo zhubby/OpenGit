@@ -15,7 +15,9 @@ pub fn oid(s: &str) -> bool {
 }
 pub fn reference(key: &str) -> R<()> {
     ensure!(
-        (key.starts_with("refs/heads/") || key.starts_with("refs/tags/"))
+        (key.starts_with("refs/heads/")
+            || key.starts_with("refs/tags/")
+            || key.starts_with("refs/notes/"))
             && key.len() < 512
             && !key.contains('\0')
             && git2::Reference::is_valid_name(key),
@@ -92,10 +94,11 @@ pub fn allow_direct_update(r: &Repository, key: &str, old: &str) -> R<()> {
 fn policy(c: &Ctx, r: &Repository, v: &Change, objects: &Bare) -> R<()> {
     reference(&v.key)?;
     ensure!(oid(&v.old) && oid(&v.new), bad("oid"));
+    crate::policy::direct(c, r, v, objects)?;
     let rules = r.rules.as_ref().unwrap();
     if let Some(tag) = v.key.strip_prefix("refs/tags/") {
         ensure!(!rules.protect_tags || r.role >= 4, denied());
-        let published:bool=c.db.query_row("SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND json_extract(body,'$.published')>0)",params![r.id,tag],|row|row.get(0))?;
+        let published:bool=c.db.query_row(c.db.dialect("SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND json_extract(body,'$.published')>0)", "SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND (body::jsonb->>'published')::bigint>0)"),params![r.id,tag],|row|row.get(0))?;
         ensure!(!published, blocked("released tag"));
     } else if v.key == format!("refs/heads/{}", r.branch) {
         ensure!(v.new != ZERO, blocked("default branch"));
@@ -138,7 +141,7 @@ fn commit(
     }
     let objects = staged.map_or(&repo, |(_, objects)| objects);
     for v in &changes {
-        if v.key.starts_with("refs/heads/") && v.new != ZERO {
+        if (v.key.starts_with("refs/heads/") || v.key.starts_with("refs/notes/")) && v.new != ZERO {
             objects.find_commit(Oid::from_str(&v.new)?)?;
         }
         if merge == 0 {
@@ -176,6 +179,7 @@ pub fn publish(
     id: &str,
     updates: &[opengit_git_protocol::Update],
     stage: Option<&Quarantine>,
+    options: &[String],
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> R<()> {
     // Session 已持有单仓写锁。遍历对象图期间允许其他仓库提交事务。
@@ -191,8 +195,10 @@ pub fn publish(
         None
     };
     let mut db = connect(root)?;
-    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let tx = db.transaction()?;
     let c = auth(&tx, root, digest)?;
+    c.require("code:write")?;
+    crate::security::space(root, 0)?;
     let r = c.repo(id, 3)?;
     c.writable(id)?;
     let changes = updates
@@ -208,9 +214,19 @@ pub fn publish(
         blocked("cancelled")
     );
     commit(&c, &r, changes, 0, None, stage.zip(isolated.as_ref()))?;
+    if !options.is_empty() {
+        c.event(id, "push.options", &encode(&options)?, 0)?;
+    }
     drop(c);
     tx.commit()?;
     fs::remove_file(root.join("pending").join(id))?;
+    Ok(())
+}
+pub(crate) fn mark_initialized(c: &Ctx, id: &str) -> R<()> {
+    c.db.execute(
+        "INSERT INTO settings VALUES(?, '1') ON CONFLICT DO NOTHING",
+        [&format!("initialized/{id}")],
+    )?;
     Ok(())
 }
 pub fn finish(c: &Ctx, r: &Repository) -> R<()> {
@@ -220,17 +236,24 @@ pub fn finish(c: &Ctx, r: &Repository) -> R<()> {
     }
     let p: Pending = serde_json::from_reader(fs::File::open(file)?)?;
     if c.db.execute(
-        "INSERT OR IGNORE INTO settings VALUES(?, 'done')",
-        [format!("op/{}", p.uid)],
+        "INSERT INTO settings VALUES(?, 'done') ON CONFLICT DO NOTHING",
+        [&format!("op/{}", p.uid)],
     )? == 1
     {
         let actor = Ctx {
             user: p.actor,
             ..auth(c.db, c.root, "")?
         };
+        crate::merge::snapshot_changes(&actor, r, &p.changes, p.merge)?;
         for change in p.changes {
             let actual = current_oid(&path(c, r), &change.key)?;
             if actual == change.new {
+                if change.key == format!("refs/heads/{}", r.branch) {
+                    mark_initialized(c, &r.id)?;
+                }
+                if change.new == ZERO && change.old != ZERO {
+                    crate::collaboration::retain(&actor, r, &change)?;
+                }
                 actor.event(&r.id, "push", &encode(&change)?, 0)?;
                 if p.merge > 0 {
                     crate::merge::complete(&actor, r, p.merge, &actual)?;

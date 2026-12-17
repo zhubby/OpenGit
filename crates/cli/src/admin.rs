@@ -1,0 +1,361 @@
+// [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
+// [OUTPUT]: 实例统计、审计、账号与仓库管理、私有令牌文件和部署密钥
+// [POS]: 依赖服务端鉴权。令牌仅落入新文件，轮换时先持久化再撤销
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use super::*;
+use std::path::Path;
+
+#[derive(Subcommand)]
+pub(super) enum Action {
+    /// 查看当前数据库、格式版本和实例统计
+    Stats,
+    /// 列出账号
+    Users {
+        #[arg(long, default_value = "")]
+        query: String,
+        #[arg(long, default_value_t = 0)]
+        after: i64,
+        #[arg(long,default_value_t=30,value_parser=clap::value_parser!(i64).range(1..=200))]
+        limit: i64,
+    },
+    /// 读取审计日志，加 -R 限定仓库
+    Audit {
+        #[arg(long, default_value_t = 0)]
+        after: i64,
+        #[arg(long,default_value_t=30,value_parser=clap::value_parser!(i64).range(1..=200))]
+        limit: i64,
+    },
+    /// 禁用账号并撤销其登录凭证
+    Disable {
+        login: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// 重新启用账号
+    Enable { login: String },
+    /// 设置仓库容量上限，单位为字节
+    Quota { bytes: i64 },
+    /// 校验仓库
+    Verify,
+}
+
+pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
+    match action {
+        Action::Stats => {
+            let s = rpc!(cx, stats, Empty {});
+            cx.show(&s, serde_json::to_string_pretty(&s)?)
+        }
+        Action::Users {
+            query,
+            after,
+            limit,
+        } => {
+            let data = rpc!(
+                cx,
+                list_users,
+                Page {
+                    query,
+                    after,
+                    limit,
+                    deleted: false
+                }
+            );
+            cx.list(&data.users, "用户\t显示名\t管理员\t禁用", |u| {
+                format!("{}\t{}\t{}\t{}", u.login, u.display, u.admin, u.disabled)
+            })
+        }
+        Action::Audit { after, limit } => {
+            let repo = match cx.options.repo.clone() {
+                Some(r) => cx.repository(r).await?.id,
+                None => String::new(),
+            };
+            let data = rpc!(
+                cx,
+                audit,
+                EventQuery {
+                    repo,
+                    after,
+                    limit,
+                    ..Default::default()
+                }
+            );
+            cx.list(
+                &data.events,
+                "ID\t时间\t用户\t仓库\t事件\t详情",
+                |e| {
+                    format!(
+                        "{}\t{}\t{}\t{}\t{}\t{}",
+                        e.id, e.created, e.actor, e.repo, e.action, e.detail
+                    )
+                },
+            )
+        }
+        Action::Disable { yes: false, .. } => bail!("禁用账号需要 --yes"),
+        Action::Disable { ref login, .. } | Action::Enable { ref login } => {
+            let disabled = matches!(action, Action::Disable { .. });
+            rpc!(
+                cx,
+                set_disabled,
+                User {
+                    login: login.clone(),
+                    disabled,
+                    ..Default::default()
+                }
+            );
+            cx.show(
+                &json!({"login":login,"disabled":disabled}),
+                format!("{login} · disabled={disabled}"),
+            )
+        }
+        Action::Quota { bytes } => {
+            let r = cx.repository(cx.repo(None)?).await?;
+            let updated = rpc!(
+                cx,
+                update_repository,
+                RepoPatch {
+                    repo: r.id,
+                    version: r.version,
+                    quota: Some(bytes),
+                    ..Default::default()
+                }
+            );
+            cx.show(&updated, format!("{} 字节", updated.quota))
+        }
+        Action::Verify => {
+            let repo = cx.repo(None)?;
+            rpc!(cx, verify_repository, Repo { repo: repo.clone() });
+            cx.show(
+                &json!({"repo":repo,"verified":true}),
+                format!("{repo} 校验通过"),
+            )
+        }
+    }
+}
+
+#[derive(Subcommand)]
+pub(super) enum Token {
+    /// 查看令牌范围和最近使用时间
+    List,
+    /// 创建新令牌，加 -R 限定仓库
+    Create {
+        name: String,
+        #[arg(long, short = 'o')]
+        output: PathBuf,
+        #[arg(long,default_value_t=1,value_parser=clap::value_parser!(i64).range(1..=5))]
+        role: i64,
+        #[arg(long,default_value_t=7776000,value_parser=clap::value_parser!(i64).range(1..=31536000))]
+        ttl: i64,
+        #[arg(long)]
+        service: bool,
+        #[arg(long = "scope", value_delimiter = ',')]
+        scopes: Vec<String>,
+    },
+    /// 使用原有授权签发新令牌，成功写入后撤销旧令牌
+    Rotate {
+        id: String,
+        #[arg(long, short = 'o')]
+        output: PathBuf,
+        #[arg(long,default_value_t=7776000,value_parser=clap::value_parser!(i64).range(1..=31536000))]
+        ttl: i64,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// 按 ID 撤销令牌
+    Revoke {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
+    let (spec, output, previous) = match action {
+        Token::List => {
+            let data = rpc!(cx, list_tokens, Empty {});
+            return cx.list(
+                &data.tokens,
+                "ID\t名称\t仓库\t角色\t服务\t到期\t最近使用",
+                |t| {
+                    format!(
+                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                        t.id, t.name, t.repo, t.role, t.service, t.expires, t.last_used
+                    )
+                },
+            );
+        }
+        Token::Revoke { id, yes } => {
+            ensure!(yes, "撤销令牌需要 --yes");
+            rpc!(cx, revoke_token, Key { id: id.clone() });
+            return cx.show(&json!({"revoked":id}), format!("已撤销 {id}"));
+        }
+        Token::Create {
+            name,
+            output,
+            role,
+            ttl,
+            service,
+            scopes,
+        } => {
+            let repo = cx.options.repo.clone().unwrap_or_default();
+            ensure!(!service || !repo.is_empty(), "服务令牌需要 -R owner/repo");
+            (
+                TokenSpec {
+                    name,
+                    repo,
+                    role,
+                    ttl,
+                    service,
+                    scopes,
+                },
+                output,
+                None,
+            )
+        }
+        Token::Rotate {
+            id,
+            output,
+            ttl,
+            yes,
+        } => {
+            ensure!(yes, "轮换令牌需要 --yes");
+            let old = rpc!(cx, list_tokens, Empty {})
+                .tokens
+                .into_iter()
+                .find(|t| t.id == id)
+                .context("找不到待轮换令牌")?;
+            (
+                TokenSpec {
+                    name: old.name,
+                    repo: old.repo,
+                    role: old.role,
+                    ttl,
+                    service: old.service,
+                    scopes: old.scopes,
+                },
+                output,
+                Some(id),
+            )
+        }
+    };
+    ensure!(!output.try_exists()?, "目标文件已存在");
+    let mut file = tempfile::NamedTempFile::new_in(
+        output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?;
+    let credential = rpc!(cx, mint_token, spec);
+    let save = || -> Result<()> {
+        writeln!(file, "{}", credential.token)?;
+        file.as_file().sync_all()?;
+        file.persist_noclobber(&output)?;
+        Ok(())
+    };
+    if let Err(error) = save() {
+        let request = cx.request(Key {
+            id: credential.id.clone(),
+        })?;
+        if cx.api.revoke_token(request).await.is_err() {
+            bail!("写入失败，请手动撤销令牌 {} · {error}", credential.id);
+        }
+        return Err(error);
+    }
+    if let Some(id) = previous {
+        let request = cx.request(Key { id: id.clone() })?;
+        if cx.api.revoke_token(request).await.is_err() {
+            bail!(
+                "新令牌 {} 已写入 {}，请检查并手动撤销旧令牌 {id}",
+                credential.id,
+                output.display()
+            );
+        }
+    }
+    cx.show(
+        &json!({"id":credential.id,"expires":credential.expires,"output":output}),
+        format!("已将令牌 {} 写入 {}", credential.id, output.display()),
+    )
+}
+
+#[derive(Subcommand)]
+pub(super) enum Deploy {
+    /// 查看仓库部署公钥及最近使用时间
+    List,
+    /// 添加 Ed25519 公钥，默认只读，expires 为 Unix 秒数
+    Add {
+        file: PathBuf,
+        #[arg(long, short = 't')]
+        title: String,
+        #[arg(long)]
+        writable: bool,
+        #[arg(long, default_value_t = 0)]
+        expires: i64,
+    },
+    /// 撤销仓库部署公钥
+    Delete {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+pub(super) fn keys(cx: &Client, rows: &[DeployKey]) -> Result<()> {
+    cx.list(
+        rows,
+        "ID\t标题\t可写\t到期\t最近使用\t指纹",
+        |k| {
+            format!(
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                k.id, k.title, k.writable, k.expires, k.last_used, k.fingerprint
+            )
+        },
+    )
+}
+
+pub(super) async fn deploy(cx: &mut Client, action: Deploy) -> Result<()> {
+    let repo = cx.repo(None)?;
+    match action {
+        Deploy::List => {
+            let data = rpc!(cx, list_deploy_keys, Repo { repo });
+            keys(cx, &data.keys)
+        }
+        Deploy::Add {
+            file,
+            title,
+            writable,
+            expires,
+        } => {
+            let public_key = std::fs::read_to_string(file)?;
+            ensure!(
+                public_key.lines().count() == 1 && public_key.starts_with("ssh-ed25519 "),
+                "请指定单行 Ed25519 公钥文件"
+            );
+            let key = rpc!(
+                cx,
+                add_deploy_key,
+                DeployKey {
+                    repo,
+                    public_key,
+                    title,
+                    writable,
+                    expires,
+                    ..Default::default()
+                }
+            );
+            cx.show(&key, format!("{} · {}", key.id, key.fingerprint))
+        }
+        Deploy::Delete { id, yes } => {
+            ensure!(yes, "撤销部署公钥需要 --yes");
+            rpc!(
+                cx,
+                delete_deploy_key,
+                DeployKey {
+                    repo,
+                    id: id.clone(),
+                    ..Default::default()
+                }
+            );
+            cx.show(&json!({"deleted":id}), format!("已撤销 {id}"))
+        }
+    }
+}

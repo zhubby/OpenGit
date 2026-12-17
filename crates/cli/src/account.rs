@@ -1,5 +1,5 @@
 // [INPUT]: 组织名称、账号、公钥文件和通知游标
-// [OUTPUT]: 组织成员变更、公钥登记和收件箱
+// [OUTPUT]: 组织成员变更、公钥登记、过期管理和收件箱
 // [POS]: 沿用服务端角色约束，只发送公钥
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -12,6 +12,14 @@ pub(super) enum Organization {
         name: String,
         #[arg(short, long, default_value = "")]
         description: String,
+    },
+    /// 修改组织名称并保留旧 Git 地址
+    Rename { org: String, name: String },
+    /// 删除没有仓库和待转移仓库的组织
+    Delete {
+        org: String,
+        #[arg(long)]
+        yes: bool,
     },
     /// 列出所属组织
     List,
@@ -40,6 +48,22 @@ pub(super) async fn org(cx: &mut Client, cmd: Organization) -> Result<()> {
         Organization::Create { name, description } => {
             let org = rpc!(cx, create_organization, Org { name, description });
             return cx.show(&org, &org.name);
+        }
+        Organization::Rename { org, name } => {
+            let value = rpc!(cx, rename_organization, OrgRename { org, name });
+            return cx.show(&value, &value.name);
+        }
+        Organization::Delete { org, yes } => {
+            ensure!(yes, "删除组织需要 --yes");
+            rpc!(
+                cx,
+                delete_organization,
+                Org {
+                    name: org,
+                    ..Default::default()
+                }
+            );
+            return cx.show(&(), "组织已删除");
         }
         Organization::List => {
             let data = rpc!(cx, list_organizations, Empty {});
@@ -97,6 +121,10 @@ pub(super) async fn org(cx: &mut Client, cmd: Organization) -> Result<()> {
 
 #[derive(Subcommand)]
 pub(super) enum Ssh {
+    /// 查看公钥到期和最近使用时间
+    Usage,
+    /// 更新公钥到期时间，传 Unix 秒数，0 表示长期有效
+    Expire { id: String, expires: i64 },
     /// 添加 Ed25519 公钥
     Add {
         file: PathBuf,
@@ -115,6 +143,22 @@ pub(super) enum Ssh {
 
 pub(super) async fn ssh(cx: &mut Client, cmd: Ssh) -> Result<()> {
     match cmd {
+        Ssh::Usage => {
+            let results = rpc!(cx, list_key_usage, Empty {});
+            super::admin::keys(cx, &results.keys)
+        }
+        Ssh::Expire { id, expires } => {
+            let key = rpc!(
+                cx,
+                set_ssh_key_expiry,
+                DeployKey {
+                    id,
+                    expires,
+                    ..Default::default()
+                }
+            );
+            super::admin::keys(cx, &[key])
+        }
         Ssh::Add { file, title } => {
             let public_key = std::fs::read_to_string(&file)?;
             ensure!(

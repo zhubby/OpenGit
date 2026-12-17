@@ -1,0 +1,194 @@
+// [INPUT]: 独占实例的元数据库、快照目录
+// [OUTPUT]: 含 WAL 的 SQLite 副本和 PostgreSQL 跨引擎数据
+// [POS]: 与维护命令共享文件校验和空目标约束
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::{
+    database::{Connection, postgres_url},
+    migrations,
+    store::{hash, id, setting},
+};
+use anyhow::{Result, ensure};
+use std::{fs, path::Path};
+
+// 固定表名和字段清单，禁止从备份内容构造标识符。
+const TABLES: &[(&str, &str)] = &[
+    ("settings", "key,value"),
+    ("principals", "name,kind,display,admin,disabled"),
+    ("invitations", "login,digest,expires"),
+    (
+        "tokens",
+        "id,digest,login,repo,role,expires,service,name,last_used",
+    ),
+    ("members", "org,login,team,role"),
+    ("repos", "rowid,id,owner,name,body"),
+    ("paths", "path,id"),
+    ("grants", "repo,login,team,role"),
+    ("events", "id,repo,actor,action,detail,number,created"),
+    ("requests", "actor,method,key,digest,repo,result"),
+    ("items", "rowid,repo,number,body"),
+    ("search", "repo,number,content"),
+    ("metadata", "rowid,repo,kind,name,body"),
+    ("comments", "id,repo,number,body"),
+    ("reviews", "rowid,repo,number,body"),
+    ("checks", "rowid,repo,oid,issuer,name,body"),
+    ("releases", "rowid,repo,tag,body"),
+    ("assets", "rowid,id,repo,tag,name,body"),
+    ("prefs", "repo,login,star,watch,mute"),
+    ("inbox", "login,event,seen"),
+    ("ssh_keys", "id,login,fingerprint,title,public_key,created"),
+    ("lfs_objects", "repo,oid,size"),
+    ("ref_rules", "repo,pattern,body"),
+    ("ssh_policy", "id,repo,writable,expires,last_used"),
+    ("forks", "repo,upstream"),
+    ("merge_queue", "repo,number,token,method,head,created"),
+    ("recycle", "repo,name,oid,expires"),
+    ("issue_links", "repo,number,relation,target,other"),
+    ("assignees", "repo,number,login"),
+    ("token_scopes", "id,scopes"),
+    ("nested_teams", "org,parent,child"),
+    ("org_defaults", "org,role"),
+    ("audit_log", "id,actor,action,repo,created"),
+    ("mr_versions", "repo,number,version,head,base,ancestor"),
+];
+
+fn transfer(src: &Connection, dst: &Connection) -> Result<()> {
+    for &(table, columns) in TABLES {
+        let mut offset = 0_i64;
+        let mut fields = Vec::new();
+        let mut values = Vec::new();
+        for (n, key) in columns.split(',').enumerate() {
+            let value = format!("?1::jsonb->>{n}");
+            let (field, expr) = match key {
+                "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
+                "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen" => {
+                    (key.into(), format!("({value})::boolean"))
+                }
+                "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
+                | "expires" | "last_used" | "version" => (key.into(), format!("({value})::bigint")),
+                "id" if matches!(table, "events" | "comments") => {
+                    (key.into(), format!("({value})::bigint"))
+                }
+                "role" if table != "members" => (key.into(), format!("({value})::bigint")),
+                _ => (key.into(), value),
+            };
+            fields.push(field);
+            values.push(expr);
+        }
+        let order = if src.postgres() { "ctid" } else { "rowid" };
+        let select = if src.postgres() {
+            format!(
+                "json_build_array({})::text",
+                columns.replace(",result", ",encode(result,'hex')")
+            )
+        } else {
+            format!("json_array({})", fields.join(","))
+        };
+        let read = format!("SELECT {select} FROM {table} ORDER BY {order} LIMIT 64 OFFSET ?");
+        let insert = if dst.postgres() {
+            format!(
+                "INSERT INTO {table}({columns}) VALUES({})",
+                values.join(",")
+            )
+        } else {
+            let args = columns
+                .split(',')
+                .enumerate()
+                .map(|(i, key)| {
+                    if key == "result" {
+                        format!("unhex(json_extract(?1,'$[{i}]'))")
+                    } else {
+                        format!("json_extract(?1,'$[{i}]')")
+                    }
+                })
+                .collect::<Vec<_>>();
+            format!("INSERT INTO {table}({columns}) VALUES({})", args.join(","))
+        };
+        loop {
+            let page = src.rows(&read, [&offset], |row| row.get::<_, String>(0))?;
+            if page.is_empty() {
+                break;
+            }
+            for row in page {
+                dst.execute(&insert, [&row])?;
+                offset += 1;
+            }
+        }
+        if dst.postgres() {
+            for col in ["id", "rowid"] {
+                if col == "id" && !matches!(table, "comments" | "events")
+                    || col == "rowid" && !columns.starts_with("rowid,")
+                {
+                    continue;
+                }
+                dst.execute_batch(&format!("SELECT setval(pg_get_serial_sequence('{table}','{col}'),coalesce(max({col}),0)+1,false) FROM {table}"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn save(db: &Connection, path: &Path) -> Result<()> {
+    if let Connection::Local(local) = db {
+        local.backup(
+            rusqlite::MAIN_DB,
+            path.join("meta.db"),
+            rusqlite::backup::NO_PROGRESS,
+        )?;
+    } else {
+        let mut local = Connection::local(path)?;
+        migrations::prepare(path, &mut local, Some(id()))?;
+        let tx = local.transaction()?;
+        tx.execute("DELETE FROM settings", [])?;
+        transfer(db, &tx)?;
+        tx.execute(
+            "DELETE FROM settings WHERE key IN ('volume','application','version')",
+            [],
+        )?;
+        tx.commit()?;
+        local.execute_batch("PRAGMA journal_mode=DELETE")?;
+    }
+    Ok(())
+}
+pub(crate) fn restore(path: &Path) -> Result<()> {
+    if postgres_url()?.is_none() {
+        return Ok(());
+    }
+    let source = Connection::local(path)?;
+    let target = tempfile::tempdir_in(path)?;
+    let mut db = crate::database::connect(target.path())?;
+    ensure!(db.postgres(), "missing PostgreSQL connection");
+    let tx = db.transaction()?;
+    migrations::empty_postgres(&tx)?;
+    tx.execute_batch(include_str!("postgres.sql"))?;
+    for step in migrations::STEPS {
+        tx.execute_batch(step)?;
+    }
+    transfer(&source, &tx)?;
+    let volume = id();
+    tx.execute(
+        "INSERT INTO settings VALUES('application','OGIT'),('version',?),('volume',?)",
+        [&migrations::CURRENT.to_string(), &volume],
+    )?;
+    for (n, step) in std::iter::once(include_str!("postgres.sql"))
+        .chain(migrations::STEPS.iter().copied())
+        .enumerate()
+    {
+        tx.execute(
+            "INSERT INTO schema_migrations VALUES(?,?,0)",
+            [&i64::try_from(n + 1)?, &hash(step)],
+        )?;
+    }
+    ensure!(
+        setting(&tx, "epoch")? == setting(&source, "epoch")?,
+        "restore failed"
+    );
+    drop(source);
+    let marker = path.join("postgres.id");
+    let marker_tmp = path.join("postgres.id.tmp");
+    fs::write(&marker_tmp, volume)?;
+    tx.commit()?;
+    fs::rename(marker_tmp, marker)?;
+    fs::remove_file(path.join("meta.db"))?;
+    Ok(())
+}

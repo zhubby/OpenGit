@@ -7,7 +7,11 @@ use super::*;
 use opengit_git_storage::{builder, reachable};
 use std::collections::VecDeque;
 
-fn depth_boundary(repo: &Repository, wants: &HashSet<Oid>, depth: u32) -> Result<HashSet<Oid>> {
+pub(super) fn depth_boundary(
+    repo: &Repository,
+    wants: &HashSet<Oid>,
+    depth: u32,
+) -> Result<HashSet<Oid>> {
     let mut queue = VecDeque::new();
     for id in wants {
         let tip = repo.find_object(*id, None)?.peel_to_commit()?;

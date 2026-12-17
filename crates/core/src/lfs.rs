@@ -1,0 +1,446 @@
+// [INPUT]: Git LFS 请求、HTTP 身份、仓库配额和 SHA-256 对象
+// [OUTPUT]: 批量协商、流式传输、离线校验和孤立文件回收
+// [POS]: 按仓库隔离，受现有权限、元数据库事务和实例锁保护
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::{
+    Access, git, maintenance,
+    store::*,
+    transport::{self, Stream},
+};
+use ring::hmac;
+use std::{collections::HashMap, time::Instant};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
+    time::timeout,
+};
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Operation {
+    Upload,
+    Download,
+}
+
+#[derive(Clone, serde::Deserialize)]
+pub struct Object {
+    pub oid: String,
+    pub size: i64,
+}
+
+pub enum Action {
+    Transfer(String),
+    Present,
+    Missing,
+    Invalid,
+}
+
+pub const TICKET_LIFETIME: i64 = 600;
+
+fn signature_input(payload: &str, repo: &str, oid: &str, size: Option<i64>) -> String {
+    let action = match size {
+        Some(n) => format!("PUT {n}"),
+        None => "GET".to_owned(),
+    };
+    format!("{payload} {repo} {oid} {action}")
+}
+
+/// 短期凭据仅用于同一对象和传输方向，撤权和过期检查仍由常规令牌认证执行。
+///
+/// # Errors
+/// 签名过期、对象不符或令牌被撤销时返回未认证。
+pub async fn redeem(
+    app: &App,
+    ticket: &str,
+    repo: &str,
+    oid: &str,
+    size: Option<i64>,
+) -> Result<(String, Access), Status> {
+    let invalid = || Status::unauthenticated("invalid LFS ticket");
+    let (payload, tag) = ticket.rsplit_once('.').ok_or_else(invalid)?;
+    let input = signature_input(payload, repo, oid, size);
+    hmac::verify(
+        &app.lfs_key,
+        input.as_bytes(),
+        &hex::decode(tag).map_err(|_| invalid())?,
+    )
+    .map_err(|_| invalid())?;
+    let (until, rest) = payload.split_once('.').ok_or_else(invalid)?;
+    if until.parse::<i64>().map_err(|_| invalid())? <= now() {
+        return Err(invalid());
+    }
+    let (token, id) = rest.split_once('.').ok_or_else(invalid)?;
+    let token = token.to_owned();
+    let access = app
+        .run(String::new(), move |c| {
+            c.db.query_row(
+                "SELECT digest,login FROM tokens WHERE id=?",
+                [&token],
+                |row| {
+                    Ok(Access {
+                        digest: row.get(0)?,
+                        login: Some(row.get(1)?),
+                    })
+                },
+            )
+            .optional()?
+            .ok_or_else(unauth)
+        })
+        .await?;
+    Ok((id.to_owned(), access))
+}
+
+fn valid(oid: &str) -> bool {
+    oid.len() == 64
+        && oid
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+fn path(dir: &Path, oid: &str) -> R<PathBuf> {
+    ensure!(valid(oid), bad("invalid LFS oid"));
+    Ok(dir.join("lfs/objects").join(&oid[..2]).join(oid))
+}
+
+fn size(db: &Connection, repo: &str, oid: &str) -> R<Option<i64>> {
+    db.query_row(
+        "SELECT size FROM lfs_objects WHERE repo=? AND oid=?",
+        params![repo, oid],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
+fn authorize(c: &Ctx, login: Option<String>, repo: &str, operation: Operation) -> R<Repository> {
+    ensure!(
+        login.is_some_and(|s| s.eq_ignore_ascii_case(&c.user)),
+        unauth()
+    );
+    c.require(match operation {
+        Operation::Upload => "code:write",
+        Operation::Download => "code:read",
+    })?;
+    c.git_repo(
+        repo,
+        match operation {
+            Operation::Upload => 3,
+            Operation::Download => 1,
+        },
+    )
+}
+
+/// 查询当前仓库的对象，避免通过摘要探测其他仓库。
+///
+/// # Errors
+/// 认证、仓库权限或元数据库访问失败时返回错误。
+pub async fn batch(
+    app: &App,
+    access: Access,
+    repo: String,
+    op: Operation,
+    objects: Vec<Object>,
+) -> Result<Vec<(Object, Action)>, Status> {
+    let key = app.lfs_key.clone();
+    app.run(access.digest, move |c| {
+        let r = authorize(c, access.login, &repo, op)?;
+        ensure!(objects.len() <= 1000, bad("too many LFS objects"));
+        let ids = objects.iter()
+            .filter(|o| valid(&o.oid))
+            .map(|o| &o.oid)
+            .collect::<Vec<_>>();
+        let query = c.db.dialect(
+            "SELECT oid,size FROM lfs_objects WHERE repo=? AND oid IN (SELECT value FROM json_each(?))",
+            "SELECT oid,size FROM lfs_objects WHERE repo=? AND oid IN (SELECT jsonb_array_elements_text(?::jsonb))",
+        );
+        let stored: HashMap<String, i64> = c.db
+            .rows(query, params![r.id,encode(&ids)?], |row| Ok((row.get(0)?,row.get(1)?)))?
+            .into_iter()
+            .collect();
+        let payload = format!("{}.{}.{}", now() + TICKET_LIFETIME, c.token, r.id);
+        let mut items = Vec::with_capacity(objects.len());
+        for object in objects {
+            let action = match (stored.get(&object.oid), op) {
+                _ if !valid(&object.oid) || object.size < 0 => Action::Invalid,
+                (Some(&n), _) if n != object.size => Action::Invalid,
+                (Some(_), Operation::Upload) => Action::Present,
+                (None, Operation::Download) => Action::Missing,
+                _ => {
+                    let length = matches!(op, Operation::Upload).then_some(object.size);
+                    let input = signature_input(&payload, &repo, &object.oid, length);
+                    let tag = hmac::sign(&key, input.as_bytes());
+                    Action::Transfer(format!("{payload}.{}", hex::encode(tag.as_ref())))
+                }
+            };
+            items.push((object, action));
+        }
+        Ok(items)
+    }).await
+}
+
+fn space(c: &Ctx, r: &Repository, object: &Object) -> R<()> {
+    ensure!(
+        valid(&object.oid) && object.size >= 0,
+        bad("invalid LFS object")
+    );
+    if let Some(n) = size(c.db, &r.id, &object.oid)? {
+        ensure!(n == object.size, bad("LFS size mismatch"));
+        return Ok(());
+    }
+    let file = path(&git::path(c, r), &object.oid)?;
+    // 若上一次落盘后事务未提交，已落盘的同名文件已计入占用。
+    let previous = match fs::symlink_metadata(file) {
+        Ok(meta) if meta.is_file() => i64::try_from(meta.len())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        _ => return Err(blocked("unexpected LFS object path")),
+    };
+    ensure!(
+        object.size <= r.quota - (maintenance::usage(c, r)? - previous),
+        full()
+    );
+    Ok(())
+}
+
+/// 分块校验输入，只发布摘要和长度都正确的文件。
+///
+/// # Errors
+/// 无写权限、配额不足、流超时、校验或落盘失败时返回错误。
+pub async fn upload(
+    app: &App,
+    access: Access,
+    repo: String,
+    object: Object,
+    mut input: impl AsyncRead + Unpin,
+) -> Result<(), Status> {
+    let _permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| Status::unavailable("streams busy"))?;
+    let check = object.clone();
+    let id = app
+        .run(access.digest.clone(), move |c| {
+            let r = authorize(c, access.login, &repo, Operation::Upload)?;
+            crate::security::space(c.root, object.size.max(0) as u64)?;
+            space(c, &r, &check)?;
+            Ok(r.id)
+        })
+        .await?;
+    let tmp = tempfile::NamedTempFile::new_in(app.root.join("tmp")).map_err(|_| full())?;
+    let mut file = tokio::fs::File::from_std(tmp.reopen().map_err(|_| full())?);
+    let mut remaining = object.size;
+    let mut sha = Sha256::new();
+    let mut buf = vec![0; 65536];
+    let mut checked = Instant::now();
+    loop {
+        let n = timeout(Duration::from_secs(30), input.read(&mut buf))
+            .await
+            .map_err(|_| Status::deadline_exceeded("upload inactive"))?
+            .map_err(|_| Status::invalid_argument("invalid LFS body"))?;
+        if n == 0 {
+            break;
+        }
+        if checked.elapsed() >= Duration::from_secs(2) {
+            let key = id.clone();
+            app.run(access.digest.clone(), move |c| c.repo(&key, 3))
+                .await?;
+            checked = Instant::now();
+        }
+        remaining -= n as i64;
+        if remaining < 0 {
+            return Err(Status::invalid_argument("LFS size mismatch"));
+        }
+        sha.update(&buf[..n]);
+        file.write_all(&buf[..n]).await.map_err(|_| full())?;
+    }
+    if remaining != 0 || hex::encode(sha.finalize()) != object.oid {
+        return Err(Status::invalid_argument("LFS digest or size mismatch"));
+    }
+    file.flush().await.map_err(|_| full())?;
+    file.sync_all().await.map_err(|_| full())?;
+    drop(file);
+    app.run(access.digest, move |c| {
+        let r = c.repo(&id, 3)?;
+        c.writable(&id)?;
+        space(c, &r, &object)?;
+        let object_path = path(&git::path(c, &r), &object.oid)?;
+        let dir = object_path.parent().ok_or_else(absent)?;
+        fs::create_dir_all(dir)?;
+        // 同一摘要上传可重试。写事务内同名替换的是相同内容，也可修复损坏副本。
+        tmp.persist(&object_path)?;
+        fs::File::open(dir)?.sync_all()?;
+        let inserted = c.db.execute(
+            "INSERT INTO lfs_objects(repo,oid,size) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+            params![id, object.oid, object.size],
+        )?;
+        if inserted == 1 {
+            c.event(&id, "lfs.upload", &object.oid, 0)?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// 返回内容长度和有背压的对象流，传输中定期复核读权限。
+///
+/// # Errors
+/// 认证失败、对象不存在、数据损坏或达到流上限时返回错误。
+pub async fn download(
+    app: &App,
+    access: Access,
+    repo: String,
+    oid: String,
+) -> Result<(i64, Stream<Vec<u8>>), Status> {
+    let permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| Status::unavailable("streams busy"))?;
+    let (id, length, source) = app
+        .run(access.digest.clone(), move |c| {
+            let r = authorize(c, access.login, &repo, Operation::Download)?;
+            let file = path(&git::path(c, &r), &oid)?;
+            let n = size(c.db, &r.id, &oid)?.ok_or_else(absent)?;
+            let meta = fs::symlink_metadata(&file)?;
+            ensure!(
+                meta.is_file() && meta.len() == n as u64,
+                blocked("LFS file damaged")
+            );
+            Ok((r.id, n, fs::File::open(file)?))
+        })
+        .await?;
+    let app = app.clone();
+    let stream = transport::pipe(move |tx| async move {
+        let _permit = permit;
+        let mut file = tokio::fs::File::from_std(source);
+        let mut checked = Instant::now();
+        loop {
+            let mut chunk = vec![0; 65536];
+            let n = file.read(&mut chunk).await?;
+            if n == 0 {
+                break;
+            }
+            if checked.elapsed() >= Duration::from_secs(2) {
+                transport::guard(&app, &access.digest, &id).await?;
+                checked = Instant::now();
+            }
+            chunk.truncate(n);
+            if timeout(Duration::from_secs(30), tx.send(Ok(chunk)))
+                .await?
+                .is_err()
+            {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .into_inner();
+    Ok((length, stream))
+}
+
+fn pointer(bytes: &[u8]) -> Option<(&str, i64)> {
+    let mut lines = std::str::from_utf8(bytes).ok()?.lines();
+    if lines.next()? != "version https://git-lfs.github.com/spec/v1" {
+        return None;
+    }
+    let oid = lines
+        .find(|v| !v.starts_with("ext-"))?
+        .strip_prefix("oid sha256:")?;
+    let length = lines.next()?.strip_prefix("size ")?.parse().ok()?;
+    (valid(oid) && length >= 0 && lines.next().is_none()).then_some((oid, length))
+}
+
+// 只传播本次复制的可达指针，避免模板和跨仓评审暴露源仓其他分支的附件。
+pub(crate) fn copy(
+    c: &Ctx,
+    source: &Repository,
+    target: &Repository,
+    src: &git2::Odb<'_>,
+    objects: &std::collections::HashSet<git2::Oid>,
+    mut budget: i64,
+) -> R<()> {
+    let mut files = HashMap::new();
+    for &id in objects {
+        let (n, kind) = src.read_header(id)?;
+        if n > 1024 || kind != git2::ObjectType::Blob {
+            continue;
+        }
+        let obj = src.read(id)?;
+        let Some((oid, length)) = pointer(obj.data()) else {
+            continue;
+        };
+        if files.contains_key(oid) || size(c.db, &target.id, oid)?.is_some() {
+            continue;
+        }
+        if size(c.db, &source.id, oid)? != Some(length) {
+            continue;
+        }
+        budget = budget.checked_sub(length).ok_or_else(full)?;
+        ensure!(budget >= 0, full());
+        files.insert(oid.to_owned(), length);
+    }
+    for (oid, n) in files {
+        let from = path(&git::path(c, source), &oid)?;
+        let to = path(&git::path(c, target), &oid)?;
+        let dir = to.parent().ok_or_else(absent)?;
+        fs::create_dir_all(dir)?;
+        let tmp = tempfile::NamedTempFile::new_in(c.root.join("tmp"))?;
+        ensure!(
+            fs::copy(&from, tmp.path())? == n as u64 && maintenance::digest(tmp.path())? == oid,
+            blocked("LFS file damaged")
+        );
+        tmp.as_file().sync_all()?;
+        tmp.persist(to.as_path())?;
+        fs::File::open(dir)?.sync_all()?;
+        c.db.execute(
+            "INSERT INTO lfs_objects(repo,oid,size) VALUES(?,?,?)",
+            params![target.id, oid, n],
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn verify(db: &Connection, repo: &str, dir: &Path) -> R<()> {
+    for (oid, n) in db.rows(
+        "SELECT oid,size FROM lfs_objects WHERE repo=?",
+        [&repo],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+    )? {
+        let file = path(dir, &oid)?;
+        let meta = fs::symlink_metadata(&file)?;
+        ensure!(
+            meta.is_file() && meta.len() == n as u64 && maintenance::digest(&file)? == oid,
+            "{repo}: LFS object {oid} damaged"
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn gc(db: &Connection, repo: &str, dir: &Path) -> R<()> {
+    let root = dir.join("lfs/objects");
+    if !root.try_exists()? {
+        return Ok(());
+    }
+    ensure!(
+        fs::symlink_metadata(dir.join("lfs"))?.is_dir() && fs::symlink_metadata(&root)?.is_dir(),
+        "unexpected LFS directory"
+    );
+    for prefix in fs::read_dir(root)? {
+        let prefix = prefix?;
+        if !prefix.file_type()?.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(prefix.path())? {
+            let entry = entry?;
+            let oid = entry.file_name();
+            if entry.file_type()?.is_file()
+                && let Some(oid) = oid.to_str()
+                && valid(oid)
+                && path(dir, oid)? == entry.path()
+                && size(db, repo, oid)?.is_none()
+            {
+                fs::remove_file(entry.path())?;
+            }
+        }
+    }
+    Ok(())
+}

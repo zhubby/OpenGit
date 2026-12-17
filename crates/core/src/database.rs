@@ -1,0 +1,324 @@
+// [INPUT]: 本地 SQLite 或 TLS PostgreSQL 连接与参数化查询
+// [OUTPUT]: 共享事务、类型绑定、行解码和后端选择
+// [POS]: 只在阻塞工作线程执行，两个引擎共用领域授权
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use anyhow::{Context, Result, ensure};
+use std::{fs, ops::Deref, path::Path, time::Duration};
+use tokio::runtime::Runtime;
+use tokio_postgres::{
+    Client, Config,
+    config::SslMode,
+    types::{FromSqlOwned, ToSql, Type},
+};
+use tokio_postgres_rustls::MakeRustlsConnect;
+
+pub(crate) trait Bind: rusqlite::ToSql + ToSql + Sync {
+    fn kind(&self) -> Type;
+}
+impl Bind for String {
+    fn kind(&self) -> Type {
+        Type::TEXT
+    }
+}
+impl Bind for &str {
+    fn kind(&self) -> Type {
+        Type::TEXT
+    }
+}
+impl Bind for Vec<u8> {
+    fn kind(&self) -> Type {
+        Type::BYTEA
+    }
+}
+impl Bind for i64 {
+    fn kind(&self) -> Type {
+        Type::INT8
+    }
+}
+impl Bind for bool {
+    fn kind(&self) -> Type {
+        Type::BOOL
+    }
+}
+impl<T: Bind> Bind for &T {
+    fn kind(&self) -> Type {
+        (*self).kind()
+    }
+}
+
+macro_rules! params {
+    ($($x:expr),* $(,)?) => {[$(&$x as &dyn $crate::database::Bind),*]};
+}
+pub(crate) use params;
+
+pub(crate) enum Row<'a> {
+    Local(&'a rusqlite::Row<'a>),
+    Server(&'a tokio_postgres::Row),
+}
+impl Row<'_> {
+    pub(crate) fn get<I: TryInto<usize>, T: rusqlite::types::FromSql + FromSqlOwned>(
+        &self,
+        index: I,
+    ) -> Result<T> {
+        let n = index.try_into().ok().context("column index")?;
+        Ok(match self {
+            Self::Local(r) => r.get(n)?,
+            Self::Server(r) => r.try_get(n)?,
+        })
+    }
+}
+
+pub(crate) trait OptionalExtension<T> {
+    fn optional(self) -> Result<Option<T>>;
+}
+impl<T> OptionalExtension<T> for Result<T> {
+    fn optional(self) -> Result<Option<T>> {
+        match self {
+            Ok(v) => Ok(Some(v)),
+            Err(e)
+                if matches!(
+                    e.downcast_ref::<rusqlite::Error>(),
+                    Some(rusqlite::Error::QueryReturnedNoRows)
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+pub(crate) struct Postgres {
+    client: Client,
+    runtime: Runtime,
+}
+impl Postgres {
+    fn open(url: &str) -> Result<Self> {
+        let mut config = url
+            .parse::<Config>()
+            .map_err(|_| anyhow::anyhow!("invalid OPENGIT_DATABASE_URL"))?;
+        ensure!(
+            config.get_dbname().is_some(),
+            "a dedicated PostgreSQL database is required"
+        );
+        if config.get_ssl_mode() != SslMode::Disable {
+            config.ssl_mode(SslMode::Require);
+        }
+        config.connect_timeout(Duration::from_secs(8));
+        let mut roots = rustls::RootCertStore::empty();
+        if let Some(file) = crate::config("DATABASE_CA") {
+            use rustls::pki_types::{CertificateDer, pem::PemObject};
+            for cert in CertificateDer::pem_file_iter(file)? {
+                roots.add(cert?)?;
+            }
+        } else if config.get_ssl_mode() != SslMode::Disable {
+            roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+        }
+        let tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let (client, connection) = runtime.block_on(config.connect(MakeRustlsConnect::new(tls)))?;
+        runtime.spawn(connection);
+        runtime.block_on(client.batch_execute(
+            "SET search_path TO public; SET lock_timeout='5s'; SET statement_timeout='60s'",
+        ))?;
+        Ok(Self { runtime, client })
+    }
+    fn prepare(&self, sql: &str, params: &[&dyn Bind]) -> Result<tokio_postgres::Statement> {
+        // 领域查询只使用 ? 和 ?N 占位符，参数值从不拼接进 SQL。
+        let mut query = String::with_capacity(sql.len());
+        let mut chars = sql.chars().peekable();
+        let mut n = 0;
+        while let Some(c) = chars.next() {
+            if c != '?' {
+                query.push(c);
+                continue;
+            }
+            query.push('$');
+            if !chars.peek().is_some_and(char::is_ascii_digit) {
+                n += 1;
+                query.push_str(&n.to_string());
+            }
+        }
+        let types: Vec<_> = params.iter().map(|p| p.kind()).collect();
+        Ok(self
+            .runtime
+            .block_on(self.client.prepare_typed(&query, &types))?)
+    }
+}
+
+pub(crate) enum Connection {
+    Local(rusqlite::Connection),
+    Server(Box<Postgres>),
+}
+pub(crate) fn postgres_url() -> Result<Option<String>> {
+    let url = match (
+        crate::config("DATABASE_URL"),
+        crate::config("DATABASE_URL_FILE"),
+    ) {
+        (Some(url), None) => Some(
+            url.into_string()
+                .map_err(|_| anyhow::anyhow!("invalid database URL"))?,
+        ),
+        (None, Some(path)) => Some(fs::read_to_string(path)?.trim().to_owned()),
+        (None, None) => None,
+        _ => anyhow::bail!("set only one database URL source"),
+    };
+    match crate::config("DATABASE")
+        .as_deref()
+        .map(|s| s.to_string_lossy())
+        .as_deref()
+    {
+        Some("postgres") if url.is_none() => anyhow::bail!("PostgreSQL connection required"),
+        Some("sqlite") if url.is_some() => anyhow::bail!("SQLite cannot use a PostgreSQL URL"),
+        None | Some("postgres" | "sqlite") => (),
+        _ => anyhow::bail!("expected OPENGIT_DATABASE=sqlite or postgres"),
+    }
+    Ok(url)
+}
+pub(crate) fn connect(root: &Path) -> Result<Connection> {
+    if let Some(url) = postgres_url()? {
+        ensure!(
+            !root.join("meta.db").try_exists()?,
+            "SQLite volume configured as PostgreSQL"
+        );
+        let db = Connection::Server(Box::new(Postgres::open(&url)?));
+        let marker = root.join("postgres.id");
+        if marker.try_exists()? {
+            ensure!(
+                fs::read_to_string(marker)? == crate::store::setting(&db, "volume")?,
+                "database and data volume mismatch"
+            );
+        }
+        return Ok(db);
+    }
+    ensure!(
+        !root.join("postgres.id").try_exists()?,
+        "PostgreSQL volume configured as SQLite"
+    );
+    Connection::local(root)
+}
+impl Connection {
+    pub(crate) fn local(root: &Path) -> Result<Self> {
+        let db = rusqlite::Connection::open(root.join("meta.db"))?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
+        Ok(Self::Local(db))
+    }
+    pub(crate) fn postgres(&self) -> bool {
+        matches!(self, Self::Server(_))
+    }
+    pub(crate) fn dialect<'a>(&self, sqlite: &'a str, postgres: &'a str) -> &'a str {
+        if self.postgres() { postgres } else { sqlite }
+    }
+    pub(crate) fn execute_batch(&self, sql: &str) -> Result<()> {
+        match self {
+            Self::Local(db) => db.execute_batch(sql)?,
+            Self::Server(p) => p.runtime.block_on(p.client.batch_execute(sql))?,
+        }
+        Ok(())
+    }
+    pub(crate) fn execute<const N: usize>(&self, sql: &str, args: [&dyn Bind; N]) -> Result<usize> {
+        match self {
+            Self::Local(db) => Ok(db.execute(
+                sql,
+                rusqlite::params_from_iter(args.iter().map(|p| *p as &dyn rusqlite::ToSql)),
+            )?),
+            Self::Server(p) => {
+                let stmt = p.prepare(sql, &args)?;
+                Ok(usize::try_from(p.runtime.block_on(p.client.execute(
+                    &stmt,
+                    &args.map(|p| p as &(dyn ToSql + Sync)),
+                ))?)?)
+            }
+        }
+    }
+    pub(crate) fn rows<T, const N: usize>(
+        &self,
+        sql: &str,
+        args: [&dyn Bind; N],
+        mut f: impl FnMut(&Row<'_>) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        let mut values = Vec::new();
+        match self {
+            Self::Local(db) => {
+                let mut stmt = db.prepare(sql)?;
+                let mut rows = stmt.query(rusqlite::params_from_iter(
+                    args.iter().map(|p| *p as &dyn rusqlite::ToSql),
+                ))?;
+                while let Some(row) = rows.next()? {
+                    values.push(f(&Row::Local(row))?);
+                }
+            }
+            Self::Server(p) => {
+                let stmt = p.prepare(sql, &args)?;
+                for row in p.runtime.block_on(
+                    p.client
+                        .query(&stmt, &args.map(|p| p as &(dyn ToSql + Sync))),
+                )? {
+                    values.push(f(&Row::Server(&row))?);
+                }
+            }
+        }
+        Ok(values)
+    }
+    pub(crate) fn query_row<T, const N: usize>(
+        &self,
+        sql: &str,
+        args: [&dyn Bind; N],
+        f: impl FnMut(&Row<'_>) -> Result<T>,
+    ) -> Result<T> {
+        self.rows(sql, args, f)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| rusqlite::Error::QueryReturnedNoRows.into())
+    }
+    pub(crate) fn transaction(&mut self) -> Result<Transaction<'_>> {
+        self.begin(Mode::Write)
+    }
+    pub(crate) fn begin(&mut self, mode: Mode) -> Result<Transaction<'_>> {
+        self.execute_batch(match mode {
+            Mode::Read => self.dialect("BEGIN", "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"),
+            Mode::Write => self.dialect(
+                "BEGIN IMMEDIATE",
+                "BEGIN; SELECT pg_advisory_xact_lock(1330071892)",
+            ),
+        })?;
+        Ok(Transaction {
+            db: self,
+            done: false,
+        })
+    }
+}
+pub(crate) enum Mode {
+    Read,
+    Write,
+}
+pub(crate) struct Transaction<'db> {
+    db: &'db Connection,
+    done: bool,
+}
+impl Deref for Transaction<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        self.db
+    }
+}
+impl Transaction<'_> {
+    pub(crate) fn commit(mut self) -> Result<()> {
+        self.db.execute_batch("COMMIT")?;
+        self.done = true;
+        Ok(())
+    }
+}
+impl Drop for Transaction<'_> {
+    fn drop(&mut self) {
+        if !self.done {
+            let _ = self.db.execute_batch("ROLLBACK");
+        }
+    }
+}

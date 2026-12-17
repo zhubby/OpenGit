@@ -1,0 +1,45 @@
+#!/bin/sh
+# [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
+# [OUTPUT]: 独立数据库上的托管回归、双向恢复和凭证失效验证
+# [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+set -eu
+PATH="$(pg_config --bindir):$PATH"
+work=$(mktemp -d /tmp/og-pg.XXXXXXXX)
+cleanup() {
+    pg_ctl -D "$work/data" -m fast -w stop >/dev/null || return 1
+    rm -rf "$work"
+}
+unset PGDATABASE PGUSER PGPORT PGSERVICE PGPASSWORD OPENGIT_DATABASE_URL_FILE OPENGIT_DATABASE_CA
+export PGHOST="$work"
+initdb -D "$work/data" --encoding=UTF8 --locale=C --auth-local=trust --auth-host=reject > "$work/init.log"
+pg_ctl -D "$work/data" -o "-k $work -c listen_addresses=''" -l "$work/log" -w start
+trap cleanup EXIT
+number=0
+for case_name in team_release_restore from_sqlite to_sqlite actual_git \
+    failures::stream_and_snapshot failures::privileges_and_lifecycle \
+    failures::stale_approvals_conflict_and_replay hosting::reject_lost_refs_and_mismatched_release \
+    hosting::data_directory_is_portable_and_bound_to_engine hosting::fork_snapshot_batch_and_ref_recovery \
+    hosting::empty_default_and_mr_history embedded::embedded_lifecycle native::native_git_interoperability \
+    policy::deploy_key_is_scoped_and_revoked policy::merge_uses_checked_preview_and_base_owners \
+    policy::org_defaults_and_nested_grants policy::signed_rules_check_history_and_tags \
+    lfs::lfs_integrity_and_grants
+do
+    number=$((number+1))
+    db="og$number"
+    createdb "$db"
+    createdb "${db}restore"
+    export OPENGIT_DATABASE=postgres
+    export OPENGIT_DATABASE_URL="host=$work dbname=$db sslmode=disable"
+    export OPENGIT_TEST_RESTORE_URL="host=$work dbname=${db}restore sslmode=disable"
+    case "$case_name" in
+        from_sqlite) export OPENGIT_DATABASE=sqlite; unset OPENGIT_DATABASE_URL; case_name=team_release_restore ;;
+        to_sqlite) export OPENGIT_TEST_RESTORE_URL=""; case_name=team_release_restore ;;
+    esac
+    cargo test --locked "$@" --test journeys "$case_name" -- --exact > "$work/test.log" 2>&1 || {
+        cat "$work/test.log"; tail -15 "$work/log"; exit 1
+    }
+    grep -F '1 passed' "$work/test.log" || { cat "$work/test.log"; exit 1; }
+    echo "$case_name passed ($number)"
+done

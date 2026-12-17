@@ -1,35 +1,130 @@
 #!/bin/sh
-# [INPUT]: 同次构建的本地镜像、Compose 和 Helm
-# [OUTPUT]: 双阶段激活、重建、持久卷和 Chart 渲染检查
-# [POS]: 只操作随机项目名的临时卷，不访问 Kubernetes 集群
+# [INPUT]: 本地 OpenGit 镜像、Compose、Helm、jq 和可选的 PostgreSQL 镜像
+# [OUTPUT]: 两种部署的挂载检查、首次激活、重建及持久化校验
+# [POS]: 使用随机命名的临时项目和本地凭据，不访问 Kubernetes 集群
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 set -eu
+umask 077
 export OPENGIT_IMAGE="${1:?provide local image}"
-chart=deploy/helm/opengit
-helm lint --strict "$chart"
-helm template ci "$chart" --set bootstrap.existingSecret=ci-bootstrap >/dev/null
-helm template ci "$chart" --set persistence.existingClaim=ci-data >/dev/null
-tmp=$(mktemp -d)
-project="og-$(openssl rand -hex 10)"
-export OPENGIT_SECRETS_DIR="$tmp/secrets"
+export OPENGIT_VOLUME=data
 export OPENGIT_BIND=127.0.0.1 OPENGIT_GRPC_PORT=0 OPENGIT_HTTPS_PORT=0 OPENGIT_SSH_PORT=0 OPENGIT_TLS_HOST=localhost
+tmp=$(mktemp -d)
+export OPENGIT_SECRETS_DIR="$tmp/secrets"
+project="og-$(openssl rand -hex 10)"
+chart=deploy/helm/opengit
+mode=sqlite
 compose() {
-    docker compose -p "$project" -f deploy/compose.yaml "$@"
+    if [ "$mode" = postgres ]; then
+        docker compose -p "$project" -f deploy/compose.yaml -f deploy/compose.postgres.yaml -f "$tmp/db.yaml" "$@"
+    else
+        docker compose -p "$project" -f deploy/compose.yaml "$@"
+    fi
 }
 cleanup() {
     compose down --volumes
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+helm lint --strict "$chart"
+helm template ci "$chart" > "$tmp/sqlite.yaml"
+grep -F 'value: "sqlite"' "$tmp/sqlite.yaml"
+if grep -F 'OPENGIT_DATABASE_URL' "$tmp/sqlite.yaml"; then exit 1; fi
+helm template ci "$chart" --set database.mode=postgres --set database.existingSecret=ci-db \
+    --set bootstrap.existingSecret=ci-bootstrap --set persistence.existingClaim=ci-data > "$tmp/postgres.yaml"
+for value in 'value: "postgres"' /database/database.url /database/ca.crt ci-db ci-bootstrap ci-data; do
+    grep -Fq "$value" "$tmp/postgres.yaml"
+done
+if helm template ci "$chart" --set database.mode=other >/dev/null 2>&1 ||
+   helm template ci "$chart" --set database.mode=postgres --set-string database.existingSecret= >/dev/null 2>&1; then
+    echo 'Helm accepted an invalid database configuration' >&2
+    exit 1
+fi
+compose -f deploy/compose.postgres.yaml -f deploy/compose.init.yaml config --format json > "$tmp/init.json"
+jq -e '.services.opengit |
+    .environment.OPENGIT_DATABASE == "postgres" and
+    .environment.OPENGIT_DATABASE_URL == null and
+    .environment.OPENGIT_DATABASE_URL_FILE == "/run/secrets/database" and
+    (.secrets | map(.source) | sort == ["bootstrap","ca","cert","database","database-ca","key"])' "$tmp/init.json"
+OPENGIT_VOLUME="$tmp/volume" docker compose -f deploy/compose.yaml config --format json > "$tmp/bind.json"
+jq -e '.services.opengit | .environment.OPENGIT_DATABASE == "sqlite" and
+    .environment.OPENGIT_DATABASE_URL_FILE == null and .environment.OPENGIT_DATA == "/var/lib/opengit/data" and
+    .volumes[0].type == "bind" and .volumes[0].target == "/var/lib/opengit"' "$tmp/bind.json"
+
+exercise() {
+    compose -f deploy/compose.init.yaml up --wait --wait-timeout 90
+    compose exec -T opengit og auth activate alice --host localhost:50051 < "$OPENGIT_SECRETS_DIR/bootstrap"
+    compose exec -T opengit og repo create demo --add-readme
+    compose exec -T opengit sha256sum /var/lib/opengit/data/ssh_host_ed25519_key > "$tmp/host"
+    compose up --wait --wait-timeout 90
+    compose exec -T opengit test ! -e /run/secrets/bootstrap
+    compose exec -T opengit sha256sum /var/lib/opengit/data/ssh_host_ed25519_key > "$tmp/after"
+    cmp "$tmp/host" "$tmp/after"
+    compose exec -T opengit og health --host localhost:50051 --json > "$tmp/health.json"
+    jq -e --arg mode "$mode" '.ready and .database == $mode and .schema_version > 0' "$tmp/health.json"
+    compose exec -T opengit test -d /var/lib/opengit/data/repos
+    if [ "$mode" = postgres ]; then
+        compose exec -T opengit test -s /var/lib/opengit/data/postgres.id
+        compose exec -T opengit test ! -e /var/lib/opengit/data/meta.db
+        compose exec -T db psql -U postgres -Atc 'SELECT count(*) FROM repos' > "$tmp/count"
+        grep -qx 1 "$tmp/count"
+    else
+        compose exec -T opengit test -s /var/lib/opengit/data/meta.db
+        compose exec -T opengit test ! -e /var/lib/opengit/data/postgres.id
+    fi
+    compose stop opengit
+    compose run --no-deps --rm opengit migrate
+    compose run --no-deps --rm opengit verify
+}
+
 sh deploy/init-local.sh "$OPENGIT_SECRETS_DIR"
-compose -f deploy/compose.init.yaml up --wait --wait-timeout 90
-compose exec -T opengit og auth activate alice --host localhost:50051 < "$OPENGIT_SECRETS_DIR/bootstrap"
-compose exec -T opengit og repo create demo --add-readme
-compose exec -T opengit sha256sum /var/lib/opengit/data/ssh_host_ed25519_key > "$tmp/host"
-compose up --wait --wait-timeout 90
-compose exec -T opengit test ! -e /run/secrets/bootstrap
-compose exec -T opengit sha256sum /var/lib/opengit/data/ssh_host_ed25519_key > "$tmp/after"
-cmp "$tmp/host" "$tmp/after"
-compose stop
-compose run --no-deps --rm opengit verify
+exercise
+if [ -z "${2:-}" ]; then exit 0; fi
+compose down --volumes
+
+# 使用独立的测试 CA 和 DNS 名，确保服务验证数据库证书。数据库端口只在项目网络内开放。
+export OPENGIT_TEST_POSTGRES_IMAGE="$2"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -keyout "$tmp/ca.key" -out "$OPENGIT_SECRETS_DIR/database-ca.crt" -days 1 \
+    -subj '/CN=test database CA' -addext 'basicConstraints=critical,CA:TRUE'
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -keyout "$tmp/db.key" -out "$tmp/db.csr" -subj '/CN=db'
+printf '%s\n' 'subjectAltName=DNS:db' 'extendedKeyUsage=serverAuth' > "$tmp/extensions"
+openssl x509 -req -in "$tmp/db.csr" -CA "$OPENGIT_SECRETS_DIR/database-ca.crt" \
+    -CAkey "$tmp/ca.key" -set_serial 1 -days 1 -extfile "$tmp/extensions" -out "$tmp/db.crt"
+openssl rand -hex 32 > "$tmp/password"
+printf 'postgresql://postgres:%s@db/postgres?sslmode=require\n' "$(cat "$tmp/password")" > "$OPENGIT_SECRETS_DIR/database.url"
+chmod 0444 "$tmp/password" "$tmp/db.crt" "$OPENGIT_SECRETS_DIR"/database*
+cat > "$tmp/db.yaml" <<'YAML'
+services:
+  opengit:
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: "${OPENGIT_TEST_POSTGRES_IMAGE}"
+    pull_policy: never
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-password
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        cp /run/secrets/pg-key /tmp/db.key
+        chmod 0600 /tmp/db.key
+        chown postgres /tmp/db.key
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_key_file=/tmp/db.key -c ssl_cert_file=/run/secrets/pg-cert
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+    secrets: [pg-key, pg-cert, pg-password]
+secrets:
+  pg-key:
+    file: "${OPENGIT_SECRETS_DIR}/../db.key"
+  pg-cert:
+    file: "${OPENGIT_SECRETS_DIR}/../db.crt"
+  pg-password:
+    file: "${OPENGIT_SECRETS_DIR}/../password"
+YAML
+mode=postgres
+exercise

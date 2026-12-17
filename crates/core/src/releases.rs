@@ -50,6 +50,12 @@ fn save(c: &Ctx, mut x: Release, create: bool) -> R<Release> {
         let dir = git::path(c, &r);
         if git::current_oid(&dir, &key)? != git::ZERO {
             x.oid = git::resolve(&dir, &key)?;
+            if !x.target.is_empty() {
+                ensure!(
+                    git::resolve(&dir, &x.target)? == x.oid,
+                    blocked("release target differs from tag")
+                );
+            }
         } else {
             x.oid = git::resolve(&dir, &x.target)?;
             git::update(
@@ -68,7 +74,7 @@ fn save(c: &Ctx, mut x: Release, create: bool) -> R<Release> {
     }
     x.version += 1;
     c.db.execute(
-        "INSERT INTO releases VALUES(?,?,?) ON CONFLICT(repo,tag) DO UPDATE SET body=excluded.body",
+        "INSERT INTO releases(repo,tag,body) VALUES(?,?,?) ON CONFLICT(repo,tag) DO UPDATE SET body=excluded.body",
         params![x.repo, x.tag, encode(&x)?],
     )?;
     if !x.draft {
@@ -98,7 +104,7 @@ pub fn list_releases(c: &Ctx, x: Repo) -> R<Releases> {
     Ok(Releases {
         releases: jsons(
             c.db,
-            "SELECT body FROM releases WHERE repo=? AND (? OR NOT json_extract(body,'$.draft')) ORDER BY json_extract(body,'$.published') DESC,rowid DESC",
+            c.db.dialect("SELECT body FROM releases WHERE repo=? AND (? OR NOT json_extract(body,'$.draft')) ORDER BY json_extract(body,'$.published') DESC,rowid DESC","SELECT body FROM releases WHERE repo=? AND (? OR NOT (body::jsonb->>'draft')::boolean) ORDER BY (body::jsonb->>'published')::bigint DESC,rowid DESC"),
             params![r.id, r.role >= 4],
         )?,
     })
@@ -157,6 +163,7 @@ pub async fn upload(
 ) -> Result<Response<Asset>, Status> {
     let digest = bearer(&req)?;
     app.run(digest.clone(), |c| {
+        c.require("releases:write")?;
         ensure!(c.cap >= 4, denied());
         Ok(())
     })
@@ -173,6 +180,7 @@ pub async fn upload(
         .filter(|f| f.data.is_empty())
         .and_then(|f| f.meta)
         .ok_or_else(|| Status::invalid_argument("metadata first"))?;
+    crate::security::space(&app.root, x.size.max(0) as u64).map_err(status)?;
     let check = x.clone();
     x.repo = app.run(digest.clone(), move |c| allowed(c, &check)).await?;
     x.id = id();
@@ -211,7 +219,7 @@ pub async fn upload(
     app.run(digest, move |c| {
         allowed(c, &x)?;
         c.db.execute(
-            "INSERT INTO assets VALUES(?,?,?,?,?)",
+            "INSERT INTO assets(id,repo,tag,name,body) VALUES(?,?,?,?,?)",
             params![x.id, x.repo, x.tag, x.name, encode(&x)?],
         )?;
         tmp.persist_noclobber(c.root.join("blobs").join(&x.id))?;
@@ -233,6 +241,7 @@ pub async fn download(
     let x = req.into_inner();
     let a: Asset = app
         .run(digest.clone(), move |c| {
+            c.require("releases:read")?;
             let r = c.repo(&x.repo, 1)?;
             load(c, &r, &x.tag)?;
             Ok(decode(&c.db.query_row(

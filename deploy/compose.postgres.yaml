@@ -1,0 +1,18 @@
+# [INPUT]: 独立 PostgreSQL 数据库的连接文件与证书
+# [OUTPUT]: 正式部署的数据库配置与应用卷
+# [POS]: 叠加在 compose.yaml 上，凭证只读挂载
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+services:
+  opengit:
+    environment:
+      OPENGIT_DATABASE: postgres
+      OPENGIT_DATABASE_URL_FILE: /run/secrets/database
+      OPENGIT_DATABASE_CA: /run/secrets/database-ca
+    secrets: [database, database-ca]
+
+secrets:
+  database:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/database.url"
+  database-ca:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/database-ca.crt"

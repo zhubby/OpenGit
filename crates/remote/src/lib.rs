@@ -96,6 +96,7 @@ pub async fn run() -> Result<()> {
     let mut client = OpenGitClient::new(server.connect().await?);
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     tx.send(Frame {
+        protocol_v2: !push,
         push,
         repo: repo.to_string(),
         ..Default::default()

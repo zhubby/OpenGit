@@ -38,7 +38,7 @@ jobs:
       - name: Prepare build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y protobuf-compiler openssh-client
+          sudo apt-get install -y protobuf-compiler openssh-client git-lfs postgresql
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
           rustc --version
           protoc --version
@@ -53,6 +53,8 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --release --locked --all-targets --all-features --target "$TARGET" -- -D warnings
           cargo test --workspace --release --locked --target "$TARGET"
+      - name: PostgreSQL and cross-engine restore
+        run: sh packaging/check-postgres.sh --release --target "$TARGET"
       - name: Build and verify offline bundle
         run: |
           cargo build --release --bins --locked --target "$TARGET"
@@ -128,7 +130,7 @@ jobs:
           cat > notes.md <<EOF
           OpenGit 使用 gRPC 提供管理接口。服务端内置 libgit2，无需安装 Git。客户端可使用 HTTPS、SSH 或 opengit:// 适配器。新增 og 命令，可操作仓库、Issue、MR 和 Release。
 
-          **请使用新的数据卷。** 只支持 OpenGit 数据格式。首次启动可通过 Secret 文件提供激活密钥。
+          单机可用 SQLite，正式部署使用 PostgreSQL。升级前备份现有 OpenGit 数据卷和元数据。首次启动可通过 Secret 文件提供激活密钥。
 
           - Linux AMD64 和 ARM64 镜像 \`$image:$version\`
           - 固定镜像摘要 \`$image@$digest\`

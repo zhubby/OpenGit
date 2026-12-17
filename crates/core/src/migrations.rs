@@ -1,0 +1,215 @@
+// [INPUT]: OGIT 基线、顺序 SQL 与数据卷身份
+// [OUTPUT]: 同一事务内的初始化、升级与历史摘要校验
+// [POS]: 启动、离线维护和恢复在业务写入之前调用
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::store::{Connection, Repository, ensure, hash, id, jsons, now, params, setting};
+use anyhow::{Context, Result};
+use std::{fs, path::Path};
+
+pub(crate) const STEPS: &[&str] = &[
+    include_str!("002.sql"),
+    include_str!("lfs.sql"),
+    include_str!("policy.sql"),
+    include_str!("collaboration.sql"),
+];
+pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
+fn baseline(db: &Connection) -> &'static str {
+    db.dialect(include_str!("schema.sql"), include_str!("postgres.sql"))
+}
+
+fn write_volume_marker(root: &Path, volume: &str) -> Result<()> {
+    let marker = root.join("postgres.id");
+    if marker.try_exists()? {
+        ensure!(
+            fs::read_to_string(&marker)? == volume,
+            "database and data volume mismatch"
+        );
+        return Ok(());
+    }
+    let temporary = root.join("postgres.id.tmp");
+    if temporary.try_exists()? {
+        ensure!(
+            fs::read_to_string(&temporary)? == volume,
+            "database and data volume mismatch"
+        );
+    } else {
+        let mut file = fs::File::create_new(&temporary)?;
+        use std::io::Write;
+        file.write_all(volume.as_bytes())?;
+        file.sync_all()?;
+    }
+    fs::rename(temporary, marker)?;
+    Ok(())
+}
+
+fn version(db: &Connection) -> Result<i64> {
+    if db.postgres() {
+        ensure!(
+            setting(db, "application")? == "OGIT",
+            "unsupported OpenGit database format"
+        );
+        return Ok(setting(db, "version")?.parse()?);
+    }
+    let app: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    ensure!(
+        app == i64::from(u32::from_be_bytes(*b"OGIT")),
+        "unsupported OpenGit database format"
+    );
+    db.query_row("PRAGMA user_version", [], |r| r.get(0))
+}
+
+fn backfill(root: &Path, db: &Connection) -> Result<()> {
+    for repo in jsons::<Repository, _>(db, "SELECT body FROM repos", [])? {
+        let dir = root.join("repos").join(&repo.id);
+        let bare = git2::Repository::open_bare(&dir)?;
+        let refs = opengit_git_storage::refs(&bare, false)?;
+        let c = crate::store::auth(db, root, "")?;
+        for item in
+            jsons::<crate::store::Item, _>(db, "SELECT body FROM items WHERE repo=?", [&repo.id])?
+        {
+            if item.kind != "mr" {
+                continue;
+            }
+            if let (Some(head), Some(base)) = (
+                refs.get(&format!("refs/heads/{}", item.head)),
+                refs.get(&format!("refs/heads/{}", item.base)),
+            ) {
+                match bare.merge_base(*head, *base) {
+                    Ok(_) => {
+                        crate::merge::record(&c, &repo, &item, head.to_string(), base.to_string())?
+                    }
+                    Err(e) if e.code() == git2::ErrorCode::NotFound => (),
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        }
+        let branch = format!("refs/heads/{}", repo.branch);
+        let initialized=refs.contains_key(&branch) || db.query_row(db.dialect("SELECT EXISTS(SELECT 1 FROM events WHERE repo=? AND action='push' AND detail ->> 'key'=?)","SELECT EXISTS(SELECT 1 FROM events WHERE repo=? AND action='push' AND detail::jsonb ->> 'key'=?)"),params![repo.id,branch],|row|row.get::<_,bool>(0))?;
+        if initialized {
+            db.execute(
+                "INSERT INTO settings VALUES(?,'1')",
+                [&format!("initialized/{}", repo.id)],
+            )?;
+        }
+    }
+    Ok(())
+}
+pub(crate) fn empty_postgres(db: &Connection) -> Result<()> {
+    let empty = db.query_row(
+        "SELECT NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace)",
+        [],
+        |r| r.get::<_, bool>(0),
+    )?;
+    ensure!(
+        empty,
+        "PostgreSQL requires an empty dedicated database for a new volume"
+    );
+    Ok(())
+}
+pub(crate) fn prepare(root: &Path, db: &mut Connection, secret: Option<String>) -> Result<()> {
+    let marker = root.join("postgres.id");
+    let marker_tmp = root.join("postgres.id.tmp");
+    let mut marker_after_commit = None;
+    if db.postgres() && secret.is_none() {
+        let volume = setting(db, "volume")?;
+        if marker.try_exists()? {
+            ensure!(
+                fs::read_to_string(&marker)? == volume,
+                "database and data volume mismatch"
+            );
+        } else if marker_tmp.try_exists()? {
+            ensure!(
+                fs::read_to_string(&marker_tmp)? == volume,
+                "database and data volume mismatch"
+            );
+            fs::rename(&marker_tmp, &marker)?;
+        } else {
+            marker_after_commit = Some(volume);
+        }
+    }
+    let tx = db.transaction()?;
+    let mut new_volume = None;
+    if let Some(secret) = secret {
+        if tx.postgres() {
+            empty_postgres(&tx)?;
+        }
+        tx.execute_batch(baseline(&tx))?;
+        tx.execute(
+            "INSERT INTO settings VALUES('epoch',?),('bootstrap',?)",
+            params![id(), secret],
+        )?;
+        if tx.postgres() {
+            let volume = id();
+            tx.execute(
+                "INSERT INTO settings VALUES('application','OGIT'),('version','1'),('volume',?)",
+                [&volume],
+            )?;
+            new_volume = Some(volume);
+        }
+    }
+    let old = version(&tx)?;
+    ensure!(
+        (1..=CURRENT).contains(&old),
+        "unsupported OpenGit database format {old}"
+    );
+    if old > 1 {
+        let history = tx.rows(
+            "SELECT version,checksum FROM schema_migrations ORDER BY version",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )?;
+        ensure!(history.len() as i64 == old, "incomplete migration history");
+        for (index, (number, checksum)) in history.into_iter().enumerate() {
+            let sql = if index == 0 {
+                baseline(&tx)
+            } else {
+                STEPS[index - 1]
+            };
+            ensure!(
+                number == index as i64 + 1 && checksum == hash(sql),
+                "migration {number} checksum mismatch"
+            );
+        }
+    }
+    for (idx, step) in STEPS.iter().enumerate() {
+        let next = idx as i64 + 2;
+        if next <= old {
+            continue;
+        }
+        tx.execute_batch(step)
+            .with_context(|| format!("migration {next}"))?;
+        if next == 2 {
+            tx.execute(
+                "INSERT INTO schema_migrations VALUES(1,?,?)",
+                params![hash(baseline(&tx)), now()],
+            )?;
+            backfill(root, &tx)?;
+        }
+        tx.execute(
+            "INSERT INTO schema_migrations VALUES(?,?,?)",
+            params![next, hash(step), now()],
+        )?;
+        if tx.postgres() {
+            tx.execute(
+                "UPDATE settings SET value=? WHERE key='version'",
+                [&next.to_string()],
+            )?;
+        } else {
+            tx.execute_batch(&format!("PRAGMA user_version={next}"))?;
+        }
+    }
+    ensure!(version(&tx)? == CURRENT, "schema version mismatch");
+    let volume = new_volume;
+    tx.commit()?;
+    if let Some(volume) = volume {
+        write_volume_marker(root, &volume)?;
+    }
+    if let Some(volume) = marker_after_commit {
+        write_volume_marker(root, &volume)?;
+    }
+    if !db.postgres() {
+        db.execute_batch("PRAGMA journal_mode=WAL")?;
+    }
+    Ok(())
+}

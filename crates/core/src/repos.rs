@@ -8,18 +8,42 @@ impl Ctx<'_> {
     pub fn lookup(&self, key: &str) -> R<Repository> {
         let (body, cursor): (String, i64) = self.db.query_row(
             "SELECT body,rowid FROM repos WHERE id=?1 OR owner||'/'||name=?1",
-            [key.to_ascii_lowercase()],
+            [&key.to_ascii_lowercase()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         let mut repo: Repository = decode(&body)?;
         repo.cursor = cursor;
         Ok(repo)
     }
+    pub(crate) fn git_repo(&self, key: &str, min: i64) -> R<Repository> {
+        if key.contains('/') {
+            let id: String = self.db.query_row(
+                "SELECT id FROM paths WHERE path=?",
+                [&key.to_ascii_lowercase()],
+                |r| r.get(0),
+            )?;
+            self.repo(&id, min)
+        } else {
+            self.repo(key, min)
+        }
+    }
     pub fn access(&self, r: &mut Repository) -> R<()> {
         r.role = 0;
         r.sources.clear();
         if !self.scope.is_empty() && self.scope != r.id {
             return Ok(());
+        }
+        if let Some(upstream) = crate::collaboration::upstream(self, &r.id)? {
+            let mut parent = self.lookup(&upstream)?;
+            let actor = Ctx {
+                user: self.user.clone(),
+                cap: 5,
+                ..auth(self.db, self.root, "")?
+            };
+            actor.access(&mut parent)?;
+            if parent.deleted > 0 || parent.role == 0 {
+                return Ok(());
+            }
         }
         if r.internal {
             r.role = 1;
@@ -29,15 +53,12 @@ impl Ctx<'_> {
             r.role = 5;
             r.sources.push("owner".into());
         }
-        for (team, role) in list(
-            self.db,
-            "SELECT team,role FROM grants g WHERE repo=?1 AND (login=?2 OR team<>'' AND team IN(SELECT team FROM members WHERE org=?3 AND login=?2))",
-            params![r.id, self.user, r.owner],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
-        )? {
+        for (team, role) in crate::teams::grants(self, r)? {
             r.role = r.role.max(role);
             r.sources.push(if team.is_empty() {
                 "direct".into()
+            } else if team == "org/default" {
+                team
             } else {
                 format!("team/{team}")
             });
@@ -69,6 +90,17 @@ fn save(c: &Ctx, mut r: Repository, event: &str) -> R<Repository> {
     Ok(r)
 }
 fn reserve(c: &Ctx, r: &Repository) -> R<()> {
+    let path = format!("{}/{}", r.owner, r.name);
+    if c.db
+        .query_row("SELECT id FROM paths WHERE path=?", [&path], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()?
+        .as_ref()
+        == Some(&r.id)
+    {
+        return Ok(());
+    }
     c.db.execute(
         "INSERT INTO paths VALUES(?,?)",
         params![format!("{}/{}", r.owner, r.name), r.id],
@@ -100,12 +132,15 @@ pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
     };
     git::reference(&format!("refs/heads/{}", r.branch))?;
     reserve(c, &r)?;
-    c.db.execute(
-        "INSERT INTO repos VALUES(?,?,?,?)",
+    r.cursor = c.db.query_row(
+        "INSERT INTO repos(id,owner,name,body) VALUES(?,?,?,?) RETURNING rowid",
         params![r.id, r.owner, r.name, "{}"],
+        |row| row.get(0),
     )?;
-    r.cursor = c.db.last_insert_rowid();
     git::init(c, &r, x.readme)?;
+    if x.readme {
+        git::mark_initialized(c, &r.id)?;
+    }
     save(c, r, "repository.created")
 }
 pub fn get_repository(c: &Ctx, x: Repo) -> R<Repository> {
@@ -113,21 +148,29 @@ pub fn get_repository(c: &Ctx, x: Repo) -> R<Repository> {
 }
 pub fn list_repositories(c: &Ctx, x: Page) -> R<Repositories> {
     let mut out = Repositories::default();
-    let mut stmt = c.db.prepare(
-        "SELECT rowid,body FROM repos WHERE rowid>? AND instr(owner||'/'||name,?)>0 ORDER BY rowid",
-    )?;
-    let mut rows = stmt.query(params![x.after, x.query.to_ascii_lowercase()])?;
-    while let Some(row) = rows.next()? {
-        let mut r: Repository = decode(&row.get::<_, String>(1)?)?;
-        r.cursor = row.get(0)?;
-        c.access(&mut r)?;
-        if (x.deleted && r.deleted > 0 && r.role == 5)
-            || (!x.deleted && r.deleted == 0 && r.role > 0)
-        {
-            out.repositories.push(r);
-        }
-        if out.repositories.len() >= limit(x.limit) as usize {
+    let query = x.query.to_ascii_lowercase();
+    let mut cursor = x.after;
+    loop {
+        let page=list(c.db,c.db.dialect(
+        "SELECT rowid,body FROM repos WHERE rowid>? AND instr(owner||'/'||name,?)>0 ORDER BY rowid LIMIT 200",
+        "SELECT rowid,body FROM repos WHERE rowid>? AND strpos(owner||'/'||name,?)>0 ORDER BY rowid LIMIT 200"),
+        params![cursor,query], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?)))?;
+        if page.is_empty() {
             break;
+        }
+        for (id, body) in page {
+            let mut r: Repository = decode(&body)?;
+            cursor = id;
+            r.cursor = id;
+            c.access(&mut r)?;
+            if (x.deleted && r.deleted > 0 && r.role == 5)
+                || (!x.deleted && r.deleted == 0 && r.role > 0)
+            {
+                out.repositories.push(r);
+            }
+            if out.repositories.len() >= limit(x.limit) as usize {
+                return Ok(out);
+            }
         }
     }
     Ok(out)
@@ -173,6 +216,7 @@ pub fn update_repository(c: &Ctx, x: RepoPatch) -> R<Repository> {
         git::resolve(&dir, &target)?;
         git2::Repository::open_bare(&dir)?.set_head(&target)?;
         r.branch = v;
+        git::mark_initialized(c, &r.id)?;
     }
     save(c, r, "repository.updated")
 }
@@ -194,6 +238,11 @@ pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
     );
     c.writable(&r.id)?;
     if x.accept {
+        ensure!(
+            crate::collaboration::upstream(c, &r.id)?.is_none(),
+            blocked("cannot transfer fork")
+        );
+        crate::keys::revoke_deploy_keys(c, &r.id)?;
         r.owner = target;
         r.transfer_to.clear();
         reserve(c, &r)?;
@@ -284,6 +333,7 @@ pub fn delete_repository(c: &Ctx, x: Repo) -> R<Empty> {
     ensure!(r.role == 5, denied());
     c.writable(&r.id)?;
     r.deleted = now();
+    crate::keys::revoke_deploy_keys(c, &r.id)?;
     save(c, r, "repository.deleted")?;
     Ok(Empty {})
 }

@@ -1,5 +1,5 @@
 // [INPUT]: 真实 og、Git、适配器和回环服务
-// [OUTPUT]: 登录隔离、子进程凭证、自动仓库定位、协作与发布回归
+// [OUTPUT]: 登录隔离、子进程数据库与登录密钥隔离、仓库定位、协作与发布回归
 // [POS]: 使用私有临时配置目录，不接触用户登录和远端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -251,6 +251,7 @@ async fn git_subprocess_credentials() {
         r#"#!/bin/sh
 set -eu
 test -z "${OPENGIT_BOOTSTRAP-}${OPENGIT_RECOVERY_TOKEN-}"
+test -z "${OPENGIT_DATABASE_URL-}${OPENGIT_DATABASE_URL_FILE-}${OPENGIT_DATABASE_CA-}"
 test -z "${OPENGIT_TOKEN-}"
 printf 'opengit://%s/alice/demo\n' "$OPENGIT_HOST"
 "#,
@@ -263,6 +264,9 @@ printf 'opengit://%s/alice/demo\n' "$OPENGIT_HOST"
         .env("OPENGIT_PLAINTEXT", "1")
         .env("OPENGIT_BOOTSTRAP", SECRET)
         .env("OPENGIT_RECOVERY_TOKEN", SECRET)
+        .env("OPENGIT_DATABASE_URL", SECRET)
+        .env("OPENGIT_DATABASE_URL_FILE", SECRET)
+        .env("OPENGIT_DATABASE_CA", SECRET)
         .env("PATH", root);
     let result = og.args(["repo", "view"]).output().unwrap();
     assert!(

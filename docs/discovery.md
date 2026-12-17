@@ -1,0 +1,44 @@
+<!--
+[INPUT]: OpenGit 代码检索、版本比较、发布说明和来源查询 RPC。
+[OUTPUT]: og 调用示例、权限、分页与扫描限制。
+[POS]: SQLite 和 PostgreSQL 共用的 gRPC 只读接口。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+
+# 跨仓检索、版本比较和发布来源
+
+登录后可用 `og api` 从标准输入读取 Protobuf JSON。以下示例使用 `alice/demo` 和已有的两个标签。显式限制了作用域的令牌还要具备各接口列出的权限。
+
+## 检索代码
+
+```sh
+printf '%s\n' '{"query":"初始化","path":"src","limit":20}' | og api SearchCode -i -
+printf '%s\n' '{"repos":["alice/demo"],"query":"初始化","revision":"v2"}' | og api SearchCode -i -
+```
+
+`SearchCode` 需要 `code:read`。省略 `repos` 会检索调用者当前可读的仓库。显式指定时最多传入 200 个仓库名或 ID，其中任何一个不可读都会返回 `NotFound`。空仓库默认跳过。指定多个仓库时，缺少给定版本的仓库也会跳过。默认搜索每个仓库的 HEAD，可传入分支、标签或可达提交。路径按完整目录或文件名筛选。
+
+服务在 UTF-8 文本中逐行匹配区分大小写的字面量，查询长度为 1 到 512 字节，每行返回一个命中和包含匹配位置的片段。每页默认 50 项，最多 200 项。`truncated` 为真时将 `next` 填入下一页的 `after`。每次请求都复核权限。跨页没有锁定仓库集合或分支头，引用或权限变化可能使偏移量改变。要求稳定结果时可指定单仓和提交 ID。
+
+服务最多缓存 8 个仓库的提交目录快照，只记录路径和对象 ID。仓库更新后按新提交重建，重启时自动清空。单个快照最多访问 20,000 个目录项，深度上限为 128，文件路径总量约 1 MiB。单次请求按仓库累计约 100,000 个目录项，读取内容最多 64 MiB。跳过二进制文件。遇到超过 2 MiB 的文件、非 UTF-8 文本或路径、扫描预算耗尽时，`incomplete` 表示覆盖不完整。缩小仓库集合或路径可减少读取量。
+
+## 比较版本
+
+```sh
+printf '%s\n' '{"repo":"alice/demo","base":"refs/tags/v1","head":"refs/tags/v2","limit":50}' | og api CompareVersions -i -
+```
+
+`CompareVersions` 需要 `code:read`。提交列表包含从 head 可达且从 base 不可达的提交，文件增删行数按两个版本的树直接比较。省略 base 时从空树开始。可用 `path` 限定文件或目录。二进制文件和超出 2 MiB 文本比较限制的文件仍列出路径，行数可能为零。
+
+提交和文件列表共用 `limit`，独立分页。分别查看 `truncated` 和 `filesTruncated`，把 `next` 和 `nextFile` 传给下一页的 `after` 和 `fileAfter`。续读可用响应中的完整 base 和 head 提交 ID 固定比较范围。
+
+## 生成发布说明与查询来源
+
+```sh
+printf '%s\n' '{"repo":"alice/demo","tag":"v2"}' | og api GenerateReleaseNotes -i -
+printf '%s\n' '{"repo":"alice/demo","tag":"v2"}' | og api GetReleaseProvenance -i -
+```
+
+`GenerateReleaseNotes` 需要 `releases:read` 和 `code:read`。维护者可预览草稿说明。服务以最近一个已发布版本为基线，按发布时间排序，同秒按发布记录顺序区分。首次发布从全部可达历史生成。返回 Markdown、目标提交和最多 200 条提交摘要，超出时标记 `truncated`。生成操作不会修改版本，可将审核后的 `body` 交给 `UpdateRelease` 保存。
+
+`GetReleaseProvenance` 仅支持已发布版本。因包含检查详情，还需要 `issues:read`。服务核对当前标签仍指向发布记录绑定的提交，再返回提交和标签对象 ID、签名、发布作者、附件登记的 SHA-256 及当前 CI 检查。提交或附注标签至少有一个签名受信且全部已登记检查成功时，`verified` 为真。没有登记检查时仍需受信签名。该字段不证明 CI 已执行，也不证明构建环境可信。附件内容在下载时校验。

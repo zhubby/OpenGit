@@ -1,6 +1,6 @@
 // [INPUT]: 明确的仓库名或本地 Git origin、已登录主机
-// [OUTPUT]: 仓库信息、协作者授权、版本化修改与克隆结果
-// [POS]: 远端只提供仓库路径，仅克隆时传递同主机的环境令牌
+// [OUTPUT]: 仓库信息、授权、所有权转移、派生与原生或 gRPC 克隆
+// [POS]: 从会话构造可信地址，仅同主机 opengit:// 传输继承环境令牌
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
@@ -8,6 +8,36 @@ use opengit_remote::client::git_command;
 
 #[derive(Subcommand)]
 pub(super) enum Action {
+    /// 更改仓库名
+    Rename { name: String },
+    /// 向新所有者发起转移，接收方加 --accept
+    Transfer {
+        owner: String,
+        #[arg(long)]
+        accept: bool,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// 从当前仓库派生新仓库
+    Fork {
+        name: String,
+        #[arg(long)]
+        template: bool,
+    },
+    /// 同步派生仓库
+    Sync,
+    /// 从 Git URL 或本地仓库导入
+    Import(mirror::Import),
+    /// 读取 JSON 清单，批量导入 Git 仓库
+    ImportBatch { manifest: PathBuf },
+    /// 导出 Git 裸仓库或协作元数据
+    Export {
+        output: PathBuf,
+        #[arg(long)]
+        metadata: bool,
+    },
+    /// 执行一次或周期性同步分支、标签和 notes
+    Mirror(mirror::Mirror),
     /// 创建仓库。NAME 可使用 owner/name，默认私有
     Create {
         name: String,
@@ -37,10 +67,14 @@ pub(super) enum Action {
     },
     /// 查看详情
     View { name: Option<String> },
-    /// 使用本地 Git 和 opengit:// 克隆
+    /// 使用本地 Git 克隆，同主机可选 gRPC、HTTPS 或 SSH
     Clone {
         name: String,
         directory: Option<PathBuf>,
+        #[arg(long,default_value="grpc",value_parser=["grpc","ssh","https"])]
+        protocol: String,
+        #[arg(long,value_parser=clap::value_parser!(u16).range(1..))]
+        port: Option<u16>,
     },
     /// 修改仓库描述或默认分支
     Edit {
@@ -146,15 +180,8 @@ impl Client {
         Ok(rpc!(self, get_repository, Repo { repo }))
     }
 }
-fn clone(cx: &Client, r: &Repository, directory: Option<PathBuf>) -> Result<()> {
+pub(super) fn adapter(cx: &Client) -> Result<std::process::Command> {
     let mut cmd = git_command();
-    cmd.args(["clone", "--"]).arg(format!(
-        "opengit://{}/{}/{}",
-        cx.session.server.host, r.owner, r.name
-    ));
-    if let Some(dir) = directory {
-        cmd.arg(dir);
-    }
     // 文件登录交给适配器按主机读取。自动化克隆只转交当前端点的环境凭证。
     if std::env::var_os("OPENGIT_TOKEN").is_some() {
         let endpoint = &cx.session.server;
@@ -176,15 +203,97 @@ fn clone(cx: &Client, r: &Repository, directory: Option<PathBuf>) -> Result<()> 
             std::iter::once(exe.parent().unwrap().to_owned()).chain(std::env::split_paths(&path)),
         )?,
     );
+    cmd.env("GIT_ALLOW_PROTOCOL", "opengit");
+    Ok(cmd)
+}
+
+fn clone(
+    cx: &Client,
+    r: &Repository,
+    directory: Option<PathBuf>,
+    protocol: &str,
+    port: Option<u16>,
+) -> Result<()> {
+    let host = &cx.session.server.host;
+    let domain = host.parse::<http::uri::Authority>()?;
+    let name = format!("{}/{}", r.owner, r.name);
+    let (mut cmd, url) = match protocol {
+        "grpc" => {
+            ensure!(port.is_none(), "gRPC 使用登录主机端口");
+            (adapter(cx)?, format!("opengit://{host}/{name}"))
+        }
+        "ssh" => (
+            git_command(),
+            format!(
+                "ssh://git@{}:{}/{name}.git",
+                domain.host(),
+                port.unwrap_or(2222)
+            ),
+        ),
+        "https" => {
+            let mut cmd = git_command();
+            if let Some(ca) = &cx.session.server.ca {
+                cmd.env("GIT_SSL_CAINFO", ca);
+            }
+            (
+                cmd,
+                format!(
+                    "https://{}:{}/{name}.git",
+                    domain.host(),
+                    port.unwrap_or(8443)
+                ),
+            )
+        }
+        _ => unreachable!(),
+    };
+    cmd.args(["clone", "--"]).arg(url);
+    if let Some(dir) = directory {
+        cmd.arg(dir);
+    }
     ensure!(
         cmd.status().context("无法执行 git clone")?.success(),
-        "克隆失败，请检查 Git 和 git-remote-opengit"
+        "克隆失败，请检查 Git 和对应协议的凭证"
     );
     Ok(())
 }
 
 pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
     let r = match action {
+        Action::Import(spec) => return mirror::import(cx, spec).await,
+        Action::ImportBatch { manifest } => return mirror::batch(cx, manifest).await,
+        Action::Export { output, metadata } => return mirror::export(cx, output, metadata).await,
+        Action::Mirror(spec) => return mirror::run(cx, spec).await,
+        Action::Transfer { owner, accept, yes } => {
+            ensure!(yes, "转移仓库需要 --yes");
+            let repo = cx.repo(None)?;
+            rpc!(
+                cx,
+                transfer_repository,
+                Transfer {
+                    repo,
+                    owner,
+                    accept
+                }
+            )
+        }
+        Action::Fork { name, template } => {
+            let repo = cx.repo(None)?;
+            let (owner, name) = name.split_once('/').unwrap_or(("", &name));
+            rpc!(
+                cx,
+                fork_repository,
+                ForkSpec {
+                    repo,
+                    owner: owner.into(),
+                    name: name.into(),
+                    template
+                }
+            )
+        }
+        Action::Sync => {
+            let repo = cx.repo(None)?;
+            rpc!(cx, sync_fork, Repo { repo })
+        }
         Action::Collaborators => {
             let repo = cx.repo(None)?;
             let rows = rpc!(cx, list_collaborators, Repo { repo });
@@ -234,13 +343,19 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
                 }
             );
             if checkout {
-                clone(cx, &r, None).context("远端仓库已创建，可用 og repo clone 重试")?;
+                clone(cx, &r, None, "grpc", None)
+                    .context("远端仓库已创建，可用 og repo clone 重试")?;
             }
             r
         }
-        Action::Clone { name, directory } => {
+        Action::Clone {
+            name,
+            directory,
+            protocol,
+            port,
+        } => {
             let r = cx.repository(name).await?;
-            clone(cx, &r, directory)?;
+            clone(cx, &r, directory, &protocol, port)?;
             r
         }
         Action::List {
@@ -272,6 +387,13 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
         Action::Restore { name } => rpc!(cx, restore_repository, Repo { repo: name }),
         edit => {
             let (name, patch) = match edit {
+                Action::Rename { name } => (
+                    None,
+                    RepoPatch {
+                        name: Some(name),
+                        ..Default::default()
+                    },
+                ),
                 Action::Edit {
                     name,
                     description,

@@ -38,8 +38,8 @@ impl Drop for Session {
     }
 }
 pub struct Access {
-    digest: String,
-    login: Option<String>,
+    pub(crate) digest: String,
+    pub(crate) login: Option<String>,
 }
 
 impl Access {
@@ -52,8 +52,9 @@ impl Access {
     pub async fn verified_key(app: &App, fingerprint: String) -> Result<Self, Status> {
         app.run(String::new(),move |c|{
             let id:String=c.db.query_row(
-                "SELECT k.id FROM ssh_keys k JOIN principals p ON k.login=p.name WHERE k.fingerprint=? AND NOT p.disabled",
-                [fingerprint],|r|r.get(0))?;
+                "SELECT k.id FROM ssh_keys k JOIN principals p ON k.login=p.name JOIN ssh_policy s ON k.id=s.id WHERE k.fingerprint=? AND NOT p.disabled AND (s.expires=0 OR s.expires>?)",
+                params![fingerprint,now()],|r|r.get(0))?;
+            c.db.execute("UPDATE ssh_policy SET last_used=? WHERE id=?",params![now(),id])?;
             Ok(Self{digest:format!("ssh:{id}"),login:None})
         }).await
     }
@@ -68,6 +69,10 @@ pub fn repository_path(path: &str) -> Option<String> {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Protocol {
     Grpc,
+    GrpcV2,
+    SshV2,
+    AdvertiseV2,
+    HttpV2,
     Ssh,
     Advertise,
     Http,
@@ -99,9 +104,20 @@ pub async fn open(
         digest,
         login: None,
     };
-    pack(app, access, first.repo, first.push, Protocol::Grpc, reader)
-        .await
-        .map(Response::new)
+    pack(
+        app,
+        access,
+        first.repo,
+        first.push,
+        if first.protocol_v2 && !first.push {
+            Protocol::GrpcV2
+        } else {
+            Protocol::Grpc
+        },
+        reader,
+    )
+    .await
+    .map(Response::new)
 }
 
 pub async fn pack(
@@ -125,7 +141,14 @@ pub async fn pack(
             if let Some(login) = login {
                 ensure!(c.user.eq_ignore_ascii_case(&login), unauth());
             }
-            let repo = c.repo(&repo_key, if push { 3 } else { 1 })?;
+            c.require(if push { "code:write" } else { "code:read" })?;
+            if push {
+                crate::security::space(c.root, 0)?;
+            }
+            let repo = c.git_repo(&repo_key, if push { 3 } else { 1 })?;
+            if !push && !matches!(protocol, Protocol::Advertise | Protocol::AdvertiseV2) {
+                c.access_log("git.fetch", &repo.id)?;
+            }
             let app = c.app.unwrap().clone();
             if write {
                 c.writable(&repo.id)?;
@@ -135,7 +158,7 @@ pub async fn pack(
         })
         .await?;
     let (tx, rx) = mpsc::channel(8);
-    if protocol == Protocol::Grpc {
+    if matches!(protocol, Protocol::Grpc | Protocol::GrpcV2) {
         tx.try_send(Ok(Frame {
             ready: true,
             ..Default::default()
@@ -152,42 +175,63 @@ pub async fn pack(
         move || {
             let _permit = permit;
             let mut reader = BufReader::new(Incoming {
+                app: session.app.clone(),
                 recv,
                 chunk: io::Cursor::default(),
             });
             let mut out = BufWriter::with_capacity(
                 65536,
                 Outgoing {
+                    app: session.app.clone(),
                     tx,
                     cancel: cancel.clone(),
                 },
             );
             let repo =
                 git2::Repository::open_bare(session.app.root.join("repos").join(&session.repo.id))?;
-            if protocol != Protocol::Http {
-                wire::advertise(&repo, push, &mut out)?;
-            }
-            if protocol != Protocol::Advertise {
-                if push {
-                    wire::receive(
-                        &repo,
-                        &mut reader,
-                        &mut out,
-                        session.repo.quota as u64,
-                        |ops, stage| {
-                            ensure!(!cancel.load(Ordering::Acquire), blocked("cancelled"));
-                            git::publish(
-                                &session.app.root,
-                                &digest,
-                                &session.repo.id,
-                                ops,
-                                stage,
-                                &cancel,
-                            )
-                        },
-                    )?;
-                } else {
-                    wire::send(&repo, &mut reader, &mut out, protocol == Protocol::Http)?;
+            let v2 = matches!(
+                protocol,
+                Protocol::GrpcV2 | Protocol::HttpV2 | Protocol::AdvertiseV2 | Protocol::SshV2
+            );
+            if v2 {
+                if protocol != Protocol::HttpV2 {
+                    wire::advertise_v2(&mut out)?;
+                }
+                if protocol != Protocol::AdvertiseV2 {
+                    let mode = if protocol == Protocol::HttpV2 {
+                        wire::SessionMode::Http
+                    } else {
+                        wire::SessionMode::Connected
+                    };
+                    wire::serve_v2(&repo, &mut reader, &mut out, mode)?;
+                }
+            } else {
+                if protocol != Protocol::Http {
+                    wire::advertise(&repo, push, &mut out)?;
+                }
+                if protocol != Protocol::Advertise {
+                    if push {
+                        wire::receive(
+                            &repo,
+                            &mut reader,
+                            &mut out,
+                            session.repo.quota as u64,
+                            |ops, stage, options| {
+                                ensure!(!cancel.load(Ordering::Acquire), blocked("cancelled"));
+                                git::publish(
+                                    &session.app.root,
+                                    &digest,
+                                    &session.repo.id,
+                                    ops,
+                                    stage,
+                                    options,
+                                    &cancel,
+                                )
+                            },
+                        )?;
+                    } else {
+                        wire::send(&repo, &mut reader, &mut out, protocol == Protocol::Http)?;
+                    }
                 }
             }
             out.flush()?;
@@ -240,6 +284,7 @@ pub async fn pack(
     Ok(Stream::new(rx))
 }
 struct Incoming {
+    app: App,
     recv: mpsc::Receiver<Vec<u8>>,
     chunk: io::Cursor<Vec<u8>>,
 }
@@ -251,10 +296,16 @@ impl Read for Incoming {
             };
             self.chunk = io::Cursor::new(chunk);
         }
-        Read::read(&mut self.chunk, buf)
+        let n = Read::read(&mut self.chunk, buf)?;
+        self.app
+            .limits
+            .incoming
+            .fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
     }
 }
 struct Outgoing {
+    app: App,
     tx: SendTo<Frame>,
     cancel: Arc<AtomicBool>,
 }
@@ -264,6 +315,10 @@ impl Write for Outgoing {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
         let n = buf.len().min(65536);
+        self.app
+            .limits
+            .outgoing
+            .fetch_add(n as u64, Ordering::Relaxed);
         self.tx
             .blocking_send(Ok(Frame {
                 data: buf[..n].to_vec(),

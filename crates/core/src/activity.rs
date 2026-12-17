@@ -7,7 +7,7 @@ use crate::{store::*, transport::*};
 pub fn set_preference(c: &Ctx, mut x: Preference) -> R<Preference> {
     x.repo = c.repo(&x.repo, 1)?.id;
     c.db.execute(
-        "INSERT OR REPLACE INTO prefs VALUES(?,?,?,?,?)",
+        "INSERT INTO prefs VALUES(?,?,?,?,?) ON CONFLICT(repo,login) DO UPDATE SET star=excluded.star, watch=excluded.watch,mute=excluded.mute",
         params![x.repo, c.user, x.star, x.watch, x.mute],
     )?;
     Ok(x)
@@ -33,7 +33,7 @@ pub fn get_preference(c: &Ctx, x: Repo) -> R<Preference> {
             ..Default::default()
         }))
 }
-fn row(r: &rusqlite::Row) -> rusqlite::Result<Event> {
+fn row(r: &Row) -> R<Event> {
     Ok(Event {
         id: r.get(0)?,
         repo: r.get(1)?,
@@ -76,30 +76,52 @@ pub fn stats(c: &Ctx, _: Empty) -> R<HealthInfo> {
     let count = |t: &str| {
         c.db.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0))
     };
+    use std::sync::atomic::Ordering::Relaxed;
+    let app = c.app.ok_or_else(denied)?;
     Ok(HealthInfo {
+        free_bytes: crate::security::available(c.root)?,
+        transactions: app.limits.calls.load(Relaxed),
+        transaction_micros: app.limits.micros.load(Relaxed),
+        git_in_bytes: app.limits.incoming.load(Relaxed),
+        git_out_bytes: app.limits.outgoing.load(Relaxed),
+        active_streams: 8 - app.streams.available_permits() as u64,
         users: count("principals WHERE kind='user'")?,
         repositories: count("repos")?,
         events: count("events")?,
         bytes: crate::maintenance::size(c.root)?,
         epoch: setting(c.db, "epoch")?,
-        sqlite: rusqlite::version().into(),
+        sqlite: if c.db.postgres() {
+            String::new()
+        } else {
+            rusqlite::version().into()
+        },
         ..crate::identity::health(c, Empty {})?
     })
 }
 pub fn list_notifications(c: &Ctx, x: Inbox) -> R<Notifications> {
     let mut out = Notifications::default();
-    let mut stmt=c.db.prepare("SELECT e.*,i.seen FROM inbox i JOIN events e ON event=id WHERE login=? AND id>? AND (NOT ? OR NOT seen) ORDER BY id")?;
-    let mut rows = stmt.query(params![c.user, x.after, x.unread])?;
-    while let Some(r) = rows.next()? {
-        let e = row(r)?;
-        if c.repo(&e.repo, 1).is_ok() {
-            out.notifications.push(Notice {
-                event: Some(e),
-                read: r.get(7)?,
-            });
-        }
-        if out.notifications.len() >= limit(x.limit) as usize {
+    let mut cursor = x.after;
+    loop {
+        let page = list(
+            c.db,
+            "SELECT e.*,i.seen FROM inbox i JOIN events e ON event=id WHERE login=? AND id>? AND (NOT ? OR NOT seen) ORDER BY id LIMIT 200",
+            params![c.user, cursor, x.unread],
+            |r| Ok((row(r)?, r.get(7)?)),
+        )?;
+        if page.is_empty() {
             break;
+        }
+        for (e, read) in page {
+            cursor = e.id;
+            if c.repo(&e.repo, 1).is_ok() {
+                out.notifications.push(Notice {
+                    event: Some(e),
+                    read,
+                });
+            }
+            if out.notifications.len() >= limit(x.limit) as usize {
+                return Ok(out);
+            }
         }
     }
     Ok(out)
@@ -107,7 +129,7 @@ pub fn list_notifications(c: &Ctx, x: Inbox) -> R<Notifications> {
 pub fn mark_read(c: &Ctx, x: Inbox) -> R<Empty> {
     c.unrestricted()?;
     c.db.execute(
-        "UPDATE inbox SET seen=1 WHERE login=?1 AND (?2=0 OR event=?2)",
+        "UPDATE inbox SET seen=true WHERE login=?1 AND (?2=0 OR event=?2)",
         params![c.user, x.id],
     )?;
     Ok(Empty {})
@@ -122,7 +144,10 @@ pub async fn subscribe(
     let mut batch = app
         .run(digest.clone(), {
             let q = x.clone();
-            move |c| list_events(c, q)
+            move |c| {
+                c.require("events:read")?;
+                list_events(c, q)
+            }
         })
         .await?;
     x.epoch = batch.epoch.clone();
@@ -145,7 +170,7 @@ pub async fn export(app: &App, req: Request<Repo>) -> Result<Response<Stream<Chu
     let repo = app
         .run(digest.clone(), move |c| {
             let r = c.repo(&key, 1)?;
-            ensure!(r.role == 5, denied());
+            ensure!(r.role == 5 && c.permissions.is_empty(), denied());
             Ok(r.id)
         })
         .await?;

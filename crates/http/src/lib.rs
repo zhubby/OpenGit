@@ -1,7 +1,9 @@
 // [INPUT]: 独立 Git 监听器、可选证书和 HTTP Basic 凭证
-// [OUTPUT]: Smart HTTP 引用公告与无状态 pack 请求
+// [OUTPUT]: Smart HTTP 引用公告、无状态 pack 请求和 Git LFS 传输
 // [POS]: HTTP 层只解析协议，仓库访问和内嵌 Git 会话由核心负责
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+mod lfs;
 
 use async_compression::tokio::bufread::GzipDecoder;
 use axum::{
@@ -25,8 +27,13 @@ pub async fn serve(
 ) -> anyhow::Result<()> {
     let service = Router::new()
         .fallback(git)
+        .layer(axum::Extension(lfs::Scheme(if tls.is_some() {
+            "https"
+        } else {
+            "http"
+        })))
         .with_state(app)
-        .into_make_service();
+        .into_make_service_with_connect_info::<std::net::SocketAddr>();
     if let Some((cert, key)) = tls {
         let config = RustlsConfig::from_pem(cert, key).await?;
         from_tcp_rustls(listener.into_std()?, config)?
@@ -64,7 +71,17 @@ fn challenge() -> Response {
         .into_response()
 }
 
-async fn git(State(app): State<App>, req: Request) -> Response {
+async fn git(
+    State(app): State<App>,
+    axum::extract::ConnectInfo(addr): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    req: Request,
+) -> Response {
+    if !app.allow_peer(addr.ip()) {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    }
+    if req.uri().path().contains("/info/lfs/") {
+        return lfs::handle(&app, req).await;
+    }
     let uri = req.uri();
     let (path, service, protocol) = if req.method() == Method::GET
         && let Some(path) = uri.path().strip_suffix("/info/refs")
@@ -88,6 +105,19 @@ async fn git(State(app): State<App>, req: Request) -> Response {
         return challenge();
     };
     let discovery = protocol == Protocol::Advertise;
+    let v2 = !push
+        && req
+            .headers()
+            .get("git-protocol")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.split(':').any(|v| v == "version=2"));
+    let protocol = if !v2 {
+        protocol
+    } else if discovery {
+        Protocol::AdvertiseV2
+    } else {
+        Protocol::HttpV2
+    };
     let kind = if discovery { "advertisement" } else { "result" };
     let content_type = format!("application/x-{service}-{kind}");
     let banner = format!("# service={service}\n");
@@ -135,8 +165,8 @@ async fn git(State(app): State<App>, req: Request) -> Response {
         }
     };
     // Git v0 公告先发送服务名和 flush，后续请求只发送 Git 数据。
-    let prefix =
-        discovery.then(|| Ok(Bytes::from(format!("{:04x}{banner}0000", banner.len() + 4))));
+    let prefix = (discovery && !v2)
+        .then(|| Ok(Bytes::from(format!("{:04x}{banner}0000", banner.len() + 4))));
     let chunks = output.map(|frame| {
         frame
             .map(|f| Bytes::from(f.data))

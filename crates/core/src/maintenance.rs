@@ -17,17 +17,19 @@ pub fn size(path: &Path) -> R<i64> {
         Ok(i64::try_from(meta.len())?)
     }
 }
-pub fn usage(c: &Ctx, r: &Repository) -> R<i64> {
-    let bytes: i64 = c.db.query_row(
+fn db_usage(c: &Ctx) -> &'static str {
+    c.db.dialect(
         "SELECT coalesce(sum(json_extract(body,'$.size')),0) FROM assets WHERE repo=?",
-        [&r.id],
-        |row| row.get(0),
-    )?;
+        "SELECT coalesce(sum((body::jsonb->>'size')::bigint),0)::bigint FROM assets WHERE repo=?",
+    )
+}
+pub fn usage(c: &Ctx, r: &Repository) -> R<i64> {
+    let bytes: i64 = c.db.query_row(db_usage(c), [&r.id], |row| row.get(0))?;
     Ok(bytes
         .checked_add(size(&git::path(c, r))?)
         .ok_or_else(full)?)
 }
-fn digest(path: &Path) -> R<String> {
+pub(crate) fn digest(path: &Path) -> R<String> {
     let mut file = fs::File::open(path)?;
     let mut sha = Sha256::new();
     let mut buf = vec![0; 65536];
@@ -60,21 +62,77 @@ fn copy(base: &Path, dest: &Path, key: &Path, manifest: &mut BTreeMap<PathBuf, S
     Ok(())
 }
 fn verify(root: &Path, db: &Connection) -> R<()> {
-    ensure!(
-        db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
-        "database damaged"
-    );
-    ensure!(
-        db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r
-            .get::<_, i64>(
-            0
-        ))? == 0,
-        "foreign key check failed"
-    );
-    for repo in list(db, "SELECT id FROM repos", [], |r| r.get::<_, String>(0))? {
-        opengit_git_storage::verify(&root.join("repos").join(repo))?;
+    if !db.postgres() {
+        ensure!(
+            db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
+            "database damaged"
+        );
+        ensure!(
+            db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r
+                .get::<_, i64>(
+                0
+            ))? == 0,
+            "foreign key check failed"
+        );
     }
-    for asset in jsons::<Asset>(db, "SELECT body FROM assets", [])? {
+    for r in jsons::<Repository, _>(db, "SELECT body FROM repos", [])? {
+        verify_one(root, db, &r)?;
+    }
+    Ok(())
+}
+pub(crate) fn verify_one(root: &Path, db: &Connection, r: &Repository) -> R<()> {
+    let dir = root.join("repos").join(&r.id);
+    opengit_git_storage::verify(&dir)?;
+    crate::lfs::verify(db, &r.id, &dir)?;
+    let bare = git2::Repository::open_bare(&dir)?;
+    let branch = format!("refs/heads/{}", r.branch);
+    ensure!(
+        bare.find_reference("HEAD")?.symbolic_target()? == Some(branch.as_str()),
+        "{}: HEAD mismatch",
+        r.id
+    );
+    let initialized: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?)",
+        [&format!("initialized/{}", r.id)],
+        |row| row.get(0),
+    )?;
+    if initialized {
+        git::exact(&dir, &branch)?;
+    }
+    for (number, head, base, ancestor) in db.rows(
+        "SELECT number,head,base,ancestor FROM mr_versions WHERE repo=?",
+        [&r.id],
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        },
+    )? {
+        for oid in [&head, &base] {
+            ensure!(
+                bare.refname_to_id(&format!("refs/opengit/mr/{number}/{oid}"))?
+                    .to_string()
+                    == *oid,
+                "lost MR snapshot"
+            );
+        }
+        ensure!(
+            bare.merge_base(head.parse()?, base.parse()?)?.to_string() == ancestor,
+            "invalid MR ancestor"
+        );
+    }
+    for rel in jsons::<Release, _>(db, "SELECT body FROM releases WHERE repo=?", [&r.id])? {
+        if !rel.draft {
+            ensure!(
+                git::resolve(&dir, &format!("refs/tags/{}", rel.tag))? == rel.oid,
+                "release tag mismatch"
+            );
+        }
+    }
+    for asset in jsons::<Asset, _>(db, "SELECT body FROM assets WHERE repo=?", [&r.id])? {
         ensure!(
             digest(&root.join("blobs").join(asset.id))? == asset.sha256,
             "asset damaged"
@@ -94,7 +152,7 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
             .ok_or_else(|| bad("login required"))?;
         tx.query_row(
             "SELECT name FROM principals WHERE kind='user' AND NOT disabled AND name=?",
-            [login],
+            [&login],
             |r| r.get(0),
         )?
     } else {
@@ -106,12 +164,12 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
     };
     if restore {
         tx.execute_batch("DELETE FROM ssh_keys; DELETE FROM tokens; DELETE FROM invitations; DELETE FROM requests;")?;
-        tx.execute("UPDATE settings SET value=? WHERE key='epoch'", [id()])?;
+        tx.execute("UPDATE settings SET value=? WHERE key='epoch'", [&id()])?;
     } else {
         tx.execute("DELETE FROM ssh_keys WHERE login=?", [&login])?;
         tx.execute("DELETE FROM tokens WHERE login=?", [&login])?;
     }
-    tx.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,'',5,?,0,'recovery')",params![id(),hash(secret),login,now()+86400])?;
+    tx.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,'',5,?,false,'recovery')",params![id(),hash(secret),login,now()+86400])?;
     tx.execute("INSERT INTO events(repo,actor,action,detail,number,created) VALUES('','local','recovery',?,0,?)",params![login,now()])?;
     tx.commit()?;
     Ok(())
@@ -133,7 +191,7 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
     if let Some(db) = source_db {
         // 旧读事务会阻塞 WAL 检查点。通过 SQLite 读取最新提交的完整快照。
         let target = tmp.path().join(metadata);
-        db.backup(rusqlite::MAIN_DB, &target, rusqlite::backup::NO_PROGRESS)?;
+        crate::snapshot::save(db, tmp.path())?;
         sums.insert(metadata.to_owned(), digest(&target)?);
     } else {
         copy(root, tmp.path(), metadata, &mut sums)?;
@@ -146,10 +204,12 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
             serde_json::from_reader(fs::File::open(root.join("manifest.json"))?)?;
         ensure!(expected == sums, "backup manifest mismatch");
         fs::create_dir(tmp.path().join("pending"))?;
-        let mut db = connect(tmp.path())?;
-        check_schema(&db)?;
+        let mut db = Connection::local(tmp.path())?;
+        crate::migrations::prepare(tmp.path(), &mut db, None)?;
         verify(tmp.path(), &db)?;
         reset(&mut db, true)?;
+        drop(db);
+        crate::snapshot::restore(tmp.path())?;
         fs::write(
             tmp.path().join("local-only"),
             "review restored grants before remote access",
@@ -171,10 +231,16 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
     if action == "restore" {
         return snapshot(&other()?, root, None);
     }
-    ensure!(root.join("meta.db").is_file(), "missing data");
+    ensure!(
+        root.join("meta.db").is_file() || root.join("postgres.id").is_file(),
+        "missing data"
+    );
     let _lock = lock(root)?;
     let mut db = connect(root)?;
-    check_schema(&db)?;
+    crate::migrations::prepare(root, &mut db, None)?;
+    if action == "migrate" {
+        return Ok(());
+    }
     git::recover(root, &mut db)?;
     match action {
         "verify" => verify(root, &db),
@@ -198,7 +264,7 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
                     }
                     let keep: bool = db.query_row(
                         &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=?)"),
-                        [key.as_ref()],
+                        [&key.as_ref()],
                         |r| r.get(0),
                     )?;
                     if !keep {
@@ -208,7 +274,9 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
                             fs::remove_file(path)?;
                         }
                     } else if dir == "repos" {
+                        crate::collaboration::expire(&db, &key, &path)?;
                         opengit_git_storage::gc(&path)?;
+                        crate::lfs::gc(&db, &key, &path)?;
                     }
                 }
             }

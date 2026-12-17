@@ -1,12 +1,12 @@
 // [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 新实例初始化与格式检查、应用上下文、事务执行器、统一错误与事件
-// [POS]: 所有业务 RPC 在阻塞线程池内访问本地存储
+// [POS]: 业务 RPC 在阻塞线程池访问存储，进程级代码索引只缓存不可变对象位置
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
 pub use anyhow::{Result as R, ensure};
 pub use opengit_proto::api::*;
 use prost::Message;
-pub use rusqlite::{Connection, OptionalExtension, params};
 pub use serde_json::{from_str as decode, to_string as encode};
 pub use sha2::{Digest, Sha256};
 use std::fs::File;
@@ -56,6 +56,17 @@ pub fn status(e: anyhow::Error) -> Status {
     if let Some(s) = e.downcast_ref::<Status>() {
         return s.clone();
     }
+    if let Some(code) = e
+        .downcast_ref::<tokio_postgres::Error>()
+        .and_then(|e| e.code())
+    {
+        if code.code().starts_with("23") {
+            return Status::already_exists("duplicate or invalid relation");
+        }
+        if matches!(code.code(), "55P03" | "53100") {
+            return full();
+        }
+    }
     match e.downcast_ref::<rusqlite::Error>() {
         Some(rusqlite::Error::QueryReturnedNoRows) => return Status::not_found("not found"),
         Some(rusqlite::Error::SqliteFailure(err, _)) => match err.code {
@@ -86,21 +97,18 @@ pub fn name(s: &str) -> R<String> {
 pub fn limit(n: i64) -> i64 {
     if n == 0 { 50 } else { n.clamp(1, 200) }
 }
-pub fn list<T>(
+pub fn list<T, const N: usize>(
     db: &Connection,
     sql: &str,
-    args: impl rusqlite::Params,
-    mut f: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+    args: [&dyn Bind; N],
+    f: impl FnMut(&Row<'_>) -> R<T>,
 ) -> R<Vec<T>> {
-    Ok(db
-        .prepare(sql)?
-        .query_map(args, |r| f(r))?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+    db.rows(sql, args, f)
 }
-pub fn jsons<T: serde::de::DeserializeOwned>(
+pub fn jsons<T: serde::de::DeserializeOwned, const N: usize>(
     db: &Connection,
     sql: &str,
-    args: impl rusqlite::Params,
+    args: [&dyn Bind; N],
 ) -> R<Vec<T>> {
     list(db, sql, args, |r| r.get::<_, String>(0))?
         .iter()
@@ -108,28 +116,10 @@ pub fn jsons<T: serde::de::DeserializeOwned>(
         .collect()
 }
 pub fn setting(db: &Connection, key: &str) -> R<String> {
-    Ok(
-        db.query_row("SELECT value FROM settings WHERE key=?", [key], |r| {
-            r.get(0)
-        })?,
-    )
+    db.query_row("SELECT value FROM settings WHERE key=?", [&key], |r| {
+        r.get(0)
+    })
 }
-pub fn connect(path: &Path) -> R<Connection> {
-    let db = Connection::open(path.join("meta.db"))?;
-    db.busy_timeout(Duration::from_secs(5))?;
-    db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
-    Ok(db)
-}
-pub fn check_schema(db: &Connection) -> R<()> {
-    let app: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(
-        app == i64::from(u32::from_be_bytes(*b"OGIT")) && version == 1,
-        "unsupported OpenGit database format, use a fresh data directory"
-    );
-    Ok(())
-}
-
 fn bootstrap() -> R<String> {
     let secret = match (crate::config("BOOTSTRAP"), crate::config("BOOTSTRAP_FILE")) {
         (Some(value), None) => value
@@ -157,17 +147,21 @@ pub fn lock(path: &Path) -> R<File> {
 #[derive(Clone)]
 pub struct App {
     pub root: Arc<PathBuf>,
+    pub(crate) limits: Arc<crate::security::Limits>,
+    pub(crate) search_index: Arc<crate::discovery::SearchIndex>,
     _lock: Arc<File>,
     slots: Arc<Semaphore>,
     pub streams: Arc<Semaphore>,
+    pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 pub struct Ctx<'a> {
-    pub db: &'a Connection,
+    pub(crate) db: &'a Connection,
     pub root: &'a Path,
     pub user: String,
     pub admin: bool,
     pub scope: String,
+    pub(crate) permissions: Vec<String>,
     pub cap: i64,
     pub token: String,
     pub service: bool,
@@ -182,6 +176,7 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         user: String::new(),
         admin: false,
         scope: String::new(),
+        permissions: Vec::new(),
         cap: 0,
         token: String::new(),
         service: false,
@@ -190,17 +185,25 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         app: None,
     };
     if let Some(key) = digest.strip_prefix("ssh:") {
-        c.user = db.query_row(
-            "SELECT k.login FROM ssh_keys k JOIN principals p ON p.name=k.login WHERE k.id=? AND NOT p.disabled",
-            [key], |row| row.get(0),
+        let (login,scope,write):(String,String,i64) = db.query_row(
+            "SELECT k.login,s.repo,s.writable FROM ssh_keys k JOIN principals p ON p.name=k.login JOIN ssh_policy s ON s.id=k.id WHERE k.id=? AND NOT p.disabled AND (s.expires=0 OR s.expires>?)",
+            params![key,now()], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
         ).optional()?.ok_or_else(unauth)?;
-        c.cap = 5;
+        c.cap = if scope.is_empty() {
+            5
+        } else if write == 1 {
+            3
+        } else {
+            1
+        };
+        c.scope = scope;
+        c.user = login;
     } else if !digest.is_empty() {
         (c.user, c.admin, c.scope, c.cap, c.token, c.service) = db
             .query_row(
                 "SELECT t.login,p.admin,t.repo,t.role,t.id,t.service
              FROM tokens t JOIN principals p ON p.name=t.login
-             WHERE digest=? AND expires>? AND disabled=0",
+             WHERE digest=? AND expires>? AND NOT disabled",
                 params![digest, now()],
                 |r| {
                     Ok((
@@ -215,30 +218,39 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
             )
             .optional()?
             .ok_or_else(unauth)?;
-        c.admin &= c.scope.is_empty() && c.cap == 5 && !c.service;
+        if let Some(list) = db
+            .query_row(
+                "SELECT scopes FROM token_scopes WHERE id=?",
+                [&c.token],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            c.permissions = list.split(',').map(str::to_owned).collect();
+            crate::security::validate(&c.permissions)?;
+        }
+        c.admin &= c.permissions.is_empty() && c.scope.is_empty() && c.cap == 5 && !c.service;
     }
     Ok(c)
 }
 impl Ctx<'_> {
     pub fn unrestricted(&self) -> R<()> {
         ensure!(
-            self.scope.is_empty() && self.cap == 5 && !self.service,
+            self.permissions.is_empty() && self.scope.is_empty() && self.cap == 5 && !self.service,
             denied()
         );
         Ok(())
     }
     pub fn event(&self, repo: &str, action: &str, detail: &str, number: i64) -> R<i64> {
-        self.db.execute(
-            "INSERT INTO events(repo,actor,action,detail,number,created) VALUES(?,?,?,?,?,?)",
-            params![repo, self.user, action, detail, number, now()],
-        )?;
-        let eid = self.db.last_insert_rowid();
-        self.db.execute("INSERT OR IGNORE INTO inbox(login,event) SELECT login,? FROM prefs WHERE repo=? AND watch AND NOT mute AND login<>?",params![eid,repo,self.user])?;
+        let eid=self.db.query_row(
+            "INSERT INTO events(repo,actor,action,detail,number,created) VALUES(?,?,?,?,?,?) RETURNING id",
+            params![repo,self.user,action,detail,number,now()],|r|r.get(0))?;
+        self.db.execute("INSERT INTO inbox(login,event) SELECT login,? FROM prefs WHERE repo=? AND watch AND NOT mute AND login<>? ON CONFLICT DO NOTHING",params![eid,repo,self.user])?;
         Ok(eid)
     }
     pub fn notify(&self, repo: &str, eid: i64, login: &str) -> R<()> {
         if !login.is_empty() && login != self.user {
-            self.db.execute("INSERT OR IGNORE INTO inbox(login,event) SELECT name,? FROM principals WHERE name=? AND kind='user' AND NOT EXISTS(SELECT 1 FROM prefs WHERE repo=? AND login=? AND mute)",params![eid,login,repo,login])?;
+            self.db.execute("INSERT INTO inbox(login,event) SELECT name,? FROM principals WHERE name=? AND kind='user' AND NOT EXISTS(SELECT 1 FROM prefs WHERE repo=? AND login=? AND mute) ON CONFLICT DO NOTHING",params![eid,login,repo,login])?;
         }
         Ok(())
     }
@@ -270,7 +282,8 @@ impl App {
         let guard = lock(path)?;
         let root = path.canonicalize()?;
         ensure!(rusqlite::version_number() >= 3051003, "SQLite too old");
-        let fresh = !root.join("meta.db").try_exists()?;
+        let fresh =
+            !root.join("meta.db").try_exists()? && !root.join("postgres.id").try_exists()?;
         if fresh {
             for entry in fs::read_dir(&root)? {
                 ensure!(
@@ -281,29 +294,25 @@ impl App {
         }
         let secret = fresh.then(bootstrap).transpose()?;
         let mut db = connect(&root)?;
-        if !fresh {
-            check_schema(&db)?;
-        }
-        db.execute_batch("PRAGMA journal_mode=WAL")?;
-        if let Some(secret) = secret {
-            let tx = db.transaction()?;
-            tx.execute_batch(include_str!("schema.sql"))?;
-            tx.execute(
-                "INSERT INTO settings VALUES('epoch',?),('bootstrap',?)",
-                params![id(), secret],
-            )?;
-            check_schema(&tx)?;
-            tx.commit()?;
-        }
+        crate::migrations::prepare(&root, &mut db, secret)?;
         for dir in ["repos", "blobs", "pending", "tmp"] {
             fs::create_dir_all(root.join(dir))?;
         }
         crate::git::recover(&root, &mut db)?;
         Ok(Self {
             root: Arc::new(root),
+            limits: Arc::new(crate::security::Limits::new()?),
+            search_index: Arc::default(),
             _lock: Arc::new(guard),
             slots: Arc::new(Semaphore::new(32)),
             streams: Arc::new(Semaphore::new(8)),
+            lfs_key: Arc::new(
+                ring::hmac::Key::generate(
+                    ring::hmac::HMAC_SHA256,
+                    &ring::rand::SystemRandom::new(),
+                )
+                .map_err(|_| anyhow::anyhow!("LFS session key unavailable"))?,
+            ),
             writes: Default::default(),
         })
     }
@@ -320,17 +329,35 @@ impl App {
         read_only: bool,
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
+        let start = std::time::Instant::now();
         let app = self.clone();
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| full())?;
-        tokio::task::spawn_blocking(move || {
+        let result = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let mut db = connect(&app.root)?;
-            let tx = db.transaction_with_behavior(if read_only {
-                rusqlite::TransactionBehavior::Deferred
+            let tx = db.begin(if read_only {
+                crate::database::Mode::Read
             } else {
-                rusqlite::TransactionBehavior::Immediate
+                crate::database::Mode::Write
             })?;
-            let c = auth(&tx, &app.root, &digest)?;
+            let c = match auth(&tx, &app.root, &digest) {
+                Ok(c) => c,
+                Err(e) => {
+                    drop(tx);
+                    if e.downcast_ref::<Status>()
+                        .is_some_and(|s| s.code() == tonic::Code::Unauthenticated)
+                    {
+                        let _ = auth(&db, &app.root, "")?.access_log("auth.failed", "");
+                    }
+                    return Err(e);
+                }
+            };
+            if !c.user.is_empty() {
+                app.limits.count(format!("user:{}", c.user))?;
+                if !c.token.is_empty() {
+                    app.limits.count(format!("token:{}", c.token))?;
+                }
+            }
             let c = Ctx {
                 app: Some(&app),
                 ..c
@@ -352,7 +379,9 @@ impl App {
         })
         .await
         .map_err(|_| Status::internal("worker aborted"))?
-        .map_err(status)
+        .map_err(status);
+        self.record_request(start);
+        result
     }
     pub async fn rpc<I: Message + 'static, O: Message + Default + 'static>(
         &self,
@@ -360,6 +389,7 @@ impl App {
         method: &'static str,
         f: fn(&Ctx, I) -> R<O>,
     ) -> Result<Response<O>, Status> {
+        self.peer(&req)?;
         let digest = if matches!(method, "health" | "activate" | "accept_invite") {
             String::new()
         } else {
@@ -376,9 +406,23 @@ impl App {
             || method.starts_with("get_")
             || matches!(
                 method,
-                "stats" | "health" | "audit" | "read_code" | "timeline" | "merge_status"
+                "stats"
+                    | "health"
+                    | "audit"
+                    | "read_code"
+                    | "search_code"
+                    | "compare_versions"
+                    | "generate_release_notes"
+                    | "get_release_provenance"
+                    | "timeline"
+                    | "merge_status"
+                    | "verify_signature"
             );
         self.execute(digest, read_only, move |c| {
+            c.authorize(method)?;
+            if !read_only {
+                crate::security::space(c.root, 0)?;
+            }
             if key.is_empty() {
                 return f(c, input);
             }

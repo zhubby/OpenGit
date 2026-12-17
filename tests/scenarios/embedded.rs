@@ -137,11 +137,56 @@ async fn embedded_lifecycle() {
     fs::write(src.join("docs/SECURITY.md"), &body).unwrap();
     run(&["commit", "-am", "new line"]);
     run(&["tag", "-a", "v1", "-m", "version"]);
-    run(&["push", "origin", "main", "--tags", "HEAD:refs/heads/topic"]);
+    run(&[
+        "push",
+        "--atomic",
+        "-o",
+        "ci=fast",
+        "origin",
+        "main",
+        "--tags",
+        "HEAD:refs/heads/topic",
+    ]);
+    let partial = [
+        "clone",
+        "--filter=blob:none",
+        "--no-checkout",
+        &url,
+        "partial",
+    ];
+    g(&partial);
+    assert!(
+        g(&[
+            "-C",
+            "partial",
+            "rev-list",
+            "--objects",
+            "--missing=print",
+            "HEAD"
+        ])
+        .lines()
+        .any(|l| l.starts_with('?'))
+    );
+    g(&["-C", "partial", "checkout", "main"]);
+    assert_eq!(
+        fs::read_to_string(root.join("partial/docs/SECURITY.md")).unwrap(),
+        body
+    );
+    run(&["notes", "add", "-m", "note"]);
+    run(&["push", "origin", "refs/notes/commits"]);
+    g(&[
+        "-C",
+        "reader",
+        "fetch",
+        "origin",
+        "refs/notes/commits:refs/notes/commits",
+    ]);
+
     let tip = run(&["rev-parse", "HEAD"]);
     g(&["-C", "reader", "fetch"]);
     assert_eq!(g(&["-C", "reader", "rev-parse", "v1^{}"]), tip);
     assert_eq!(g(&["-C", "reader", "rev-parse", "origin/main"]), tip);
+    assert_eq!(g(&["-C", "reader", "notes", "show", "origin/main"]), "note");
     run(&["push", "--force", "origin", "HEAD~1:refs/heads/topic"]);
     git(
         &src,

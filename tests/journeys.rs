@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端身份、代码、协作、发布与换机恢复验证
+// [OUTPUT]: 端到端身份、代码、Issue 关联、评审、发布与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -26,12 +26,29 @@ async fn start(root: &Path) -> (Server, Client) {
     let (server, client, _) = launch(root, false).await;
     (server, client)
 }
+fn restored_database(command: &mut Command) {
+    if let Some(url) = env::var_os("OPENGIT_TEST_RESTORE_URL") {
+        command.env_remove("OPENGIT_DATABASE_URL_FILE");
+        if url.is_empty() {
+            command
+                .env("OPENGIT_DATABASE", "sqlite")
+                .env_remove("OPENGIT_DATABASE_URL");
+        } else {
+            command
+                .env("OPENGIT_DATABASE", "postgres")
+                .env("OPENGIT_DATABASE_URL", url);
+        }
+    }
+}
 async fn launch(root: &Path, native: bool) -> (Server, Client, Vec<String>) {
     let mut command = Command::new(SERVER);
     if native {
         command
             .env("OPENGIT_GIT_HTTP_LISTEN", "127.0.0.1:0")
             .env("OPENGIT_GIT_SSH_LISTEN", "127.0.0.1:0");
+    }
+    if root.ends_with("restore") {
+        restored_database(&mut command);
     }
     let mut child = command
         .env("PATH", "")
@@ -481,9 +498,12 @@ async fn team_release_restore() {
     let backup = tmp.path().join("backup");
     let dest = tmp.path().join("restore");
     for (op, path) in [("backup", &root), ("restore", &dest), ("verify", &dest)] {
+        let mut cmd = Command::new(SERVER);
+        if path == &dest {
+            restored_database(&mut cmd);
+        }
         assert!(
-            Command::new(SERVER)
-                .env("OPENGIT_DATA", path)
+            cmd.env("OPENGIT_DATA", path)
                 .env("OPENGIT_RECOVERY_TOKEN", SECRET)
                 .arg(op)
                 .arg(&backup)
@@ -509,11 +529,25 @@ async fn team_release_restore() {
 #[cfg(target_os = "linux")]
 #[path = "scenarios/budget.rs"]
 mod budget;
+#[path = "scenarios/client.rs"]
+mod client;
+#[path = "scenarios/discovery.rs"]
+mod discovery;
 #[path = "scenarios/embedded.rs"]
 mod embedded;
 #[path = "scenarios/failures.rs"]
 mod failures;
+#[path = "scenarios/hosting.rs"]
+mod hosting;
+#[path = "scenarios/lfs.rs"]
+mod lfs;
 #[path = "scenarios/native.rs"]
 mod native;
 #[path = "scenarios/og.rs"]
 mod og;
+#[path = "scenarios/org.rs"]
+mod org;
+#[path = "scenarios/policy.rs"]
+mod policy;
+#[path = "scenarios/relations.rs"]
+mod relations;

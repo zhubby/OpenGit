@@ -1,4 +1,4 @@
-# [INPUT]: 镜像、命名空间内现有 Secret 和存储配置
+# [INPUT]: 镜像、数据库模式、命名空间内现有 Secret 和存储配置
 # [OUTPUT]: StatefulSet 与 Service 的默认参数
 # [POS]: 只引用密钥名称，防止密钥写入 Helm 发布记录
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,12 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
+
+database:
+  mode: sqlite
+  # 正式部署使用 postgres，Secret 同时包含 database.url 与数据库 CA。
+  existingSecret: opengit-postgres
+  caKey: ca.crt
 
 tls:
   existingSecret: opengit-tls

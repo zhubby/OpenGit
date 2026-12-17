@@ -22,6 +22,7 @@ git2 = { version = "0.21", default-features = false, features = ["vendored-libgi
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
 ring = "0.17"
+rustix = { version = "1", features = ["fs"] }
 opengit-proto = { path = "crates/proto" }
 opengit-core = { path = "crates/core" }
 opengit-http = { path = "crates/http" }
@@ -31,6 +32,10 @@ anyhow = "1"
 base64 = "0.22"
 hex = "0.4"
 prost = "0.14"
+tokio-postgres = "0.7"
+tokio-postgres-rustls = { version = "0.14", features = ["ring", "native-certs"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 rusqlite = { version = "0.41", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -3,7 +3,7 @@
 
 - .helmignore 排除目录地图，防止被渲染为资源。
 - Chart.yaml 声明 Chart 和应用版本。
-- values.yaml 设定镜像、Secret、Service、资源和持久卷。
+- values.yaml 设定镜像、数据库模式、Secret、Service、资源和持久卷。
 - [templates/](templates/AGENTS.md) 渲染工作负载和网络入口。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

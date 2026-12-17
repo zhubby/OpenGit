@@ -1,13 +1,13 @@
 <!--
-[INPUT]: 当前源码构建的 OpenGit 镜像、TLS 文件、空卷和部署模板。
-[OUTPUT]: Compose 与 Helm 的首次启动、激活、重启和卷复用流程。
+[INPUT]: OpenGit 镜像、TLS 文件、应用卷和正式环境的 PostgreSQL 凭据。
+[OUTPUT]: Compose 与 Helm 两种数据库模式下的首次启动、激活、重启和卷复用流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 部署 OpenGit
 
-开发版使用 `opengit:1.2.0-dev`。本地构建或导入同一版本镜像。服务只接受新的空数据目录或当前格式的实例。不要挂载其他格式的数据库。首次启动后，数据卷同时保存 SQLite、Git 裸仓库、附件和 SSH 主机密钥。
+开发版使用 `opengit:1.2.0-dev`。本地构建或导入同一版本镜像。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 
 ## 准备镜像
 
@@ -31,18 +31,62 @@ cd "opengit-1.2.0-dev-$target"
 
 下面的命令都在包含 `deploy/` 的目录执行。两种部署各用一套独立证书和激活密钥。请在客户端安装同版本的 og。
 
+## 正式部署的数据库
+
+为服务准备专用空 PostgreSQL 数据库和拥有 public 模式建表权限的账号。数据库 URL 文件只含一行连接串，例如 `postgresql://opengit@db.internal:5432/opengit?sslmode=require`。实际凭证由密钥系统写入文件，密码中的保留字符要做 URL 编码。准备签发数据库服务证书的 CA，并使用证书中的主机名连接。
+
+**Compose** 在下文 TLS 密钥目录额外提供 `database.url` 和 `database-ca.crt`，确保容器 UID 65532 可读。正式部署的每条 Compose 命令都要在基础配置后追加 `-f deploy/compose.postgres.yaml`。首次激活后只移除 init 覆盖文件。以下示例假设在部署主机上操作，证书包含 `OPENGIT_TLS_HOST`，且域名解析至管理接口。
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.postgres.yaml -f deploy/compose.init.yaml up -d --wait
+og auth activate alice --host "${OPENGIT_TLS_HOST:-localhost}:${OPENGIT_GRPC_PORT:-50051}" \
+  --ca "${OPENGIT_SECRETS_DIR:-deploy/secrets}/ca.crt" < "${OPENGIT_SECRETS_DIR:-deploy/secrets}/bootstrap"
+docker compose -f deploy/compose.yaml -f deploy/compose.postgres.yaml up -d --wait
+og health --json
+og auth status
+```
+
+确认 `database` 为 `postgres`，`ready` 为 `true`。应用卷中的 `data/postgres.id` 与数据库配对，卷内仍有 Git 仓库、附件、LFS 和 SSH 主机密钥。请保留整个卷。
+
+**Helm** 在下文创建命名空间后、首次安装前，创建数据库 Secret。示例从受保护目录读取 URL 和 CA，私密内容不会写入 Helm 发布记录。
+
+```sh
+kubectl -n git create secret generic opengit-postgres \
+  --from-file=database.url=/run/secrets/database.url \
+  --from-file=ca.crt=/run/secrets/database-ca.crt
+```
+
+把以下配置写入 `production.yaml`。下文每次 `helm upgrade` 都带上 `-f production.yaml`。默认使用 Secret 中的 `ca.crt`。仅在自定义镜像已安装可信数据库根证书时可将 `caKey` 设为 `""`。
+
+```yaml
+database:
+  mode: postgres
+  existingSecret: opengit-postgres
+  caKey: ca.crt
+```
+
+正式 Helm 部署在安装时同时指定 `production.yaml`，并把应用数据的 PVC 与 PostgreSQL 数据库一一对应。服务仍保持单副本，数据库连接和 CA 只从 Secret 文件读取。
+
+```sh
+helm upgrade --install opengit deploy/helm/opengit -n git --create-namespace --wait \
+  -f production.yaml \
+  --set tls.existingSecret=opengit-tls \
+  --set bootstrap.existingSecret=opengit-bootstrap
+kubectl -n git get statefulset/opengit pvc
+```
+
 ## Docker Compose
 
-先准备 TLS 和首次激活文件。仅限本机试用时，可用 OpenSSL 3 生成有效期 30 天的证书。脚本只接受不存在的目标目录。
+以下命令用于 SQLite 快速部署。正式部署请使用上方 PostgreSQL 命令。仅限本机试用时，可用 OpenSSL 3 生成有效期 30 天的证书。脚本只接受不存在的目标目录。
 
 ```sh
 sh deploy/init-local.sh
 docker compose -f deploy/compose.yaml -f deploy/compose.init.yaml up -d --wait
-og health --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt
+og health --json --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt
 og auth activate alice --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt < deploy/secrets/bootstrap
 ```
 
-确认激活成功。使用基础配置重建容器，解除激活文件挂载。回收一次性密钥。此后只使用基础配置。
+确认 `database` 为 `sqlite` 并激活成功。使用基础配置重建容器，解除激活文件挂载。回收一次性密钥。此后只使用基础配置。
 
 ```sh
 docker compose -f deploy/compose.yaml up -d --wait
@@ -54,6 +98,7 @@ docker compose -f deploy/compose.yaml ps
 | 配置 | 默认值 | 用途 |
 |---|---|---|
 | OPENGIT_IMAGE | opengit:1.2.0-dev | 本机镜像名。使用私有仓库时先拉取镜像 |
+| OPENGIT_VOLUME | data | 应用命名卷。可改为宿主机专用目录的绝对路径 |
 | OPENGIT_SECRETS_DIR | ./secrets | 相对 Compose 文件解析。也可用绝对路径 |
 | OPENGIT_BIND | 127.0.0.1 | 宿主机监听 IP |
 | OPENGIT_TLS_HOST | localhost | 容器内健康检查使用的证书 DNS 名 |
@@ -63,10 +108,13 @@ docker compose -f deploy/compose.yaml ps
 
 远程部署时，使用正式域名证书。将 `OPENGIT_TLS_HOST` 设为证书包含的 DNS 名。设置 `OPENGIT_BIND` 后仅向受信网络开放端口。密钥目录含 `tls.crt` 证书链、`tls.key` 私钥、`ca.crt` 信任根和首次启动所需的 `bootstrap`。目录权限设为 0700。Compose 逐个挂载文件，需允许容器 UID 65532 读取。不要把密钥写入环境文件或镜像。证书轮换后运行 `docker compose -f deploy/compose.yaml up -d --force-recreate --wait`。
 
-默认项目名为 opengit，命名卷为 opengit_data。保留项目名即可复用原卷。停服和校验使用以下命令。不要使用 `down -v`，该选项会删除数据卷。
+默认项目名为 opengit，命名卷为 opengit_data。保留项目名即可复用原卷。也可在首次启动前设置 `export OPENGIT_VOLUME=/srv/opengit`，预先创建该目录并授予 UID/GID 65532 独占写权限。此时 SQLite 数据库位于 `/srv/opengit/data/meta.db`，同一 `data` 目录保存 WAL、Git 仓库、LFS、附件和 SSH 主机密钥。升级或重建时保持挂载路径一致。
+
+以下命令用于停服、迁移和校验已有 SQLite 卷。正式环境记得在每条命令中追加 PostgreSQL 覆盖文件。升级前请备份。不要使用 `down -v`，该选项会删除数据卷。
 
 ```sh
 docker compose -f deploy/compose.yaml stop
+docker compose -f deploy/compose.yaml run --rm --no-deps opengit migrate
 docker compose -f deploy/compose.yaml run --rm --no-deps opengit verify
 docker compose -f deploy/compose.yaml up -d --wait
 ```
