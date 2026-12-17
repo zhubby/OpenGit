@@ -1,0 +1,17 @@
+# [INPUT]: 离线包内的 Linux 二进制和 Git 运行环境
+# [OUTPUT]: 非特权运行镜像
+# [POS]: 在解开的发布目录内构建，不复制实例数据
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+ARG RUNTIME=ubuntu:24.04
+FROM ${RUNTIME}
+USER root
+RUN if ! command -v git >/dev/null; then apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*; fi \
+    && mkdir -p /var/lib/odyssey && chown 65532:65532 /var/lib/odyssey
+COPY bin/ /usr/local/bin/
+COPY proto/ /usr/share/odyssey/
+ENV ODYSSEY_DATA=/var/lib/odyssey/data
+USER 65532:65532
+EXPOSE 50051
+ENTRYPOINT ["/usr/local/bin/odyssey"]
+CMD []

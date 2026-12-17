@@ -1,0 +1,310 @@
+// [INPUT]: 用户、团队、邀请和令牌表
+// [OUTPUT]: 身份激活、组织成员、令牌生命周期
+// [POS]: 登录凭证只返回一次，权限每次重新计算
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::store::*;
+pub fn health(_: &Ctx, _: Empty) -> R<HealthInfo> {
+    Ok(HealthInfo {
+        version: env!("CARGO_PKG_VERSION").into(),
+        ready: true,
+        ..Default::default()
+    })
+}
+fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
+    let value = Credential {
+        token: format!("ody_{}{}", id(), id()),
+        id: id(),
+        expires: now()
+            + if t.ttl == 0 {
+                90 * 86400
+            } else {
+                t.ttl.clamp(1, 365 * 86400)
+            },
+    };
+    db.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,?,?,?,?,?)",params![value.id,hash(&value.token),login,t.repo,t.role,value.expires,t.service,t.name])?;
+    Ok(value)
+}
+fn register(c: &Ctx, login: &str, admin: bool) -> R<Credential> {
+    c.db.execute(
+        "INSERT INTO principals(name,kind,admin) VALUES(?,'user',?)",
+        params![login, admin],
+    )?;
+    c.event("", "registered", login, 0)?;
+    issue(
+        c.db,
+        login,
+        TokenSpec {
+            role: 5,
+            ..Default::default()
+        },
+    )
+}
+pub fn activate(c: &Ctx, x: Signup) -> R<Credential> {
+    ensure!(
+        c.db.execute(
+            "DELETE FROM settings WHERE key='bootstrap' AND value=?",
+            [hash(x.secret)]
+        )? == 1,
+        unauth()
+    );
+    register(c, &name(&x.login)?, true)
+}
+pub fn invite(c: &Ctx, x: Login) -> R<Credential> {
+    ensure!(c.admin, denied());
+    let login = name(&x.login)?;
+    ensure!(
+        !c.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM principals WHERE name=?)",
+            [&login],
+            |row| row.get::<_, bool>(0)
+        )?,
+        Status::already_exists("name")
+    );
+    let v = Credential {
+        token: id(),
+        id: login,
+        expires: now() + 86400,
+    };
+    c.db.execute(
+        "INSERT OR REPLACE INTO invitations VALUES(?,?,?)",
+        params![v.id, hash(&v.token), v.expires],
+    )?;
+    c.event("", "invite", &v.id, 0)?;
+    Ok(v)
+}
+pub fn accept_invite(c: &Ctx, x: Signup) -> R<Credential> {
+    let login = name(&x.login)?;
+    ensure!(
+        c.db.execute(
+            "DELETE FROM invitations WHERE login=? AND digest=? AND expires>?",
+            params![login, hash(x.secret), now()]
+        )? == 1,
+        unauth()
+    );
+    register(c, &login, false)
+}
+fn user_row(r: &rusqlite::Row) -> rusqlite::Result<User> {
+    Ok(User {
+        login: r.get(0)?,
+        display: r.get(1)?,
+        disabled: r.get(2)?,
+        admin: r.get(3)?,
+    })
+}
+pub fn profile(c: &Ctx, x: User) -> R<User> {
+    let login = if x.login.is_empty() {
+        c.user.clone()
+    } else {
+        name(&x.login)?
+    };
+    if !x.display.is_empty() {
+        c.unrestricted()?;
+        ensure!(login == c.user, denied());
+        c.db.execute(
+            "UPDATE principals SET display=? WHERE name=?",
+            params![x.display, login],
+        )?;
+    }
+    Ok(c.db.query_row(
+        "SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND name=?",
+        [login],
+        user_row,
+    )?)
+}
+pub fn list_users(c: &Ctx, x: Page) -> R<Users> {
+    c.unrestricted()?;
+    Ok(Users {
+        users: list(
+            c.db,
+            "SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND instr(name,?) ORDER BY name LIMIT ? OFFSET ?",
+            params![x.query, limit(x.limit), x.after],
+            user_row,
+        )?,
+    })
+}
+pub fn set_disabled(c: &Ctx, x: User) -> R<Empty> {
+    ensure!(c.admin && x.login != c.user, denied());
+    ensure!(
+        c.db.execute(
+            "UPDATE principals SET disabled=? WHERE name=? AND kind='user'",
+            params![x.disabled, x.login]
+        )? == 1,
+        absent()
+    );
+    if x.disabled {
+        crate::git::check_revocation(c, &x.login)?;
+        owners(c)?;
+        c.db.execute("DELETE FROM tokens WHERE login=?", [&x.login])?;
+    }
+    c.event(
+        "",
+        if x.disabled { "disabled" } else { "enabled" },
+        &x.login,
+        0,
+    )?;
+    Ok(Empty {})
+}
+pub fn mint_token(c: &Ctx, mut x: TokenSpec) -> R<Credential> {
+    c.unrestricted()?;
+    ensure!(
+        (1..=5).contains(&x.role) && (!x.service || !x.repo.is_empty()),
+        bad("token scope")
+    );
+    if !x.repo.is_empty() {
+        x.repo = c.repo(&x.repo, if x.service { 5 } else { x.role })?.id;
+    }
+    let out = issue(c.db, &c.user, x)?;
+    c.event("", "token.created", &out.id, 0)?;
+    Ok(out)
+}
+pub fn list_tokens(c: &Ctx, _: Empty) -> R<Tokens> {
+    c.unrestricted()?;
+    Ok(Tokens {
+        tokens: list(
+            c.db,
+            "SELECT id,repo,role,expires,service,name,last_used FROM tokens WHERE login=?",
+            [&c.user],
+            |r| {
+                Ok(CredentialInfo {
+                    id: r.get(0)?,
+                    repo: r.get(1)?,
+                    role: r.get(2)?,
+                    expires: r.get(3)?,
+                    service: r.get(4)?,
+                    name: r.get(5)?,
+                    last_used: r.get(6)?,
+                })
+            },
+        )?,
+    })
+}
+pub fn revoke_token(c: &Ctx, x: Key) -> R<Empty> {
+    c.unrestricted()?;
+    let user: String = c.db.query_row(
+        "SELECT login FROM tokens WHERE id=? AND (login=? OR ?)",
+        params![x.id, c.user, c.admin],
+        |r| r.get(0),
+    )?;
+    crate::git::check_revocation(c, &user)?;
+    ensure!(
+        c.db.execute(
+            "DELETE FROM tokens WHERE id=? AND (login=? OR ?)",
+            params![x.id, c.user, c.admin]
+        )? == 1,
+        absent()
+    );
+    c.event("", "token.revoked", &x.id, 0)?;
+    Ok(Empty {})
+}
+pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
+    c.unrestricted()?;
+    x.name = name(&x.name)?;
+    c.db.execute(
+        "INSERT INTO principals(name,kind,display) VALUES(?,'org',?)",
+        params![x.name, x.description],
+    )?;
+    c.db.execute(
+        "INSERT INTO members VALUES(?,?,'','owner')",
+        params![x.name, c.user],
+    )?;
+    c.event("", "org.created", &x.name, 0)?;
+    Ok(x)
+}
+pub fn list_organizations(c: &Ctx, _: Empty) -> R<Orgs> {
+    c.unrestricted()?;
+    Ok(Orgs {
+        organizations: list(
+            c.db,
+            "SELECT name,display FROM principals JOIN members ON name=org WHERE login=? AND team='' ORDER BY name",
+            [&c.user],
+            |r| {
+                Ok(Org {
+                    name: r.get(0)?,
+                    description: r.get(1)?,
+                })
+            },
+        )?,
+    })
+}
+pub fn owns(c: &Ctx, owner: &str) -> R<bool> {
+    Ok(c.user==owner||c.db.query_row("SELECT EXISTS(SELECT 1 FROM members WHERE org=? AND login=? AND role='owner' AND team='')",params![owner,c.user],|r|r.get::<_,bool>(0))?)
+}
+fn owners(c: &Ctx) -> R<()> {
+    let missing:bool=c.db.query_row("SELECT EXISTS(SELECT 1 FROM principals o WHERE kind='org' AND NOT EXISTS (SELECT 1 FROM members JOIN principals ON login=name WHERE org=o.name AND team='' AND role='owner' AND disabled=0))",[],|r|r.get(0))?;
+    ensure!(!missing, blocked("last owner"));
+    Ok(())
+}
+fn member(c: &Ctx, x: Member) -> R<Empty> {
+    c.unrestricted()?;
+    crate::git::check_revocation(c, &x.login)?;
+    ensure!(owns(c, &x.org)? && x.org != c.user, denied());
+    ensure!(
+        matches!(x.role.as_str(), "member" | "owner" | "remove"),
+        bad("role")
+    );
+    c.db.query_row(
+        "SELECT 1 FROM principals WHERE kind='user' AND name=?",
+        [&x.login],
+        |_| Ok(()),
+    )?;
+    if x.role == "remove" {
+        c.db.execute(
+            "DELETE FROM members WHERE org=?1 AND login=?2 AND (team=?3 OR ?3='')",
+            params![x.org, x.login, x.team],
+        )?;
+        if x.team.is_empty() {
+            c.db.execute(
+                "DELETE FROM grants WHERE login=? AND repo IN (SELECT id FROM repos WHERE owner=?)",
+                params![x.login, x.org],
+            )?;
+        }
+    } else {
+        if !x.team.is_empty() {
+            ensure!(x.role == "member", bad("team role"));
+            c.db.query_row(
+                "SELECT 1 FROM members WHERE org=? AND login=? AND team=''",
+                params![x.org, x.login],
+                |_| Ok(()),
+            )?;
+        }
+        c.db.execute(
+            "INSERT OR REPLACE INTO members VALUES(?,?,?,?)",
+            params![x.org, x.login, x.team, x.role],
+        )?;
+    }
+    owners(c)?;
+    c.event("", "membership", &encode(&x)?, 0)?;
+    Ok(Empty {})
+}
+pub fn set_member(c: &Ctx, x: Member) -> R<Empty> {
+    ensure!(x.team.is_empty(), bad("use SetTeamMember"));
+    member(c, x)
+}
+pub fn set_team_member(c: &Ctx, mut x: Member) -> R<Empty> {
+    x.team = name(&x.team)?;
+    member(c, x)
+}
+pub fn list_members(c: &Ctx, x: Org) -> R<Members> {
+    c.unrestricted()?;
+    c.db.query_row(
+        "SELECT 1 FROM members WHERE org=? AND login=?",
+        params![x.name, c.user],
+        |_| Ok(()),
+    )?;
+    Ok(Members {
+        members: list(
+            c.db,
+            "SELECT org,login,team,role FROM members WHERE org=? ORDER BY team,login",
+            [x.name],
+            |r| {
+                Ok(Member {
+                    org: r.get(0)?,
+                    login: r.get(1)?,
+                    team: r.get(2)?,
+                    role: r.get(3)?,
+                })
+            },
+        )?,
+    })
+}

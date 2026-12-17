@@ -1,0 +1,31 @@
+# [INPUT]: Rust 2024 工具链
+# [OUTPUT]: odyssey 与 git-remote-odyssey
+# [POS]: 单包工作区共享协议库
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+[package]
+name = "odyssey"
+version = "1.0.0"
+edition = "2024"
+default-run = "odyssey"
+
+[dependencies]
+anyhow = "1"
+hex = "0.4"
+prost = "0.14"
+rusqlite = { version = "0.41", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["net"] }
+tonic = { version = "0.14", features = ["tls-ring","tls-native-roots"] }
+tonic-prost = "0.14"
+uuid = { version = "1", features = ["v4"] }
+
+[build-dependencies]
+tonic-prost-build = "0.14"
+
+[profile.dev]
+debug = 0

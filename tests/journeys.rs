@@ -1,0 +1,497 @@
+// [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
+// [OUTPUT]: 端到端身份、代码、协作、发布与换机恢复验证
+// [POS]: 只访问回环地址和测试自建目录
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use odyssey::api::{odyssey_client::OdysseyClient, *};
+use std::{
+    env, fs,
+    io::{BufRead, BufReader},
+    path::Path,
+    process::{Child, Command, Stdio},
+};
+use tonic::{Code, Request, transport::Channel};
+const SERVER: &str = env!("CARGO_BIN_EXE_odyssey");
+const HELPER: &str = env!("CARGO_BIN_EXE_git-remote-odyssey");
+const SECRET: &str = "integration-only-bootstrap-random-000";
+type Client = OdysseyClient<Channel>;
+struct Server(Child, String);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+async fn start(root: &Path) -> (Server, Client) {
+    let mut child = Command::new(SERVER)
+        .env("ODYSSEY_BOOTSTRAP", SECRET)
+        .env("ODYSSEY_DATA", root)
+        .env("ODYSSEY_LISTEN", "127.0.0.1:0")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let host = line.split_whitespace().nth(1).unwrap().to_string();
+    let client = Client::connect(format!("http://{host}")).await.unwrap();
+    (Server(child, host), client)
+}
+fn req<T>(token: &str, value: T) -> Request<T> {
+    let mut r = Request::new(value);
+    r.metadata_mut()
+        .insert("authorization", format!("Bearer {token}").parse().unwrap());
+    r
+}
+macro_rules! call {
+    ($c:ident,$u:expr,$op:ident,$v:expr) => {
+        $c.$op(req($u, $v)).await.unwrap().into_inner()
+    };
+}
+async fn activate(client: &mut Client) -> String {
+    client
+        .activate(Signup {
+            login: "alice".into(),
+            secret: SECRET.into(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .token
+}
+async fn invite(c: &mut Client, a: &str) -> String {
+    let v = call!(
+        c,
+        a,
+        invite,
+        Login {
+            login: "bob".into()
+        }
+    );
+    c.accept_invite(Signup {
+        login: v.id,
+        secret: v.token,
+    })
+    .await
+    .unwrap()
+    .into_inner()
+    .token
+}
+fn git(dir: &Path, host: &str, token: &str, args: &[&str], success: bool) -> String {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("ODYSSEY_TOKEN", token)
+        .env("ODYSSEY_HOST", host)
+        .env("ODYSSEY_PLAINTEXT", "1")
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                Path::new(HELPER).parent().unwrap().display(),
+                env::var("PATH").unwrap()
+            ),
+        )
+        .args(["-c", "user.name=Test", "-c", "user.email=t@invalid.test"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.success(),
+        success,
+        "{args:?} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().into()
+}
+#[tokio::test]
+async fn actual_git() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (server, mut c) = start(&root.join("data")).await;
+    let a = activate(&mut c).await;
+    let b = invite(&mut c, &a).await;
+    let r = call!(
+        c,
+        &a,
+        create_repository,
+        NewRepo {
+            name: "demo".into(),
+            ..Default::default()
+        }
+    );
+    let host = &server.1;
+    let url = format!("odyssey://{host}/alice/demo");
+    let g = |args: &[&str]| git(root, host, &a, args, true);
+    g(&["init", "-b", "main", "src"]);
+    fs::write(root.join("src/file"), "first").unwrap();
+    g(&["-C", "src", "add", "."]);
+    g(&["-C", "src", "commit", "-m", "first"]);
+    g(&["-C", "src", "push", &url, "main"]);
+    g(&["clone", &url, "dst"]);
+    assert_eq!(fs::read(root.join("dst/file")).unwrap(), b"first");
+    git(root, host, &b, &["ls-remote", &url], false);
+    g(&["-C", "src", "commit", "--allow-empty", "-m", "next"]);
+    g(&["-C", "src", "push", &url, "main"]);
+    g(&["-C", "dst", "fetch"]);
+    assert_eq!(
+        g(&["-C", "dst", "rev-parse", "origin/main"]),
+        g(&["-C", "src", "rev-parse", "HEAD"])
+    );
+    call!(
+        c,
+        &a,
+        set_rules,
+        Rules {
+            repo: r.id.clone(),
+            require_mr: true,
+            ..Default::default()
+        }
+    );
+    g(&["-C", "src", "commit", "--allow-empty", "-m", "blocked"]);
+    git(root, host, &a, &["-C", "src", "push", &url, "main"], false);
+    g(&["-C", "src", "push", &url, "HEAD:refs/heads/topic"]);
+    let ev = call!(
+        c,
+        &a,
+        list_events,
+        EventQuery {
+            repo: r.id,
+            ..Default::default()
+        }
+    );
+    assert_eq!(ev.events.iter().filter(|v| v.action == "push").count(), 3);
+    // Git 会跳过缺失的钩子。服务必须在启动 receive-pack 前拒绝写入。
+    let hook = root.join("data/hooks/pre-receive");
+    fs::remove_file(&hook).unwrap();
+    git(root, host, &a, &["-C", "src", "push", &url, "main"], false);
+    std::os::unix::fs::symlink("/bin/true", hook).unwrap();
+    git(root, host, &a, &["-C", "src", "push", &url, "main"], false);
+    assert_eq!(
+        g(&["-C", "dst", "rev-parse", "origin/main"]),
+        g(&["ls-remote", &url, "main"])
+            .split_whitespace()
+            .next()
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn team_release_restore() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    let (server, mut c) = start(&root).await;
+    let a = activate(&mut c).await;
+    let b = invite(&mut c, &a).await;
+    let org = call!(
+        c,
+        &a,
+        create_organization,
+        Org {
+            name: "org".into(),
+            ..Default::default()
+        }
+    );
+    let mut m = Member {
+        login: "bob".into(),
+        org: org.name.clone(),
+        role: "member".into(),
+        ..Default::default()
+    };
+    call!(c, &a, set_member, m.clone());
+    m.team = "dev".into();
+    call!(c, &a, set_team_member, m.clone());
+    let r = call!(
+        c,
+        &a,
+        create_repository,
+        NewRepo {
+            owner: org.name,
+            name: "app".into(),
+            readme: true,
+            ..Default::default()
+        }
+    );
+    let k = r.id;
+    let repo = Repo { repo: k.clone() };
+    assert_eq!(
+        c.get_repository(req(&b, repo.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
+    call!(
+        c,
+        &a,
+        set_collaborator,
+        Grant {
+            repo: k.clone(),
+            team: m.team.clone(),
+            role: 3,
+            ..Default::default()
+        }
+    );
+    assert_eq!(call!(c, &b, get_repository, repo.clone()).role, 3);
+    let ci = call!(
+        c,
+        &a,
+        mint_token,
+        TokenSpec {
+            repo: k.clone(),
+            role: 1,
+            service: true,
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &a,
+        set_rules,
+        Rules {
+            repo: k.clone(),
+            approvals: 1,
+            checks: vec![format!("{}/build", ci.id)],
+            resolve_threads: true,
+            ..Default::default()
+        }
+    );
+    let label = call!(
+        c,
+        &a,
+        put_label,
+        Label {
+            repo: k.clone(),
+            name: "bug".into(),
+            ..Default::default()
+        }
+    );
+    let mut request = req(
+        &b,
+        NewItem {
+            repo: k.clone(),
+            title: "修复下载错误".into(),
+            labels: vec![label.name],
+            ..Default::default()
+        },
+    );
+    request
+        .metadata_mut()
+        .insert("idempotency-key", "a".parse().unwrap());
+    let mut retry = req(&b, request.get_ref().clone());
+    *retry.metadata_mut() = request.metadata().clone();
+    let issue = c.create_issue(retry).await.unwrap().into_inner();
+    assert_eq!(issue, c.create_issue(request).await.unwrap().into_inner());
+    assert_eq!(
+        call!(
+            c,
+            &a,
+            list_items,
+            Filter {
+                repo: k.clone(),
+                query: "下载错误".into(),
+                ..Default::default()
+            }
+        )
+        .items
+        .len(),
+        1
+    );
+    let base = call!(
+        c,
+        &b,
+        change_ref,
+        RefChange {
+            repo: k.clone(),
+            name: "refs/heads/fix".into(),
+            target: "main".into(),
+            ..Default::default()
+        }
+    )
+    .oid;
+    let mut patch = FileChange {
+        repo: k.clone(),
+        branch: "main".into(),
+        expected: base.clone(),
+        message: "fix".into(),
+        content: b"ok".to_vec(),
+        path: "a.txt".into(),
+        ..Default::default()
+    };
+    assert!(c.commit_file(req(&b, patch.clone())).await.is_err());
+    patch.branch = "fix".into();
+    let head = call!(c, &b, commit_file, patch).oid;
+    let mr = call!(
+        c,
+        &b,
+        create_merge_request,
+        NewItem {
+            repo: k.clone(),
+            head: "fix".into(),
+            base: "main".into(),
+            title: "fix".into(),
+            reviewers: vec!["alice".into()],
+            closes: vec![issue.number],
+            ..Default::default()
+        }
+    );
+    assert_eq!(mr.number, 2);
+    let key = ItemKey {
+        repo: k.clone(),
+        number: mr.number,
+    };
+    let vote = Decision {
+        repo: k.clone(),
+        number: 2,
+        head: head.clone(),
+        verdict: "approve".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        c.review(req(&b, vote.clone())).await.unwrap_err().code(),
+        Code::PermissionDenied
+    );
+    call!(c, &a, review, vote);
+    let mut thread = call!(
+        c,
+        &a,
+        comment,
+        Discussion {
+            repo: k.clone(),
+            number: 2,
+            body: "@bob check".into(),
+            path: "a.txt".into(),
+            line: 1,
+            oid: head.clone(),
+            ..Default::default()
+        }
+    );
+    assert!(!call!(c, &a, merge_status, key.clone()).reasons.is_empty());
+    thread.resolve = Some(true);
+    call!(c, &b, comment, thread);
+    let check = Check {
+        repo: k.clone(),
+        name: "build".into(),
+        run: 1,
+        oid: head.clone(),
+        status: "success".into(),
+        ..Default::default()
+    };
+    assert!(c.report_check(req(&b, check.clone())).await.is_err());
+    call!(c, &ci.token, report_check, check);
+    assert!(call!(c, &a, merge_status, key).reasons.is_empty());
+    let merged = call!(
+        c,
+        &a,
+        merge,
+        MergeSpec {
+            repo: k.clone(),
+            number: 2,
+            head,
+            base,
+            squash: false
+        }
+    );
+    assert_eq!(
+        call!(
+            c,
+            &a,
+            get_item,
+            ItemKey {
+                repo: k.clone(),
+                number: 1
+            }
+        )
+        .state,
+        "closed"
+    );
+    let mut release = call!(
+        c,
+        &a,
+        create_release,
+        Release {
+            repo: k.clone(),
+            tag: "v1".into(),
+            draft: true,
+            ..Default::default()
+        }
+    );
+    let asset = Asset {
+        repo: k.clone(),
+        tag: "v1".into(),
+        name: "file".into(),
+        size: 4,
+        ..Default::default()
+    };
+    let frames = tokio_stream::iter([
+        Chunk {
+            meta: Some(asset),
+            data: vec![],
+        },
+        Chunk {
+            data: b"demo".to_vec(),
+            meta: None,
+        },
+    ]);
+    call!(c, &a, upload, frames);
+    release.draft = false;
+    let release = call!(c, &a, update_release, release);
+    assert_eq!(release.oid, merged.merged_oid);
+    let asset = AssetKey {
+        repo: k.clone(),
+        tag: "v1".into(),
+        name: "file".into(),
+    };
+    let mut stream = call!(c, &b, download, asset.clone());
+    assert_eq!(stream.message().await.unwrap().unwrap().data, b"demo");
+    assert!(
+        !call!(c, &b, list_notifications, Inbox::default())
+            .notifications
+            .is_empty()
+    );
+    m.role = "remove".into();
+    m.team.clear();
+    call!(c, &a, set_member, m);
+    assert!(c.get_repository(req(&b, repo.clone())).await.is_err());
+    assert!(
+        call!(c, &b, list_notifications, Inbox::default())
+            .notifications
+            .is_empty()
+    );
+    drop(c);
+    drop(server);
+    let backup = tmp.path().join("backup");
+    let dest = tmp.path().join("restore");
+    for (op, path) in [("backup", &root), ("restore", &dest), ("verify", &dest)] {
+        assert!(
+            Command::new(SERVER)
+                .env("ODYSSEY_DATA", path)
+                .env("ODYSSEY_RECOVERY_TOKEN", SECRET)
+                .arg(op)
+                .arg(&backup)
+                .status()
+                .unwrap()
+                .success(),
+            "{op}"
+        );
+    }
+    let (_server, mut client) = start(&dest).await;
+    assert_eq!(
+        client
+            .get_repository(req(&a, repo))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::Unauthenticated
+    );
+    let mut data = call!(client, SECRET, download, asset);
+    assert_eq!(data.message().await.unwrap().unwrap().data, b"demo");
+}
+
+#[cfg(target_os = "linux")]
+#[path = "scenarios/budget.rs"]
+mod budget;
+#[path = "scenarios/failures.rs"]
+mod failures;
