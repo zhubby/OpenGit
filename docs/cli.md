@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知和管理示例。
+[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、运维监控和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -244,6 +244,8 @@ og release download v1.0.0 build.tar.gz -o downloaded.tar.gz
 
 ```sh
 og admin stats
+og admin monitor --json
+og admin maintenance -R acme/demo --json
 og admin users --query alice
 og admin audit --after 0 -R acme/demo
 og admin quota 1073741824 -R acme/demo
@@ -261,7 +263,9 @@ og ssh-key usage
 og ssh-key expire "$PERSONAL_KEY_ID" 0
 ```
 
-管理员用 `og admin disable bob --yes` 禁用账号并撤销凭证，重新启用用 `og admin enable bob`。`stats` 含数据库类型与迁移版本。数据库升级由服务端负责，客户端无需数据库地址或口令。
+服务端启用独立备份目录后，用完整实例管理员令牌执行 `og admin backup daily-01 --json`。记录返回的名称、时间和清单摘要。快照保存在服务器上，详见[在线备份](operations.md#在线备份)。[单仓恢复](restore-repo.md)在已停服的实例本机执行。
+
+实例管理员可执行[在线巡检、对象回收与监控](upkeep.md)。管理员用 `og admin disable bob --yes` 禁用账号并撤销凭证，重新启用用 `og admin enable bob`。`stats` 含数据库类型与迁移版本。数据库升级由服务端负责，客户端无需数据库地址或口令。
 
 签发令牌时 `-R` 显式限定仓库。服务令牌必须指定仓库。角色 1 至 5 对应读取、分流、写入、维护和管理。默认角色为 1，默认有效期 90 天，`--ttl` 单位为秒。轮换沿用旧授权，先写新文件再撤销旧令牌，使用新文件更新相关服务配置。轮换和单独撤销是两种操作。部署密钥默认只读，可加 `--writable` 和 `--expires Unix秒数`。个人公钥可更新到期时间，0 表示长期有效。
 

@@ -1,5 +1,5 @@
 // [INPUT]: PostgreSQL 或 SQLite、裸仓库与含项目、知识协作与导入的 Protobuf
-// [OUTPUT]: 应用、维护入口、OPENGIT_* 配置和 Git 会话
+// [OUTPUT]: 应用、在线监控、整库与单仓维护入口、OPENGIT_* 配置和 Git 会话
 // [POS]: 各协议共享同一实例和写入锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -20,6 +20,7 @@ pub mod lfs;
 mod maintenance;
 mod merge;
 mod migrations;
+mod monitor;
 mod org;
 mod owners;
 mod policy;
@@ -27,6 +28,7 @@ mod projects;
 mod relations;
 mod releases;
 mod repos;
+mod restore_repo;
 mod rpc;
 mod saved;
 mod security;
@@ -36,6 +38,7 @@ mod snippets;
 mod store;
 mod teams;
 mod transport;
+mod upkeep;
 mod wiki;
 
 pub use maintenance::offline;

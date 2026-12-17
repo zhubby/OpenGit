@@ -1,6 +1,6 @@
 // [INPUT]: 独占实例的元数据库、快照目录
 // [OUTPUT]: 含 WAL 的 SQLite 副本和含项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
-// [POS]: 与维护命令共享文件校验和空目标约束
+// [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
@@ -87,88 +87,129 @@ const TABLES: &[(&str, &str)] = &[
 
 fn transfer(src: &Connection, dst: &Connection) -> Result<()> {
     for &(table, columns) in TABLES {
-        let mut offset = 0_i64;
-        let mut fields = Vec::new();
-        let mut values = Vec::new();
-        for (n, key) in columns.split(',').enumerate() {
-            let value = format!("?1::jsonb->>{n}");
-            let (field, expr) = match key {
-                "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
-                "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen"
-                | "closed" => (key.into(), format!("({value})::boolean")),
-                "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
-                | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
-                | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer"
-                | "reply_to" | "source_version" | "original_number" => {
-                    (key.into(), format!("({value})::bigint"))
-                }
-                "id" if matches!(
-                    table,
-                    "events"
-                        | "comments"
-                        | "project_columns"
-                        | "project_items"
-                        | "project_iterations"
-                        | "forum_topics"
-                        | "forum_replies"
-                ) =>
-                {
-                    (key.into(), format!("({value})::bigint"))
-                }
-                "role" if table != "members" => (key.into(), format!("({value})::bigint")),
-                _ => (key.into(), value),
-            };
-            fields.push(field);
-            values.push(expr);
-        }
-        let order = if src.postgres() { "ctid" } else { "rowid" };
-        let select = if src.postgres() {
-            format!(
-                "json_build_array({})::text",
-                columns.replace(",result", ",encode(result,'hex')")
-            )
-        } else {
-            format!("json_array({})", fields.join(","))
+        transfer_table(src, dst, table, columns, None)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn restore_content(src: &Connection, dst: &Connection, repo: &str) -> Result<()> {
+    // 实例身份、访问策略、检查、任务、审计和跨仓引用不跟随仓库回滚。
+    for &(table, columns) in TABLES {
+        let predicate = match table {
+            "items" | "search" | "metadata" | "comments" | "reviews" | "releases" | "assets"
+            | "lfs_objects" | "recycle" | "assignees" | "mr_versions" | "forum_categories"
+            | "forum_topics" | "forum_replies" | "wiki_revisions" | "snippets"
+            | "history_mappings" => "repo=?1",
+            "issue_links" => "repo=?1 AND target=?1",
+            "snippet_versions" => "snippet IN (SELECT id FROM snippets WHERE repo=?1)",
+            _ => continue,
         };
-        let read = format!("SELECT {select} FROM {table} ORDER BY {order} LIMIT 64 OFFSET ?");
-        let insert = if dst.postgres() {
-            format!(
-                "INSERT INTO {table}({columns}) VALUES({})",
-                values.join(",")
-            )
+        // SQLite 可能已将释放的内部 rowid 分配给其他仓库。评审 ID 被历史映射引用，必须保留。
+        let columns = if table == "reviews" {
+            columns
         } else {
-            let args = columns
-                .split(',')
-                .enumerate()
-                .map(|(i, key)| {
-                    if key == "result" {
-                        format!("unhex(json_extract(?1,'$[{i}]'))")
-                    } else {
-                        format!("json_extract(?1,'$[{i}]')")
-                    }
-                })
-                .collect::<Vec<_>>();
-            format!("INSERT INTO {table}({columns}) VALUES({})", args.join(","))
+            columns.strip_prefix("rowid,").unwrap_or(columns)
         };
-        loop {
-            let page = src.rows(&read, [&offset], |row| row.get::<_, String>(0))?;
-            if page.is_empty() {
-                break;
+        transfer_table(src, dst, table, columns, Some((predicate, repo)))?;
+    }
+    Ok(())
+}
+
+fn transfer_table(
+    src: &Connection,
+    dst: &Connection,
+    table: &str,
+    columns: &str,
+    scope: Option<(&str, &str)>,
+) -> Result<()> {
+    let mut offset = 0_i64;
+    let mut fields = Vec::new();
+    let mut values = Vec::new();
+    for (n, key) in columns.split(',').enumerate() {
+        let value = format!("?1::jsonb->>{n}");
+        let (field, expr) = match key {
+            "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
+            "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen" | "closed" => {
+                (key.into(), format!("({value})::boolean"))
             }
-            for row in page {
-                dst.execute(&insert, [&row])?;
-                offset += 1;
+            "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
+            | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
+            | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer" | "reply_to"
+            | "source_version" | "original_number" => (key.into(), format!("({value})::bigint")),
+            "id" if matches!(
+                table,
+                "events"
+                    | "comments"
+                    | "project_columns"
+                    | "project_items"
+                    | "project_iterations"
+                    | "forum_topics"
+                    | "forum_replies"
+            ) =>
+            {
+                (key.into(), format!("({value})::bigint"))
             }
-        }
-        if dst.postgres() {
-            for col in ["id", "rowid"] {
-                if col == "id" && !matches!(table, "comments" | "events")
-                    || col == "rowid" && !columns.starts_with("rowid,")
-                {
-                    continue;
+            "role" if table != "members" => (key.into(), format!("({value})::bigint")),
+            _ => (key.into(), value),
+        };
+        fields.push(field);
+        values.push(expr);
+    }
+    let order = if src.postgres() { "ctid" } else { "rowid" };
+    let select = if src.postgres() {
+        format!(
+            "json_build_array({})::text",
+            columns.replace(",result", ",encode(result,'hex')")
+        )
+    } else {
+        format!("json_array({})", fields.join(","))
+    };
+    let read = match scope {
+        Some((predicate, _)) => format!(
+            "SELECT {select} FROM {table} WHERE {predicate} ORDER BY {order} LIMIT 64 OFFSET ?2"
+        ),
+        None => format!("SELECT {select} FROM {table} ORDER BY {order} LIMIT 64 OFFSET ?"),
+    };
+    let insert = if dst.postgres() {
+        format!(
+            "INSERT INTO {table}({columns}) VALUES({})",
+            values.join(",")
+        )
+    } else {
+        let args = columns
+            .split(',')
+            .enumerate()
+            .map(|(i, key)| {
+                if key == "result" {
+                    format!("unhex(json_extract(?1,'$[{i}]'))")
+                } else {
+                    format!("json_extract(?1,'$[{i}]')")
                 }
-                dst.execute_batch(&format!("SELECT setval(pg_get_serial_sequence('{table}','{col}'),coalesce(max({col}),0)+1,false) FROM {table}"))?;
+            })
+            .collect::<Vec<_>>();
+        format!("INSERT INTO {table}({columns}) VALUES({})", args.join(","))
+    };
+    loop {
+        let page = match scope {
+            Some((_, repo)) => src.rows(&read, [&repo, &offset], |row| row.get::<_, String>(0))?,
+            None => src.rows(&read, [&offset], |row| row.get::<_, String>(0))?,
+        };
+        if page.is_empty() {
+            break;
+        }
+        for row in page {
+            dst.execute(&insert, [&row])?;
+            offset += 1;
+        }
+    }
+    if scope.is_none() && dst.postgres() {
+        for col in ["id", "rowid"] {
+            if col == "id" && !matches!(table, "comments" | "events")
+                || col == "rowid" && !columns.starts_with("rowid,")
+            {
+                continue;
             }
+            dst.execute_batch(&format!("SELECT setval(pg_get_serial_sequence('{table}','{col}'),coalesce(max({col}),0)+1,false) FROM {table}"))?;
         }
     }
     Ok(())

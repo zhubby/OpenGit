@@ -1,5 +1,5 @@
 // [INPUT]: 授权仓库、提交和相对路径
-// [OUTPUT]: 代码查询、归档流和文件与引用写入
+// [OUTPUT]: 代码查询、维护期间受保护的归档流和文件与引用写入
 // [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -190,13 +190,14 @@ pub async fn archive(
 ) -> Result<Response<Stream<Chunk>>, Status> {
     let digest = bearer(&req)?;
     let x = req.into_inner();
-    let (dir, rev, key) = app
+    let (dir, rev, key, lease) = app
         .run(digest.clone(), move |c| {
             c.require("code:read")?;
             let r = c.repo(&x.repo, 1)?;
             let dir = path(c, &r);
             let rev = resolve(&dir, &x.revision)?;
-            Ok((dir, rev, r.id))
+            let lease = c.app.ok_or_else(denied)?.upkeep.access(&r.id)?;
+            Ok((dir, rev, r.id, lease))
         })
         .await?;
     let app = app.clone();
@@ -209,6 +210,7 @@ pub async fn archive(
         let (send, mut read) = mpsc::channel(4);
         let worker = tokio::task::spawn_blocking(move || {
             let _permit = permit;
+            let _lease = lease;
             opengit_git::archive(&dir, &rev, ArchiveWriter(send))
         });
         let mut check = std::time::Instant::now();

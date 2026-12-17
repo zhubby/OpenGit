@@ -1,6 +1,6 @@
 // [INPUT]: 服务配置、libgit2 全局选项与OpenGit gRPC 服务
 // [OUTPUT]: 服务端可执行入口
-// [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH 和离线入口
+// [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH、后台巡检与离线入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use opengit_core::{App, config};
@@ -73,6 +73,7 @@ async fn serve(app: App) -> anyhow::Result<()> {
         services.spawn(opengit_ssh::serve(ssh, app.clone(), key));
     }
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    app.schedule_maintenance();
     tokio::spawn(app.clone().process_queue());
     println!("{ready}");
     let grpc = server

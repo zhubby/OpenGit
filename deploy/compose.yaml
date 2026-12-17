@@ -1,12 +1,12 @@
-# [INPUT]: OpenGit 镜像、TLS 文件、应用卷与宿主机端口
-# [OUTPUT]: SQLite 与应用文件共用一个数据目录的单实例
-# [POS]: 正式部署叠加 compose.postgres.yaml，首次激活叠加 compose.init.yaml
+# [INPUT]: OpenGit 镜像、TLS 文件、应用卷、维护间隔与宿主机端口
+# [OUTPUT]: SQLite 与应用文件共用一个数据目录的单实例，默认关闭定时维护
+# [POS]: 正式部署、首次激活和在线备份分别叠加 postgres、init 和 backup 配置
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 name: opengit
 services:
   opengit:
-    image: "${OPENGIT_IMAGE:-opengit:1.5.0}"
+    image: "${OPENGIT_IMAGE:-opengit:1.6.0}"
     pull_policy: never
     restart: unless-stopped
     stop_grace_period: 60s
@@ -17,6 +17,8 @@ services:
     environment:
       OPENGIT_DATABASE: sqlite
       OPENGIT_DATA: /var/lib/opengit/data
+      OPENGIT_VERIFY_INTERVAL_SECONDS: "${OPENGIT_VERIFY_INTERVAL_SECONDS:-0}"
+      OPENGIT_GC_INTERVAL_SECONDS: "${OPENGIT_GC_INTERVAL_SECONDS:-0}"
       OPENGIT_LISTEN: 0.0.0.0:50051
       OPENGIT_GIT_HTTP_LISTEN: 0.0.0.0:8443
       OPENGIT_GIT_SSH_LISTEN: 0.0.0.0:2222

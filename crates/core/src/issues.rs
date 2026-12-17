@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、工作项、历史导入、索引与时间线
-// [OUTPUT]: Issue 和 MR 共用的编号、评论、筛选、指派和通知
+// [OUTPUT]: Issue 和 MR 共用的防重用编号、评论、筛选、指派和通知
 // [POS]: 评审模块复用此处的版本和关联校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -161,6 +161,24 @@ fn validate_people(c: &Ctx, r: &Repository, x: &Item) -> R<()> {
     }
     Ok(())
 }
+// 单仓回退后保留已分配过的编号，外部链接和事件不能串到新的工作项。
+pub(crate) fn next_number(db: &Connection, repo: &str) -> R<i64> {
+    let maximum: i64 = db.query_row(
+        "SELECT coalesce(max(number),0) FROM items WHERE repo=?",
+        [&repo],
+        |row| row.get(0),
+    )?;
+    let reserved = setting(db, &format!("last-item/{repo}"))
+        .optional()?
+        .map(|v| v.parse::<i64>())
+        .transpose()?
+        .unwrap_or(0);
+    maximum
+        .max(reserved)
+        .checked_add(1)
+        .ok_or_else(|| full().into())
+}
+
 pub fn create(c: &Ctx, mut x: NewItem, mr: bool) -> R<Item> {
     let r = c.repo(&x.repo, 1)?;
     ensure!(!r.archived, blocked("archived"));
@@ -198,11 +216,7 @@ pub fn create(c: &Ctx, mut x: NewItem, mr: bool) -> R<Item> {
     for n in &x.closes {
         ensure!(load(c, &r.id, *n)?.kind == "issue", bad("issue required"));
     }
-    let n = c.db.query_row(
-        "SELECT coalesce(max(number),0)+1 FROM items WHERE repo=?",
-        [&r.id],
-        |row| row.get(0),
-    )?;
+    let n = next_number(c.db, &r.id)?;
     ensure!(
         x.assignees.is_empty() || (!mr && x.assignee.is_empty()),
         bad("use assignees alone on issues")

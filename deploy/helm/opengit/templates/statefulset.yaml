@@ -1,5 +1,5 @@
-# [INPUT]: OpenGit 镜像、TLS Secret、可选激活 Secret 与存储参数
-# [OUTPUT]: 固定单副本的 StatefulSet 和持久卷声明
+# [INPUT]: OpenGit 镜像、TLS Secret、可选激活 Secret、存储参数与维护间隔
+# [OUTPUT]: 固定单副本的 StatefulSet、应用卷和可选的独立备份卷挂载
 # [POS]: 单机卷容纳 SQLite。正式部署从 Secret 读取 PostgreSQL 地址。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -63,6 +63,25 @@ spec:
             {{- end }}
             - name: OPENGIT_DATA
               value: /var/lib/opengit/data
+            {{- with .Values.backup.existingClaim }}
+            {{- $dataClaim := default (printf "data-%s-0" $.Release.Name) $.Values.persistence.existingClaim }}
+            {{- if eq . $dataClaim }}
+            {{- fail "backup.existingClaim must differ from the data PVC" }}
+            {{- end }}
+            - name: OPENGIT_BACKUP_DIR
+              value: /backups
+            {{- end }}
+            {{- range $task := list "verify" "gc" }}
+            {{- $key := printf "%sIntervalSeconds" $task }}
+            {{- $raw := index $.Values.maintenance $key }}
+            {{- /* YAML 数字可能按浮点数读取。按十进制输出整数，避免大间隔转为科学计数法。 */}}
+            {{- $seconds := ternary (toString $raw) (toJson $raw) (kindIs "string" $raw) }}
+            {{- if or (not (regexMatch "^(0|[1-9][0-9]{0,7})$" $seconds)) (gt (int64 $seconds) (int64 31536000)) }}
+            {{- fail (printf "maintenance.%s must be an integer from 0 to 31536000" $key) }}
+            {{- end }}
+            - name: OPENGIT_{{ $task | upper }}_INTERVAL_SECONDS
+              value: {{ $seconds | quote }}
+            {{- end }}
             - name: OPENGIT_LISTEN
               value: "0.0.0.0:50051"
             - name: OPENGIT_GIT_HTTP_LISTEN
@@ -108,6 +127,10 @@ spec:
             {{- end }}
             - name: data
               mountPath: /var/lib/opengit
+            {{- if .Values.backup.existingClaim }}
+            - name: backup
+              mountPath: /backups
+            {{- end }}
             - name: tls
               mountPath: /tls
               readOnly: true
@@ -150,6 +173,11 @@ spec:
         {{- end }}
         {{- with .Values.persistence.existingClaim }}
         - name: data
+          persistentVolumeClaim:
+            claimName: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.backup.existingClaim }}
+        - name: backup
           persistentVolumeClaim:
             claimName: {{ . | quote }}
         {{- end }}

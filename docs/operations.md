@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 服务环境变量、维护子命令和安装包。
-[OUTPUT]: 单节点启动、备份与恢复步骤。
+[OUTPUT]: 单节点启动、监控、巡检、在线和停服备份、整库与单仓恢复步骤。
 [POS]: 供主机保管人执行，密钥不进入仓库和命令参数。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -52,10 +52,10 @@ GitHub Actions 在 Ubuntu 24.04 的 AMD64 和 ARM64 运行器分别构建。目�
 ```sh
 cargo build --workspace --locked --release --bins --target x86_64-unknown-linux-gnu
 sh packaging/bundle.sh x86_64-unknown-linux-gnu
-tar -xzf target/opengit-1.5.0-x86_64-unknown-linux-gnu.tar.gz
-cd opengit-1.5.0-x86_64-unknown-linux-gnu
+tar -xzf target/opengit-1.6.0-x86_64-unknown-linux-gnu.tar.gz
+cd opengit-1.6.0-x86_64-unknown-linux-gnu
 shasum -a 256 -c SHA256SUMS
-docker build -f Containerfile -t opengit:1.5.0 .
+docker build -f Containerfile -t opengit:1.6.0 .
 ```
 
 默认镜像仅需 Ubuntu 24.04 基础层。构建期间无需安装软件包。断网构建用 `--build-arg RUNTIME=本地镜像名` 指定可信 Ubuntu 兼容镜像。新镜像的冒烟测试检查系统中没有 git 命令。
@@ -67,15 +67,32 @@ docker run --rm -p 50051:50051 -p 8443:8443 -p 2222:2222 -v opengit:/var/lib/ope
   -e OPENGIT_GIT_HTTP_LISTEN=0.0.0.0:8443 -e OPENGIT_GIT_SSH_LISTEN=0.0.0.0:2222 \
   -v "$PWD/tls:/tls:ro" -e OPENGIT_LISTEN=0.0.0.0:50051 \
   -e OPENGIT_CERT=/tls/cert.pem -e OPENGIT_KEY=/tls/key.pem \
-  -e OPENGIT_BOOTSTRAP opengit:1.5.0
+  -e OPENGIT_BOOTSTRAP opengit:1.6.0
 ```
 
 ## 对象存储与维护
+
+[在线巡检、对象回收与监控](upkeep.md)说明定时任务、管理命令和故障记录。以下为停服命令。
 
 - 每仓保留标准 SHA-1 裸仓库。不要在运行时用外部命令改写引用。
 - 接收区位于裸仓库下。服务持有实例锁时清理上次中断的专用隔离目录。推送失败后检查 pending 和实际引用。不要删除待核对日志。
 - `verify` 核对 HEAD、引用、对象内容、可达关系、Pack 和索引摘要。仓库使用独立对象库。拒绝外部 alternates。发现异常时保留现场，从已核验的备份恢复。
 - `gc` 停服运行。先做备份并预留新包空间。保留引用、内部 MR 引用和现存引用日志所指的对象。回收不可达对象没有宽限期。新包独立读回通过后才替换旧包。
+
+## 在线备份
+
+在服务端准备专用、受限且可写的外置目录，设置 `OPENGIT_BACKUP_DIR` 为其绝对路径并重启。默认关闭。禁止把数据目录或子目录重复挂载为备份目录。容器配置见[部署指南](deploy.md)。快照是明文，使用加密存储并将副本、清单摘要和 SSH 主机私钥分开保管。
+
+```sh
+og admin backup "daily-$(date -u +%Y%m%d-%H%M%S)" --json
+og admin audit --json
+```
+
+仅完整实例管理员个人令牌可调用 `CreateBackup`。名称限 1 至 80 个 ASCII 字母、数字、点、下划线或短横线，以字母或数字起始，不能含连续点或以点结尾。名称统一小写。服务端核验存储后将元数据库、Git、LFS 和附件写入临时目录，生成 `manifest.json`，同步后原子改名。已存在的目录、文件或链接均不可覆盖。返回名称、快照时间和清单的 SHA-256，成功后写入 `backup.created` 事件。客户端断开后任务仍可能完成，重试前先检查目标和审计记录。
+
+已有推送或待恢复的写入会阻止备份。备份期间服务保持在线，普通只读查询可继续。校验和复制全程持有数据库写事务，其他写入和新 Git 会话可能排队或超时。按完整数据量预留空间，在低峰执行。没有自动清理，保留周期和异地复制由运维方安排。
+
+在线与停服快照共用恢复格式。整库恢复请从下节第 2 步开始。只回退单个仓库请按[单仓恢复指南](restore-repo.md)先停服预演。
 
 ## 停服备份与恢复
 

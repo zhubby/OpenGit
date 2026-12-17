@@ -1,5 +1,5 @@
 // [INPUT]: 独立回环实例、临时用户及真实 Git LFS 客户端
-// [OUTPUT]: 大文件推拉、越权拒绝、摘要校验及备份恢复回归
+// [OUTPUT]: 大文件推拉、越权拒绝、摘要校验、整库与单仓恢复回归
 // [POS]: 复用协议测试进程，不读取用户配置或凭据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -24,7 +24,14 @@ fn basic(login: &str, token: &str) -> String {
     format!("Basic {}", STANDARD.encode(format!("{login}:{token}")))
 }
 
-fn request(endpoint: &str, user: &str, token: &str, method: &str, path: &str, data: &[u8]) -> u16 {
+pub(super) fn request(
+    endpoint: &str,
+    user: &str,
+    token: &str,
+    method: &str,
+    path: &str,
+    data: &[u8],
+) -> u16 {
     exchange(endpoint, &basic(user, token), method, path, data).0
 }
 

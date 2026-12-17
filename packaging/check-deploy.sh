@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 OpenGit 镜像、Compose、Helm、jq 和可选的 PostgreSQL 镜像
-# [OUTPUT]: 两种部署的挂载检查、首次激活、重建及持久化校验
+# [OUTPUT]: 两种部署的挂载检查、首次激活、在线备份、巡检、重建及持久化校验
 # [POS]: 使用随机命名的临时项目和本地凭据，不访问 Kubernetes 集群
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,11 +14,20 @@ export OPENGIT_SECRETS_DIR="$tmp/secrets"
 project="og-$(openssl rand -hex 10)"
 chart=deploy/helm/opengit
 mode=sqlite
+# 仅测试进程使用短期备份卷，随容器销毁。独立核对正式挂载配置。
+cat > "$tmp/snapshot.yaml" <<'YAML'
+services:
+  opengit:
+    environment:
+      OPENGIT_BACKUP_DIR: /backups
+    tmpfs:
+      - /backups:mode=0700,uid=65532,gid=65532,size=128m
+YAML
 compose() {
     if [ "$mode" = postgres ]; then
-        docker compose -p "$project" -f deploy/compose.yaml -f deploy/compose.postgres.yaml -f "$tmp/db.yaml" "$@"
+        docker compose -p "$project" -f deploy/compose.yaml -f deploy/compose.postgres.yaml -f "$tmp/db.yaml" -f "$tmp/snapshot.yaml" "$@"
     else
-        docker compose -p "$project" -f deploy/compose.yaml "$@"
+        docker compose -p "$project" -f deploy/compose.yaml -f "$tmp/snapshot.yaml" "$@"
     fi
 }
 cleanup() {
@@ -51,10 +60,27 @@ jq -e '.services.opengit | .environment.OPENGIT_DATABASE == "sqlite" and
     .environment.OPENGIT_DATABASE_URL_FILE == null and .environment.OPENGIT_DATA == "/var/lib/opengit/data" and
     .volumes[0].type == "bind" and .volumes[0].target == "/var/lib/opengit"' "$tmp/bind.json"
 
+mkdir "$tmp/external"
+OPENGIT_BACKUP_DIR="$tmp/external" docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml config --format json > "$tmp/backup.json"
+jq -e '.services.opengit | .environment.OPENGIT_BACKUP_DIR == "/backups" and
+    any(.volumes[]; .type == "bind" and .target == "/backups" and .bind.create_host_path == false)' "$tmp/backup.json"
+helm template ci "$chart" --set backup.existingClaim=ci-backup --set maintenance.verifyIntervalSeconds=31536000 > "$tmp/backup.yaml"
+grep -Fq 'ci-backup' "$tmp/backup.yaml"
+grep -Fq 'value: "31536000"' "$tmp/backup.yaml"
+if helm template ci "$chart" --set backup.existingClaim=ci-data --set persistence.existingClaim=ci-data >/dev/null 2>&1; then
+    echo 'Helm accepted a shared data and backup volume' >&2
+    exit 1
+fi
+
 exercise() {
     compose -f deploy/compose.init.yaml up --wait --wait-timeout 90
     compose exec -T opengit og auth activate alice --host localhost:50051 < "$OPENGIT_SECRETS_DIR/bootstrap"
     compose exec -T opengit og repo create demo --add-readme
+    compose exec -T opengit og admin maintenance --json > "$tmp/check.json"
+    jq -e '.completed == 1 and .failed == 0 and .skipped == 0' "$tmp/check.json"
+    compose exec -T opengit og admin backup ci --json > "$tmp/backup-result.json"
+    compose exec -T opengit sha256sum /backups/ci/manifest.json > "$tmp/sum"
+    test "$(jq -er .manifest_sha256 "$tmp/backup-result.json")" = "$(awk '{print $1}' "$tmp/sum")"
     compose exec -T opengit sha256sum /var/lib/opengit/data/ssh_host_ed25519_key > "$tmp/host"
     compose up --wait --wait-timeout 90
     compose exec -T opengit test ! -e /run/secrets/bootstrap

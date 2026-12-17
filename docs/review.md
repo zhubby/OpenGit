@@ -1,11 +1,18 @@
 <!--
-[INPUT]: Rust 2024 服务端、协议库、Git 适配器和临时实例。
+[INPUT]: Rust 2024 服务端、协议库、Git 适配器和临时实例和运维快照。
 [OUTPUT]: OpenGit 发布前审查发现、修复位置与回归入口。
 [POS]: 记录风险判断，测试范围见 validation.md。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 发布前代码审查
+
+## 1.6.0
+
+- [单仓恢复](../crates/core/src/restore_repo.rs)原先删除请求记录，导致旧幂等键重复创建 Issue。现清除响应并保留键，旧请求返回 Aborted。[回归](../tests/scenarios/restore_repo.rs)先复现重复创建，再确认新请求紧接原编号。
+- SQLite 释放的评审编号可能被另一仓复用，使较新的备份恢复失败。恢复与物理清除前保留历史最大编号，[普通和导入评审](../crates/core/src/merge.rs)统一分配。已复测两个仓库交替导入、两次回退和映射重放。
+- [在线备份](../crates/core/src/maintenance.rs)在写事务内另开一致读视图，拒绝待恢复写入和活跃推送。以设备号和 inode 检查暂存目录，防止绑定挂载绕过路径判断造成递归复制。发布目录禁止覆盖。[回归](../tests/scenarios/backup.rs)从并发快照还原并核对数据库与标签。
+- [在线回收](../crates/core/src/upkeep.rs)按仓取得独占访问权。已有 Git 读写流和慢速归档会阻止回收该仓，其他仓库仍可继续。恢复中断测试模拟文件切换阶段，未模拟真实介质掉电。
 
 ## 1.5.0
 

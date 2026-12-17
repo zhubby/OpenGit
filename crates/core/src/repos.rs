@@ -1,5 +1,5 @@
 // [INPUT]: 用户、组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 仓库授权、规则、转移与生命周期操作
+// [OUTPUT]: 仓库授权、维护互斥、规则、转移、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -74,6 +74,7 @@ impl Ctx<'_> {
         if min > 1 {
             ensure!(!r.archived, blocked("archived"));
         }
+        self.protect(&r.id)?;
         *self.resource.borrow_mut() = r.id.clone();
         Ok(r)
     }
@@ -352,6 +353,7 @@ pub fn purge_repository(c: &Ctx, x: Repo) -> R<Empty> {
     let r = deleted(c, &x.repo)?;
     ensure!(now() - r.deleted >= 86400 * 7, blocked("7 day retention"));
     c.writable(&r.id)?;
+    crate::merge::reserve_review_ids(c.db)?;
     c.db.execute("DELETE FROM repos WHERE id=?", [&r.id])?;
     c.db.execute("DELETE FROM tokens WHERE repo=?", [&r.id])?;
     c.db.execute("DELETE FROM requests WHERE repo=?", [&r.id])?;

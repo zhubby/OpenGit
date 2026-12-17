@@ -1,5 +1,5 @@
 // [INPUT]: 工作项、提交快照、评审、分支规则及检查记录
-// [OUTPUT]: MR 准入、按版本聚合的评审历史、队列取消、历史 MR 隔离、合并、补记与检查上报
+// [OUTPUT]: MR 准入、按版本聚合的评审历史、队列取消、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
 // [POS]: 合并前验证两端引用，失败保留源分支
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -200,6 +200,32 @@ pub fn list_review_history(c: &Ctx, x: ReviewHistoryQuery) -> R<ReviewHistory> {
     Ok(page)
 }
 
+// 历史导入映射使用全局评审 ID。SQLite 的隐式 rowid 在级联删除后会复用，
+// 先保留已分配上界，保证同代次的另一份备份仍可按原 ID 写回。
+pub(crate) fn reserve_review_ids(db: &Connection) -> R<()> {
+    if !db.postgres() {
+        db.execute_batch(
+            "INSERT INTO settings(key,value) VALUES('last-review', (SELECT coalesce(max(rowid),0) FROM reviews))
+             ON CONFLICT(key) DO UPDATE SET value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))"
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn insert_review(db: &Connection, review: &Decision) -> R<i64> {
+    db.query_row(
+        db.dialect(
+            "INSERT INTO reviews(repo,number,body,rowid) VALUES(?,?,?,
+             max(coalesce((SELECT max(rowid) FROM reviews),0),
+                 coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='last-review'),0))+1)
+             RETURNING rowid",
+            "INSERT INTO reviews(repo,number,body) VALUES(?,?,?) RETURNING rowid",
+        ),
+        params![review.repo, review.number, encode(review)?],
+        |row| row.get(0),
+    )
+}
+
 pub fn review(c: &Ctx, mut x: Decision) -> R<Decision> {
     let r = c.repo(&x.repo, 3)?;
     let i = issues::load(c, &r.id, x.number)?;
@@ -218,10 +244,7 @@ pub fn review(c: &Ctx, mut x: Decision) -> R<Decision> {
     x.reviewer = c.user.clone();
     x.repo = r.id;
     x.created = now();
-    c.db.execute(
-        "INSERT INTO reviews(repo,number,body) VALUES(?,?,?)",
-        params![x.repo, x.number, encode(&x)?],
-    )?;
+    insert_review(c.db, &x)?;
     let e = c.event(&x.repo, "review", &x.verdict, x.number)?;
     c.notify(&x.repo, e, &i.author)?;
     Ok(x)
@@ -317,7 +340,18 @@ fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
     };
     let mut seen = std::collections::HashSet::new();
     let mut approved = std::collections::HashSet::new();
-    for v in list_reviews(c, key.clone())?.reviews.into_iter().rev() {
+    // 还原历史评审仅供阅读。重新批准必须在恢复之后写入。
+    let cutoff = setting(c.db, &format!("restored-review/{}", r.id))
+        .optional()?
+        .map(|v| v.parse::<i64>())
+        .transpose()?
+        .unwrap_or(0);
+    let reviews = jsons::<Decision, _>(
+        c.db,
+        "SELECT body FROM reviews WHERE repo=? AND number=? AND rowid>? ORDER BY rowid DESC",
+        params![r.id, i.number, cutoff],
+    )?;
+    for v in reviews {
         if v.head != head
             || v.verdict == "comment"
             || !seen.insert(v.reviewer.clone())

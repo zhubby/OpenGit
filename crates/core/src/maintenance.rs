@@ -1,10 +1,14 @@
-// [INPUT]: 实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
-// [OUTPUT]: 停服备份、对象图校验与回收、恢复、令牌与公钥失效及清理
-// [POS]: 仅接受当前格式的本机数据，恢复目标必须为空
+// [INPUT]: 写事务或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
+// [OUTPUT]: 在线与停服备份、对象图校验与回收、整库和单仓恢复、令牌与公钥失效及清理
+// [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, store::*};
-use std::{collections::BTreeMap, io::Read, os::unix::fs::PermissionsExt};
+use std::{
+    collections::BTreeMap,
+    io::Read,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+};
 pub fn size(path: &Path) -> R<i64> {
     let meta = fs::symlink_metadata(path)?;
     if meta.is_dir() {
@@ -42,12 +46,23 @@ pub(crate) fn digest(path: &Path) -> R<String> {
     }
     Ok(hex::encode(sha.finalize()))
 }
-fn copy(base: &Path, dest: &Path, key: &Path, manifest: &mut BTreeMap<PathBuf, String>) -> R<()> {
+pub(crate) fn copy(
+    base: &Path,
+    dest: &Path,
+    key: &Path,
+    manifest: &mut BTreeMap<PathBuf, String>,
+) -> R<()> {
     let source = base.join(key);
     let target = dest.join(key);
     let meta = fs::symlink_metadata(&source)?;
     ensure!(!meta.is_symlink(), "refusing symbolic link");
     if meta.is_dir() {
+        // 容器内两个不同路径可能绑定自宿主机的同一目录。
+        let stage = fs::metadata(dest)?;
+        ensure!(
+            (meta.dev(), meta.ino()) != (stage.dev(), stage.ino()),
+            blocked("copy would include its destination")
+        );
         fs::create_dir(&target)?;
         for f in fs::read_dir(source)? {
             copy(base, dest, &key.join(f?.file_name()), manifest)?;
@@ -174,8 +189,63 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
     tx.commit()?;
     Ok(())
 }
+fn vacant(dest: &Path) -> R<()> {
+    match fs::symlink_metadata(dest) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+        Ok(_) => Err(Status::already_exists("destination exists").into()),
+    }
+}
+
+pub(crate) fn create_backup(c: &Ctx, request: BackupRequest) -> R<BackupResult> {
+    ensure!(c.admin, denied());
+    c.unrestricted()?;
+    let name = name(&request.name)?;
+    let dir = crate::config("BACKUP_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir())
+        .ok_or_else(|| blocked("configure an existing absolute OPENGIT_BACKUP_DIR"))?
+        .canonicalize()?;
+    ensure!(
+        !dir.starts_with(c.root.canonicalize()?),
+        blocked("backup directory inside data volume")
+    );
+    let dest = dir.join(&name);
+    vacant(&dest)?;
+    // 此 RPC 已持有写事务。Git 流可能在事务外准备对象，不能将半次推送纳入副本。
+    let app = c.app.ok_or_else(denied)?;
+    ensure!(
+        app.writes.lock().unwrap().is_empty(),
+        blocked("push active")
+    );
+    ensure!(
+        fs::read_dir(c.root.join("pending"))?.next().is_none()
+            && !c.root.join("restore-repo.pending").try_exists()?,
+        blocked("recovery required")
+    );
+    let bytes = size(&c.root.join("repos"))?
+        .checked_add(size(&c.root.join("blobs"))?)
+        .ok_or_else(full)?;
+    crate::security::space(&dir, bytes.try_into()?)?;
+    // 第二条连接只读已提交数据，避免在 SQLite 写事务的连接上等待自身。
+    // PostgreSQL 也固定读视图，避免跨页读取并发追加的审计记录。
+    let mut db = connect(c.root)?;
+    let view = db.begin(crate::database::Mode::Read)?;
+    let created = now();
+    verify(c.root, &view)?;
+    snapshot(c.root, &dest, Some(&view))?;
+    let manifest_sha256 = digest(&dest.join("manifest.json"))?;
+    let result = BackupResult {
+        name,
+        manifest_sha256,
+        created,
+    };
+    c.event("", "backup.created", &encode(&result)?, 0)?;
+    Ok(result)
+}
+
 fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
-    ensure!(!dest.exists(), "destination exists");
+    vacant(dest)?;
     let parent = dest
         .parent()
         .filter(|v| !v.as_os_str().is_empty())
@@ -185,7 +255,7 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
         !parent.starts_with(root.canonicalize()?),
         bad("destination must be outside the source tree")
     );
-    let tmp = tempfile::tempdir_in(parent)?;
+    let tmp = tempfile::tempdir_in(&parent)?;
     let mut sums = BTreeMap::new();
     let metadata = Path::new("meta.db");
     if let Some(db) = source_db {
@@ -218,7 +288,19 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
         fs::write(tmp.path().join("manifest.json"), encode(&sums)?)?;
     }
     fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700))?;
-    fs::rename(tmp.path(), dest)?;
+    if source_db.is_some() {
+        crate::restore_repo::flush_tree(tmp.path())?;
+        crate::security::space(&parent, 0)?;
+    }
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    // 预检之后目标仍可能被另一份任务占用，包括空目录和悬空链接。
+    match renameat_with(CWD, tmp.path(), CWD, dest, RenameFlags::NOREPLACE) {
+        Ok(()) => fs::File::open(parent)?.sync_all()?,
+        Err(rustix::io::Errno::EXIST) => {
+            return Err(Status::already_exists("destination exists").into());
+        }
+        Err(e) => return Err(e.into()),
+    }
     Ok(())
 }
 pub fn offline(root: &Path, action: &str) -> R<()> {
@@ -243,6 +325,7 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
     }
     git::recover(root, &mut db)?;
     match action {
+        "restore-repo" => crate::restore_repo::run(root, &mut db, &other()?),
         "verify" => verify(root, &db),
         "recover-admin" | "recover-user" => reset(&mut db, false),
         "allow-remote" => {
@@ -283,7 +366,7 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
             Ok(())
         }
         _ => Err(bad(
-            "expected backup, restore, verify, gc, recover-admin, recover-user or allow-remote",
+            "expected backup, restore, restore-repo, verify, gc, recover-admin, recover-user or allow-remote",
         )),
     }
 }

@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 新实例初始化与格式检查、应用上下文、事务执行器、统一错误与事件
+// [OUTPUT]: 新实例初始化与格式检查、应用上下文、维护状态、事务执行器、统一错误与事件
 // [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -147,6 +147,8 @@ pub fn lock(path: &Path) -> R<File> {
 #[derive(Clone)]
 pub struct App {
     pub root: Arc<PathBuf>,
+    pub(crate) monitor: Arc<crate::monitor::Monitor>,
+    pub(crate) upkeep: Arc<crate::upkeep::Upkeep>,
     pub(crate) limits: Arc<crate::security::Limits>,
     pub(crate) search_index: Arc<crate::discovery::SearchIndex>,
     _lock: Arc<File>,
@@ -166,6 +168,7 @@ pub struct Ctx<'a> {
     pub token: String,
     pub service: bool,
     pub resource: std::cell::RefCell<String>,
+    pub(crate) leases: std::cell::RefCell<Vec<crate::upkeep::Lease>>,
     pub journal: std::cell::RefCell<String>,
     pub app: Option<&'a App>,
 }
@@ -182,6 +185,7 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         service: false,
         resource: Default::default(),
         journal: Default::default(),
+        leases: Default::default(),
         app: None,
     };
     if let Some(key) = digest.strip_prefix("ssh:") {
@@ -279,6 +283,7 @@ pub fn bearer<T>(req: &Request<T>) -> Result<String, Status> {
 }
 impl App {
     pub fn open(path: &Path) -> R<Self> {
+        let upkeep = Arc::new(crate::upkeep::Upkeep::new()?);
         let guard = lock(path)?;
         let root = path.canonicalize()?;
         ensure!(rusqlite::version_number() >= 3051003, "SQLite too old");
@@ -301,6 +306,8 @@ impl App {
         crate::git::recover(&root, &mut db)?;
         Ok(Self {
             root: Arc::new(root),
+            monitor: Arc::default(),
+            upkeep,
             limits: Arc::new(crate::security::Limits::new()?),
             search_index: Arc::default(),
             _lock: Arc::new(guard),

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审和合并入口。
+[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审、备份与维护入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,7 +10,11 @@
 Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
 
-## 1.5.0 新功能
+## 1.6.0 新功能
+
+实例管理员可用 `og admin backup` 创建[在线备份](docs/operations.md#在线备份)，用 `og admin monitor` 查看请求、磁盘与维护结果。支持逐仓[巡检与自动 GC](docs/upkeep.md)，定时任务默认关闭。误操作后可停服[预演并恢复单个仓库](docs/restore-repo.md)，保留当前权限。
+
+### 1.5.0 回顾
 
 跨仓 MR 作者可主动发布新的 Fork 快照。[评审历史](docs/reviews.md)按版本汇总评审决定和行内讨论，`og mr status` 说明哪些 CODEOWNERS 规则仍待批准。参见[跨仓更新与变基合并](docs/cli.md#跨仓更新与变基合并)。
 
@@ -22,11 +26,11 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 本版新增[跨仓项目与迭代](docs/projects.md)、[代码索引和个人保存查询](docs/discovery.md)，以及首次 Git 推送失败后的 [导入重试](docs/cli.md#批量导入导出和镜像)。仓库成员可以使用[讨论区](docs/forum.md)、[Wiki](docs/wiki.md)和[代码片段](docs/snippets.md)。管理员可从 GitHub 离线数据或 JSONL [导入协作历史](docs/history.md)。
 
-[下载 OpenGit 1.5.0](https://github.com/zhubby/OpenGit/releases/tag/v1.5.0)，配套使用同版本服务和客户端。1.5 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。
+[下载 OpenGit 1.6.0](https://github.com/zhubby/OpenGit/releases/tag/v1.6.0)，配套使用同版本服务和客户端。1.6 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。
 
 ## 部署
 
-使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均支持两种存储模式并启用 TLS。多架构镜像为 `ghcr.io/zhubby/opengit:1.5.0`，支持 Linux AMD64 和 ARM64。
+使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均支持两种存储模式并启用 TLS。多架构镜像为 `ghcr.io/zhubby/opengit:1.6.0`，支持 Linux AMD64 和 ARM64。
 
 | 部署方式 | 元数据 | 应用数据 |
 |---|---|---|

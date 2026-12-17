@@ -1,6 +1,6 @@
 // [INPUT]: 已授权并按仓库 ID 去重的检索范围、Git 引用、发布记录和附件摘要
 // [OUTPUT]: 跨仓代码搜索、版本比较、自动发布说明和来源信息
-// [POS]: 提交目录和文本三元组按不可变对象索引，每次读取复核仓库权限与引用可达性
+// [POS]: 提交目录和文本三元组按不可变对象索引，检索保护对象库并复核权限与可达性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, releases, repos, signatures, store::*};
@@ -178,6 +178,7 @@ struct Search<'a> {
 
 impl Search<'_> {
     fn scan(&mut self, c: &Ctx, repo: &Repository, single_repo: bool) -> R<bool> {
+        let _lease = c.app.ok_or_else(denied)?.upkeep.access(&repo.id)?;
         let dir = git::path(c, repo);
         let revision = &self.request.revision;
         let oid = match git::resolve(&dir, revision) {

@@ -26,4 +26,8 @@
 - contribution.rs 验证跨仓更新、撤权、分支冲突和变基后的提交图。
 - reviews.rs 核对评审历史的版本分页、权限和回复。
 
+- backup.rs 核对实例备份授权、拒绝覆盖、并发写入和跨库恢复。
+- restore_repo.rs 覆盖单仓预演、恢复、权限、关联、编号与异常重试。
+- upkeep.rs 验证定时任务、活跃流保护、故障隔离与持久化监控报告。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

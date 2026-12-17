@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 版本说明、独立 Protobuf 契约、双平台离线包、核对版本与提交的镜像、部署模板和校验清单
+# [OUTPUT]: 备份和运维版本说明、独立 Protobuf 契约、双平台离线包、核对版本与提交的镜像、部署模板和校验清单
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -137,13 +137,13 @@ jobs:
           cat > notes.md <<EOF
           ## 新功能
 
-          - 私有 Fork 的跨仓 MR 支持原作者更新评审快照，执行时检查版本和源提交。
-          - 按版本查询评审、过期讨论和嵌套回复。合并状态展示 CODEOWNERS 待批准的模式。
-          - 支持从上游接收贡献并变基合并，保留原 Fork 和历史评审快照。
+          - 管理员可在线创建全量快照，由服务端写入指定的外置目录。备份期间写入可能等待或超时。
+          - 支持停服预演和恢复单个仓库，保留当前权限，历史审批需重新确认。
+          - 支持按仓巡检、定时 GC 和监控。定时任务及在线备份默认关闭。Compose 和 Helm 可配置独立备份卷。
 
           ## 升级
 
-          从 1.4.0 升级沿用数据库格式 11。请先备份数据库和数据卷，另存 SSH 主机密钥，配套更新服务与 og。
+          从 1.5.0 升级沿用数据库格式 11。请先备份数据库和数据卷，另存 SSH 主机密钥，配套更新服务与 og。
 
           ## 下载
 
@@ -153,7 +153,7 @@ jobs:
           - GNU/Linux 离线包包含服务端、og 客户端、Git 适配器、协议、Docker Compose、Helm Chart 和文档。安装前使用 SHA256SUMS 核对下载文件。
           - 独立下载 opengit.proto 或 opengit.protoset 即可对接 gRPC。
 
-          [安装与首次激活]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [部署]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/deploy.md) · [备份和恢复]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/operations.md) · [og 用法]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md)
+          [安装与首次激活]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [部署]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/deploy.md) · [巡检与监控]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/upkeep.md) · [单仓恢复]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/restore-repo.md) · [备份和恢复]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/operations.md) · [og 用法]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md)
           EOF
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "OpenGit $version" --notes-file notes.md SHA256SUMS opengit.proto opengit.protoset ./*.tar.gz

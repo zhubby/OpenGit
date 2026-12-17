@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端身份、密钥轮换、镜像导出、Webhook、代码、Issue 关联、跨仓项目、知识协作、历史导入、评审及版本历史、发布与换机恢复验证
+// [OUTPUT]: 端到端身份、密钥轮换、镜像导出、Webhook、代码、Issue 关联、跨仓项目、知识协作、历史导入、在线备份、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -41,7 +41,31 @@ fn restored_database(command: &mut Command) {
     }
 }
 async fn launch(root: &Path, native: bool) -> (Server, Client, Vec<String>) {
+    launch_with_intervals(root, native, 0, 0).await
+}
+async fn launch_with_intervals(
+    root: &Path,
+    native: bool,
+    verify: u64,
+    gc: u64,
+) -> (Server, Client, Vec<String>) {
+    launch_configured(root, native, verify, gc, None).await
+}
+async fn launch_configured(
+    root: &Path,
+    native: bool,
+    verify: u64,
+    gc: u64,
+    backups: Option<&Path>,
+) -> (Server, Client, Vec<String>) {
     let mut command = Command::new(SERVER);
+    command.env_remove("OPENGIT_BACKUP_DIR");
+    if let Some(dir) = backups {
+        command.env("OPENGIT_BACKUP_DIR", dir);
+    }
+    command
+        .env("OPENGIT_VERIFY_INTERVAL_SECONDS", verify.to_string())
+        .env("OPENGIT_GC_INTERVAL_SECONDS", gc.to_string());
     if native {
         command
             .env("OPENGIT_GIT_HTTP_LISTEN", "127.0.0.1:0")
@@ -526,6 +550,8 @@ async fn team_release_restore() {
     assert_eq!(data.message().await.unwrap().unwrap().data, b"demo");
 }
 
+#[path = "scenarios/backup.rs"]
+mod backup;
 #[cfg(target_os = "linux")]
 #[path = "scenarios/budget.rs"]
 mod budget;
@@ -570,3 +596,8 @@ mod hooks;
 mod mirrors;
 #[path = "scenarios/projects.rs"]
 mod projects;
+
+#[path = "scenarios/restore_repo.rs"]
+mod restore_repo;
+#[path = "scenarios/upkeep.rs"]
+mod upkeep;

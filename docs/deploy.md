@@ -1,30 +1,30 @@
 <!--
-[INPUT]: OpenGit 镜像、TLS 文件、应用卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: Compose 与 Helm 两种数据库模式下的首次启动、激活、重启和卷复用流程。
+[INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
+[OUTPUT]: Compose 与 Helm 两种数据库模式下的首次启动、激活、卷复用、在线备份与定时维护配置。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 部署 OpenGit
 
-部署模板默认使用 `opengit:1.5.0`。本地构建或导入同一版本镜像。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
+部署模板默认使用 `opengit:1.6.0`。本地构建或导入同一版本镜像。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 
 ## 准备镜像
 
 Linux AMD64 和 ARM64 主机可以从 GHCR 拉取镜像。Compose 配置使用本地镜像，先拉取再设置镜像名。
 
 ```sh
-export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.5.0
+export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.6.0
 docker pull "$OPENGIT_IMAGE"
 ```
 
-Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` 和 `image.tag=1.5.0`。
+Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` 和 `image.tag=1.6.0`。
 
 已有同版本离线包时，解压后进入包目录，运行以下命令。Linux 主机和二进制架构需要一致。
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-docker build -t opengit:1.5.0 -f Containerfile .
+docker build -t opengit:1.6.0 -f Containerfile .
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -34,8 +34,8 @@ export PATH="$PWD/bin:$PATH"
 target="$(uname -m)-unknown-linux-gnu"
 cargo build --locked --workspace --release --bins --target "$target"
 sh packaging/bundle.sh "$target"
-tar -xzf "target/opengit-1.5.0-$target.tar.gz"
-cd "opengit-1.5.0-$target"
+tar -xzf "target/opengit-1.6.0-$target.tar.gz"
+cd "opengit-1.6.0-$target"
 ```
 
 下面的命令都在包含 `deploy/` 的目录执行。两种部署各用一套独立证书和激活密钥。请在客户端安装同版本的 og。
@@ -106,7 +106,7 @@ docker compose -f deploy/compose.yaml ps
 
 | 配置 | 默认值 | 用途 |
 |---|---|---|
-| OPENGIT_IMAGE | opengit:1.5.0 | 本机镜像名。使用私有仓库时先拉取镜像 |
+| OPENGIT_IMAGE | opengit:1.6.0 | 本机镜像名。使用私有仓库时先拉取镜像 |
 | OPENGIT_VOLUME | data | 应用命名卷。可改为宿主机专用目录的绝对路径 |
 | OPENGIT_SECRETS_DIR | ./secrets | 相对 Compose 文件解析。也可用绝对路径 |
 | OPENGIT_BIND | 127.0.0.1 | 宿主机监听 IP |
@@ -114,6 +114,9 @@ docker compose -f deploy/compose.yaml ps
 | OPENGIT_GRPC_PORT | 50051 | gRPC 管理接口与可选 Git 适配器 |
 | OPENGIT_HTTPS_PORT | 8443 | Git HTTPS |
 | OPENGIT_SSH_PORT | 2222 | Git SSH |
+| OPENGIT_BACKUP_DIR | 不挂载 | 仅配合备份覆盖文件，指定宿主机现有目录的绝对路径 |
+| OPENGIT_VERIFY_INTERVAL_SECONDS | 0 | 定时巡检间隔秒数，0 关闭 |
+| OPENGIT_GC_INTERVAL_SECONDS | 0 | 定时回收间隔秒数，0 关闭 |
 
 远程部署时，使用正式域名证书。将 `OPENGIT_TLS_HOST` 设为证书包含的 DNS 名。设置 `OPENGIT_BIND` 后仅向受信网络开放端口。密钥目录含 `tls.crt` 证书链、`tls.key` 私钥、`ca.crt` 信任根和首次启动所需的 `bootstrap`。目录权限设为 0700。Compose 逐个挂载文件，需允许容器 UID 65532 读取。不要把密钥写入环境文件或镜像。证书轮换后运行 `docker compose -f deploy/compose.yaml up -d --force-recreate --wait`。
 
@@ -130,7 +133,7 @@ docker compose -f deploy/compose.yaml up -d --wait
 
 ## Helm
 
-使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.5.0`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
+使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.6.0`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
 
 Chart 固定单副本。默认申请 20 GiB 的 ReadWriteOnce 卷。选择支持本地文件锁、硬链接和原子改名的块存储或本地盘。禁止 NFS 和多写共享卷。卷必须可由 UID/GID 65532 写入。StorageClass 不支持 fsGroup 时，先由存储管理员配置权限。
 
@@ -167,3 +170,36 @@ kubectl -n git delete secret opengit-bootstrap
 - 外部访问可设置 `service.type=LoadBalancer` 或 `NodePort`。三个端口均使用 TCP。gRPC 与 Git HTTPS 在服务端终止 TLS。配置对应防火墙策略。
 - 启动、就绪与存活探针检查 gRPC TCP 端口。另用 `og health` 验证 TLS、证书域名和 RPC。替换 TLS Secret 后执行 `kubectl -n git rollout restart statefulset/opengit`。
 - 卸载保留 StatefulSet 创建的 PVC。重新安装时使用相同命名空间和发布名，或显式指定原 PVC。删除命名空间会删除其中的 PVC。请按[运维说明](operations.md)执行停服备份，另行保管 SSH 主机密钥。
+
+## 可选的在线备份与定时维护
+
+两种部署默认都不挂载备份目录，也不定时巡检或回收。三个功能可以分别开启。备份卷应与应用卷独立，支持文件同步和原子改名，允许 UID/GID 65532 独占读写。禁止将应用数据目录或它的子目录再次挂载为备份卷。备份包含私有代码和账号数据，应加密保存并定期验证恢复。
+
+**Compose** 在宿主机准备现有目录。启用备份后，后续 Compose 命令都在原有配置上追加 `-f deploy/compose.backup.yaml`。容器内路径固定为 `/backups`。以下示例沿用 SQLite，正式部署保留 PostgreSQL 覆盖文件。
+
+```sh
+export OPENGIT_BACKUP_DIR=/srv/opengit-backups
+export OPENGIT_VERIFY_INTERVAL_SECONDS=86400
+export OPENGIT_GC_INTERVAL_SECONDS=604800
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml config --quiet
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml up -d --wait
+```
+
+**Helm** 在发布所在命名空间准备独立的现有 PVC。将下面的配置合并到部署使用的 values 文件，再按原命令更新。Chart 仅挂载备份 PVC 到 `/backups`，不会创建它。备份 PVC 与应用 PVC 同名时模板会拒绝渲染。
+
+```yaml
+backup:
+  existingClaim: opengit-backups
+maintenance:
+  verifyIntervalSeconds: 86400
+  gcIntervalSeconds: 604800
+```
+
+两个间隔均接受 0 至 31536000 的整数秒数。示例每天巡检一次，每周回收一次。启用 GC 前确认已有可恢复的快照，未被引用或引用日志保留的对象可能被删除。定时维护不会自动创建备份。
+
+使用完整权限的实例管理员个人令牌确认间隔，再手动创建唯一名称的快照。备份期间写入可能等待或超时，请安排在低峰。在备份卷中核对返回的 `manifest_sha256` 和对应的 `manifest.json`。单仓替换仍需停服，操作见[单仓恢复](restore-repo.md)、[巡检与回收](upkeep.md)和[运维说明](operations.md)。
+
+```sh
+og admin monitor --json
+og admin backup "snapshot-$(date -u +%Y%m%d-%H%M%S)" --json
+```

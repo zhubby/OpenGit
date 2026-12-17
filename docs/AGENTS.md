@@ -27,4 +27,7 @@
 
 - [reviews.md](reviews.md) 说明版本快照、审批和行内回复分页。
 
+- [upkeep.md](upkeep.md) 说明维护计划、按仓巡检、自动回收和监控口径。
+- [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

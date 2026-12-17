@@ -1,5 +1,5 @@
 // [INPUT]: 仓库管理员提交的来源、外部编号和分批协作记录
-// [OUTPUT]: 本地工作项、评论、历史评审和可续读的持久映射
+// [OUTPUT]: 保留工作项及评审编号的本地工作项、评论、历史评审和可续读的持久映射
 // [POS]: 使用 RPC 事务保障整批原子性，历史作者不授予本地身份
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -112,11 +112,7 @@ fn insert(c: &Ctx, repo: &str, source: &str, r: HistoryRecord, m: &mut HistoryMa
             if !r.milestone.is_empty() {
                 metadata(c, repo, "milestone", &r.milestone, None)?;
             }
-            m.local_number = c.db.query_row(
-                "SELECT coalesce(max(number),0)+1 FROM items WHERE repo=?",
-                [&repo],
-                |row| row.get(0),
-            )?;
+            m.local_number = issues::next_number(c.db, repo)?;
             let mut item = Item {
                 repo: repo.into(),
                 number: m.local_number,
@@ -158,11 +154,7 @@ fn insert(c: &Ctx, repo: &str, source: &str, r: HistoryRecord, m: &mut HistoryMa
                     head: r.oid,
                     created: r.created,
                 };
-                m.local_id = c.db.query_row(
-                    "INSERT INTO reviews(repo,number,body) VALUES(?,?,?) RETURNING rowid",
-                    params![repo, m.local_number, encode(&review)?],
-                    |row| row.get(0),
-                )?;
+                m.local_id = crate::merge::insert_review(c.db, &review)?;
             } else {
                 ensure!(!r.body.trim().is_empty(), bad("empty comment"));
                 m.local_id = c.db.query_row(

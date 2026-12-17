@@ -1,0 +1,67 @@
+// [INPUT]: 实例管理员凭证与可选的仓库选择
+// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求与磁盘统计
+// [POS]: 仅限完整管理员令牌，维护失败明细通过仓库 ID 定位
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+// 只允许单个名称，服务端选定备份目录。禁止覆盖。
+message BackupRequest { string name = 1; }
+message BackupResult {
+  string name = 1;
+  string manifest_sha256 = 2;
+  int64 created = 3;
+}
+
+message MaintenanceRequest {
+  // 空值表示实例中的全部仓库。gc 为 false 时只校验。
+  string repo = 1;
+  bool gc = 2;
+}
+
+message MaintenanceIssue {
+  string repo = 1;
+  // busy、pending、verify、space、gc 或 database，详细错误保留在服务日志。
+  string reason = 2;
+}
+
+message MaintenanceReport {
+  string id = 1;
+  string actor = 2;
+  string repo = 3;
+  bool gc = 4;
+  int64 started = 5;
+  int64 finished = 6;
+  uint64 elapsed_millis = 7;
+  uint64 completed = 8;
+  uint64 failed = 9;
+  uint64 skipped = 10;
+  // 最多前 100 条失败或跳过记录。
+  repeated MaintenanceIssue issues = 11;
+  bool truncated = 12;
+  bool scheduled = 13;
+}
+
+message Monitoring {
+  uint64 uptime_seconds = 1;
+  uint64 requests = 2;
+  uint64 errors = 3;
+  uint64 active_requests = 4;
+  uint64 peak_requests = 5;
+  double requests_per_second = 6;
+  uint64 mean_latency_micros = 7;
+  uint64 p95_latency_micros = 8;
+  uint64 max_latency_micros = 9;
+  uint64 active_streams = 10;
+  uint64 git_in_bytes = 11;
+  uint64 git_out_bytes = 12;
+  uint64 total_bytes = 13;
+  uint64 used_bytes = 14;
+  uint64 free_bytes = 15;
+  uint64 verify_interval_seconds = 16;
+  uint64 gc_interval_seconds = 17;
+  bool running = 18;
+  MaintenanceReport last_verify = 19;
+  MaintenanceReport last_gc = 20;
+}

@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
-// [OUTPUT]: 实例统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
+// [OUTPUT]: 在线备份、实例监控与维护、统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
 // [POS]: 依赖服务端鉴权。令牌仅落入新文件，轮换时先持久化再撤销
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -10,6 +10,17 @@ use std::path::Path;
 pub(super) enum Action {
     /// 查看当前数据库、格式版本和实例统计
     Stats,
+    /// 在服务端配置的外置目录创建全量快照，名称不可重复
+    Backup { name: String },
+    /// 查看请求、传输、磁盘和上次维护结果
+    Monitor,
+    /// 巡检全部仓库，加 -R 指定单仓，加 --gc --yes 回收对象
+    Maintenance {
+        #[arg(long)]
+        gc: bool,
+        #[arg(long, requires = "gc")]
+        yes: bool,
+    },
     /// 列出账号
     Users {
         #[arg(long, default_value = "")]
@@ -42,6 +53,31 @@ pub(super) enum Action {
 
 pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
     match action {
+        Action::Monitor => {
+            let s = rpc!(cx, get_monitoring, Empty {});
+            cx.show(&s, serde_json::to_string_pretty(&s)?)
+        }
+        Action::Maintenance { gc, yes } => {
+            ensure!(!gc || yes, "回收不可达对象需要 --yes");
+            let repo = cx.options.repo.clone().unwrap_or_default();
+            let report = rpc!(cx, run_maintenance, MaintenanceRequest { repo, gc });
+            cx.show(&report, serde_json::to_string_pretty(&report)?)?;
+            ensure!(
+                report.failed == 0 && report.skipped == 0,
+                "存在失败或跳过的仓库，请查看维护报告"
+            );
+            Ok(())
+        }
+        Action::Backup { name } => {
+            let result = rpc!(cx, create_backup, BackupRequest { name });
+            cx.show(
+                &result,
+                format!(
+                    "{}  manifest.json SHA-256 {}",
+                    result.name, result.manifest_sha256
+                ),
+            )
+        }
         Action::Stats => {
             let s = rpc!(cx, stats, Empty {});
             cx.show(&s, serde_json::to_string_pretty(&s)?)

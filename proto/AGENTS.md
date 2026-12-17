@@ -9,4 +9,7 @@
 - snippets.proto 定义私有和共享片段、多文件内容和历史版本消息。
 - history.proto 定义协作历史批次、来源标识和本地编号映射。
 
+- reviews.proto 保持原有评审、评论和快照历史的字段编号。
+- upkeep.proto 定义在线备份、监控、巡检与回收报告。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

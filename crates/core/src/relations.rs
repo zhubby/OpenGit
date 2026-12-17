@@ -1,6 +1,6 @@
 // [INPUT]: 两端仓库权限、Issue 编号、父子关系与依赖图
 // [OUTPUT]: 新建、删除和双向列出当前可见的 Issue 关联
-// [POS]: 在同一写事务内检查父项唯一性、环路和两端权限
+// [POS]: 在同一写事务内检查父项唯一性、环路和两端权限，供单仓恢复复核外部关联
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{issues, store::*};
@@ -14,12 +14,12 @@ fn require_issue(c: &Ctx, repo: &str, number: i64) -> R<()> {
     Ok(())
 }
 
-fn validate_graph(c: &Ctx, edge: &IssueRelation) -> R<()> {
+pub(crate) fn validate_graph(db: &Connection, edge: &IssueRelation) -> R<()> {
     if edge.relation == "related" {
         return Ok(());
     }
     if edge.relation == "subtask" {
-        let parent: bool = c.db.query_row(
+        let parent: bool = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM issue_links WHERE target=? AND other=?
                 AND relation='subtask' AND (repo<>? OR number<>?))",
             params![edge.target, edge.other, edge.repo, edge.number],
@@ -28,7 +28,7 @@ fn validate_graph(c: &Ctx, edge: &IssueRelation) -> R<()> {
         ensure!(!parent, blocked("subtask already has a parent"));
     }
     // 父项指向子项，依赖方指向前置项。两类边混合也不能形成环。
-    let cycle: bool = c.db.query_row(
+    let cycle: bool = db.query_row(
         "WITH RECURSIVE reachable(repo,number) AS (
             SELECT ?1,?2
             UNION
@@ -64,7 +64,7 @@ pub(crate) fn set_relation(c: &Ctx, mut x: IssueRelation) -> R<Empty> {
     let sql = if x.remove {
         "DELETE FROM issue_links WHERE repo=? AND number=? AND relation=? AND target=? AND other=?"
     } else {
-        validate_graph(c, &x)?;
+        validate_graph(c.db, &x)?;
         "INSERT INTO issue_links(repo,number,relation,target,other) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING"
     };
     if c.db.execute(

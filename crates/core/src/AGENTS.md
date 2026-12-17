@@ -5,7 +5,7 @@
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。
 - database.rs 统一参数绑定、事务和 PostgreSQL 的 TLS 连接。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
-- snapshot.rs 在两种数据库之间传输便携快照。
+- snapshot.rs 在两种数据库之间传输便携快照，并按仓复制协作记录。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
 - store.rs 读取环境或文件激活密钥，校验数据库格式，执行事务、幂等重放鉴权与审计。
 - identity.rs 实例能力、邀请、组织、团队和账号凭证。
@@ -24,7 +24,10 @@
 - lfs.rs 管理 LFS 对象流、短期凭据、派生复制、校验与回收。
 - activity.rs 事件订阅、通知与审计。
 - export.rs 按仓库分批导出协作元数据、讨论、Wiki、共享片段与导入映射。
-- maintenance.rs 在实例锁内通过可移植快照备份，执行校验、回收、恢复和凭证重置。
+- maintenance.rs 在写事务内在线备份，在实例锁内执行停服备份、校验、回收、恢复和凭证重置。
+- restore_repo.rs 按当前权限和实例代次验证、切换及回滚单仓数据。
+- monitor.rs 统计请求耗时、吞吐、磁盘和最近维护结果。
+- upkeep.rs 在访问互斥保护下手动或定期巡检并回收独立仓库。
 - rpc.rs 绑定 gRPC 接口与领域方法。
 - keys.rs 管理用户和部署 SSH 公钥、使用记录、有效期、部署密钥轮换与撤销。
 - policy.sql 新建引用规则与 SSH 访问策略，保留已有用户公钥。

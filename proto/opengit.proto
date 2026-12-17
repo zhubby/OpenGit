@@ -1,5 +1,5 @@
 // [INPUT]: Git 原生字节流、生效引用策略、部署密钥轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、历史导入及发布来源接口
+// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,6 +11,8 @@ import "forum.proto";
 import "wiki.proto";
 import "snippets.proto";
 import "history.proto";
+import "reviews.proto";
+import "upkeep.proto";
 
 // 除激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
@@ -142,6 +144,9 @@ service OpenGit {
   rpc ListAccessLog(Page) returns (Events);
   rpc Audit(EventQuery) returns (Events);
   rpc Stats(Empty) returns (HealthInfo);
+  rpc CreateBackup(BackupRequest) returns (BackupResult);
+  rpc GetMonitoring(Empty) returns (Monitoring);
+  rpc RunMaintenance(MaintenanceRequest) returns (MaintenanceReport);
 
   rpc Git(stream Frame) returns (stream Frame);
   rpc Archive(CodeQuery) returns (stream Chunk);
@@ -446,34 +451,6 @@ message Filter {
   string milestone = 10;
 }
 message Items { repeated Item items = 1; }
-message Discussion {
-  string repo = 1;
-  int64 number = 2;
-  int64 id = 3;
-  string author = 4;
-  string body = 5;
-  string path = 6;
-  int64 line = 7;
-  string oid = 8;
-  bool resolved = 9;
-  int64 reply_to = 10;
-  bool outdated = 11;
-  int64 created = 12;
-  bool edit = 13;
-  optional bool resolve = 14;
-}
-message Discussions { repeated Discussion comments = 1; }
-// verdict 为 approve、changes 或 comment。
-message Decision {
-  string repo = 1;
-  int64 number = 2;
-  string reviewer = 3;
-  string verdict = 4;
-  string body = 5;
-  string head = 6;
-  int64 created = 7;
-}
-message Decisions { repeated Decision reviews = 1; }
 // status 为 queued、running、success、failure 或 cancelled。
 message Check {
   string repo = 1;
@@ -485,16 +462,6 @@ message Check {
   string issuer = 7;
 }
 message Checks { repeated Check checks = 1; }
-message MergeVersion { int64 version = 1; string head = 2; string base = 3; string ancestor = 4; }
-message MergeVersions { repeated MergeVersion versions = 1; }
-// 按版本降序，before 为上一页的 next，首次传 0。相同源提交共享评审和行内讨论。
-message ReviewHistoryQuery { string repo = 1; int64 number = 2; int64 before = 3; int64 limit = 4; }
-message ReviewVersion {
-  MergeVersion snapshot = 1;
-  repeated Decision reviews = 2;
-  repeated Discussion comments = 3;
-}
-message ReviewHistory { repeated ReviewVersion versions = 1; int64 next = 2; }
 message Eligibility {
   string head = 1;
   string base = 2;

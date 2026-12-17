@@ -1,0 +1,46 @@
+// [INPUT]: 工作项评论、评审决定和合并请求快照
+// [OUTPUT]: 行内讨论、版本评审和历史分页消息
+// [POS]: 与 opengit.proto 共用 opengit.v1 包和原有字段编号
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message Discussion {
+  string repo = 1;
+  int64 number = 2;
+  int64 id = 3;
+  string author = 4;
+  string body = 5;
+  string path = 6;
+  int64 line = 7;
+  string oid = 8;
+  bool resolved = 9;
+  int64 reply_to = 10;
+  bool outdated = 11;
+  int64 created = 12;
+  bool edit = 13;
+  optional bool resolve = 14;
+}
+message Discussions { repeated Discussion comments = 1; }
+// verdict 为 approve、changes 或 comment。
+message Decision {
+  string repo = 1;
+  int64 number = 2;
+  string reviewer = 3;
+  string verdict = 4;
+  string body = 5;
+  string head = 6;
+  int64 created = 7;
+}
+message Decisions { repeated Decision reviews = 1; }
+message MergeVersion { int64 version = 1; string head = 2; string base = 3; string ancestor = 4; }
+message MergeVersions { repeated MergeVersion versions = 1; }
+// 按版本降序，before 为上一页的 next，首次传 0。相同源提交共享评审和行内讨论。
+message ReviewHistoryQuery { string repo = 1; int64 number = 2; int64 before = 3; int64 limit = 4; }
+message ReviewVersion {
+  MergeVersion snapshot = 1;
+  repeated Decision reviews = 2;
+  repeated Discussion comments = 3;
+}
+message ReviewHistory { repeated ReviewVersion versions = 1; int64 next = 2; }

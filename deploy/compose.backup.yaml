@@ -1,0 +1,15 @@
+# [INPUT]: 宿主机已存在且独立于应用卷的备份目录
+# [OUTPUT]: 服务端可写的在线备份挂载点
+# [POS]: 可与 SQLite 或 PostgreSQL 配置叠加，缺少宿主目录时拒绝启动
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+services:
+  opengit:
+    environment:
+      OPENGIT_BACKUP_DIR: /backups
+    volumes:
+      - type: bind
+        source: "${OPENGIT_BACKUP_DIR:?set OPENGIT_BACKUP_DIR to an existing external directory}"
+        target: /backups
+        bind:
+          create_host_path: false

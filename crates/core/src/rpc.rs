@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait 与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、密钥轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、密钥轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单次调用统一进入事务执行器，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -12,9 +12,13 @@ macro_rules! routes {
         impl OpenGit for App {
             $(
                 async fn $method(&self, request: Request<$input>) -> Result<Response<$reply>, Status> {
-                    self.rpc(request, stringify!($method), crate::$module::$method).await
+                    self.monitor.measure(self.rpc(request, stringify!($method), crate::$module::$method)).await
                 }
             )*
+
+            async fn run_maintenance(&self, req: Request<MaintenanceRequest>) -> Result<Response<MaintenanceReport>, Status> {
+                self.monitor.measure(crate::upkeep::run(self, req)).await
+            }
 
             type GitStream = Stream<Frame>;
             type DownloadStream = Stream<Chunk>;
@@ -50,6 +54,8 @@ macro_rules! routes {
     }
 }
 routes! {
+maintenance::create_backup(BackupRequest) -> BackupResult;
+monitor::get_monitoring(Empty) -> Monitoring;
 forum::create_forum_category(ForumCategory) -> ForumCategory;
 forum::list_forum_categories(Repo) -> ForumCategories;
 forum::delete_forum_category(ForumCategory) -> Empty;

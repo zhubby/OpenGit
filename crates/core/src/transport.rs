@@ -1,5 +1,5 @@
 // [INPUT]: gRPC、HTTP 或 SSH 输入流与认证身份
-// [OUTPUT]: 嵌入式 Git 会话、授权复核与有界输出流
+// [OUTPUT]: 与维护互斥的 Git 会话、授权复核与有界输出流
 // [POS]: 阻塞线程运行协议，异步任务负责取消与撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -29,6 +29,7 @@ struct Session {
     app: App,
     repo: Repository,
     write: bool,
+    _lease: crate::upkeep::Lease,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -150,11 +151,17 @@ pub async fn pack(
                 c.access_log("git.fetch", &repo.id)?;
             }
             let app = c.app.unwrap().clone();
+            let lease = app.upkeep.access(&repo.id)?;
             if write {
                 c.writable(&repo.id)?;
                 app.writes.lock().unwrap().insert(repo.id.clone());
             }
-            Ok(Session { app, repo, write })
+            Ok(Session {
+                app,
+                repo,
+                write,
+                _lease: lease,
+            })
         })
         .await?;
     let (tx, rx) = mpsc::channel(8);
@@ -235,6 +242,7 @@ pub async fn pack(
                 }
             }
             out.flush()?;
+            drop(repo);
             drop(session);
             Ok::<_, anyhow::Error>(())
         }

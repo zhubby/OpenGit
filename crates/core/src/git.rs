@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、git2 对象库、导入时的空仓版本和写入意图
-// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、隔离包提交和中断恢复
+// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、隔离包提交、单仓恢复和引用更新中断核对
 // [POS]: 协议推送与业务写入在同一授权与审计边界提交
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -293,6 +293,7 @@ pub fn finish(c: &Ctx, r: &Repository) -> R<()> {
     Ok(())
 }
 pub fn recover(root: &Path, db: &mut Connection) -> R<()> {
+    crate::restore_repo::recover(root, db)?;
     for id in list(db, "SELECT id FROM repos", [], |r| r.get::<_, String>(0))? {
         let dir = root.join("repos").join(id);
         if dir.is_dir() {
