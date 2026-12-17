@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 OpenGit 镜像、Compose、Helm、jq 和可选的 PostgreSQL 镜像
-# [OUTPUT]: 两种部署的挂载检查、首次激活、在线备份、巡检、重建及持久化校验
+# [OUTPUT]: 两种部署的挂载与缺失路径拒绝检查、首次激活、在线备份、巡检、重建及持久化校验
 # [POS]: 使用随机命名的临时项目和本地凭据，不访问 Kubernetes 集群
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -63,7 +63,7 @@ jq -e '.services.opengit | .environment.OPENGIT_DATABASE == "sqlite" and
 mkdir "$tmp/external"
 OPENGIT_BACKUP_DIR="$tmp/external" docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml config --format json > "$tmp/backup.json"
 jq -e '.services.opengit | .environment.OPENGIT_BACKUP_DIR == "/backups" and
-    any(.volumes[]; .type == "bind" and .target == "/backups" and .bind.create_host_path == false)' "$tmp/backup.json"
+    any(.volumes[]; .type == "bind" and .target == "/backups")' "$tmp/backup.json"
 helm template ci "$chart" --set backup.existingClaim=ci-backup --set maintenance.verifyIntervalSeconds=31536000 > "$tmp/backup.yaml"
 grep -Fq 'ci-backup' "$tmp/backup.yaml"
 grep -Fq 'value: "31536000"' "$tmp/backup.yaml"
@@ -71,6 +71,14 @@ if helm template ci "$chart" --set backup.existingClaim=ci-data --set persistenc
     echo 'Helm accepted a shared data and backup volume' >&2
     exit 1
 fi
+
+# Compose 的 JSON 可能省略值为 false 的字段。实测现有目录可挂载，缺失目录不会被创建。
+check_backup_mount() {
+    directory=$1
+    shift
+    OPENGIT_BACKUP_DIR="$directory" docker compose -p "$project" -f deploy/compose.yaml -f deploy/compose.backup.yaml \
+        run --no-deps --rm --entrypoint test opengit "$@"
+}
 
 exercise() {
     compose -f deploy/compose.init.yaml up --wait --wait-timeout 90
@@ -104,6 +112,14 @@ exercise() {
 }
 
 sh deploy/init-local.sh "$OPENGIT_SECRETS_DIR"
+touch "$tmp/external/marker"
+chmod 0755 "$tmp/external"
+chmod 0444 "$tmp/external/marker"
+check_backup_mount "$tmp/external" -f /backups/marker
+if check_backup_mount "$tmp/missing" -d /backups || [ -e "$tmp/missing" ]; then
+    echo 'Compose unexpectedly mounted or created a missing backup directory' >&2
+    exit 1
+fi
 exercise
 if [ -z "${2:-}" ]; then exit 0; fi
 compose down --volumes
