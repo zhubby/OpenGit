@@ -1,9 +1,11 @@
 // [INPUT]: 工作项、提交快照、评审、分支规则及检查记录
-// [OUTPUT]: MR 准入、历史 MR 隔离、合并、补记与检查上报
+// [OUTPUT]: MR 准入、按版本聚合的评审历史、队列取消、历史 MR 隔离、合并、补记与检查上报
 // [POS]: 合并前验证两端引用，失败保留源分支
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, issues, store::*};
+use prost::Message;
+use std::collections::HashMap;
 pub fn role(c: &Ctx, r: &Repository, user: &str) -> R<i64> {
     if !c.db.query_row(
         "SELECT EXISTS(SELECT 1 FROM principals WHERE kind='user' AND NOT disabled AND name=?)",
@@ -99,6 +101,14 @@ pub(crate) fn snapshot_changes(
     }
     Ok(())
 }
+fn merge_version(row: &Row<'_>) -> R<MergeVersion> {
+    Ok(MergeVersion {
+        version: row.get(0)?,
+        head: row.get(1)?,
+        base: row.get(2)?,
+        ancestor: row.get(3)?,
+    })
+}
 pub fn list_merge_versions(c: &Ctx, x: ItemKey) -> R<MergeVersions> {
     let r = c.repo(&x.repo, 1)?;
     let item = issues::load(c, &r.id, x.number)?;
@@ -107,17 +117,89 @@ pub fn list_merge_versions(c: &Ctx, x: ItemKey) -> R<MergeVersions> {
         c.db,
         "SELECT version,head,base,ancestor FROM mr_versions WHERE repo=? AND number=? ORDER BY version",
         params![r.id, x.number],
-        |row| {
-            Ok(MergeVersion {
-                version: row.get(0)?,
-                head: row.get(1)?,
-                base: row.get(2)?,
-                ancestor: row.get(3)?,
-            })
-        },
+        merge_version,
     )?;
     Ok(MergeVersions { versions })
 }
+
+pub fn list_review_history(c: &Ctx, x: ReviewHistoryQuery) -> R<ReviewHistory> {
+    let repo = c.repo(&x.repo, 1)?.id;
+    ensure!(x.before >= 0, bad("invalid review cursor"));
+    ensure!(
+        issues::load(c, &repo, x.number)?.kind == "mr",
+        bad("MR required")
+    );
+    let count = limit(x.limit);
+    let snapshots = list(
+        c.db,
+        "SELECT version,head,base,ancestor FROM mr_versions
+         WHERE repo=?1 AND number=?2 AND (?3=0 OR version<?3)
+         ORDER BY version DESC LIMIT ?4",
+        params![repo, x.number, x.before, count + 1],
+        merge_version,
+    )?;
+    let mut page = ReviewHistory::default();
+    if snapshots.is_empty() {
+        return Ok(page);
+    }
+    // 评审只绑定源提交。目标分支的变化可能产生多个相同 head 的版本。
+    let mut groups: HashMap<_, _> = snapshots
+        .iter()
+        .take(count as usize)
+        .map(|s| (s.head.clone(), ReviewVersion::default()))
+        .collect();
+    let key = ItemKey {
+        repo,
+        number: x.number,
+    };
+    for review in list_reviews(c, key.clone())?.reviews {
+        if let Some(group) = groups.get_mut(&review.head) {
+            group.reviews.push(review);
+        }
+    }
+    // 回复可以只带 reply_to。按 ID 升序处理，沿父评论继承行内位置所属的提交。
+    let mut threads = HashMap::<i64, String>::new();
+    for comment in issues::list_comments(c, key)?.comments {
+        let head = if !comment.path.is_empty() {
+            comment.oid.clone()
+        } else if let Some(parent) = threads.get(&comment.reply_to) {
+            parent.clone()
+        } else {
+            continue;
+        };
+        if let Some(group) = groups.get_mut(&head) {
+            threads.insert(comment.id, head);
+            group.comments.push(comment);
+        }
+    }
+    // 按完整版本分页，预留消息封装空间，避免重复源提交放大响应。
+    let mut remaining = 3 * 1024 * 1024;
+    let mut previous = 0;
+    for snapshot in snapshots {
+        if page.versions.len() == count as usize {
+            page.next = previous;
+            break;
+        }
+        let group = &groups[&snapshot.head];
+        let bytes = snapshot.encoded_len() + group.encoded_len();
+        if bytes > remaining {
+            ensure!(
+                previous != 0,
+                Status::resource_exhausted("review version exceeds 3 MiB")
+            );
+            page.next = previous;
+            break;
+        }
+        remaining -= bytes;
+        previous = snapshot.version;
+        page.versions.push(ReviewVersion {
+            snapshot: Some(snapshot),
+            ..group.clone()
+        });
+    }
+    Ok(page)
+}
+
 pub fn review(c: &Ctx, mut x: Decision) -> R<Decision> {
     let r = c.repo(&x.repo, 3)?;
     let i = issues::load(c, &r.id, x.number)?;
@@ -351,7 +433,7 @@ pub fn merge_with(c: &Ctx, plan: MergePlan) -> R<Item> {
     c.event(&r.id, "merge.queued", &plan.method, i.number)?;
     Ok(i)
 }
-fn dequeue(c: &Ctx, repo: &str, n: i64) -> R<usize> {
+pub(crate) fn dequeue(c: &Ctx, repo: &str, n: i64) -> R<usize> {
     c.db.execute(
         "DELETE FROM merge_queue WHERE repo=? AND number=?",
         params![repo, n],

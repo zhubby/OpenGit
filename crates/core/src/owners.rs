@@ -1,5 +1,5 @@
 // [INPUT]: 目标分支 CODEOWNERS、共同祖先到源分支的变更和有效审批人
-// [OUTPUT]: 每个命中路径均获得至少一位所有者批准的判断
+// [OUTPUT]: 汇总命中规则、有效审批及缺失审批的模式
 // [POS]: 仅从目标分支读规则，防止待合并修改自我授权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -83,23 +83,24 @@ fn load(repo: &Bare, base: &Tree<'_>) -> R<Option<git2::Oid>> {
     Ok(None)
 }
 
-pub(crate) fn approved(
+pub(crate) fn assess(
     c: &Ctx,
     r: &Repository,
     repo: &Bare,
-    out: &Eligibility,
+    out: &mut Eligibility,
     approved: &HashSet<String>,
-) -> R<bool> {
+) -> R<()> {
+    out.invalid_codeowners = true;
     let base = repo.find_commit(out.base.parse()?)?;
     let Some(id) = load(repo, &base.tree()?)? else {
-        return Ok(false);
+        return Ok(());
     };
     let file = repo.find_blob(id)?;
     let Some(entries) = std::str::from_utf8(file.content())
         .ok()
         .and_then(|text| parse(&r.owner, text))
     else {
-        return Ok(false);
+        return Ok(());
     };
     let head = repo.find_commit(out.head.parse()?)?;
     let ancestor = repo.find_commit(repo.merge_base(base.id(), head.id())?)?;
@@ -109,7 +110,7 @@ pub(crate) fn approved(
     for delta in diff.deltas() {
         let file = delta.new_file();
         let Some(path) = file.path().and_then(Path::to_str) else {
-            return Ok(false);
+            return Ok(());
         };
         let Some((index, entry)) = entries
             .iter()
@@ -129,9 +130,13 @@ pub(crate) fn approved(
                 break;
             }
         }
-        if !ok {
-            return Ok(false);
+        out.owner_rules += 1;
+        if ok {
+            out.approved_owner_rules += 1;
+        } else if out.pending_owner_patterns.len() < 32 {
+            out.pending_owner_patterns.push(entry.pattern.to_owned());
         }
     }
-    Ok(true)
+    out.invalid_codeowners = false;
+    Ok(())
 }

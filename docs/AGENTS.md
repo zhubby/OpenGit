@@ -25,4 +25,6 @@
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明事件过滤、签名与单条重投。
 
+- [reviews.md](reviews.md) 说明版本快照、审批和行内回复分页。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

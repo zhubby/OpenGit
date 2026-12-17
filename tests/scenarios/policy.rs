@@ -318,6 +318,10 @@ async fn merge_uses_checked_preview_and_base_owners() {
         number: mr.number,
     };
     let initial = call!(c, &a, merge_status, key.clone());
+    assert_eq!(initial.owner_rules, 1);
+    assert_eq!(initial.approved_owner_rules, 0);
+    assert_eq!(initial.pending_owner_patterns, ["/.github/"]);
+    assert!(!initial.invalid_codeowners);
     assert!(
         initial
             .reasons
@@ -340,6 +344,9 @@ async fn merge_uses_checked_preview_and_base_owners() {
             ..Default::default()
         }
     );
+    let approved = call!(c, &a, merge_status, key.clone());
+    assert_eq!(approved.approved_owner_rules, 1);
+    assert!(approved.pending_owner_patterns.is_empty());
     let preview = call!(c, &ci.token, merge_preview, key.clone()).oid;
     let content = call!(
         c,

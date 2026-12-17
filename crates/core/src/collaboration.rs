@@ -1,5 +1,5 @@
 // [INPUT]: 已授权的仓库、引用、派生关系和工作项
-// [OUTPUT]: 含 LFS 的派生与同步、跨仓评审快照、引用保留和恢复
+// [OUTPUT]: 含 LFS 的派生与同步、跨仓评审快照与作者更新、引用保留和恢复
 // [POS]: 在写事务内只复制指定提交可达对象，所有写引用走统一策略
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -144,6 +144,54 @@ pub fn cross_merge(c: &Ctx, x: CrossSpec) -> R<Item> {
     let item = issues::create(c, input, true)?;
     merge::record(c, &parent, &item, head, base)?;
     Ok(item)
+}
+
+// 只有 MR 作者可以把 Fork 中的新提交公开给上游。禁止上游读者主动拉取私有分支。
+pub(crate) fn refresh_cross_merge(c: &Ctx, x: CrossUpdate) -> R<Item> {
+    let parent = c.repo(&x.repo, 1)?;
+    let item = issues::load(c, &parent.id, x.number)?;
+    crate::history::ensure_live_mr(&item)?;
+    ensure!(
+        item.kind == "mr" && item.state == "open" && !parent.archived,
+        blocked("open MR required")
+    );
+    ensure!(item.author == c.user, denied());
+    let (source, branch) = item
+        .head
+        .split_once(':')
+        .ok_or_else(|| bad("cross-repository MR required"))?;
+    let fork = c.repo(source, 3)?;
+    ensure!(
+        upstream(c, &fork.id)?.as_deref() == Some(&parent.id),
+        denied()
+    );
+    let (version, old): (i64,String) = c.db.query_row(
+        "SELECT version,head FROM mr_versions WHERE repo=? AND number=? ORDER BY version DESC LIMIT 1",
+        params![parent.id,item.number], |row| Ok((row.get(0)?,row.get(1)?))
+    )?;
+    ensure!(version == x.version, stale());
+    let head = git::exact(&git::path(c, &fork), &format!("refs/heads/{branch}"))?;
+    ensure!(x.head == head, stale());
+    if old == head {
+        return Ok(item);
+    }
+    let dir = git::path(c, &parent);
+    let base = git::exact(&dir, &format!("refs/heads/{}", item.base))?;
+    copy_graph(c, &fork, &parent, &[head.parse()?])?;
+    ensure!(
+        opengit_git::has_changes(&dir, &base, &head)?,
+        blocked("no changes")
+    );
+    merge::record(c, &parent, &item, head, base)?;
+    if merge::dequeue(c, &parent.id, item.number)? > 0 {
+        c.event(
+            &parent.id,
+            "merge.cancelled",
+            "snapshot updated",
+            item.number,
+        )?;
+    }
+    issues::save(c, item, "mr.refreshed")
 }
 
 pub fn verify_repository(c: &Ctx, x: Repo) -> R<Empty> {

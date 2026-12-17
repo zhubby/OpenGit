@@ -26,6 +26,10 @@
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
+## 1.5.0 接口扩展
+
+新增 `RefreshCrossMerge` 和 `ListReviewHistory`。前者要求原作者同时具备原 Fork 写入与上游读取权限，核对原评审版本与要发布的源分支提交。后者按快照倒序分页，见[评审历史](reviews.md)。`MergeStatus` 返回的 `Eligibility` 新增 CODEOWNERS 审批进度和无效规则提示。数据库格式保持 11。
+
 ## 1.4.0 接口扩展
 
 新增 `GetRefPolicy` 与 `RotateDeployKey`，见[仓库保护](policy.md)。客户端[镜像和批量导出](mirrors.md)使用现有 Git 和导出接口。[Webhook](webhooks.md) 沿用事件流和分页接口。无过滤任务可继续使用原状态文件，修改过滤条件需另选状态文件。

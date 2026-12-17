@@ -1,5 +1,5 @@
 // [INPUT]: 授权上下文、完整 Git 引用和待合并提交
-// [OUTPUT]: 生效策略查询、多条引用规则的联合准入和可重放的 CI 合并预览
+// [OUTPUT]: 生效策略查询、多条引用规则与 CODEOWNERS 审批汇总和可重放的 CI 合并预览
 // [POS]: Git 推送、API 编辑和 MR 共用策略，签名与代码所有者独立校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -286,6 +286,12 @@ pub(crate) fn restrict(
         return Ok(());
     }
     let bare = Bare::open_bare(git::path(c, r))?;
+    if matching.iter().any(|rule| rule.codeowners) {
+        crate::owners::assess(c, r, &bare, out, approved)?;
+        if out.invalid_codeowners || out.owner_rules != out.approved_owner_rules {
+            out.reasons.push("code owner approval required".into());
+        }
+    }
     for rule in matching {
         if !rule.merge_allow.is_empty() && !includes(c, r, &rule.merge_allow, &c.user)? {
             out.reasons.push("merge not permitted".into());
@@ -295,9 +301,6 @@ pub(crate) fn restrict(
         }
         if rule.signed && !signatures::range(c, r, &bare, &out.base, &out.head)? {
             out.reasons.push("signed commits required".into());
-        }
-        if rule.codeowners && !crate::owners::approved(c, r, &bare, out, approved)? {
-            out.reasons.push("code owner approval required".into());
         }
         if out.approvals < rule.approvals {
             out.reasons.push("approval required".into());

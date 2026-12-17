@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、评审、发布、镜像预演、部署密钥轮换、外部通知和管理示例。
+[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -153,6 +153,21 @@ og mr status 2
 维护者执行 `og mr merge 2 --squash`。省略 `--squash` 生成合并提交。用 `--match-head-commit SHA` 限定源提交。服务端同时复核目标提交和准入条件。查看通知用 `og notifications list --unread`，标记已读用 `og notifications read ID`。
 
 跨仓请求用 `og mr create -R acme/demo --source alice/demo --head docs --base main -t 更新说明`。用 `og mr versions 2` 查看评审历史，`og mr diff 2 --version 1` 查看指定版本相对共同祖先的改动。用 `og mr preview 2` 获取待检查的预合并提交。合并方式可显式指定 `--method merge|squash|rebase|ff`。需要等待检查时执行 `og mr merge 2 --method rebase --enqueue`，用 `og mr cancel 2` 取消。
+
+### 跨仓更新与变基合并
+
+在原 Fork 分支推送完补充修改后，先检查要共享的提交和上游当前快照版本。以下例子将本地 `docs` 分支指向的提交发布给上游 MR 2，预期原快照版本为 1。
+
+```sh
+og mr versions 2 -R acme/demo
+og mr refresh 2 -R acme/demo --version 1 --head "$(git rev-parse docs)"
+og mr history 2 -R acme/demo --limit 5
+og mr status 2 -R acme/demo --json
+```
+
+只有原作者仍能读上游、写原 Fork 时才能更新打开的跨仓 MR。新提交必须与远端源分支当前尖端一致。上游或源分支已变化导致版本或提交不符时，先核对再重试。相同快照不会重复登记。新源提交会退出合并队列，原有审批仅适用于原提交。[评审历史](reviews.md)和版本差异保留。
+
+维护者执行 `og mr merge 2 -R acme/demo --method rebase` 时，可快进的历史直接快进。分叉时沿共同祖先之后的线性历史依次重放，最多 1024 个提交，保留原作者和提交说明。出现冲突、空补丁、非线性历史或超限时不移动目标分支。若有预合并提交检查，需以 `--method merge` 合入已检查的提交。
 
 ## 跨仓项目看板
 

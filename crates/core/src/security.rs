@@ -1,5 +1,5 @@
 // [INPUT]: 凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作与代码的逐操作授权、限速、写入保护与管理统计
+// [OUTPUT]: 协作、评审历史与代码的逐操作授权、限速、写入保护与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -156,6 +156,7 @@ impl Ctx<'_> {
             | "list_comments"
             | "timeline"
             | "list_reviews"
+            | "list_review_history"
             | "list_checks"
             | "list_merge_versions"
             | "merge_status"

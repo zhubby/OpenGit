@@ -1,5 +1,5 @@
 // [INPUT]: 仓库定位、工作项编号和合并准入快照
-// [OUTPUT]: Issue 多人指派与关联，MR 跨仓协作、评审、排队与多策略合并
+// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审及版本历史、排队与多策略合并
 // [POS]: 共享编号先检查工作项类型，写入携带版本或提交 ID
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -91,6 +91,16 @@ pub(super) enum Mr {
     },
     #[command(flatten)]
     Shared(Shared),
+    /// 将原 Fork 分支上的指定提交发布为新评审快照
+    Refresh {
+        number: i64,
+        /// 预期的现有快照版本，使用 mr versions 查看
+        #[arg(long)]
+        version: i64,
+        /// 要发布的源分支完整提交 ID
+        #[arg(long)]
+        head: String,
+    },
     /// 将草稿标记为待评审
     Ready { number: i64 },
     /// 检查准入条件和阻塞原因
@@ -111,6 +121,15 @@ pub(super) enum Mr {
     Checks { number: i64 },
     /// 查看评审记录
     Reviews { number: i64 },
+    /// 按版本从新到旧查看评审和行内讨论
+    History {
+        number: i64,
+        /// 只列出此版本之前的快照
+        #[arg(long, default_value_t = 0)]
+        before: i64,
+        #[arg(short = 'L', long, default_value_t = 50, value_parser = clap::value_parser!(i64).range(1..=200))]
+        limit: i64,
+    },
     /// 对当前源提交提交评审
     #[command(group(clap::ArgGroup::new("verdict").required(true).args(["approve","request_changes","comment"])))]
     Review {
@@ -465,6 +484,22 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                 format!("已取消 #{number} 排队"),
             );
         }
+        Mr::Refresh {
+            number,
+            version,
+            head,
+        } => {
+            rpc!(
+                cx,
+                refresh_cross_merge,
+                CrossUpdate {
+                    repo,
+                    number,
+                    version,
+                    head
+                }
+            )
+        }
         Mr::Ready { number } => {
             update(
                 cx,
@@ -477,6 +512,68 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
             )
             .await?
         }
+        Mr::History {
+            number,
+            before,
+            limit,
+        } => {
+            let page = rpc!(
+                cx,
+                list_review_history,
+                ReviewHistoryQuery {
+                    repo,
+                    number,
+                    before,
+                    limit
+                }
+            );
+            if cx.options.json {
+                return cx.show(&page, "");
+            }
+            let mut lines = Vec::new();
+            for group in page.versions {
+                let v = group.snapshot.context("服务端未返回评审快照")?;
+                lines.push(format!("版本 {} · {} → {}", v.version, v.head, v.base));
+                for review in group.reviews {
+                    lines.push(format!(
+                        "  @{} · {} · {}",
+                        review.reviewer, review.verdict, review.body
+                    ));
+                }
+                for comment in group.comments {
+                    let location = if comment.path.is_empty() {
+                        format!("回复 #{}", comment.reply_to)
+                    } else {
+                        format!("{}:{}", comment.path, comment.line)
+                    };
+                    let resolved = if comment.resolved {
+                        " · 已解决"
+                    } else {
+                        ""
+                    };
+                    let outdated = if comment.outdated {
+                        " · 已过期"
+                    } else {
+                        ""
+                    };
+                    lines.push(format!(
+                        "  #{} @{} · {location}{resolved}{outdated} · {}",
+                        comment.id, comment.author, comment.body
+                    ));
+                }
+            }
+            if page.next != 0 {
+                eprintln!("og: 下一页加 --before {}", page.next);
+            }
+            return cx.show(
+                &(),
+                if lines.is_empty() {
+                    "没有评审版本".into()
+                } else {
+                    lines.join("\n")
+                },
+            );
+        }
         Mr::Reviews { number } => {
             get(cx, &key(number), "mr").await?;
             let rows = rpc!(cx, list_reviews, key(number));
@@ -486,11 +583,22 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
         }
         Mr::Status { number } => {
             let s = rpc!(cx, merge_status, key(number));
-            let state = if s.reasons.is_empty() {
+            let mut state = if s.reasons.is_empty() {
                 "可以合并".into()
             } else {
                 s.reasons.join(", ")
             };
+            if s.invalid_codeowners {
+                state.push_str("\n目标分支 CODEOWNERS 缺失或无效");
+            } else if s.owner_rules > 0 {
+                state.push_str(&format!(
+                    "\nCODEOWNERS 已批准 {}/{} 条规则",
+                    s.approved_owner_rules, s.owner_rules
+                ));
+                if !s.pending_owner_patterns.is_empty() {
+                    state.push_str(&format!("，待批准 {}", s.pending_owner_patterns.join(", ")));
+                }
+            }
             return cx.show(
                 &s,
                 format!(

@@ -73,6 +73,8 @@ git tag -s v1.3.0 -m "Release 1.3.0"
 
 从共同祖先到源分支计算变更，移动文件同时检查新旧路径。每个命中的路径都要获得最后一条匹配规则中至少一人的有效批准。未命中的路径仍遵循其他仓库规则。评审人须有写权限，作者不能自批。源分支变化后需重新评审。
 
+`og mr status --json` 中 `owner_rules` 和 `approved_owner_rules` 按最终命中的不同规则计数。`pending_owner_patterns` 最多返回 32 条待批准模式，准入计算仍覆盖全部命中规则。`invalid_codeowners` 表示文件或路径无法解析，须先在目标分支修复。
+
 ## CI 检查合并结果
 
 1. 仓库管理员通过 `MintToken` 创建绑定仓库的服务令牌，传入 `service=true` 和 `role=1` 即可。规则中仅写令牌 ID，例如 `<id>/build`。密钥值保存在 CI 的凭据管理系统。

@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作与历史导入回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的跨仓刷新、变基、评审分页、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作与历史导入回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -17,7 +17,8 @@ initdb -D "$work/data" --encoding=UTF8 --locale=C --auth-local=trust --auth-host
 pg_ctl -D "$work/data" -o "-k $work -c listen_addresses=''" -l "$work/log" -w start
 trap cleanup EXIT
 number=0
-for case_name in history::collaboration_restore from_sqlite:history::collaboration_restore to_sqlite:history::collaboration_restore \
+for case_name in contribution::refresh_and_rebase reviews::versioned_review_history \
+    history::collaboration_restore from_sqlite:history::collaboration_restore to_sqlite:history::collaboration_restore \
     history::conflict_is_atomic_and_admin_only history::cli_github_and_resume \
     forum::forum_permissions_and_answers forum::og_discussion \
     wiki::revisions_and_access wiki::snapshot_paging_and_export \

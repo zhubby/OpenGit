@@ -23,4 +23,7 @@
 - hooks.rs 验证签名投递、过滤、重投、恢复和状态绑定。
 - mirrors.rs 验证预演、批量导出、模板隔离和部分失败。
 
+- contribution.rs 验证跨仓更新、撤权、分支冲突和变基后的提交图。
+- reviews.rs 核对评审历史的版本分页、权限和回复。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -6,7 +6,7 @@
 - database.rs 统一参数绑定、事务和 PostgreSQL 的 TLS 连接。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
 - snapshot.rs 在两种数据库之间传输便携快照。
-- collaboration.sql、collaboration.rs 实现派生、同步、跨仓评审与引用回收。
+- collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
 - store.rs 读取环境或文件激活密钥，校验数据库格式，执行事务、幂等重放鉴权与审计。
 - identity.rs 实例能力、邀请、组织、团队和账号凭证。
 - org.rs 组织改名、历史 Git 路径保留与安全删除。
@@ -18,7 +18,7 @@
 - discovery.rs 基于内存三字节索引提供实时复核权限的跨仓代码搜索、版本比较、发布说明与来源证明。
 - issues.rs 管理工作项、多人指派、评论和检索。
 - relations.rs 维护 Issue 子任务、依赖与跨仓关联，按两端权限过滤。
-- merge.rs 在合并前复核评审和必需检查的签发人权限。
+- merge.rs 按版本聚合评审历史，在合并前复核评审和必需检查的签发人权限。
 - releases.rs 区分标签缺失和读取错误，发布版本并传输附件流。
 - lfs.sql 登记仓库范围的大文件 SHA-256 摘要与大小。
 - lfs.rs 管理 LFS 对象流、短期凭据、派生复制、校验与回收。
@@ -29,7 +29,7 @@
 - keys.rs 管理用户和部署 SSH 公钥、使用记录、有效期、部署密钥轮换与撤销。
 - policy.sql 新建引用规则与 SSH 访问策略，保留已有用户公钥。
 - policy.rs 汇总生效策略，统一检查分支与标签规则、团队名单、CI 预览和受信检查。
-- owners.rs 从 MR 目标分支解析 CODEOWNERS，按变更路径复核批准人。
+- owners.rs 从 MR 目标分支解析 CODEOWNERS，按变更路径复核批准人并汇总缺失审批。
 - signatures.rs 校验提交与附注标签中的 SSH 签名和当前密钥权限。
 - projects.sql、projects.rs 定义跨仓项目、看板列和 Issue/MR 卡片，按项目和仓库双重授权。
 - iterations.rs 管理项目迭代、时间范围、版本与卡片分配校验。

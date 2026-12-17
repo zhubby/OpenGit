@@ -1,5 +1,5 @@
-// [INPUT]: Git 原生字节流、生效引用策略、部署密钥轮换和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、历史导入及发布来源接口
+// [INPUT]: Git 原生字节流、生效引用策略、部署密钥轮换、跨仓快照和协作资源、Issue 指派与关联
+// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、历史导入及发布来源接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -55,6 +55,7 @@ service OpenGit {
   rpc ForkRepository(ForkSpec) returns (Repository);
   rpc SyncFork(Repo) returns (Repository);
   rpc CrossMerge(CrossSpec) returns (Item);
+  rpc RefreshCrossMerge(CrossUpdate) returns (Item);
   rpc MergeWith(MergePlan) returns (Item);
   rpc CancelMerge(ItemKey) returns (Empty);
   rpc ApplyCommit(CommitAction) returns (Commit);
@@ -116,6 +117,7 @@ service OpenGit {
   rpc CreateMergeRequest(NewItem) returns (Item);
   rpc Review(Decision) returns (Decision);
   rpc ListReviews(ItemKey) returns (Decisions);
+  rpc ListReviewHistory(ReviewHistoryQuery) returns (ReviewHistory);
   rpc ReportCheck(Check) returns (Check);
   rpc ListChecks(CodeQuery) returns (Checks);
   rpc ListMergeVersions(ItemKey) returns (MergeVersions);
@@ -180,6 +182,8 @@ service OpenGit {
 }
 
 message ForkSpec { string repo = 1; string owner = 2; string name = 3; bool template = 4; }
+// 作者指定已审阅的快照版本和确切的 Fork 源提交，避免误发布后续推送。
+message CrossUpdate { string repo = 1; int64 number = 2; int64 version = 3; string head = 4; }
 message CrossSpec { string source = 1; NewItem item = 2; }
 message MergePlan { MergeSpec spec = 1; string method = 2; bool enqueue = 3; }
 message CommitAction { string repo = 1; string branch = 2; string expected = 3; string oid = 4; bool revert = 5; uint32 mainline = 6; }
@@ -483,11 +487,23 @@ message Check {
 message Checks { repeated Check checks = 1; }
 message MergeVersion { int64 version = 1; string head = 2; string base = 3; string ancestor = 4; }
 message MergeVersions { repeated MergeVersion versions = 1; }
+// 按版本降序，before 为上一页的 next，首次传 0。相同源提交共享评审和行内讨论。
+message ReviewHistoryQuery { string repo = 1; int64 number = 2; int64 before = 3; int64 limit = 4; }
+message ReviewVersion {
+  MergeVersion snapshot = 1;
+  repeated Decision reviews = 2;
+  repeated Discussion comments = 3;
+}
+message ReviewHistory { repeated ReviewVersion versions = 1; int64 next = 2; }
 message Eligibility {
   string head = 1;
   string base = 2;
   repeated string reasons = 3;
   int64 approvals = 4;
+  int64 owner_rules = 5;
+  int64 approved_owner_rules = 6;
+  repeated string pending_owner_patterns = 7;
+  bool invalid_codeowners = 8;
 }
 message MergeSpec {
   string repo = 1;

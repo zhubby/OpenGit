@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait 与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含密钥轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、密钥轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段与历史导入
 // [POS]: 单次调用统一进入事务执行器，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -152,6 +152,7 @@ code::apply_commit(CommitAction) -> Commit;
 collaboration::fork_repository(ForkSpec) -> Repository;
 collaboration::sync_fork(Repo) -> Repository;
 collaboration::cross_merge(CrossSpec) -> Item;
+collaboration::refresh_cross_merge(CrossUpdate) -> Item;
 merge::merge_with(MergePlan) -> Item;
 merge::cancel_merge(ItemKey) -> Empty;
 collaboration::verify_repository(Repo) -> Empty;
@@ -174,6 +175,7 @@ issues::timeline(ItemKey) -> Events;
 merge::create_merge_request(NewItem) -> Item;
 merge::review(Decision) -> Decision;
 merge::list_reviews(ItemKey) -> Decisions;
+merge::list_review_history(ReviewHistoryQuery) -> ReviewHistory;
 merge::report_check(Check) -> Check;
 merge::list_checks(CodeQuery) -> Checks;
 merge::list_merge_versions(ItemKey) -> MergeVersions;
