@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 新实例初始化与格式检查、应用上下文、维护状态、事务执行器、统一错误与事件
+// [OUTPUT]: 新实例初始化与格式检查、应用上下文、维护状态、队列和 RPC 事务执行器、统一错误与事件
 // [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -154,6 +154,7 @@ pub struct App {
     _lock: Arc<File>,
     slots: Arc<Semaphore>,
     pub streams: Arc<Semaphore>,
+    pub(crate) rotation_key: Arc<ring::hmac::Key>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
@@ -313,6 +314,13 @@ impl App {
             _lock: Arc::new(guard),
             slots: Arc::new(Semaphore::new(32)),
             streams: Arc::new(Semaphore::new(8)),
+            rotation_key: Arc::new(
+                ring::hmac::Key::generate(
+                    ring::hmac::HMAC_SHA256,
+                    &ring::rand::SystemRandom::new(),
+                )
+                .map_err(|_| anyhow::anyhow!("token rotation key unavailable"))?,
+            ),
             lfs_key: Arc::new(
                 ring::hmac::Key::generate(
                     ring::hmac::HMAC_SHA256,
@@ -330,7 +338,7 @@ impl App {
     ) -> Result<T, Status> {
         self.execute(digest, false, f).await
     }
-    async fn execute<T: Send + 'static>(
+    pub(crate) async fn execute<T: Send + 'static>(
         &self,
         digest: String,
         read_only: bool,

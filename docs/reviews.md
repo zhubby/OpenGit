@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 目标仓库、MR 编号、版本游标和每页版本数。
+[INPUT]: 目标仓库、MR 编号、版本上界、版本内续读游标和每页版本数。
 [OUTPUT]: 回看源提交、目标提交、评审决定与行内讨论的操作步骤。
 [POS]: 与合并准入和代码差异命令配合使用，沿用目标仓库的工作项读取权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,6 +26,14 @@ og mr status 12 -R acme/demo
 
 ## gRPC 和 JSON 分页
 
-[协议](../proto/opengit.proto)中的 `ListReviewHistory(ReviewHistoryQuery)` 接收 `repo`、`number`、`before` 和 `limit`。首次查询省略 `before` 或传 0。每页默认 50 个版本，`og` 支持用 `-L` 或 `--limit` 指定 1 到 200。
+[协议](../proto/opengit.proto)中的 `ReviewHistoryQuery` 接收 `repo`、`number`、`before`、`limit` 和可选的 `cursor`。首次查询省略 `before` 或传 0。每页默认 50 个版本，`og` 支持用 `-L` 或 `--limit` 指定 1 到 200。
 
-`--json` 保留完整的 `ReviewHistory` 对象。按版本降序遍历 `versions`，每项包含 `snapshot`、按写入顺序排列的 `reviews` 和按评论编号升序排列的 `comments`。用返回的 `next` 作为下一次的 `before`，直到 `next` 为 0。为控制响应大小，服务端按约 3 MiB 的预算提前分页，始终保留完整版本。单个版本超过预算时返回 `ResourceExhausted`。
+`--json` 保留完整的 `ReviewHistory` 对象。按版本降序遍历 `versions`，每项包含 `snapshot`、按写入顺序排列的 `reviews` 和按评论编号升序排列的 `comments`。服务端按约 3 MiB 的预算提前分页，优先返回完整版本。
+
+从 1.6.1 开始，`og mr history` 自动启用版本内分段。直接调用 `ListReviewHistory` 时，首次查询和每次用 `before` 翻页都要显式传 `cursor=""` 才能启用。按以下顺序判断下一页。
+
+1. 有 `next_cursor` 时，按终端提示执行 `og mr history 12 -R acme/demo --cursor "$next_cursor"`。gRPC 请求把该值原样传给 `cursor`，省略 `before` 或传 0。续读只返回同一版本的后续记录。按版本号合并各段的 `reviews` 和 `comments`，每段重复的 `snapshot` 只保留一份。
+2. 没有 `next_cursor` 且 `next` 大于 0 时，用 `--before` 指定 `next`，继续读更早的版本。命令行不能同时指定 `--cursor` 和 `--before`。
+3. 没有 `next_cursor` 且 `next` 为 0 时，遍历结束。
+
+游标仅适用于原仓库、原 MR。新增快照不会改变正在续读的版本。每次请求重新检查可见性并读取当前内容，翻页期间若有人补充评审或编辑评论，可从该版本开头重新读取。单条记录超过预算时独占一页，含快照的消息仍须满足 4 MiB 的 gRPC 上限。未传 `cursor` 的旧客户端仍按完整版本读取，遇到超出预算的版本会收到 `ResourceExhausted`。

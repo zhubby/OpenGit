@@ -1,9 +1,11 @@
-// [INPUT]: 用户、团队、邀请和令牌表
-// [OUTPUT]: 实例能力、身份、组织成员、令牌生命周期与禁用账号的密钥撤销
+// [INPUT]: 用户、团队、邀请、令牌表和仓库保护规则
+// [OUTPUT]: 身份、组织成员、令牌生命周期、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
+use ring::hmac;
+
 pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
     Ok(HealthInfo {
         version: env!("CARGO_PKG_VERSION").into(),
@@ -14,17 +16,21 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         ..Default::default()
     })
 }
-fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
-    let value = Credential {
+fn credential(ttl: i64) -> Credential {
+    Credential {
         token: format!("og_{}{}", id(), id()),
         id: id(),
         expires: now()
-            + if t.ttl == 0 {
+            + if ttl == 0 {
                 90 * 86400
             } else {
-                t.ttl.clamp(1, 365 * 86400)
+                ttl.clamp(1, 365 * 86400)
             },
-    };
+        rotation: None,
+    }
+}
+fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
+    let value = credential(t.ttl);
     db.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,?,?,?,?,?)",params![value.id,hash(&value.token),login,t.repo,t.role,value.expires,t.service,t.name])?;
     crate::security::validate(&t.scopes)?;
     if !t.scopes.is_empty() {
@@ -75,6 +81,7 @@ pub fn invite(c: &Ctx, x: Login) -> R<Credential> {
         token: id(),
         id: login,
         expires: now() + 86400,
+        rotation: None,
     };
     c.db.execute(
         "INSERT INTO invitations VALUES(?,?,?) ON CONFLICT(login) DO UPDATE SET digest=excluded.digest, expires=excluded.expires",
@@ -213,6 +220,126 @@ pub fn revoke_token(c: &Ctx, x: Key) -> R<Empty> {
     c.event("", "token.revoked", &x.id, 0)?;
     Ok(Empty {})
 }
+
+fn rotation_repo(c: &Ctx, previous: &str) -> R<Repository> {
+    c.unrestricted()?;
+    let repo: String = c.db.query_row(
+        "SELECT repo FROM tokens WHERE id=? AND login=? AND service",
+        params![previous, c.user],
+        |row| row.get(0),
+    )?;
+    let repo = c.repo(&repo, 5)?;
+    c.writable(&repo.id)?;
+    Ok(repo)
+}
+
+// 预签发只返回一次密钥。确认前不写入令牌表，不能提前上报 CI 结果。
+pub fn prepare_service_token_rotation(c: &Ctx, x: ServiceTokenRequest) -> R<Credential> {
+    rotation_repo(c, &x.id)?;
+    let mut value = credential(x.ttl);
+    let mut rotation = ServiceTokenRotation {
+        previous_id: x.id,
+        id: value.id.clone(),
+        expires: value.expires,
+        confirm_before: (now() + 300).min(value.expires),
+        digest: hash(&value.token),
+        proof: vec![],
+    };
+    let key = &c.app.ok_or_else(denied)?.rotation_key;
+    rotation.proof = hmac::sign(key, encode(&rotation)?.as_bytes())
+        .as_ref()
+        .to_vec();
+    value.rotation = Some(rotation);
+    Ok(value)
+}
+
+fn rebind_checks(checks: &mut [String], rotation: &ServiceTokenRotation) -> bool {
+    let mut changed = false;
+    for entry in checks {
+        if let Some((issuer, name)) = entry.split_once('/')
+            && issuer == rotation.previous_id
+        {
+            *entry = format!("{}/{name}", rotation.id);
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn migrate_rules(c: &Ctx, mut repo: Repository, x: &ServiceTokenRotation) -> R<()> {
+    // 仅改动命中的签发人。其他检查即使已经过期，也要保留原有阻塞状态。
+    if let Some(rules) = repo.rules.as_mut()
+        && rebind_checks(&mut rules.checks, x)
+    {
+        repo.version += 1;
+        c.db.execute(
+            "UPDATE repos SET body=? WHERE id=?",
+            params![encode(&repo)?, repo.id],
+        )?;
+        c.event(
+            &repo.id,
+            "rules.changed",
+            &format!("{}/{}", repo.owner, repo.name),
+            0,
+        )?;
+    }
+    let rules: Vec<RefRule> = jsons(c.db, "SELECT body FROM ref_rules WHERE repo=?", [&repo.id])?;
+    for mut rule in rules {
+        let head = rebind_checks(&mut rule.checks, x);
+        let preview = rebind_checks(&mut rule.merge_checks, x);
+        if head || preview {
+            let body = encode(&rule)?;
+            c.db.execute(
+                "UPDATE ref_rules SET body=? WHERE repo=? AND pattern=?",
+                params![body, repo.id, rule.pattern],
+            )?;
+            c.event(&repo.id, "ref_rule.changed", &body, 0)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
+    let proof = std::mem::take(&mut x.proof);
+    let key = &c.app.ok_or_else(denied)?.rotation_key;
+    hmac::verify(key, encode(&x)?.as_bytes(), &proof).map_err(|_| denied())?;
+    ensure!(x.confirm_before > now(), blocked("rotation expired"));
+    let repo = rotation_repo(c, &x.previous_id)?;
+    // 直接从旧记录复制授权。新 ID 和摘要均须唯一，并拒绝历史检查记录。
+    ensure!(
+        c.db.execute(
+            "INSERT INTO tokens(id,digest,login,repo,role,expires,service,name)
+             SELECT ?,?,login,repo,role,?,service,name FROM tokens
+             WHERE id=? AND login=? AND repo=? AND service
+             AND NOT EXISTS (SELECT 1 FROM checks WHERE repo=? AND issuer=?)",
+            params![
+                x.id,
+                x.digest,
+                x.expires,
+                x.previous_id,
+                c.user,
+                repo.id,
+                repo.id,
+                x.id
+            ],
+        )? == 1,
+        stale()
+    );
+    c.db.execute(
+        "INSERT INTO token_scopes(id,scopes) SELECT ?,scopes FROM token_scopes WHERE id=?",
+        params![x.id, x.previous_id],
+    )?;
+    c.event("", "token.created", &x.id, 0)?;
+    c.event(
+        &repo.id,
+        "token.rotated",
+        &format!("{} -> {}", x.previous_id, x.id),
+        0,
+    )?;
+    migrate_rules(c, repo, &x)?;
+    revoke_token(c, Key { id: x.previous_id })
+}
+
 pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
     c.unrestricted()?;
     x.name = name(&x.name)?;

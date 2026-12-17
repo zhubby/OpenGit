@@ -29,6 +29,7 @@ mod relations;
 mod releases;
 mod repos;
 mod restore_repo;
+mod review_history;
 mod rpc;
 mod saved;
 mod security;

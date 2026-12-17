@@ -1,6 +1,6 @@
 // [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
 // [OUTPUT]: 在线备份、实例监控与维护、统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
-// [POS]: 依赖服务端鉴权。令牌仅落入新文件，轮换时先持久化再撤销
+// [POS]: 令牌仅落入新文件，服务令牌持久化后才激活并迁移 CI 规则
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
@@ -187,7 +187,7 @@ pub(super) enum Token {
         #[arg(long = "scope", value_delimiter = ',')]
         scopes: Vec<String>,
     },
-    /// 使用原有授权签发新令牌，成功写入后撤销旧令牌
+    /// 按原授权轮换，服务令牌同时迁移必需检查，CI 须重跑
     Rotate {
         id: String,
         #[arg(long, short = 'o')]
@@ -275,20 +275,37 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
         }
     };
     ensure!(!output.try_exists()?, "目标文件已存在");
-    let mut file = tempfile::NamedTempFile::new_in(
-        output
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new(".")),
-    )?;
-    let credential = rpc!(cx, mint_token, spec);
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    let credential = if let Some(id) = previous.as_ref().filter(|_| spec.service) {
+        let prepared = rpc!(
+            cx,
+            prepare_service_token_rotation,
+            ServiceTokenRequest {
+                id: id.clone(),
+                ttl: spec.ttl
+            }
+        );
+        ensure!(prepared.rotation.is_some(), "服务端未返回轮换凭据");
+        prepared
+    } else {
+        rpc!(cx, mint_token, spec)
+    };
     let save = || -> Result<()> {
         writeln!(file, "{}", credential.token)?;
         file.as_file().sync_all()?;
         file.persist_noclobber(&output)?;
+        #[cfg(unix)]
+        std::fs::File::open(parent)?.sync_all()?;
         Ok(())
     };
     if let Err(error) = save() {
+        if credential.rotation.is_some() {
+            return Err(error.context("未激活新服务令牌，旧令牌和规则未变"));
+        }
         let request = cx.request(Key {
             id: credential.id.clone(),
         })?;
@@ -297,7 +314,20 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
         }
         return Err(error);
     }
-    if let Some(id) = previous {
+    if let Some(rotation) = credential.rotation {
+        let old = rotation.previous_id.clone();
+        let request = cx.request(rotation)?;
+        if let Err(status) = cx.api.rotate_service_token(request).await {
+            return Err(tonic::Status::new(
+                status.code(),
+                format!(
+                    "新凭据已写入 {}，轮换未确认。请用 og auth token list 核对新 ID {} 和旧 ID {old}，请勿直接撤销旧令牌。{}",
+                    output.display(), credential.id, status.message(),
+                ),
+            )
+            .into());
+        }
+    } else if let Some(id) = previous {
         let request = cx.request(Key { id: id.clone() })?;
         if cx.api.revoke_token(request).await.is_err() {
             bail!(

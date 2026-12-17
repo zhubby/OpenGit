@@ -1,11 +1,9 @@
 // [INPUT]: 工作项、提交快照、评审、分支规则及检查记录
-// [OUTPUT]: MR 准入、按版本聚合的评审历史、队列取消、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
+// [OUTPUT]: MR 准入、评审快照、队列分批轮询与失败隔离、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
 // [POS]: 合并前验证两端引用，失败保留源分支
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, issues, store::*};
-use prost::Message;
-use std::collections::HashMap;
 pub fn role(c: &Ctx, r: &Repository, user: &str) -> R<i64> {
     if !c.db.query_row(
         "SELECT EXISTS(SELECT 1 FROM principals WHERE kind='user' AND NOT disabled AND name=?)",
@@ -101,7 +99,7 @@ pub(crate) fn snapshot_changes(
     }
     Ok(())
 }
-fn merge_version(row: &Row<'_>) -> R<MergeVersion> {
+pub(crate) fn merge_version(row: &Row<'_>) -> R<MergeVersion> {
     Ok(MergeVersion {
         version: row.get(0)?,
         head: row.get(1)?,
@@ -122,83 +120,7 @@ pub fn list_merge_versions(c: &Ctx, x: ItemKey) -> R<MergeVersions> {
     Ok(MergeVersions { versions })
 }
 
-pub fn list_review_history(c: &Ctx, x: ReviewHistoryQuery) -> R<ReviewHistory> {
-    let repo = c.repo(&x.repo, 1)?.id;
-    ensure!(x.before >= 0, bad("invalid review cursor"));
-    ensure!(
-        issues::load(c, &repo, x.number)?.kind == "mr",
-        bad("MR required")
-    );
-    let count = limit(x.limit);
-    let snapshots = list(
-        c.db,
-        "SELECT version,head,base,ancestor FROM mr_versions
-         WHERE repo=?1 AND number=?2 AND (?3=0 OR version<?3)
-         ORDER BY version DESC LIMIT ?4",
-        params![repo, x.number, x.before, count + 1],
-        merge_version,
-    )?;
-    let mut page = ReviewHistory::default();
-    if snapshots.is_empty() {
-        return Ok(page);
-    }
-    // 评审只绑定源提交。目标分支的变化可能产生多个相同 head 的版本。
-    let mut groups: HashMap<_, _> = snapshots
-        .iter()
-        .take(count as usize)
-        .map(|s| (s.head.clone(), ReviewVersion::default()))
-        .collect();
-    let key = ItemKey {
-        repo,
-        number: x.number,
-    };
-    for review in list_reviews(c, key.clone())?.reviews {
-        if let Some(group) = groups.get_mut(&review.head) {
-            group.reviews.push(review);
-        }
-    }
-    // 回复可以只带 reply_to。按 ID 升序处理，沿父评论继承行内位置所属的提交。
-    let mut threads = HashMap::<i64, String>::new();
-    for comment in issues::list_comments(c, key)?.comments {
-        let head = if !comment.path.is_empty() {
-            comment.oid.clone()
-        } else if let Some(parent) = threads.get(&comment.reply_to) {
-            parent.clone()
-        } else {
-            continue;
-        };
-        if let Some(group) = groups.get_mut(&head) {
-            threads.insert(comment.id, head);
-            group.comments.push(comment);
-        }
-    }
-    // 按完整版本分页，预留消息封装空间，避免重复源提交放大响应。
-    let mut remaining = 3 * 1024 * 1024;
-    let mut previous = 0;
-    for snapshot in snapshots {
-        if page.versions.len() == count as usize {
-            page.next = previous;
-            break;
-        }
-        let group = &groups[&snapshot.head];
-        let bytes = snapshot.encoded_len() + group.encoded_len();
-        if bytes > remaining {
-            ensure!(
-                previous != 0,
-                Status::resource_exhausted("review version exceeds 3 MiB")
-            );
-            page.next = previous;
-            break;
-        }
-        remaining -= bytes;
-        previous = snapshot.version;
-        page.versions.push(ReviewVersion {
-            snapshot: Some(snapshot),
-            ..group.clone()
-        });
-    }
-    Ok(page)
-}
+pub(crate) use crate::review_history::list_review_history;
 
 // 历史导入映射使用全局评审 ID。SQLite 的隐式 rowid 在级联删除后会复用，
 // 先保留已分配上界，保证同代次的另一份备份仍可按原 ID 写回。
@@ -317,6 +239,33 @@ pub fn list_checks(c: &Ctx, x: CodeQuery) -> R<Checks> {
         )?,
     })
 }
+// 准入检查只保留最新有效表态。两种数据库都按主键分批取正文，
+// 避免队列反复把同一 MR 的全部历史加载到内存。
+fn unresolved(c: &Ctx, repo: &str, number: i64, head: &str) -> R<bool> {
+    let mut after = 0_i64;
+    loop {
+        let rows = list(
+            c.db,
+            "SELECT id,body FROM comments WHERE repo=? AND number=? AND id>? ORDER BY id LIMIT 4",
+            params![repo, number, after],
+            |r| {
+                let v: Discussion = decode(&r.get::<_, String>(1)?)?;
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    !v.path.is_empty() && !v.resolved && (v.oid.is_empty() || v.oid == head),
+                ))
+            },
+        )?;
+        if rows.iter().any(|row| row.1) {
+            return Ok(true);
+        }
+        if rows.len() < 4 {
+            return Ok(false);
+        }
+        after = rows[3].0;
+    }
+}
+
 fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
     let (head, base) = heads(c, r, i)?;
     let mut out = Eligibility {
@@ -334,10 +283,6 @@ fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
     if opengit_git::merge(&dir, &base, &head, None).is_err() {
         out.reasons.push("conflict".into());
     }
-    let key = ItemKey {
-        repo: r.id.clone(),
-        number: i.number,
-    };
     let mut seen = std::collections::HashSet::new();
     let mut approved = std::collections::HashSet::new();
     // 还原历史评审仅供阅读。重新批准必须在恢复之后写入。
@@ -346,24 +291,37 @@ fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
         .map(|v| v.parse::<i64>())
         .transpose()?
         .unwrap_or(0);
-    let reviews = jsons::<Decision, _>(
-        c.db,
-        "SELECT body FROM reviews WHERE repo=? AND number=? AND rowid>? ORDER BY rowid DESC",
-        params![r.id, i.number, cutoff],
-    )?;
-    for v in reviews {
-        if v.head != head
-            || v.verdict == "comment"
-            || !seen.insert(v.reviewer.clone())
-            || role(c, r, &v.reviewer)? < 3
-        {
-            continue;
+    let mut before = i64::MAX;
+    loop {
+        let reviews = list(
+            c.db,
+            "SELECT rowid,body FROM reviews WHERE repo=? AND number=? AND rowid>? AND rowid<=? ORDER BY rowid DESC LIMIT 4",
+            params![r.id, i.number, cutoff, before],
+            |row| {
+                let mut v: Decision = decode(&row.get::<_, String>(1)?)?;
+                v.body = String::new();
+                Ok((row.get::<_, i64>(0)?, v))
+            },
+        )?;
+        let done = reviews.len() < 4;
+        for (id, v) in reviews {
+            before = id - 1;
+            if v.head != head
+                || v.verdict == "comment"
+                || !seen.insert(v.reviewer.clone())
+                || role(c, r, &v.reviewer)? < 3
+            {
+                continue;
+            }
+            if v.verdict == "approve" {
+                approved.insert(v.reviewer);
+                out.approvals += 1;
+            } else {
+                out.reasons.push("changes requested".into());
+            }
         }
-        if v.verdict == "approve" {
-            approved.insert(v.reviewer);
-            out.approvals += 1;
-        } else {
-            out.reasons.push("changes requested".into());
+        if done {
+            break;
         }
     }
     if i.base == r.branch {
@@ -371,12 +329,7 @@ fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
         if out.approvals < rules.approvals {
             out.reasons.push("approval required".into());
         }
-        if rules.resolve_threads
-            && issues::list_comments(c, key)?
-                .comments
-                .iter()
-                .any(|v| !v.path.is_empty() && !v.resolved && !v.outdated)
-        {
+        if rules.resolve_threads && unresolved(c, &r.id, i.number, &head)? {
             out.reasons.push("unresolved threads".into());
         }
         crate::policy::check_status(c, r, &rules.checks, &head, &mut out.reasons)?;
@@ -480,70 +433,126 @@ pub fn cancel_merge(c: &Ctx, x: ItemKey) -> R<Empty> {
     Ok(Empty {})
 }
 
-fn run_next(c: &Ctx) -> R<()> {
-    let entries = list(
+// 轮次上界避免持续追加时永久跳过已经就绪的旧请求。游标只用于调度，
+// 进程重启后从头扫描。每次执行都在独立事务中重新读取当前排队记录。
+type Position = (i64, String, i64);
+
+fn queue_page(c: &Ctx, after: &Position, end: Option<Position>) -> R<(Position, Vec<Position>)> {
+    let position = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
+    let end = match end {
+        Some(v) => v,
+        None => c.db.query_row(
+            "SELECT created,repo,number FROM merge_queue ORDER BY created DESC,repo DESC,number DESC LIMIT 1",
+            [],position
+        ).optional()?.unwrap_or_default()
+    };
+    let page = list(
         c.db,
-        "SELECT q.repo,q.number,q.method,q.head,coalesce(t.digest,'') FROM merge_queue q LEFT JOIN tokens t ON q.token=t.id ORDER BY q.created,q.repo,q.number LIMIT 64",
-        [],
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(4)?,
-            ))
-        },
+        "SELECT created,repo,number FROM merge_queue
+         WHERE (created,repo,number)>(?,?,?) AND (created,repo,number)<=(?,?,?)
+         ORDER BY created,repo,number LIMIT 64",
+        params![after.0, after.1, after.2, end.0, end.1, end.2],
+        position,
     )?;
-    for (repo, number, method, head, digest) in entries {
-        let check = || {
-            let actor = Ctx {
-                app: c.app,
-                ..auth(c.db, c.root, &digest)?
-            };
-            actor.authorize("merge_with")?;
-            let r = actor.repo(&repo, 4)?;
-            let i = issues::load(&actor, &repo, number)?;
-            let (live, base) = heads(&actor, &r, &i)?;
-            ensure!(i.state == "open" && live == head, stale());
-            Ok::<_, anyhow::Error>((actor, r, i, base))
-        };
-        match check() {
-            Err(e)
-                if e.is::<Status>()
-                    || e.downcast_ref::<rusqlite::Error>()
-                        .is_some_and(|e| matches!(e, rusqlite::Error::QueryReturnedNoRows)) =>
-            {
-                dequeue(c, &repo, number)?;
-                c.event(&repo, "merge.cancelled", "stale or unauthorized", number)?;
-            }
-            Err(e) => return Err(e),
-            Ok((actor, r, i, base)) => {
-                if !evaluate(&actor, &r, &i)?.reasons.is_empty() {
-                    continue;
-                }
-                let spec = MergeSpec {
-                    repo,
-                    number,
-                    head,
-                    base,
-                    squash: false,
-                };
-                crate::security::space(actor.root, 0)?;
-                perform(&actor, spec, &method)?;
-                *c.journal.borrow_mut() = actor.journal.into_inner();
-                break;
-            }
-        }
-    }
-    Ok(())
+    Ok((end, page))
 }
+
+fn run_queued(c: &Ctx, (created, repo, number): Position) -> R<bool> {
+    let entry = c.db.query_row(
+        "SELECT q.method,q.head,coalesce(t.digest,'') FROM merge_queue q LEFT JOIN tokens t ON q.token=t.id
+         WHERE q.repo=? AND q.number=? AND q.created=?",
+        params![repo,number,created],
+        |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?))
+    ).optional()?;
+    let Some((method, head, digest)) = entry else {
+        return Ok(false);
+    };
+    let check = || {
+        ensure!(!digest.is_empty(), unauth());
+        let actor = Ctx {
+            app: c.app,
+            ..auth(c.db, c.root, &digest)?
+        };
+        actor.authorize("merge_with")?;
+        let r = actor.repo(&repo, 4)?;
+        let i = issues::load(&actor, &repo, number)?;
+        let (live, base) = heads(&actor, &r, &i)?;
+        ensure!(i.state == "open" && live == head, stale());
+        Ok::<_, anyhow::Error>((actor, r, i, base))
+    };
+    let (actor, r, i, base) = match check() {
+        Ok(result) => result,
+        Err(e) => {
+            let error = status(e);
+            if !matches!(
+                error.code(),
+                tonic::Code::Unauthenticated
+                    | tonic::Code::PermissionDenied
+                    | tonic::Code::NotFound
+                    | tonic::Code::Aborted
+                    | tonic::Code::FailedPrecondition
+            ) {
+                return Err(error.into());
+            }
+            dequeue(c, &repo, number)?;
+            c.event(&repo, "merge.cancelled", "stale or unauthorized", number)?;
+            return Ok(false);
+        }
+    };
+    if !evaluate(&actor, &r, &i)?.reasons.is_empty() {
+        return Ok(false);
+    }
+    crate::security::space(actor.root, 0)?;
+    perform(
+        &actor,
+        MergeSpec {
+            repo,
+            number,
+            head,
+            base,
+            squash: false,
+        },
+        &method,
+    )?;
+    *c.journal.borrow_mut() = actor.journal.into_inner();
+    Ok(true)
+}
+
 impl App {
     pub async fn process_queue(self) {
+        let mut after = Position::default();
+        let mut end = None;
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
-            if let Err(e) = self.run(String::new(), run_next).await {
-                eprintln!("merge queue: {e}");
+            let cursor = after.clone();
+            let bound = end.clone();
+            let (last, page) = match self
+                .execute(String::new(), true, move |c| queue_page(c, &cursor, bound))
+                .await
+            {
+                Ok(page) => page,
+                Err(e) => {
+                    eprintln!("merge queue: {e}");
+                    continue;
+                }
+            };
+            if page.is_empty() {
+                after = Position::default();
+                end = None;
+                continue;
+            }
+            end = Some(last.clone());
+            for key in page {
+                after = key.clone();
+                match self.run(String::new(), move |c| run_queued(c, key)).await {
+                    Ok(true) => break,
+                    Ok(false) => (),
+                    Err(e) => eprintln!("merge queue {}/{}: {e}", after.1, after.2),
+                }
+            }
+            if after == last {
+                after = Position::default();
+                end = None;
             }
         }
     }

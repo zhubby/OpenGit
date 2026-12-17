@@ -1,4 +1,4 @@
-// [INPUT]: Git 原生字节流、生效引用策略、部署密钥轮换、跨仓快照和协作资源、Issue 指派与关联
+// [INPUT]: Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
 // [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -25,6 +25,9 @@ service OpenGit {
   rpc ListUsers(Page) returns (Users);
   rpc SetDisabled(User) returns (Empty);
   rpc MintToken(TokenSpec) returns (Credential);
+  // 暂未激活的凭证只返回一次。落盘后回传轮换凭据，不回传令牌明文。
+  rpc PrepareServiceTokenRotation(ServiceTokenRequest) returns (Credential);
+  rpc RotateServiceToken(ServiceTokenRotation) returns (Empty);
   rpc ListTokens(Empty) returns (Tokens);
   rpc RevokeToken(Key) returns (Empty);
   // 用户公钥仅授予 Git 会话。删除时使用返回的 id。
@@ -208,7 +211,21 @@ message SshKeys { repeated SshKey keys = 1; }
 message Key { string id = 1; }
 message Login { string login = 1; }
 message Signup { string login = 1; string secret = 2; }
-message Credential { string token = 1; string id = 2; int64 expires = 3; }
+message Credential {
+  string token = 1;
+  string id = 2;
+  int64 expires = 3;
+  ServiceTokenRotation rotation = 4;
+}
+message ServiceTokenRequest { string id = 1; int64 ttl = 2; }
+message ServiceTokenRotation {
+  string previous_id = 1;
+  string id = 2;
+  int64 expires = 3;
+  int64 confirm_before = 4;
+  string digest = 5;
+  bytes proof = 6;
+}
 message TokenSpec {
   string repo = 1;
   int64 role = 2;

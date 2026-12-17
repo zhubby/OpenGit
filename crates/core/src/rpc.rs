@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait 与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、密钥轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单次调用统一进入事务执行器，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -118,6 +118,8 @@ identity::profile(User) -> User;
 identity::list_users(Page) -> Users;
 identity::set_disabled(User) -> Empty;
 identity::mint_token(TokenSpec) -> Credential;
+identity::prepare_service_token_rotation(ServiceTokenRequest) -> Credential;
+identity::rotate_service_token(ServiceTokenRotation) -> Empty;
 identity::list_tokens(Empty) -> Tokens;
 identity::revoke_token(Key) -> Empty;
 keys::add_ssh_key(NewSshKey) -> SshKey;

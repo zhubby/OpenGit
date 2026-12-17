@@ -1,7 +1,7 @@
 # OpenGit · gRPC 管理与原生 Git 代码托管
 
 服务命令为 opengit。客户端命令为 og。协议服务为 opengit.v1.OpenGit。
-当前版本为 1.6.0。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
+当前版本为 1.6.1。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
 og 使用 clap 4.6.10。示例见 [og 指南](docs/cli.md)。
 工作区使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
 验证版本为 Rust 1.100.1、tonic 0.14.10、prost 0.14.6。

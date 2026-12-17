@@ -26,6 +26,12 @@
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
+## 1.6.1 兼容性
+
+数据库沿用格式 11。ListReviewHistory 未提供 cursor 时沿用整版查询。显式传空字符串启用版本内续读，有 next_cursor 时用它继续当前版本，读完再用 next 作为 before。旧服务忽略新增字段，读取超大版本需要配套升级。
+
+新增 PrepareServiceTokenRotation 和 RotateServiceToken。轮换服务令牌需升级服务和 og，旧客户端单独发放和撤销凭据不会切换必需检查。轮换后由新凭据重新上报检查。
+
 ## 1.6.0 接口扩展
 
 新增 `CreateBackup`、`RunMaintenance`、`GetMonitoring`，均要求完整的实例管理员个人令牌。[备份](operations.md#在线备份)和[维护](upkeep.md)不支持请求幂等键。单仓恢复保留已用键并拒绝重放，见[操作指南](restore-repo.md)。评审消息移至源码的 `reviews.proto`，仍使用原有包名、消息名与字段号。数据库格式保持 11。

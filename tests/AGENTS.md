@@ -1,7 +1,7 @@
 # tests/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- journeys.rs 验证 opengit:// 传输，在服务端空 PATH 下验证引用策略、协作、历史导入、定时维护、在线备份、单仓及跨引擎恢复。
+- journeys.rs 验证 opengit:// 传输，在服务端空 PATH 下验证引用策略、合并队列、协作、历史导入、定时维护、在线备份、单仓及跨引擎恢复。
 - [scenarios/](scenarios/AGENTS.md) 复用服务测试入口验证压力与异常场景。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

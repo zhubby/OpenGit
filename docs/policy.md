@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 组织策略、RefRule、SSH 公钥、CODEOWNERS 和合并预览接口
+[INPUT]: 组织策略、RefRule、SSH 公钥、CODEOWNERS、服务令牌轮换和合并预览接口
 [OUTPUT]: 生效规则、部署授权和轮换、签名验证和持续集成接入步骤
 [POS]: 供仓库管理员、评审人和自动化任务维护者使用
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -82,4 +82,19 @@ git tag -s v1.3.0 -m "Release 1.3.0"
 3. 服务令牌调用 `ReportCheck`，填写同一 SHA、检查名、递增的 `run` 和最终状态 `success`。合并时会重新校验服务令牌的有效期和签发人的仓库权限。
 4. `MergeStatus` 返回最新的 `head`、`base` 和阻塞原因。两端提交或 MR 标题发生变化时，重新生成并检查预览。启用 `merge_checks` 后只允许普通双亲合并，提交 SHA 与 CI 通过的预览一致。
 
-源码中的端到端用例 `tests/scenarios/policy.rs` 覆盖签名、部署密钥、目标分支所有者和检查过期。
+### 轮换 CI 服务令牌
+
+将服务端与 og 一起升级到 1.6.1 或更高版本。原签发人使用完整个人凭据并保有仓库管理权时，可执行以下命令。
+
+```sh
+og auth token rotate "$CI_TOKEN_ID" -o ci.next --yes
+og branch policy main -R acme/demo --json
+```
+
+确认规则中出现新 ID，将 `ci.next` 的内容交给 CI 凭据管理系统，再重跑源提交和预合并提交的必需检查。已有检查保留原签发人，不计入新令牌的检查结果。直接撤销令牌不会改变规则。
+
+自建客户端调用 `PrepareServiceTokenRotation`，提供旧 ID 和新有效期（秒）。将返回的 `token` 存入私有文件后，原样提交 `rotation` 给 `RotateServiceToken`。确认期限最多五分钟，不超过新令牌的到期时间。重启服务会使未确认的轮换失效。确认前新凭据不可使用。确认时服务端复核签发人和当前管理权限，在同一事务中沿用原仓库、名称、角色和授权范围，替换默认规则和每条引用规则中的签发人 ID，撤销旧令牌并记录 `token.rotated` 审计事件。
+
+目标文件已存在或写入失败时，og 不会确认轮换。若确认响应丢失，先用 `og auth token list` 核对两个 ID。新 ID 已生效时使用已写入的文件。旧 ID 仍在且新 ID 不存在时，换一个新文件重试。不要手动撤销旧令牌来完成轮换。
+
+源码中的端到端用例 `tests/scenarios/policy.rs` 覆盖签名、部署密钥、目标分支所有者、服务令牌轮换和检查重跑。

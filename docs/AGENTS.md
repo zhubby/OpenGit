@@ -7,7 +7,7 @@
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、授权、存储归属与恢复约束。
 - [compatibility.md](compatibility.md) 说明协议语义、兼容范围与限制。
-- [policy.md](policy.md) 说明组织权限与团队继承、引用保护、部署密钥、签名、CODEOWNERS 和合并预览。
+- [policy.md](policy.md) 说明组织权限与团队继承、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [deploy.md](deploy.md) 说明 Docker Compose 和 Helm 的密钥、持久卷和验证流程。
@@ -25,7 +25,7 @@
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明事件过滤、签名与单条重投。
 
-- [reviews.md](reviews.md) 说明版本快照、审批和行内回复分页。
+- [reviews.md](reviews.md) 说明版本快照、审批、行内回复分页和超大版本续读。
 
 - [upkeep.md](upkeep.md) 说明维护计划、按仓巡检、自动回收和监控口径。
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。

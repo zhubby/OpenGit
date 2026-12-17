@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的在线备份、单仓恢复、跨仓刷新、变基、评审分页、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评审分页、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -20,6 +20,8 @@ number=0
 for case_name in backup::online_snapshot from_sqlite:backup::online_snapshot to_sqlite:backup::online_snapshot \
     backup::backup_guardrails restore_repo::repository_point_in_time restore_repo::approvals_and_board restore_repo::interrupted_switch \
     restore_repo::review_ids_survive_multiple_restores restore_repo::replay_after_restore \
+    queue::pending_page_does_not_starve_other_repos queue::impossible_ff_does_not_block_other_repos \
+    policy::service_token_rotation_rebinds_required_checks \
     contribution::refresh_and_rebase reviews::versioned_review_history \
     history::collaboration_restore from_sqlite:history::collaboration_restore to_sqlite:history::collaboration_restore \
     history::conflict_is_atomic_and_admin_only history::cli_github_and_resume \

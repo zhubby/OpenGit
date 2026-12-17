@@ -1,5 +1,5 @@
 // [INPUT]: 真实 Git、临时 Ed25519 个人及部署密钥和两个账号
-// [OUTPUT]: 组织与团队授权、部署密钥轮换身份、保护规则、签名、CODEOWNERS 与合并检查的端到端回归
+// [OUTPUT]: 组织与团队授权、部署密钥和服务令牌轮换、保护规则、签名、CODEOWNERS 与合并检查的端到端回归
 // [POS]: 共享真实服务进程和回环 SSH、HTTP、gRPC 访问
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -550,4 +550,248 @@ async fn org_defaults_and_nested_grants() {
     );
     assert!(c.get_repository(req(&token.token, target)).await.is_err());
     assert!(c.get_org_policy(req(&b, org)).await.is_err());
+}
+
+#[tokio::test]
+async fn service_token_rotation_rebinds_required_checks() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (server, mut c) = start(&root.join("data")).await;
+    let a = activate(&mut c).await;
+    let b = invite(&mut c, &a).await;
+    let repo = upkeep::create(&mut c, &a, "demo").await;
+    let grant = |role| Grant {
+        repo: repo.clone(),
+        login: "bob".into(),
+        role,
+        ..Default::default()
+    };
+    call!(c, &a, set_collaborator, grant(5));
+    let g = |args: &[&str]| git(root, &server.1, &a, args, true);
+    g(&[
+        "clone",
+        &format!("opengit://{}/alice/demo", server.1),
+        "src",
+    ]);
+    fs::write(root.join("src/feature"), "new").unwrap();
+    g(&["-C", "src", "add", "feature"]);
+    g(&["-C", "src", "commit", "-m", "feature"]);
+    g(&["-C", "src", "push", "origin", "HEAD:refs/heads/topic"]);
+    let mr = call!(
+        c,
+        &a,
+        create_merge_request,
+        NewItem {
+            repo: repo.clone(),
+            title: "feature".into(),
+            base: "main".into(),
+            head: "topic".into(),
+            ..Default::default()
+        }
+    );
+    let key = ItemKey {
+        repo: repo.clone(),
+        number: mr.number,
+    };
+    let head = call!(c, &a, merge_status, key.clone()).head;
+    let preview = call!(c, &a, merge_preview, key.clone()).oid;
+    let spec = TokenSpec {
+        repo: repo.clone(),
+        service: true,
+        name: "ci".into(),
+        role: 1,
+        scopes: vec!["checks:write".into()],
+        ..Default::default()
+    };
+    let ci = call!(c, &b, mint_token, spec.clone());
+    let other = call!(c, &b, mint_token, spec.clone());
+    let unrelated = format!("{}/lint", other.id);
+    let before = call!(
+        c,
+        &a,
+        set_rules,
+        Rules {
+            repo: repo.clone(),
+            checks: vec![format!("{}/build", ci.id), unrelated.clone()],
+            protect_tags: true,
+            ..Default::default()
+        }
+    );
+    for pattern in ["refs/heads/main", "refs/heads/stable/*"] {
+        call!(
+            c,
+            &a,
+            set_ref_rule,
+            RefRule {
+                repo: repo.clone(),
+                pattern: pattern.into(),
+                checks: vec![format!("{}/test", ci.id)],
+                merge_checks: vec![format!("{}/preview", ci.id)],
+                deny_force: true,
+                ..Default::default()
+            }
+        );
+    }
+    let check = |name: &str, oid: &str| Check {
+        repo: repo.clone(),
+        oid: oid.into(),
+        name: name.into(),
+        run: 1,
+        status: "success".into(),
+        ..Default::default()
+    };
+    let checks = [
+        check("build", &head),
+        check("test", &head),
+        check("preview", &preview),
+    ];
+    for check in &checks {
+        call!(c, &ci.token, report_check, check.clone());
+        call!(c, &other.token, report_check, check.clone());
+    }
+    call!(c, &other.token, report_check, check("lint", &head));
+    assert!(call!(c, &a, merge_status, key.clone()).reasons.is_empty());
+    let pending = call!(
+        c,
+        &b,
+        prepare_service_token_rotation,
+        ServiceTokenRequest {
+            id: ci.id.clone(),
+            ttl: 3600,
+        }
+    );
+    assert_eq!(
+        c.report_check(req(&pending.token, checks[0].clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::Unauthenticated
+    );
+    let ticket = pending.rotation.unwrap();
+    let mut forged = ticket.clone();
+    forged.id.clone_from(&other.id);
+    assert!(c.rotate_service_token(req(&b, forged)).await.is_err());
+    assert!(
+        c.rotate_service_token(req(&a, ticket.clone()))
+            .await
+            .is_err()
+    );
+    call!(c, &a, set_collaborator, grant(1));
+    assert_eq!(
+        c.rotate_service_token(req(&b, ticket.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    call!(c, &a, set_collaborator, grant(5));
+    let rotate = || {
+        Command::new(env!("CARGO_BIN_EXE_og"))
+            .current_dir(root)
+            .env("OPENGIT_CONFIG_DIR", root.join("config"))
+            .env("OPENGIT_TOKEN", &b)
+            .env("OPENGIT_HOST", &server.1)
+            .env("OPENGIT_PLAINTEXT", "1")
+            .args([
+                "auth", "token", "rotate", &ci.id, "-o", "next", "--yes", "--json",
+            ])
+            .output()
+            .unwrap()
+    };
+    let output = root.join("next");
+    fs::write(&output, "keep").unwrap();
+    assert!(!rotate().status.success());
+    assert_eq!(fs::read_to_string(&output).unwrap(), "keep");
+    assert!(call!(c, &a, merge_status, key.clone()).reasons.is_empty());
+    fs::remove_file(&output).unwrap();
+    // 另一仓库的未决写入在撤销旧凭据时触发失败，验证已写入的策略也回滚。
+    let journal = root.join("data/pending/another");
+    fs::write(
+        &journal,
+        r#"{"uid":"test","actor":"bob","merge":0,"changes":[]}"#,
+    )
+    .unwrap();
+    let aborted = rotate();
+    assert!(!aborted.status.success());
+    let error = String::from_utf8_lossy(&aborted.stderr);
+    let unused = fs::read_to_string(&output).unwrap();
+    assert!(error.contains("og auth token list") && error.contains(&ci.id));
+    assert!(!error.contains(unused.trim()));
+    assert!(
+        c.report_check(req(unused.trim(), checks[0].clone()))
+            .await
+            .is_err()
+    );
+    assert!(call!(c, &a, merge_status, key.clone()).reasons.is_empty());
+    fs::remove_file(&journal).unwrap();
+    fs::remove_file(&output).unwrap();
+    let result = rotate();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let next = fs::read_to_string(&output).unwrap();
+    let next = next.trim();
+    assert_eq!(
+        fs::metadata(&output).unwrap().permissions().mode() & 0o077,
+        0
+    );
+    for data in [&result.stdout, &result.stderr] {
+        assert!(!String::from_utf8_lossy(data).contains(next));
+    }
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let id = value["id"].as_str().unwrap();
+    assert_ne!(id, ci.id);
+    assert!(c.rotate_service_token(req(&b, ticket)).await.is_err());
+    let tokens = call!(c, &b, list_tokens, Empty {}).tokens;
+    assert!(!tokens.iter().any(|t| t.id == ci.id || t.id == pending.id));
+    let new = tokens.iter().find(|t| t.id == id).unwrap();
+    assert!(new.service && new.role == spec.role && new.name == spec.name);
+    assert_eq!(new.repo, repo);
+    assert_eq!(new.scopes, spec.scopes);
+    let query = Repo { repo: repo.clone() };
+    let updated = call!(c, &a, get_repository, query.clone());
+    assert_eq!(updated.version, before.version + 1);
+    let rules = updated.rules.unwrap();
+    assert!(rules.protect_tags);
+    assert_eq!(rules.checks, [format!("{id}/build"), unrelated]);
+    let bindings = call!(c, &a, list_ref_rules, query).rules;
+    assert_eq!(bindings.len(), 2);
+    for rule in bindings {
+        assert!(rule.deny_force);
+        assert_eq!(rule.checks, [format!("{id}/test")]);
+        assert_eq!(rule.merge_checks, [format!("{id}/preview")]);
+    }
+    let reasons = call!(c, &a, merge_status, key.clone()).reasons;
+    assert_eq!(reasons.len(), 3);
+    for check in checks {
+        assert!(reasons.contains(&format!("check {id}/{}", check.name)));
+        assert_eq!(
+            c.report_check(req(&ci.token, check.clone()))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::Unauthenticated
+        );
+        call!(c, next, report_check, check);
+    }
+    assert!(call!(c, &a, merge_status, key).reasons.is_empty());
+    let audit = call!(
+        c,
+        &a,
+        audit,
+        EventQuery {
+            limit: 200,
+            ..Default::default()
+        }
+    );
+    assert!(
+        audit
+            .events
+            .iter()
+            .any(|e| e.action == "token.rotated" && e.detail == format!("{} -> {id}", ci.id))
+    );
+    assert!(!audit.events.iter().any(|e| e.detail.contains(next)));
 }

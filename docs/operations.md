@@ -52,10 +52,10 @@ GitHub Actions 在 Ubuntu 24.04 的 AMD64 和 ARM64 运行器分别构建。目�
 ```sh
 cargo build --workspace --locked --release --bins --target x86_64-unknown-linux-gnu
 sh packaging/bundle.sh x86_64-unknown-linux-gnu
-tar -xzf target/opengit-1.6.0-x86_64-unknown-linux-gnu.tar.gz
-cd opengit-1.6.0-x86_64-unknown-linux-gnu
+tar -xzf target/opengit-1.6.1-x86_64-unknown-linux-gnu.tar.gz
+cd opengit-1.6.1-x86_64-unknown-linux-gnu
 shasum -a 256 -c SHA256SUMS
-docker build -f Containerfile -t opengit:1.6.0 .
+docker build -f Containerfile -t opengit:1.6.1 .
 ```
 
 默认镜像仅需 Ubuntu 24.04 基础层。构建期间无需安装软件包。断网构建用 `--build-arg RUNTIME=本地镜像名` 指定可信 Ubuntu 兼容镜像。新镜像的冒烟测试检查系统中没有 git 命令。
@@ -67,7 +67,7 @@ docker run --rm -p 50051:50051 -p 8443:8443 -p 2222:2222 -v opengit:/var/lib/ope
   -e OPENGIT_GIT_HTTP_LISTEN=0.0.0.0:8443 -e OPENGIT_GIT_SSH_LISTEN=0.0.0.0:2222 \
   -v "$PWD/tls:/tls:ro" -e OPENGIT_LISTEN=0.0.0.0:50051 \
   -e OPENGIT_CERT=/tls/cert.pem -e OPENGIT_KEY=/tls/key.pem \
-  -e OPENGIT_BOOTSTRAP opengit:1.6.0
+  -e OPENGIT_BOOTSTRAP opengit:1.6.1
 ```
 
 ## 对象存储与维护

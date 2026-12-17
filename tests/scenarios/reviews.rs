@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务和 og 进程、私有仓库中的多个 MR 版本、评审与行内回复
-// [OUTPUT]: 按提交归组、行内讨论状态、游标与字节预算翻页、令牌作用域与撤权断言
+// [OUTPUT]: 按提交归组、行内讨论状态、字节预算与超大版本续读、令牌作用域与撤权断言
 // [POS]: 在隔离目录和回环服务中对比 gRPC、终端与 JSON 结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -68,6 +68,7 @@ async fn versioned_review_history() {
         number: mr.number,
         before,
         limit: 2,
+        cursor: None,
     };
     let review = |oid: &str, verdict: &str| Decision {
         repo: repo.clone(),
@@ -84,7 +85,15 @@ async fn versioned_review_history() {
         reply_to,
         ..Default::default()
     };
-    let first = call!(c, &bob, review, review(&head, "changes"));
+    let first = call!(
+        c,
+        &bob,
+        review,
+        Decision {
+            body: "review changes\0before update".into(),
+            ..review(&head, "changes")
+        }
+    );
     let inline = call!(
         c,
         &bob,
@@ -97,7 +106,7 @@ async fn versioned_review_history() {
         }
     );
     let reply = call!(c, &alice, comment, comment("fixed", inline.id));
-    let nested = call!(c, &bob, comment, comment("thanks", reply.id));
+    let nested = call!(c, &bob, comment, comment("thanks\0details", reply.id));
     call!(
         c,
         &bob,
@@ -108,7 +117,7 @@ async fn versioned_review_history() {
             ..comment("", 0)
         }
     );
-    let other = call!(c, &alice, comment, comment("general", 0));
+    let other = call!(c, &alice, comment, comment("general\0discussion", 0));
     call!(c, &bob, comment, comment("general reply", other.id));
     let initial = call!(c, &alice, list_review_history, query(0));
     assert!(!initial.versions[0].comments[0].outdated);
@@ -231,7 +240,7 @@ async fn versioned_review_history() {
         ..review(&new, "comment")
     };
     call!(c, &bob, review, big.clone());
-    call!(c, &alice, commit_file, change("main", "another", &updated));
+    let latest = call!(c, &alice, commit_file, change("main", "another", &updated)).oid;
     let bounded = call!(c, &read, list_review_history, query(0));
     assert_eq!(bounded.versions.len(), 1);
     assert_eq!(bounded.next, 4);
@@ -239,7 +248,16 @@ async fn versioned_review_history() {
     assert_eq!(following.versions.len(), 2);
     assert_eq!(following.versions[0].reviews, bounded.versions[0].reviews);
     assert_eq!(following.next, 2);
-    call!(c, &bob, review, big);
+    let second_big = call!(
+        c,
+        &bob,
+        review,
+        Decision {
+            body: "y".repeat(2 * 1024 * 1024),
+            ..big
+        }
+    );
+    // 未声明支持分段的客户端仍收到原错误，不会误认部分评审为完整版本。
     assert_eq!(
         c.list_review_history(req(&read, query(0)))
             .await
@@ -247,7 +265,137 @@ async fn versioned_review_history() {
             .code(),
         Code::ResourceExhausted
     );
+    let continued = |cursor: &str| ReviewHistoryQuery {
+        cursor: Some(cursor.into()),
+        ..query(0)
+    };
+    let part = call!(c, &read, list_review_history, continued(""));
+    assert_eq!(part.next, 0);
+    assert_eq!(part.versions, bounded.versions);
+    let cursor = part.next_cursor.unwrap();
+    let output = cli(&[]);
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains(&format!("--cursor {cursor}"))
+    );
+    // 新增快照后仍应续读第 4 版，第二段只包含尚未返回的决定。
+    call!(c, &alice, commit_file, change("main", "newer", &latest));
+    let rest = call!(c, &read, list_review_history, continued(&cursor));
+    assert_eq!(rest.versions.len(), 1);
+    assert_eq!(rest.versions[0].snapshot, part.versions[0].snapshot);
+    assert_eq!(rest.versions[0].reviews, [second_big]);
+    assert_eq!(rest.next_cursor, None);
+    assert_eq!(rest.next, 4);
+    let json = cli(&["--cursor", &cursor, "--json"]);
+    assert_eq!(
+        serde_json::from_slice::<ReviewHistory>(&json.stdout).unwrap(),
+        rest
+    );
+    for bad in [
+        continued("invalid"),
+        continued(&format!("other.{cursor}")),
+        ReviewHistoryQuery {
+            before: 2,
+            ..continued(&cursor)
+        },
+    ] {
+        assert_eq!(
+            c.list_review_history(req(&read, bad))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::InvalidArgument
+        );
+    }
+    // 跨段、跨查询批次的回复仍能沿父链归组。普通评论与其他提交的讨论不能混入。
+    let root = call!(
+        c,
+        &bob,
+        comment,
+        Discussion {
+            path: "fixed".into(),
+            line: 1,
+            oid: new.clone(),
+            ..comment("new thread", 0)
+        }
+    );
+    let mut expected = vec![root.clone()];
+    for _ in 0..16 {
+        expected.push(call!(
+            c,
+            &alice,
+            comment,
+            comment(&"b".repeat(65536), root.id)
+        ));
+    }
+    let parent = expected[1].id;
+    for _ in 0..48 {
+        call!(c, &alice, comment, comment("ordinary reply", other.id));
+    }
+    expected.push(call!(
+        c,
+        &bob,
+        comment,
+        comment("nested across pages", parent)
+    ));
+    let middle = call!(c, &read, list_review_history, continued(&cursor));
+    let last_cursor = middle.next_cursor.as_deref().unwrap();
+    assert_eq!(middle.next, 0);
+    assert_eq!(middle.versions[0].reviews, rest.versions[0].reviews);
+    assert!(middle.versions[0].comments.len() > 1);
+    let end = call!(c, &read, list_review_history, continued(last_cursor));
+    assert_eq!(end.next_cursor, None);
+    assert_eq!(end.next, 4);
+    assert_eq!(end.versions[0].snapshot, rest.versions[0].snapshot);
+    assert!(end.versions[0].reviews.is_empty());
+    assert_eq!(
+        [
+            middle.versions[0].comments.as_slice(),
+            end.versions[0].comments.as_slice()
+        ]
+        .concat(),
+        expected
+    );
+    // 单条记录大于 3 MiB 时独占一页。后一条回复通过相同快照继续读取。
+    let newest = call!(c, &alice, commit_file, change("work", "huge", &new)).oid;
+    let long_path = call!(
+        c,
+        &bob,
+        comment,
+        Discussion {
+            path: "a".repeat(3 * 1024 * 1024),
+            line: 1,
+            oid: newest.clone(),
+            ..comment("large path", 0)
+        }
+    );
+    let after_path = call!(
+        c,
+        &alice,
+        comment,
+        comment("after large path", long_path.id)
+    );
+    let huge = call!(c, &read, list_review_history, continued(""));
+    assert_eq!(huge.versions.len(), 1);
+    assert_eq!(huge.versions[0].comments, [long_path]);
+    let tail = call!(
+        c,
+        &read,
+        list_review_history,
+        continued(huge.next_cursor.as_deref().unwrap())
+    );
+    assert_eq!(tail.next_cursor, None);
+    assert_eq!(tail.next, 6);
+    assert_eq!(tail.versions[0].comments, [after_path]);
     call!(c, &alice, set_collaborator, grant(0));
+    assert_eq!(
+        c.list_review_history(req(&read, continued(last_cursor)))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
     assert_eq!(
         c.list_review_history(req(&read, query(page.next)))
             .await

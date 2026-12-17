@@ -1,5 +1,5 @@
 // [INPUT]: 仓库定位、工作项编号和合并准入快照
-// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审及版本历史、排队与多策略合并
+// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审历史分段续读、排队与多策略合并
 // [POS]: 共享编号先检查工作项类型，写入携带版本或提交 ID
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -127,6 +127,9 @@ pub(super) enum Mr {
         /// 只列出此版本之前的快照
         #[arg(long, default_value_t = 0)]
         before: i64,
+        /// 用上一页的 next_cursor 继续读取同一版本
+        #[arg(long, conflicts_with = "before", default_value = "")]
+        cursor: String,
         #[arg(short = 'L', long, default_value_t = 50, value_parser = clap::value_parser!(i64).range(1..=200))]
         limit: i64,
     },
@@ -515,6 +518,7 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
         Mr::History {
             number,
             before,
+            cursor,
             limit,
         } => {
             let page = rpc!(
@@ -524,6 +528,7 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                     repo,
                     number,
                     before,
+                    cursor: Some(cursor),
                     limit
                 }
             );
@@ -562,7 +567,9 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                     ));
                 }
             }
-            if page.next != 0 {
+            if let Some(cursor) = page.next_cursor {
+                eprintln!("og: 继续本版本加 --cursor {cursor}");
+            } else if page.next != 0 {
                 eprintln!("og: 下一页加 --before {}", page.next);
             }
             return cx.show(
