@@ -1,5 +1,5 @@
-// [INPUT]: SQLite 迁移、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 数据库版本检查、应用上下文、事务执行器、统一错误与事件
+// [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
+// [OUTPUT]: 新实例初始化与格式检查、应用上下文、事务执行器、统一错误与事件
 // [POS]: 所有业务 RPC 在阻塞线程池内访问本地存储
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -120,13 +120,29 @@ pub fn connect(path: &Path) -> R<Connection> {
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
     Ok(db)
 }
-pub fn schema_version(db: &Connection) -> R<i64> {
+pub fn check_schema(db: &Connection) -> R<()> {
+    let app: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     ensure!(
-        (0..=3).contains(&version),
-        "unsupported database version {version}"
+        app == i64::from(u32::from_be_bytes(*b"OGIT")) && version == 1,
+        "unsupported OpenGit database format, use a fresh data directory"
     );
-    Ok(version)
+    Ok(())
+}
+
+fn bootstrap() -> R<String> {
+    let secret = match (crate::config("BOOTSTRAP"), crate::config("BOOTSTRAP_FILE")) {
+        (Some(value), None) => value
+            .into_string()
+            .map_err(|_| bad("bootstrap must be UTF-8"))?,
+        (None, Some(path)) => fs::read_to_string(path)?
+            .trim_end_matches(['\r', '\n'])
+            .to_owned(),
+        (None, None) => anyhow::bail!("OPENGIT_BOOTSTRAP or OPENGIT_BOOTSTRAP_FILE required"),
+        _ => anyhow::bail!("set only one bootstrap source"),
+    };
+    ensure!(secret.len() >= 24, "bootstrap must have at least 24 bytes");
+    Ok(hash(secret))
 }
 pub fn lock(path: &Path) -> R<File> {
     use std::os::unix::fs::DirBuilderExt;
@@ -253,41 +269,35 @@ impl App {
     pub fn open(path: &Path) -> R<Self> {
         let guard = lock(path)?;
         let root = path.canonicalize()?;
+        ensure!(rusqlite::version_number() >= 3051003, "SQLite too old");
+        let fresh = !root.join("meta.db").try_exists()?;
+        if fresh {
+            for entry in fs::read_dir(&root)? {
+                ensure!(
+                    entry?.file_name() == "instance.lock",
+                    "new instance requires an empty data directory"
+                );
+            }
+        }
+        let secret = fresh.then(bootstrap).transpose()?;
+        let mut db = connect(&root)?;
+        if !fresh {
+            check_schema(&db)?;
+        }
+        db.execute_batch("PRAGMA journal_mode=WAL")?;
+        if let Some(secret) = secret {
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("schema.sql"))?;
+            tx.execute(
+                "INSERT INTO settings VALUES('epoch',?),('bootstrap',?)",
+                params![id(), secret],
+            )?;
+            check_schema(&tx)?;
+            tx.commit()?;
+        }
         for dir in ["repos", "blobs", "pending", "tmp"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        ensure!(rusqlite::version_number() >= 3051003, "SQLite too old");
-        let mut db = connect(&root)?;
-        let version = schema_version(&db)?;
-        db.execute_batch("PRAGMA journal_mode=WAL")?;
-        let tx = db.transaction()?;
-        if version < 1 {
-            tx.execute_batch(include_str!("../../../migrations/001.sql"))?;
-            tx.execute("INSERT INTO settings VALUES('epoch',?)", [id()])?;
-        }
-        if version < 2 {
-            tx.execute_batch(include_str!("../../../migrations/002.sql"))?;
-        }
-        if version < 3 {
-            tx.execute_batch(include_str!("../../../migrations/003.sql"))?;
-        }
-        if tx.query_row("SELECT count(*) FROM principals", [], |r| {
-            r.get::<_, i64>(0)
-        })? == 0
-        {
-            if let Some(s) = crate::config("BOOTSTRAP").and_then(|v| v.into_string().ok()) {
-                ensure!(s.len() >= 24, "bootstrap must have at least 24 bytes");
-                tx.execute(
-                    "INSERT OR IGNORE INTO settings VALUES('bootstrap',?)",
-                    [hash(s)],
-                )?;
-            }
-            ensure!(
-                setting(&tx, "bootstrap").is_ok(),
-                "OPENGIT_BOOTSTRAP required"
-            );
-        }
-        tx.commit()?;
         crate::git::recover(&root, &mut db)?;
         Ok(Self {
             root: Arc::new(root),

@@ -5,20 +5,16 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# OpenGit 1.1.0
+# OpenGit 1.2.0-dev
 
 Rust 私有代码托管服务。单进程使用 SQLite 和独立 Git 裸仓库。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
 
-## 版本与安装
+## 部署
 
-[旧版 1.0.0](https://github.com/zhubby/OpenGit/releases/tag/v1.0.0) 只支持 `odyssey://`。[下载 OpenGit 1.1.0](https://github.com/zhubby/OpenGit/releases/tag/v1.1.0) 可获取 Linux AMD64、ARM64 离线包、容器归档和 Protobuf 文件。升级前先停服备份。首次启动会迁移数据库，回退需要恢复旧备份。
+使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均启用 TLS 并持久化 SQLite、裸仓库、附件和 SSH 主机密钥。开发版使用本次源码构建的镜像。
 
-```sh
-docker pull ghcr.io/zhubby/opengit:1.1.0
-```
-
-新版使用 `opengit` 命令、`OPENGIT_*` 配置和 `opengit.v1.OpenGit` 服务。旧客户端保留原 gRPC 路径。升级容器时把原数据卷挂到 `/var/lib/opengit`，详见[升级说明](docs/operations.md#从-odyssey-升级)。
+新实例使用空数据目录。服务只打开当前 OpenGit 格式的数据库。使用 `opengit`、`OPENGIT_*` 和 `opengit.v1.OpenGit`，Git 适配器为 `git-remote-opengit`。
 
 ## 本机启动
 
@@ -83,7 +79,7 @@ git clone ssh://git@127.0.0.1:2222/alice/demo.git
 
 ### gRPC 适配器
 
-确保 PATH 包含 `git-remote-opengit`。旧地址 `odyssey://` 可通过兼容适配器继续使用。环境变量令牌只发送给 OPENGIT_HOST 指定的主机。
+确保 PATH 包含 `git-remote-opengit`。环境变量令牌只发送给 OPENGIT_HOST 指定的主机。
 
 ```sh
 git clone "opengit://$OPENGIT_HOST/alice/demo"
@@ -94,5 +90,5 @@ git clone "opengit://$OPENGIT_HOST/alice/demo"
 ## 接入与验证
 
 - [接口契约](proto/opengit.proto) 定义请求、响应和流式帧。离线包的 `proto/opengit.protoset` 可直接供 grpcurl 使用。[兼容说明](docs/compatibility.md) 解释权限、合并条件和当前限制。
-- [运维说明](docs/operations.md) 包含 TLS、容器、备份、恢复和升级步骤。
+- [运维说明](docs/operations.md) 包含 TLS、容器、备份和恢复步骤。
 - 源码仓库准备 OpenSSH 客户端和 ssh-keygen。运行 `cargo test --workspace --locked` 和 `cargo clippy --workspace --locked --all-targets -- -D warnings`。Linux 重型验证单独运行 `cargo test --locked --test journeys -- --ignored --nocapture --test-threads=1`。

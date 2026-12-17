@@ -251,7 +251,6 @@ async fn git_subprocess_credentials() {
         r#"#!/bin/sh
 set -eu
 test -z "${OPENGIT_BOOTSTRAP-}${OPENGIT_RECOVERY_TOKEN-}"
-test -z "${ODYSSEY_TOKEN-}${ODYSSEY_BOOTSTRAP-}${ODYSSEY_RECOVERY_TOKEN-}"
 test -z "${OPENGIT_TOKEN-}"
 printf 'opengit://%s/alice/demo\n' "$OPENGIT_HOST"
 "#,
@@ -264,9 +263,6 @@ printf 'opengit://%s/alice/demo\n' "$OPENGIT_HOST"
         .env("OPENGIT_PLAINTEXT", "1")
         .env("OPENGIT_BOOTSTRAP", SECRET)
         .env("OPENGIT_RECOVERY_TOKEN", SECRET)
-        .env("ODYSSEY_TOKEN", SECRET)
-        .env("ODYSSEY_BOOTSTRAP", SECRET)
-        .env("ODYSSEY_RECOVERY_TOKEN", SECRET)
         .env("PATH", root);
     let result = og.args(["repo", "view"]).output().unwrap();
     assert!(

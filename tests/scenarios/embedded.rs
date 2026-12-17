@@ -210,7 +210,7 @@ async fn embedded_lifecycle() {
     file.read_to_string(&mut read).unwrap();
     assert_eq!(read, body);
     drop(server);
-    let staging = dir.join("odyssey-incoming-AbCdEf123456");
+    let staging = dir.join("opengit-incoming-AbCdEf123456");
     fs::create_dir(&staging).unwrap();
     for action in ["verify", "gc", "gc", "verify"] {
         offline(&data, action, true);

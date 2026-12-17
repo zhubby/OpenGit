@@ -1,0 +1,137 @@
+# [INPUT]: OpenGit 镜像、TLS Secret、可选激活 Secret 与存储参数
+# [OUTPUT]: 固定单副本的 StatefulSet 和持久卷声明
+# [POS]: 同一个卷存放数据库、仓库、附件及 SSH 主机密钥
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  serviceName: {{ .Release.Name }}-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opengit
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opengit
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: opengit
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: OPENGIT_DATA
+              value: /var/lib/opengit/data
+            - name: OPENGIT_LISTEN
+              value: "0.0.0.0:50051"
+            - name: OPENGIT_GIT_HTTP_LISTEN
+              value: "0.0.0.0:8443"
+            - name: OPENGIT_GIT_SSH_LISTEN
+              value: "0.0.0.0:2222"
+            - name: OPENGIT_CERT
+              value: /tls/tls.crt
+            - name: OPENGIT_KEY
+              value: /tls/tls.key
+            {{- if .Values.bootstrap.existingSecret }}
+            - name: OPENGIT_BOOTSTRAP_FILE
+              value: /bootstrap/bootstrap
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: 50051
+            - name: https
+              containerPort: 8443
+            - name: ssh
+              containerPort: 2222
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 20
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/opengit
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- if .Values.bootstrap.existingSecret }}
+            - name: bootstrap
+              mountPath: /bootstrap
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+        - name: tls
+          secret:
+            secretName: {{ required "tls.existingSecret is required" .Values.tls.existingSecret | quote }}
+            defaultMode: 0440
+        {{- with .Values.bootstrap.existingSecret }}
+        - name: bootstrap
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0440
+            items:
+              - key: bootstrap
+                path: bootstrap
+        {{- end }}
+        {{- with .Values.persistence.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ . | quote }}
+        {{- end }}
+  {{- if not .Values.persistence.existingClaim }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size | quote }}
+  {{- end }}

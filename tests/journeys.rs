@@ -147,8 +147,6 @@ async fn actual_git() {
     g(&["-C", "src", "commit", "-m", "first"]);
     g(&["-C", "src", "push", &url, "main"]);
     g(&["clone", &url, "dst"]);
-    let legacy = format!("odyssey://{host}/alice/demo");
-    assert_eq!(g(&["ls-remote", &legacy]), g(&["ls-remote", &url]));
     assert_eq!(fs::read(root.join("dst/file")).unwrap(), b"first");
     git(root, host, &b, &["ls-remote", &url], false);
     g(&["-C", "src", "commit", "--allow-empty", "-m", "next"]);
@@ -181,7 +179,7 @@ async fn actual_git() {
         }
     );
     assert_eq!(ev.events.iter().filter(|v| v.action == "push").count(), 3);
-    // 旧版钩子目录即使被创建或替换，也无法绕过内置策略。
+    // 外部钩子目录即使被创建或替换，也无法绕过内置策略。
     let hooks = root.join("data/hooks");
     assert!(!hooks.exists());
     fs::create_dir(&hooks).unwrap();

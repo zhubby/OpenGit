@@ -2,7 +2,8 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - lib.rs 导出服务配置、应用和三种协议共用的受限 Git 入口。
-- store.rs 校验数据库版本，执行事务、幂等重放鉴权与审计。
+- schema.sql 定义 OpenGit 的单份初始数据库结构。
+- store.rs 读取环境或文件激活密钥，校验数据库格式，执行事务、幂等重放鉴权与审计。
 - identity.rs 邀请、组织、团队和账号凭证。
 - repos.rs 仓库授权、规则与生命周期。
 - git.rs 执行引用策略、隔离包提升与未决写入核对。

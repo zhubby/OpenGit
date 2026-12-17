@@ -93,7 +93,7 @@ fn origin(url: &str, host: &str) -> Result<String> {
     };
     let address = authority.rsplit('@').next().unwrap();
     let path = match protocol {
-        "opengit" | "odyssey" => {
+        "opengit" => {
             ensure!(address == host, "origin 主机不匹配，请用 -R owner/repo");
             path
         }
@@ -365,6 +365,7 @@ mod tests {
         }
         for url in [
             "opengit://local:3333/dev/demo",
+            "other://local:50051/dev/demo",
             "git@other:dev/demo.git",
             "/tmp/demo",
             "https://local/a/b/c",

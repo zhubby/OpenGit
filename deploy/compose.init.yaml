@@ -1,0 +1,14 @@
+# [INPUT]: 单独保存的首次激活密钥
+# [OUTPUT]: 为 OpenGit 空卷注入文件路径
+# [POS]: 与 compose.yaml 合并使用。激活后移除此覆盖层
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+services:
+  opengit:
+    environment:
+      OPENGIT_BOOTSTRAP_FILE: /run/secrets/bootstrap
+    secrets: [bootstrap]
+
+secrets:
+  bootstrap:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/bootstrap"

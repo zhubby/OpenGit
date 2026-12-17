@@ -1,15 +1,15 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 1.1.0 使用语义与部署限制。
+[OUTPUT]: 1.2.0-dev 使用语义与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# 1.1.0 接口约定
+# 1.2.0-dev 接口约定
 
-使用 [opengit.v1.OpenGit](../proto/opengit.proto)。共 69 个 RPC。保留 1.0 的 66 个 RPC 和原字段编号。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
+使用 [opengit.v1.OpenGit](../proto/opengit.proto)。共 69 个 RPC。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
 
-旧版 `odyssey.v1.Odyssey` 路径仍可使用。已生成的 1.0 客户端可继续调用原方法。新客户端使用 `opengit.proto` 或 `opengit.protoset`。旧远端 `odyssey://` 使用兼容入口。
+仅支持 OpenGit 服务名和 opengit:// 适配器。独立协议文件为 `opengit.proto` 和 `opengit.protoset`。
 
 - Health、Activate 和 AcceptInvite 无需令牌。其他调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。
@@ -39,5 +39,5 @@ CommitFile 新建普通文件时使用 100644。修改已有文件时保留执�
 
 1. 单机单写，仅支持 Unix。服务托管代码，外部 CI 执行任务。无内置 Runner、跨仓 Fork、LFS、REST 或网页。
 2. 部分集合一次返回整组结果。大型讨论、版本集合和检索仍受 gRPC 消息大小限制。单仓源码搜索遍历提交树，按字面文本匹配。全文索引覆盖工作项标题和正文。
-3. 升级和备份采用停服流程。推送提交阶段和合并占用数据库写事务，重负载需关注等待。引用异常时先保留数据，排查 pending，不能直接删日志。备份和磁盘加密由部署环境提供。
-4. 升级到 1.1.0 时先备份。数据库迁移到版本 3 后旧程序拒绝启动。检查通过的本机和容器环境不能替代生产环境演练。
+3. 恢复和备份采用停服流程。推送提交阶段和合并占用数据库写事务，重负载需关注等待。引用异常时先保留数据，排查 pending，不能直接删日志。备份和磁盘加密由部署环境提供。
+4. 新实例只在空数据目录中创建表。后续启动、维护与恢复仅接受当前格式。

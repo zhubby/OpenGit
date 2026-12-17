@@ -15,10 +15,8 @@ use tonic::transport::{Certificate, Channel, ClientTlsConfig};
 
 pub fn git_command() -> std::process::Command {
     let mut cmd = std::process::Command::new("git");
-    for prefix in ["OPENGIT", "ODYSSEY"] {
-        for key in ["BOOTSTRAP", "RECOVERY_TOKEN", "TOKEN"] {
-            cmd.env_remove(format!("{prefix}_{key}"));
-        }
+    for key in ["BOOTSTRAP", "BOOTSTRAP_FILE", "RECOVERY_TOKEN", "TOKEN"] {
+        cmd.env_remove(format!("OPENGIT_{key}"));
     }
     cmd
 }

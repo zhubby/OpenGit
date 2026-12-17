@@ -1,4 +1,4 @@
-// [INPUT]: 新旧 Git 远端地址、受信端点与同一前缀下的凭证
+// [INPUT]: opengit:// 地址、受信端点和主机绑定的凭证
 // [OUTPUT]: Git connect 双向会话
 // [POS]: 查询 Git 凭证前移除环境密钥，握手完成后只将 Git 协议字节写入标准输出
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,11 +13,11 @@ use std::{
     process::Stdio,
 };
 
-fn credential(protocol: &str, prefix: &str, host: &str, repo: &str) -> Result<String> {
-    if let Ok(token) = env::var(format!("{prefix}_TOKEN")) {
+fn credential(host: &str, repo: &str) -> Result<String> {
+    if let Ok(token) = env::var("OPENGIT_TOKEN") {
         ensure!(
-            env::var(format!("{prefix}_HOST")).as_deref() == Ok(host),
-            "set {prefix}_HOST to the trusted host:port"
+            env::var("OPENGIT_HOST").as_deref() == Ok(host),
+            "set OPENGIT_HOST to the trusted host:port"
         );
         return Ok(token);
     }
@@ -28,7 +28,7 @@ fn credential(protocol: &str, prefix: &str, host: &str, repo: &str) -> Result<St
         .spawn()?;
     write!(
         child.stdin.take().unwrap(),
-        "protocol={protocol}\nhost={host}\npath={repo}\n\n"
+        "protocol=opengit\nhost={host}\npath={repo}\n\n"
     )?;
     let result = child.wait_with_output()?;
     ensure!(result.status.success(), "git credential failed");
@@ -44,11 +44,9 @@ pub async fn run() -> Result<()> {
         .nth(2)
         .or_else(|| env::args().nth(1))
         .context("missing URL")?;
-    let (protocol, location) = url.split_once("://").context("missing protocol")?;
-    ensure!(
-        matches!(protocol, "opengit" | "odyssey"),
-        "invalid protocol"
-    );
+    let location = url
+        .strip_prefix("opengit://")
+        .context("expected opengit:// URL")?;
     let (host, repo) = location
         .split_once('/')
         .context("expected opengit://host/owner/name")?;
@@ -78,45 +76,24 @@ pub async fn run() -> Result<()> {
         io::stdout().flush()?;
     };
     drop(stdin);
-    // 整组选择凭证和信任设置，禁止混用新主机与旧令牌。
-    let legacy = protocol == "odyssey";
-    let prefix = if legacy
-        && !["HOST", "TOKEN", "PLAINTEXT", "CA"]
-            .iter()
-            .any(|k| env::var_os(format!("OPENGIT_{k}")).is_some())
-    {
-        "ODYSSEY"
+    let login = if env::var_os("OPENGIT_TOKEN").is_none() && client::session_path().is_ok() {
+        Session::load()?.filter(|s| s.server.host == host)
     } else {
-        "OPENGIT"
+        None
     };
-    // 只向与登录记录完全相同的主机发送本地凭证。旧协议沿用原凭证来源。
-    let login =
-        if !legacy && env::var_os("OPENGIT_TOKEN").is_none() && client::session_path().is_ok() {
-            Session::load()?.filter(|s| s.server.host == host)
-        } else {
-            None
-        };
     let (server, saved) = if let Some(session) = login {
         (session.server, Some(session.token))
     } else {
         (
             Server {
                 host: host.to_owned(),
-                plaintext: env::var(format!("{prefix}_PLAINTEXT")).as_deref() == Ok("1"),
-                ca: env::var_os(format!("{prefix}_CA")).map(Into::into),
+                plaintext: env::var("OPENGIT_PLAINTEXT").as_deref() == Ok("1"),
+                ca: env::var_os("OPENGIT_CA").map(Into::into),
             },
             None,
         )
     };
-    let channel = tower::ServiceBuilder::new()
-        .map_request(move |mut request: http::Request<tonic::body::Body>| {
-            if legacy {
-                *request.uri_mut() = http::Uri::from_static("/odyssey.v1.Odyssey/Git");
-            }
-            request
-        })
-        .service(server.connect().await?);
-    let mut client = OpenGitClient::new(channel);
+    let mut client = OpenGitClient::new(server.connect().await?);
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     tx.send(Frame {
         push,
@@ -127,7 +104,7 @@ pub async fn run() -> Result<()> {
     let mut req = tonic::Request::new(tokio_stream::wrappers::ReceiverStream::new(rx));
     let token = match saved {
         Some(t) => t,
-        None => credential(protocol, prefix, host, repo)?,
+        None => credential(host, repo)?,
     };
     let mut auth = format!("Bearer {token}").parse::<tonic::metadata::AsciiMetadataValue>()?;
     auth.set_sensitive(true);

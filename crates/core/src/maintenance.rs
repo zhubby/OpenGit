@@ -1,6 +1,6 @@
 // [INPUT]: 实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
 // [OUTPUT]: 停服备份、对象图校验与回收、恢复、令牌与公钥失效及清理
-// [POS]: 只接受本机维护命令，恢复目标必须为空
+// [POS]: 仅接受当前格式的本机数据，恢复目标必须为空
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, store::*};
@@ -104,19 +104,11 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
             |r| r.get(0),
         )?
     };
-    // 旧版备份尚无公钥表。恢复时一并失效历史公钥。
-    let version = schema_version(&tx)?;
-    if version >= 3 {
-        if restore {
-            tx.execute("DELETE FROM ssh_keys", [])?;
-        } else {
-            tx.execute("DELETE FROM ssh_keys WHERE login=?", [&login])?;
-        }
-    }
     if restore {
-        tx.execute_batch("DELETE FROM tokens; DELETE FROM invitations; DELETE FROM requests;")?;
+        tx.execute_batch("DELETE FROM ssh_keys; DELETE FROM tokens; DELETE FROM invitations; DELETE FROM requests;")?;
         tx.execute("UPDATE settings SET value=? WHERE key='epoch'", [id()])?;
     } else {
+        tx.execute("DELETE FROM ssh_keys WHERE login=?", [&login])?;
         tx.execute("DELETE FROM tokens WHERE login=?", [&login])?;
     }
     tx.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,'',5,?,0,'recovery')",params![id(),hash(secret),login,now()+86400])?;
@@ -155,7 +147,7 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
         ensure!(expected == sums, "backup manifest mismatch");
         fs::create_dir(tmp.path().join("pending"))?;
         let mut db = connect(tmp.path())?;
-        schema_version(&db)?;
+        check_schema(&db)?;
         verify(tmp.path(), &db)?;
         reset(&mut db, true)?;
         fs::write(
@@ -182,7 +174,7 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
     ensure!(root.join("meta.db").is_file(), "missing data");
     let _lock = lock(root)?;
     let mut db = connect(root)?;
-    schema_version(&db)?;
+    check_schema(&db)?;
     git::recover(root, &mut db)?;
     match action {
         "verify" => verify(root, &db),

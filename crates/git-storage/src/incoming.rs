@@ -21,11 +21,9 @@ pub fn cleanup(dir: &Path) -> Result<()> {
         let item = item?;
         if item.file_type()?.is_dir()
             && item.file_name().to_str().is_some_and(|name| {
-                name.strip_prefix(STAGING)
-                    .or_else(|| name.strip_prefix("odyssey-incoming-"))
-                    .is_some_and(|suffix| {
-                        suffix.len() == 12 && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
-                    })
+                name.strip_prefix(STAGING).is_some_and(|suffix| {
+                    suffix.len() == 12 && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+                })
             })
         {
             fs::remove_dir_all(item.path())?;

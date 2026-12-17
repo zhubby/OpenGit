@@ -1,5 +1,5 @@
 // [INPUT]: 临时实例和生成的客户端
-// [OUTPUT]: 拒绝路径、WAL 快照、版本保护和并发验收
+// [OUTPUT]: 激活密钥、拒绝路径、WAL 快照、格式保护和并发验收
 // [POS]: 与正常旅程分开，故障只注入临时数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -589,17 +589,55 @@ async fn recovery_keeps_intent_when_git_is_unavailable() {
     assert!(!pending.exists());
 }
 
+#[test]
+fn bootstrap_rejects_invalid_sources_before_creating_database() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("instance");
+    let file = tmp.path().join("bootstrap");
+    fs::write(&file, "short\n").unwrap();
+    for both in [false, true] {
+        let mut command = Command::new(SERVER);
+        command
+            .env("OPENGIT_DATA", &root)
+            .env("OPENGIT_BOOTSTRAP_FILE", &file)
+            .env_remove("OPENGIT_BOOTSTRAP");
+        if both {
+            fs::write(&file, SECRET).unwrap();
+            command.env("OPENGIT_BOOTSTRAP", SECRET);
+        }
+        let result = command.output().unwrap();
+        assert!(!result.status.success());
+        assert!(!root.join("meta.db").exists());
+        assert!(!String::from_utf8_lossy(&result.stderr).contains(SECRET));
+    }
+}
+
+#[test]
+fn reject_foreign_database() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("meta.db");
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.execute_batch("CREATE TABLE unrelated(id); PRAGMA user_version=1;")
+        .unwrap();
+    let result = Command::new(SERVER)
+        .env("OPENGIT_DATA", tmp.path())
+        .env("OPENGIT_BOOTSTRAP", SECRET)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("unsupported OpenGit database format")
+    );
+    let count: i64 = db
+        .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
 #[tokio::test]
-async fn upgrade_and_damaged_backup() {
+async fn fresh_instance_and_damaged_backup() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("instance");
-    fs::create_dir(&dir).unwrap();
-    let db = rusqlite::Connection::open(dir.join("meta.db")).unwrap();
-    db.execute_batch(include_str!("../../migrations/001.sql"))
-        .unwrap();
-    db.execute("INSERT INTO settings VALUES ('epoch','legacy')", [])
-        .unwrap();
-    drop(db);
     let (s, mut c) = start(&dir).await;
     let a = activate(&mut c).await;
     let repo = call!(

@@ -1,0 +1,53 @@
+# [INPUT]: OpenGit 镜像、TLS 文件与宿主机端口
+# [OUTPUT]: 带持久卷的 gRPC、Git HTTPS 与 SSH 服务
+# [POS]: 常规启动仅挂载 TLS 文件。空卷首次启动叠加 compose.init.yaml
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+name: opengit
+services:
+  opengit:
+    image: "${OPENGIT_IMAGE:-opengit:1.2.0-dev}"
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 60s
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      OPENGIT_DATA: /var/lib/opengit/data
+      OPENGIT_LISTEN: 0.0.0.0:50051
+      OPENGIT_GIT_HTTP_LISTEN: 0.0.0.0:8443
+      OPENGIT_GIT_SSH_LISTEN: 0.0.0.0:2222
+      OPENGIT_CERT: /run/secrets/cert
+      OPENGIT_KEY: /run/secrets/key
+      OPENGIT_CONFIG_DIR: /tmp/og
+      SSL_CERT_FILE: /run/secrets/ca
+    extra_hosts:
+      - "${OPENGIT_TLS_HOST:-localhost}=127.0.0.1"
+    ports:
+      - "${OPENGIT_BIND:-127.0.0.1}:${OPENGIT_GRPC_PORT:-50051}:50051"
+      - "${OPENGIT_BIND:-127.0.0.1}:${OPENGIT_HTTPS_PORT:-8443}:8443"
+      - "${OPENGIT_BIND:-127.0.0.1}:${OPENGIT_SSH_PORT:-2222}:2222"
+    volumes:
+      - data:/var/lib/opengit
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,size=32m
+    secrets: [cert, key, ca]
+    healthcheck:
+      test: ["CMD", "og", "health", "--host", "${OPENGIT_TLS_HOST:-localhost}:50051"]
+      start_period: 15s
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+volumes:
+  data:
+
+secrets:
+  cert:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/tls.crt"
+  key:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/tls.key"
+  ca:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/ca.crt"

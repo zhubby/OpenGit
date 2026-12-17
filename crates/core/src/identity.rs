@@ -13,7 +13,7 @@ pub fn health(_: &Ctx, _: Empty) -> R<HealthInfo> {
 }
 fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
     let value = Credential {
-        token: format!("ody_{}{}", id(), id()),
+        token: format!("og_{}{}", id(), id()),
         id: id(),
         expires: now()
             + if t.ttl == 0 {

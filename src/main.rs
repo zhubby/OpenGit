@@ -1,4 +1,4 @@
-// [INPUT]: 服务配置、libgit2 全局选项与新旧 gRPC 路径
+// [INPUT]: 服务配置、libgit2 全局选项与OpenGit gRPC 服务
 // [OUTPUT]: 服务端可执行入口
 // [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH 和离线入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -75,7 +75,6 @@ async fn serve(app: App) -> anyhow::Result<()> {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     println!("{ready}");
     let grpc = server
-        .layer(tower::ServiceBuilder::new().map_request(legacy_route))
         .add_service(opengit_proto::api::open_git_server::OpenGitServer::new(app))
         .serve_with_incoming_shutdown(
             tokio_stream::wrappers::TcpListenerStream::new(listener),
@@ -88,14 +87,4 @@ async fn serve(app: App) -> anyhow::Result<()> {
         Some(result)=services.join_next(),if !services.is_empty()=>result??,
     }
     Ok(())
-}
-
-// 1.0 客户端使用旧服务路径。请求体和鉴权元数据原样传入同一服务。
-fn legacy_route<B>(mut request: http::Request<B>) -> http::Request<B> {
-    if let Some(method) = request.uri().path().strip_prefix("/odyssey.v1.Odyssey/")
-        && let Ok(path) = format!("/opengit.v1.OpenGit/{method}").parse()
-    {
-        *request.uri_mut() = path;
-    }
-    request
 }

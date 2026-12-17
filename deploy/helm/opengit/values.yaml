@@ -1,0 +1,34 @@
+# [INPUT]: 镜像、命名空间内现有 Secret 和存储配置
+# [OUTPUT]: StatefulSet 与 Service 的默认参数
+# [POS]: 只引用密钥名称，防止密钥写入 Helm 发布记录
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+image:
+  repository: opengit
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+tls:
+  existingSecret: opengit-tls
+bootstrap:
+  # 首次部署设置 Secret 名称。激活后恢复为空字符串。
+  existingSecret: ""
+
+service:
+  type: ClusterIP
+  annotations: {}
+  grpcPort: 50051
+  httpsPort: 8443
+  sshPort: 2222
+
+persistence:
+  existingClaim: ""
+  storageClass: ""
+  size: 20Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+nodeSelector: {}

@@ -15,7 +15,7 @@ use std::{
 };
 
 pub fn review_ref(key: &str) -> bool {
-    key.starts_with("refs/opengit/mr/") || key.starts_with("refs/odyssey/mr/")
+    key.starts_with("refs/opengit/mr/")
 }
 
 pub fn refs(repo: &Repository, internal: bool) -> Result<BTreeMap<String, Oid>> {

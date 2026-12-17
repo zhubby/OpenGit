@@ -17,7 +17,7 @@ deepened: 2026-12-15
 
 **目标**是在一台离线主机上完成安装、协作、交付和恢复。
 开发者只需 Git 和本地适配器即可同步代码。其他客户端只使用 gRPC。
-仓库起点为空。以下保留原设计和拟建路径，1.0.0 采用单包结构。1.1.0 拆分为[多包工作区](../../crates/AGENTS.md)，增加原生 Git 接入。
+当前项目采用[多包工作区](../../crates/AGENTS.md)，支持原生 Git 和 gRPC 适配器。以下保留分期设计和拟建路径。
 勾选表示该单元的基础工作流已落地并通过集成测试。
 场景级证据和未验证边界见[验收记录](../validation.md)。
 实现路径见[源码地图](../../src/AGENTS.md)，运行限制见[兼容说明](../compatibility.md)。
@@ -33,7 +33,7 @@ deepened: 2026-12-15
 | R2 | Rust，仅 gRPC，无界面。协议可独立生成客户端 | U01、U05、U06、U13。真实 Git 和生成客户端走同一监听地址 |
 | R3 | GitHub 式身份、组织、团队、仓库和代码托管 | U03 至 U06。成员离职、仓库转移和推送规则有一致结果 |
 | R4 | 完整协作链，含 Issue、MR、评审、检查和 Release | U08 至 U11。由需求追溯至合并提交和发布附件 |
-| R5 | 示例之外的能力，含发现、通知、集成、审计、迁移、升级和恢复 | U02、U07、U09、U12、U13。按角色走完五条工作流 |
+| R5 | 示例之外的能力，含发现、通知、集成、审计、部署、备份和恢复 | U02、U07、U09、U12、U13。按角色走完五条工作流 |
 
 ## 为什么先做传输和恢复
 
@@ -49,7 +49,7 @@ flowchart TB
     U02 --> U03[03 身份与组织]
     U03 --> U04[04 仓库生命周期]
     U04 --> U05[05 受控 Git 读写]
-    U05 --> U06[06 代码访问与迁移]
+    U05 --> U06[06 代码访问与导出]
     U06 --> U07[07 单机交付与恢复]
     U07 --> U08[08 Issue 与协作]
     U07 --> U09[09 事件与检查]
@@ -75,9 +75,9 @@ flowchart TB
 
 - [x] **U02 · 单机运行基础与恢复原型**　R1、R5。依赖 U01。
 
-  路径为 `crates/server/src/main.rs`、`crates/server/src/store.rs`、`crates/server/src/operations.rs`、`migrations/001_core.sql`、`proto/opengit/v1/common.proto` 和 `crates/server/tests/recovery.rs`。
+  路径为 `crates/server/src/main.rs`、`crates/server/src/store.rs`、`crates/server/src/operations.rs`、`crates/core/src/schema.sql`、`proto/opengit/v1/common.proto` 和 `crates/server/tests/recovery.rs`。
 
-  建立版本化迁移、实例锁、配置、健康状态、错误映射、审计和事件表。在临时仓库验证意图记录与实际引用的核对。固定工具链与依赖版本，保存测量基线。
+  建立单份初始化结构、实例锁、配置、健康状态、错误映射、审计和事件表。在临时仓库验证意图记录与实际引用的核对。固定工具链与依赖版本，保存测量基线。
 
   1. 空目录启动可重复，第二个实例拒绝接管。外键失效、版本不符和只读卷给出可定位原因。
   2. 在写意图前、推进引用后、提交事件后分别中断。重启只记录一次结果。意外引用值隔离。
@@ -89,7 +89,7 @@ flowchart TB
 
 - [x] **U03 · 身份、组织、团队与统一授权**　R3。依赖 U02。
 
-  路径为 `proto/opengit/v1/identity.proto`、`crates/server/src/identity.rs`、`crates/server/src/access.rs`、`migrations/002_identity.sql` 和 `crates/server/tests/access.rs`。
+  路径为 `proto/opengit/v1/identity.proto`、`crates/server/src/identity.rs`、`crates/server/src/access.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/access.rs`。
 
   建立账号、个人资料、组织、成员检索、团队、授权和令牌。启用 TLS 与凭证过滤。按技术设计的角色表覆盖读、写、管理和组织边界。
 
@@ -99,7 +99,7 @@ flowchart TB
 
 - [x] **U04 · 仓库生命周期**　R3。依赖 U03。
 
-  路径为 `proto/opengit/v1/repository.proto`、`crates/server/src/repository.rs`、`migrations/003_repositories.sql` 和 `crates/server/tests/repository.rs`。
+  路径为 `proto/opengit/v1/repository.proto`、`crates/server/src/repository.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/repository.rs`。
 
   建立个人与组织仓库、可见性、默认分支、协作者和配额。用稳定 ID 隔离目录。创建和清理沿用 U02 的操作记录。
 
@@ -117,7 +117,7 @@ flowchart TB
   2. 允许第一次建立默认分支。拒绝强推、删除默认分支、写内部引用和超额上传。核对实际引用与逐项结果。
   3. 两次并发推送基于同一旧值，过期一方不覆盖新值。进程被终止后可核对并重试，不重复记账。
 
-- [x] **U06 · 代码访问与可迁移性**　R2、R3。依赖 U05。
+- [x] **U06 · 代码访问与导出**　R2、R3。依赖 U05。
 
   路径为 `proto/opengit/v1/code.proto`、`crates/server/src/code.rs`、`crates/server/src/archive.rs` 和 `crates/server/tests/code.rs`。
 
@@ -131,22 +131,22 @@ flowchart TB
 
   路径为 `crates/server/src/maintenance.rs`、`proto/opengit/v1/admin.proto`、`packaging/Containerfile`、`docs/operations.md` 和 `crates/server/tests/restore.rs`。
 
-  提供离线包与容器、数据目录自检、容量告警、Git 维护、备份清单、升级迁移、保留策略与恢复手册。恢复在停止服务后写入新目录。
+  提供离线包与容器、数据目录自检、容量告警、Git 维护、备份清单、格式检查、保留策略与恢复手册。恢复在停止服务后写入新目录。
 
   1. 隔离网络从空机器安装，创建私有仓库并推送。仅 gRPC 可达。服务重启后可再次克隆。
   2. 写流活跃时发起备份，排空或超时退出。恢复到第二台机器后核对引用、权限、审计和可克隆性。
-  3. 缺失对象、清单不符和迁移中断均不覆盖正常实例。旧程序拒绝打开新格式。验证完整回退。
+  3. 缺失对象、清单不符和外部格式均不得覆盖正常实例。验证完整恢复。
   4. 备份后撤销成员再恢复旧备份。旧凭证失效，复核权限前远程访问保持关闭。
 
 **M1 通过条件**。真实 Git 客户端可迁入、协作和导出。断网安装、停机恢复、越权拒绝和磁盘不足均有演练记录。只有测试数据通过后才进入自托管试点。
 
 ## M2 · 团队版 1.0
 
-U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。分别验证空库初始化和 M1 原地升级。
+U08、U09、U11 的业务开发彼此独立。维护单份数据库结构。验证空库初始化、重启和不匹配格式拒绝。
 
 - [x] **U08 · Issue 与共享协作模型**　R4。依赖 U07。
 
-  路径为 `proto/opengit/v1/issues.proto`、`crates/server/src/issues.rs`、`crates/server/src/comments.rs`、`migrations/004_work_items.sql` 和 `crates/server/tests/issues.rs`。
+  路径为 `proto/opengit/v1/issues.proto`、`crates/server/src/issues.rs`、`crates/server/src/comments.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/issues.rs`。
 
   建立仓库内的工作项、评论、指派、标签、里程碑、模板与时间线。工作项按类型区分 Issue 和 MR。共享编号，保留编辑、关闭与重开记录。
 
@@ -156,7 +156,7 @@ U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。�
 
 - [x] **U09 · 事件订阅、机器身份与检查**　R4、R5。依赖 U07。
 
-  路径为 `proto/opengit/v1/events.proto`、`proto/opengit/v1/checks.proto`、`crates/server/src/events.rs`、`crates/server/src/checks.rs`、`migrations/005_checks.sql` 和 `crates/server/tests/checks.rs`。
+  路径为 `proto/opengit/v1/events.proto`、`proto/opengit/v1/checks.proto`、`crates/server/src/events.rs`、`crates/server/src/checks.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/checks.rs`。
 
   在 U02 的事件表上提供按仓库续读、令牌范围和调用配额。外部 CI 消费推送事件，并按提交报告排队、执行和终态。首版不内置执行器。
 
@@ -166,7 +166,7 @@ U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。�
 
 - [x] **U10 · MR、评审与安全合并**　R4。依赖 U08、U09。
 
-  路径为 `proto/opengit/v1/merge_requests.proto`、`crates/server/src/reviews.rs`、`crates/server/src/merge.rs`、`migrations/006_reviews.sql` 和 `crates/server/tests/merge.rs`。
+  路径为 `proto/opengit/v1/merge_requests.proto`、`crates/server/src/reviews.rs`、`crates/server/src/merge.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/merge.rs`。
 
   先完成草稿、评审请求、差异、行内讨论、请求修改和合并条件查询。再接入分支规则、合并提交与压缩合并。更新引用与文件提交都复用 U05。补齐行归属和提交评论。
 
@@ -178,7 +178,7 @@ U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。�
 
 - [x] **U11 · Release 和不可变附件**　R4。依赖 U07。
 
-  路径为 `proto/opengit/v1/releases.proto`、`crates/server/src/releases.rs`、`crates/server/src/blobs.rs`、`migrations/007_releases.sql` 和 `crates/server/tests/releases.rs`。
+  路径为 `proto/opengit/v1/releases.proto`、`crates/server/src/releases.rs`、`crates/server/src/blobs.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/releases.rs`。
 
   支持草稿、预发布、正式发布、撤回、说明编辑、附件传输和最新稳定版。附件经过分块暂存、摘要校验、持久化和登记。扩展 U07 的备份清单。
 
@@ -188,7 +188,7 @@ U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。�
 
 - [x] **U12 · 搜索、个人工作与通知**　R5。依赖 U10、U11。
 
-  路径为 `proto/opengit/v1/discovery.proto`、`crates/server/src/search.rs`、`crates/server/src/inbox.rs`、`migrations/008_discovery.sql` 和 `crates/server/tests/discovery.rs`。
+  路径为 `proto/opengit/v1/discovery.proto`、`crates/server/src/search.rs`、`crates/server/src/inbox.rs`、`crates/core/src/schema.sql` 和 `crates/server/tests/discovery.rs`。
 
   提供主题、收藏、关注、仓库动态、安全策略文件发现、工作项检索、单仓代码搜索、待办、通知和已读状态。以事件派生通知与索引，权限判断读取当前授权。
 
@@ -203,8 +203,8 @@ U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。�
   完成协作数据与审计导出、健康统计、运维手册、客户端接入说明和协议兼容检查。用真实磁盘、生成客户端、独立 Git 进程和第二套空目录执行以下验收。
 
   1. 两名用户完成建组织、迁仓、建单、推送、评审、外部检查、合并、发布和通知。能从附件追溯到合并提交与 Issue。
-  2. 从 M1 数据升级后复测。恢复包含附件的整套备份，逐项比对摘要、引用、权限、评审与发布。损坏备份不能上线。
-  3. 运行资源基准，记录冷启动、空闲、并发、限流和取消后的回收结果。旧版客户端仍可完成其原有工作。
+  2. 在新实例复测。恢复包含附件的整套备份，逐项比对摘要、引用、权限、评审与发布。损坏备份不能上线。
+  3. 运行资源基准，记录冷启动、空闲、并发、限流和取消后的回收结果。
   4. 恢复旧备份后使用原事件游标，要求重新同步。导出协作数据时验证无跨仓信息、令牌和密钥。
 
 ## 轻量部署的建议验收预算
@@ -221,8 +221,8 @@ U08、U09、U11 的业务开发彼此独立。数据库迁移按编号合入。�
 ## 发布前检查
 
 - 以[产品规划](../product.md)的五条流程为准。M2 通过前不宣称 1.0 可用。预算未达标需明确记录瓶颈和调整原因。
-- 每次新增模块同步更新目录地图和业务文件头。协议变更记录兼容性与迁移影响。服务升级包和适配器公布各自支持范围。
-- M3 优先从实际使用中的跨仓协作、规划与迁移缺口选题。M4 要先验证隔离、资源成本和停用路径。各扩展单独立项。
+- 每次新增模块同步更新目录地图和业务文件头。协议变更同步更新调用示例。服务升级包和适配器公布各自支持范围。
+- M3 优先从实际使用中的跨仓协作、规划与导入缺口选题。M4 要先验证隔离、资源成本和停用路径。各扩展单独立项。
 
 ## 参考依据
 

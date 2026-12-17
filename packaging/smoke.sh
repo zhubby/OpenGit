@@ -12,7 +12,6 @@ docker run --rm --platform "linux/$arch" --network none --entrypoint sh "$image"
     if command -v git >/dev/null; then exit 1; fi
     og --version
     command -v git-remote-opengit
-    command -v git-remote-odyssey
     test -s /usr/share/opengit/opengit.proto
     test -s /usr/share/opengit/opengit.protoset
     export OPENGIT_BOOTSTRAP=$(cat /proc/sys/kernel/random/uuid)

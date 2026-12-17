@@ -1,0 +1,42 @@
+# [INPUT]: Release 名称和 Service 参数
+# [OUTPUT]: 无头 Service 和客户端 TCP 入口
+# [POS]: 集群 DNS 使用固定身份，客户端独立选择访问方式
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-headless
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: opengit
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: opengit
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  ports:
+    - name: grpc
+      port: {{ .Values.service.grpcPort }}
+      targetPort: grpc
+    - name: https
+      port: {{ .Values.service.httpsPort }}
+      targetPort: https
+    - name: ssh
+      port: {{ .Values.service.sshPort }}
+      targetPort: ssh

@@ -1,5 +1,5 @@
 # [INPUT]: Rust 2024 与九个库 crate
-# [OUTPUT]: opengit 服务、og 客户端、新版和旧版 Git 适配器
+# [OUTPUT]: opengit 服务、og 客户端、git-remote-opengit
 # [POS]: 工作区统一版本与依赖，根包只装配入口
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -9,7 +9,7 @@ default-members = [".", "crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "1.1.0"
+version = "1.2.0-dev"
 edition = "2024"
 
 [workspace.dependencies]
@@ -42,7 +42,6 @@ tokio-stream = { version = "0.1", features = ["net"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tonic = { version = "0.14", features = ["tls-ring","tls-native-roots"] }
 tonic-prost = "0.14"
-tower = { version = "0.5", features = ["util"] }
 http = "1"
 uuid = { version = "1", features = ["v4"] }
 
@@ -54,8 +53,6 @@ default-run = "opengit"
 
 [dependencies]
 opengit-cli.workspace = true
-tower.workspace = true
-http.workspace = true
 git2.workspace = true
 opengit-proto.workspace = true
 opengit-core.workspace = true

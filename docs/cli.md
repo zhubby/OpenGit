@@ -36,7 +36,7 @@ og auth accept-invite bob --host git.example.com:50051 < /secure/bob.invite
 - 登录文件默认在 `$XDG_CONFIG_HOME/opengit/session.json`。未设置时使用 `$HOME/.config/opengit/session.json`。可用绝对路径 OPENGIT_CONFIG_DIR 隔离账号。每个目录保存一条登录记录。
 - 令牌以明文写入权限为 0600 的文件。登录成功后原子替换。登录失败保留上次凭证。不要把该文件放入仓库。运行 `og auth logout` 仅删除本地记录。服务端令牌仍有效。
 - 自动化任务同时注入 OPENGIT_HOST 和 OPENGIT_TOKEN，直接运行命令即可。环境令牌优先于本地记录。地址必须完全匹配。使用 OPENGIT_CA 指定 CA，OPENGIT_PLAINTEXT=1 仅供本机测试。
-- 读取本地分支和 origin 时，og 移除新旧环境令牌、激活密钥和恢复令牌。使用环境令牌克隆时，Git 与适配器继承本次登录令牌。只使用受信任的 Git 和客户端配置。
+- 读取本地分支和 origin 时，og 移除 OpenGit 环境令牌、激活密钥和恢复令牌。使用环境令牌克隆时，Git 与适配器继承本次登录令牌。只使用受信任的 Git 和客户端配置。
 - `--json` 输出结构化结果，列表为数组。诊断写到标准错误。成功返回 0，一般错误返回 1，参数错误返回 2，服务端拒绝身份验证返回 4。
 
 ## 仓库与组织

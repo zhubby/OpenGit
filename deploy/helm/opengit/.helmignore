@@ -1,0 +1,7 @@
+# [INPUT]: Chart 目录
+# [OUTPUT]: 打包排除规则
+# [POS]: 从渲染输入移除维护文档
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+AGENTS.md
+templates/AGENTS.md
