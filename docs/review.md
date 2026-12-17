@@ -7,6 +7,21 @@
 
 # OpenGit 发布前代码审查
 
+## 1.3.0
+
+审查以 `v1.2.0` 为基准，覆盖 Rust 2024 工作区的服务、CLI、协议、数据库升级和发布流程。项目未声明最低编译器版本。本次使用 Rust 1.100.1。
+
+| 优先级 | 约束与影响 | 修复位置 | 回归测试 |
+|---|---|---|---|
+| 高 | 评论或评审只能关联 URL 路径指定的父项。查询参数末尾的 `/24` 会使第 23 项评论误挂到第 24 项。 | [history.rs 第 147 行](../crates/cli/src/history.rs#L147) 只解析校验后的父项路径，编号须为正整数。 | `cli_github_and_resume` 回读两条父项的原编号和本地编号。 |
+| 高 | 看板写入已提交，叠加备注后的卡片响应超过 4 MiB，客户端报错且列表不可读。 | [projects.rs 第 293 行](../crates/core/src/projects.rs#L293) 统一限制新增、更新和列表中的卡片体积，超大时省略内嵌工作项。 | `oversized_card_remains_editable` 复现 4198052 字节响应，回读卡片与原始标签。 |
+| 中 | 评论及评审的自身 URL 和父项 URL 可能来自不同仓库。 | [history.rs 第 238 行](../crates/cli/src/history.rs#L238) 在分批提交前校验所有已提供的记录 URL。 | `cli_github_and_resume` 检查拒绝混合来源后映射仍为空。 |
+| 中 | 只写令牌的省略字段被当作真实值，关闭讨论后仍显示开放。 | [forum.rs 第 370 行](../crates/cli/src/forum.rs#L370) 仅显示服务端确认的 ID 和版本。 | `og_discussion` 检查文本及 JSON 回执，再用完整令牌查看实际状态。 |
+| 中 | 显式空仓库名会意外操作个人私有片段。 | [snippets.rs 第 108 行](../crates/cli/src/snippets.rs#L108) 区分省略和空参数，拒绝空仓库名。 | `snippet_cli` 确认拒绝后私有列表为空。 |
+| 中 | 同一仓库按名称和 ID 重复传入，缺失分支的结果与保存后重跑不一致。 | [discovery.rs 第 338 行](../crates/core/src/discovery.rs#L338) 在鉴权和去重后确认检索范围。 | `saved_search_permissions_and_versions` 检查重复仓库和缺失分支返回 NotFound。 |
+
+保留了空仓导入的服务端版本复核、跨仓读取的实时鉴权、历史作者隔离和数据库迁移事务。严格 Clippy 作为发布检查，额外的 pedantic 扫描仍有文档、传值和风格建议。升级、恢复和离线包的验证范围见[验收记录](validation.md)。
+
 ## 1.1.0
 
 审查 Rust 2024 工作区。根包为应用。九个内部库按协议、存储、权限与客户端边界核对。项目未声明最低编译器版本。验证工具链为 Rust 1.100.1。

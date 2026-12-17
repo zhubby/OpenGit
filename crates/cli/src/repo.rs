@@ -1,5 +1,5 @@
 // [INPUT]: 明确的仓库名或本地 Git origin、已登录主机
-// [OUTPUT]: 仓库信息、授权、所有权转移、派生与原生或 gRPC 克隆
+// [OUTPUT]: 仓库信息、授权、所有权转移、协作历史导入、派生与原生或 gRPC 克隆
 // [POS]: 从会话构造可信地址，仅同主机 opengit:// 传输继承环境令牌
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -30,6 +30,10 @@ pub(super) enum Action {
     Import(mirror::Import),
     /// 读取 JSON 清单，批量导入 Git 仓库
     ImportBatch { manifest: PathBuf },
+    /// 从离线文件分批导入协作历史，重复运行自动续传
+    ImportHistory(history::Import),
+    /// 分页查看外部记录和本地编号映射
+    ImportStatus(history::Status),
     /// 导出 Git 裸仓库或协作元数据
     Export {
         output: PathBuf,
@@ -259,6 +263,8 @@ fn clone(
 
 pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
     let r = match action {
+        Action::ImportHistory(spec) => return history::import(cx, spec).await,
+        Action::ImportStatus(spec) => return history::status(cx, spec).await,
         Action::Import(spec) => return mirror::import(cx, spec).await,
         Action::ImportBatch { manifest } => return mirror::batch(cx, manifest).await,
         Action::Export { output, metadata } => return mirror::export(cx, output, metadata).await,

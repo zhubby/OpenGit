@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端身份、代码、Issue 关联、评审、发布与换机恢复验证
+// [OUTPUT]: 端到端身份、代码、Issue 关联、跨仓项目、知识协作、历史导入、评审、发布与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -537,6 +537,10 @@ mod discovery;
 mod embedded;
 #[path = "scenarios/failures.rs"]
 mod failures;
+#[path = "scenarios/forum.rs"]
+mod forum;
+#[path = "scenarios/history.rs"]
+mod history;
 #[path = "scenarios/hosting.rs"]
 mod hosting;
 #[path = "scenarios/lfs.rs"]
@@ -551,3 +555,10 @@ mod org;
 mod policy;
 #[path = "scenarios/relations.rs"]
 mod relations;
+#[path = "scenarios/snippets.rs"]
+mod snippets;
+#[path = "scenarios/wiki.rs"]
+mod wiki;
+
+#[path = "scenarios/projects.rs"]
+mod projects;

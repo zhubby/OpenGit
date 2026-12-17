@@ -1,11 +1,11 @@
-// [INPUT]: 仓库角色、git2 对象库和写入意图
+// [INPUT]: 仓库角色、git2 对象库、导入时的空仓版本和写入意图
 // [OUTPUT]: 引用读取、写入前规则检查、隔离包提交和中断恢复
 // [POS]: 协议推送与业务写入在同一授权与审计边界提交
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
 use git2::{Oid, Repository as Bare};
-use opengit_git_storage::Quarantine;
+use opengit_git_storage::{Quarantine, refs};
 pub const ZERO: &str = "0000000000000000000000000000000000000000";
 pub fn path(c: &Ctx, r: &Repository) -> PathBuf {
     c.root.join("repos").join(&r.id)
@@ -41,7 +41,7 @@ pub fn exact(dir: &Path, key: &str) -> R<String> {
     ensure!(oid != ZERO, absent());
     Ok(oid)
 }
-pub fn resolve(dir: &Path, rev: &str) -> R<String> {
+pub(crate) fn validate_revision(rev: &str) -> R<()> {
     if !rev.is_empty() && rev != "HEAD" && !oid(rev) {
         reference(&if rev.starts_with("refs/") {
             rev.to_owned()
@@ -49,6 +49,10 @@ pub fn resolve(dir: &Path, rev: &str) -> R<String> {
             format!("refs/heads/{rev}")
         })?;
     }
+    Ok(())
+}
+pub fn resolve(dir: &Path, rev: &str) -> R<String> {
+    validate_revision(rev)?;
     opengit_git::resolve(dir, rev).map_err(|_| absent())
 }
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -201,6 +205,26 @@ pub fn publish(
     crate::security::space(root, 0)?;
     let r = c.repo(id, 3)?;
     c.writable(id)?;
+    let mut import_versions = options
+        .iter()
+        .filter_map(|option| option.strip_prefix("opengit.import-empty="));
+    if let Some(version) = import_versions.next() {
+        ensure!(
+            import_versions.next().is_none(),
+            bad("duplicate import option")
+        );
+        let expected: i64 = version.parse().map_err(|_| bad("invalid import version"))?;
+        ensure!(
+            !r.internal && !r.archived && r.transfer_to.is_empty(),
+            denied()
+        );
+        ensure!(r.version == expected, stale());
+        ensure!(
+            updates.iter().all(|update| update.old.is_zero())
+                && refs(&Bare::open_bare(path(&c, &r))?, false)?.is_empty(),
+            stale()
+        );
+    }
     let changes = updates
         .iter()
         .map(|u| Change {

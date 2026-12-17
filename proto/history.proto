@@ -1,0 +1,61 @@
+// [INPUT]: 外部平台的离线协作历史和稳定来源标识
+// [OUTPUT]: 分批写入结果、外部编号到本地编号及原始身份的映射
+// [POS]: 同一来源的记录按外部类别与 ID 去重，按工作项编号解析关联
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+// kind 为 issue、mr、comment、review、label、milestone。
+// number 为来源工作项编号，评论和评审填父工作项的来源编号。
+message HistoryRecord {
+  string kind = 1;
+  string external_id = 2;
+  int64 number = 3;
+  string author = 4;
+  int64 created = 5;
+  int64 updated = 6;
+  string title = 7;
+  string body = 8;
+  string state = 9;
+  repeated string labels = 10;
+  string milestone = 11;
+  string head = 12;
+  string base = 13;
+  string oid = 14;
+  string verdict = 15;
+  string color = 16;
+  bool draft = 17;
+  string author_id = 18;
+}
+// 仓库管理员使用完整个人令牌。每批 1 到 100 条，整批成功或回滚。
+message HistoryBatch {
+  string repo = 1;
+  string source = 2;
+  repeated HistoryRecord records = 3;
+}
+message HistoryMapping {
+  int64 seq = 1;
+  string source = 2;
+  string kind = 3;
+  string external_id = 4;
+  int64 original_number = 5;
+  int64 local_number = 6;
+  int64 local_id = 7;
+  string author = 8;
+  int64 created = 9;
+  string name = 10;
+  string author_id = 11;
+}
+message HistoryQuery {
+  string repo = 1;
+  string source = 2;
+  int64 after = 3;
+  int64 limit = 4;
+}
+message HistoryMappings { repeated HistoryMapping mappings = 1; }
+message HistoryResult {
+  int64 imported = 1;
+  int64 skipped = 2;
+  repeated HistoryMapping mappings = 3;
+}

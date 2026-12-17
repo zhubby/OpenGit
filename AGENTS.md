@@ -1,7 +1,7 @@
 # OpenGit · gRPC 管理与原生 Git 代码托管
 
 服务命令为 opengit。客户端命令为 og。协议服务为 opengit.v1.OpenGit。
-开发版本为 1.2.0。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
+当前版本为 1.3.0。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
 og 使用 clap 4.6.10。示例见 [og 指南](docs/cli.md)。
 工作区使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
 验证版本为 Rust 1.100.1、tonic 0.14.10、prost 0.14.6。
@@ -13,14 +13,16 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 
 - [src/](src/AGENTS.md) 装配服务、og 与Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
-- [proto/](proto/AGENTS.md) 定义 gRPC 管理接口与可选 Git 双向流。
-- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，已发布脚本只追加。
+- [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
+- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
 - [.github/](.github/AGENTS.md) 在 Linux AMD64 和 ARM64 上验证并发布构建产物。
 - [docs/](docs/AGENTS.md) 保存架构决策、运维与验收记录。
 - [README.md](README.md) 提供首次安装和接入步骤。
+- [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代与保存查询。
+- [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
 - [发布审查](docs/review.md) 记录版本风险、修复位置与回归测试。
 - [Cargo.toml](Cargo.toml) 定义构建依赖。Cargo.lock 固定解析结果。
 - [build.rs](crates/proto/build.rs) 从协议生成服务端与客户端。

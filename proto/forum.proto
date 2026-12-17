@@ -1,0 +1,99 @@
+// [INPUT]: 仓库、讨论分类、主题、回复与版本号
+// [OUTPUT]: 仓库讨论区的分页查询和写入契约
+// [POS]: 与 Issue 和 MR 的 Discussion 评论分离
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message ForumCategory {
+  string repo = 1;
+  string name = 2;
+}
+message ForumCategories { repeated ForumCategory categories = 1; }
+
+message ForumTopic {
+  string repo = 1;
+  int64 id = 2;
+  string category = 3;
+  string title = 4;
+  string body = 5;
+  string author = 6;
+  bool closed = 7;
+  int64 answer = 8;
+  int64 version = 9;
+  int64 created = 10;
+  int64 updated = 11;
+}
+message ForumTopics { repeated ForumTopic topics = 1; }
+message ForumQuery {
+  string repo = 1;
+  string category = 2;
+  optional bool closed = 3;
+  string query = 4;
+  int64 after = 5;
+  int64 limit = 6;
+}
+message NewForumTopic {
+  string repo = 1;
+  string category = 2;
+  string title = 3;
+  string body = 4;
+}
+message ForumKey {
+  string repo = 1;
+  int64 id = 2;
+}
+message ForumTopicPatch {
+  string repo = 1;
+  int64 id = 2;
+  int64 version = 3;
+  optional string category = 4;
+  optional string title = 5;
+  optional string body = 6;
+  optional bool closed = 7;
+  optional int64 answer = 8; // 0 撤销采纳
+}
+message ForumTopicDelete {
+  string repo = 1;
+  int64 id = 2;
+  int64 version = 3;
+}
+
+message ForumReply {
+  string repo = 1;
+  int64 topic = 2;
+  int64 id = 3;
+  int64 reply_to = 4;
+  string body = 5;
+  string author = 6;
+  int64 version = 7;
+  int64 created = 8;
+  int64 updated = 9;
+}
+message ForumReplies { repeated ForumReply replies = 1; }
+message ForumReplyQuery {
+  string repo = 1;
+  int64 topic = 2;
+  int64 after = 3;
+  int64 limit = 4;
+}
+message NewForumReply {
+  string repo = 1;
+  int64 topic = 2;
+  string body = 3;
+  int64 reply_to = 4;
+}
+message ForumReplyPatch {
+  string repo = 1;
+  int64 topic = 2;
+  int64 id = 3;
+  int64 version = 4;
+  string body = 5;
+}
+message ForumReplyDelete {
+  string repo = 1;
+  int64 topic = 2;
+  int64 id = 3;
+  int64 version = 4;
+}

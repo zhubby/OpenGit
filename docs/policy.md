@@ -44,10 +44,10 @@
 git config gpg.format ssh
 git config user.signingkey "$HOME/.ssh/id_ed25519"
 git commit -S -m "Update release notes"
-git tag -s v1.2.0 -m "Release 1.2.0"
+git tag -s v1.3.0 -m "Release 1.3.0"
 ```
 
-`VerifySignature` 的 `revision` 可传分支或可达提交 SHA。校验标签本身要传完整的 `refs/tags/v1.2.0`。只有当前有效、签名人仍具备仓库写权限的个人密钥才可信。签名采用 Git SSH 格式，暂不支持 GPG 或 X.509。签名表明密钥持有人签署了对象，Git 中填写的作者邮箱另行管理。
+`VerifySignature` 的 `revision` 可传分支或可达提交 SHA。校验标签本身要传完整的 `refs/tags/v1.3.0`。只有当前有效、签名人仍具备仓库写权限的个人密钥才可信。签名采用 Git SSH 格式，暂不支持 GPG 或 X.509。签名表明密钥持有人签署了对象，Git 中填写的作者邮箱另行管理。
 
 开启 `signed` 后，每次推送会校验新引入的所有提交。新建分支以默认分支为比较基准，纯回退也检查目标提交。MR 校验相对目标分支新增的源提交，服务端生成的合并提交不会代用户签名。文件编辑和摘取提交无法代签，需在客户端签名后推送。签名标签必须是附注标签，且内含名称与推送名称一致。超过 16 MiB 的提交或附注标签对象不参与信任判定。
 
@@ -74,4 +74,4 @@ git tag -s v1.2.0 -m "Release 1.2.0"
 3. 服务令牌调用 `ReportCheck`，填写同一 SHA、检查名、递增的 `run` 和最终状态 `success`。合并时会重新校验服务令牌的有效期和签发人的仓库权限。
 4. `MergeStatus` 返回最新的 `head`、`base` 和阻塞原因。两端提交或 MR 标题发生变化时，重新生成并检查预览。启用 `merge_checks` 后只允许普通双亲合并，提交 SHA 与 CI 通过的预览一致。
 
-[端到端用例](../tests/scenarios/policy.rs)覆盖签名、部署密钥、目标分支所有者和检查过期。
+源码中的端到端用例 `tests/scenarios/policy.rs` 覆盖签名、部署密钥、目标分支所有者和检查过期。

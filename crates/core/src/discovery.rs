@@ -1,11 +1,15 @@
-// [INPUT]: 已授权仓库、Git 引用、发布记录和附件摘要
+// [INPUT]: 已授权并按仓库 ID 去重的检索范围、Git 引用、发布记录和附件摘要
 // [OUTPUT]: 跨仓代码搜索、版本比较、自动发布说明和来源信息
-// [POS]: 只缓存不可变提交的对象位置，每次读取复核仓库权限与引用可达性
+// [POS]: 提交目录和文本三元组按不可变对象索引，每次读取复核仓库权限与引用可达性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, releases, repos, signatures, store::*};
 use git2::{DiffOptions, ObjectType, Oid, Patch, Repository as Bare, Tree};
-use std::{collections::VecDeque, path::Path, sync::Mutex};
+use std::{
+    collections::{HashMap, VecDeque},
+    path::Path,
+    sync::Mutex,
+};
 
 const MAX_HITS: usize = 200;
 const MAX_BLOB: usize = 2 * 1024 * 1024;
@@ -25,7 +29,6 @@ fn valid_path(path: &str) -> R<()> {
     );
     Ok(())
 }
-
 #[derive(Default)]
 struct Snapshot {
     files: Vec<(String, Oid)>,
@@ -73,13 +76,79 @@ impl Snapshot {
     }
 }
 
-// 每个实例至多保留八个快照。加锁范围不包括对象库 IO。
+// 用连续三个字节的指纹排除不可能命中的文件。碰撞仅增加候选，结果仍逐行精确匹配。
+struct Trigrams(Box<[u64]>);
+
+impl Trigrams {
+    fn bits(text: &str, words: usize) -> impl Iterator<Item = (usize, u64)> {
+        text.as_bytes().windows(3).map(move |bytes| {
+            let key = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]);
+            // 乘法散列取高位，避免文件中大量相同的首字节挤到一起。
+            let hash = key.wrapping_mul(0x9e37_79b9);
+            let bit = (hash >> (u32::BITS - (words * 64).ilog2())) as usize;
+            (bit / 64, 1_u64 << (bit % 64))
+        })
+    }
+
+    fn build(text: &str) -> Self {
+        // 每字节约四位，按整次幂分配，每个文件最多 8 KiB。
+        let words = text.len().div_ceil(16).clamp(1, 1024).next_power_of_two();
+        let mut bits = vec![0_u64; words].into_boxed_slice();
+        for (word, mask) in Self::bits(text, words) {
+            bits[word] |= mask;
+        }
+        Self(bits)
+    }
+
+    fn candidate(&self, query: &str) -> bool {
+        Self::bits(query, self.0.len()).all(|(word, mask)| self.0[word] & mask != 0)
+    }
+}
+
+// 全实例按 Git blob ID 复用索引。用独立的条目数上限约束小文件的元数据。
 #[derive(Default)]
-pub(crate) struct SearchIndex(Mutex<VecDeque<(String, Oid, Arc<Snapshot>)>>);
+struct ContentIndex {
+    filters: HashMap<Oid, Trigrams>,
+    order: VecDeque<Oid>,
+    words: usize,
+}
+
+impl ContentIndex {
+    const MAX_WORDS: usize = 4 * 1024 * 1024 / size_of::<u64>();
+    const MAX_FILES: usize = 8192;
+
+    fn insert(&mut self, oid: Oid, filter: Trigrams) {
+        // 同一对象可能由多个并发查询构建，只登记一次。
+        if self.filters.contains_key(&oid) {
+            return;
+        }
+        while self.words + filter.0.len() > Self::MAX_WORDS || self.order.len() >= Self::MAX_FILES {
+            let oldest = self
+                .order
+                .pop_front()
+                .expect("a single filter fits in the index");
+            let removed = self
+                .filters
+                .remove(&oldest)
+                .expect("queued blob has a filter");
+            self.words -= removed.0.len();
+        }
+        self.words += filter.0.len();
+        self.order.push_back(oid);
+        self.filters.insert(oid, filter);
+    }
+}
+
+// 每个实例至多保留八个目录快照。加锁范围不包括对象库 IO 和索引构建。
+#[derive(Default)]
+pub(crate) struct SearchIndex {
+    snapshots: Mutex<VecDeque<(String, Oid, Arc<Snapshot>)>>,
+    content: Mutex<ContentIndex>,
+}
 impl SearchIndex {
     fn snapshot(&self, id: &str, repo: &Bare, oid: Oid) -> R<Arc<Snapshot>> {
         if let Some((_, _, snapshot)) = self
-            .0
+            .snapshots
             .lock()
             .map_err(|_| full())?
             .iter()
@@ -90,7 +159,7 @@ impl SearchIndex {
         let mut snapshot = Snapshot::default();
         snapshot.visit(repo, &repo.find_commit(oid)?.tree()?, "", 0)?;
         let snapshot = Arc::new(snapshot);
-        let mut entries = self.0.lock().map_err(|_| full())?;
+        let mut entries = self.snapshots.lock().map_err(|_| full())?;
         entries.retain(|(r, _, _)| r != id);
         entries.push_front((id.to_owned(), oid, Arc::clone(&snapshot)));
         entries.truncate(8);
@@ -108,7 +177,7 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    fn scan(&mut self, c: &Ctx, repo: &Repository) -> R<bool> {
+    fn scan(&mut self, c: &Ctx, repo: &Repository, single_repo: bool) -> R<bool> {
         let dir = git::path(c, repo);
         let revision = &self.request.revision;
         let oid = match git::resolve(&dir, revision) {
@@ -116,9 +185,7 @@ impl Search<'_> {
             Err(e)
                 if e.downcast_ref::<Status>()
                     .is_some_and(|s| s.code() == tonic::Code::NotFound)
-                    && (revision.is_empty()
-                        || revision == "HEAD"
-                        || self.request.repos.len() != 1) =>
+                    && (revision.is_empty() || revision == "HEAD" || !single_repo) =>
             {
                 return Ok(true);
             }
@@ -148,6 +215,22 @@ impl Search<'_> {
                 return Ok(false);
             }
             self.bytes -= size;
+            // 命中缓存也消耗同样的扫描预算，确保冷、热查询的分页和 incomplete 一致。
+            let query = &self.request.query;
+            let candidate = if query.len() < 3 {
+                Some(true)
+            } else {
+                index
+                    .content
+                    .lock()
+                    .map_err(|_| full())?
+                    .filters
+                    .get(id)
+                    .map(|filter| filter.candidate(query))
+            };
+            if candidate == Some(false) {
+                continue;
+            }
             let blob = bare.find_blob(*id)?;
             if blob.is_binary() {
                 continue;
@@ -156,8 +239,16 @@ impl Search<'_> {
                 self.result.incomplete = true;
                 continue;
             };
+            if candidate.is_none() {
+                let filter = Trigrams::build(text);
+                index
+                    .content
+                    .lock()
+                    .map_err(|_| full())?
+                    .insert(*id, filter);
+            }
             for (n, line) in text.lines().enumerate() {
-                let Some(at) = line.find(&self.request.query) else {
+                let Some(at) = line.find(query) else {
                     continue;
                 };
                 if self.skip > 0 {
@@ -187,7 +278,7 @@ impl Search<'_> {
     }
 }
 
-pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
+pub(crate) fn validate_search(request: &CodeSearch) -> R<()> {
     ensure!(
         (1..=512).contains(&request.query.len()) && !request.query.contains(['\0', '\n', '\r']),
         bad("query")
@@ -196,7 +287,17 @@ pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
         request.repos.len() <= 200 && request.after >= 0,
         bad("repository count or offset")
     );
-    valid_path(&request.path)?;
+    ensure!(
+        request.repos.iter().all(|key| !key.contains('\0'))
+            && !request.revision.starts_with("refs/notes/"),
+        bad("repository or revision")
+    );
+    git::validate_revision(&request.revision)?;
+    valid_path(&request.path)
+}
+
+pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
+    validate_search(&request)?;
     let mut search = Search {
         request: &request,
         skip: request.after,
@@ -221,7 +322,7 @@ pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
             }
             for repo in page.repositories {
                 cursor = repo.cursor;
-                if !search.scan(c, &repo)? {
+                if !search.scan(c, &repo, false)? {
                     break 'pages;
                 }
             }
@@ -234,8 +335,9 @@ pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
             .collect::<R<Vec<_>>>()?;
         repos.sort_by_key(|repo| repo.cursor);
         repos.dedup_by_key(|repo| repo.cursor);
+        let single_repo = repos.len() == 1;
         for repo in repos {
-            if !search.scan(c, &repo)? {
+            if !search.scan(c, &repo, single_repo)? {
                 break;
             }
         }
@@ -493,4 +595,33 @@ pub(crate) fn get_release_provenance(c: &Ctx, key: ReleaseKey) -> R<ReleaseProve
         full()
     );
     Ok(provenance)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trigram_filter_keeps_substrings() {
+        let text = "OpenGit 支持跨仓代码搜索和中文路径";
+        let filter = Trigrams::build(text);
+        for query in ["Open", "Git", "支持", "代码搜索", "中文路径"] {
+            assert!(filter.candidate(query), "query {query:?} was rejected");
+        }
+        // A filter may conservatively accept a missing query because of hash collisions.
+        assert!(!filter.candidate("\0\0\0"));
+    }
+
+    #[test]
+    fn content_index_remains_bounded() {
+        let mut index = ContentIndex::default();
+        for number in 0_u64..=ContentIndex::MAX_FILES as u64 {
+            let mut bytes = [0_u8; 20];
+            bytes[..8].copy_from_slice(&number.to_le_bytes());
+            let oid = Oid::from_bytes(&bytes).expect("valid test object id");
+            index.insert(oid, Trigrams::build(&"x".repeat(4096)));
+        }
+        assert!(index.order.len() <= ContentIndex::MAX_FILES);
+        assert!(index.words <= ContentIndex::MAX_WORDS);
+    }
 }

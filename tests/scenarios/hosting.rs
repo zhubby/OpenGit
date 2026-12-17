@@ -1,5 +1,5 @@
 // [INPUT]: 临时数据库、独立进程与真实 Git 客户端
-// [OUTPUT]: 格式升级、部署隔离和托管一致性回归
+// [OUTPUT]: 格式 5 和 7 升级、迁移失败重试、部署隔离和托管一致性回归
 // [POS]: 与发布和协议测试共享回环客户端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -46,6 +46,108 @@ fn upgrade_v1_preserves_rows_and_detects_tampering() {
             > 0
     );
     assert!(!maintenance(root, "migrate"));
+}
+
+#[tokio::test]
+async fn upgrade_v5_rolls_back_and_retries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (server, mut c) = start(root).await;
+    let alice = activate(&mut c).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "existing".into(),
+            readme: true,
+            ..Default::default()
+        }
+    );
+    drop(c);
+    drop(server);
+    {
+        // 保留真实用户、仓库和已发布脚本的校验记录，还原 1.2.0 的格式 5。
+        let db = rusqlite::Connection::open(root.join("meta.db")).unwrap();
+        let remove_new = "DROP TABLE history_mappings; DROP TABLE snippet_versions;
+            DROP TABLE snippets; DROP TABLE wiki_revisions; DROP TABLE forum_replies;
+            DROP TABLE forum_topics; DROP TABLE forum_categories;";
+        db.execute_batch(remove_new).unwrap();
+        db.execute_batch(
+            "DROP TABLE project_items; DROP TABLE project_iterations;
+            DROP TABLE project_columns; DROP TABLE projects; DROP TABLE saved_searches;
+            DELETE FROM schema_migrations WHERE version>5; PRAGMA user_version=5;
+            CREATE TABLE saved_searches(conflict TEXT);",
+        )
+        .unwrap();
+        assert!(!maintenance(root, "migrate"));
+        let scalar = |sql| db.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(scalar("PRAGMA user_version"), 5);
+        assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 5);
+        assert_eq!(
+            scalar("SELECT count(*) FROM sqlite_master WHERE name='projects'"),
+            0
+        );
+        db.execute_batch("DROP TABLE saved_searches").unwrap();
+        assert!(maintenance(root, "migrate"));
+        db.execute_batch(remove_new).unwrap();
+        db.execute_batch(
+            "DELETE FROM schema_migrations WHERE version>7; PRAGMA user_version=7;
+            CREATE TABLE history_mappings(conflict TEXT);",
+        )
+        .unwrap();
+        assert!(!maintenance(root, "migrate"));
+        assert_eq!(scalar("PRAGMA user_version"), 7);
+        assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 7);
+        assert_eq!(
+            scalar("SELECT count(*) FROM sqlite_master WHERE name='forum_topics'"),
+            0
+        );
+        db.execute_batch("DROP TABLE history_mappings").unwrap();
+        for _ in 0..2 {
+            assert!(maintenance(root, "migrate"));
+            assert_eq!(scalar("PRAGMA user_version"), 11);
+            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 11);
+        }
+    }
+    let (_server, mut c) = start(root).await;
+    let existing = call!(
+        c,
+        &alice,
+        get_repository,
+        Repo {
+            repo: repo.id.clone()
+        }
+    );
+    assert_eq!(existing.name, repo.name);
+    let health = c.health(Empty {}).await.unwrap().into_inner();
+    assert!(health.import_empty_guard);
+    assert_eq!(health.schema_version, 11);
+    let board = call!(
+        c,
+        &alice,
+        create_project,
+        NewProject {
+            name: "release".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(board.owner, "alice");
+    let q = call!(
+        c,
+        &alice,
+        save_search,
+        SavedSearch {
+            name: "readme".into(),
+            search: Some(CodeSearch {
+                repos: vec![repo.id],
+                query: "existing".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    );
+    assert_eq!(q.version, 1);
 }
 
 #[tokio::test]

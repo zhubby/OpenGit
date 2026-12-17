@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、评审、发布、镜像、外部通知和管理示例。
+[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、评审、发布、镜像、外部通知和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -43,8 +43,6 @@ og auth accept-invite bob --host git.example.com:50051 < /secure/bob.invite
 
 ```sh
 og org create acme
-og org rename acme platform
-og org delete platform --yes
 og org add-member acme bob
 og org members acme
 og repo create acme/demo --add-readme --clone
@@ -57,6 +55,7 @@ og repo list -L 20 --json
 
 默认创建私有仓库。已有仓库可用 `og repo clone acme/demo`。在仓库外用 `-R acme/demo` 指定目标。省略时读取 origin。gRPC 地址比对主机和端口。HTTP(S) 与 SSH 地址比对主机名。远端地址不会更改登录服务器。
 
+- 组织改名用 `og org rename acme platform`。后续管理命令改用新名称。仅在组织内没有项目、仓库和待处理转移时，才可用 `og org delete platform --yes` 删除。参见[组织管理](org.md)。
 - `og repo edit` 修改描述或默认分支。用 `archive` 和 `unarchive` 切换只读状态。
 - `og repo grant` 支持 read、triage、write、maintain 和 admin。加 `--team` 指定组织团队。撤销使用 `og repo revoke bob --yes`。
 - `og repo delete acme/demo --yes` 软删除仓库。用 `og repo restore acme/demo` 恢复。
@@ -110,6 +109,24 @@ og branch unprotect 'refs/heads/release/*' --yes
 
 同名规则整条替换，多个匹配规则同时生效。可加 `--push-allow alice,team/dev`、`--merge-allow alice`、`--checks 服务令牌ID/build`、`--merge-checks 服务令牌ID/integration`、`--up-to-date` 或 `--codeowners`。用 `og commit verify refs/tags/v1` 查询附注标签的 SSH 签名。
 
+## 跨仓代码搜索与个人保存查询
+
+`og search run` 在当前可读仓库中搜索，使用 `--repos` 指定一个或多个仓库。跨仓搜索不读取当前 Git 仓库和全局 `-R`。可用 `--revision` 指定分支、标签或提交，用 `--path` 限定文件或目录。
+
+```sh
+og search run 初始化 --repos acme/demo,acme/lib --path src -L 20 --json
+og search save init 初始化 --repos acme/demo --revision main --path src
+og search list -L 20
+og search view init
+og search rerun init -L 20 --json
+og search save init 启动 --repos acme/demo --revision main --path src --version 1
+og search delete init --yes
+```
+
+保存查询需要完整个人令牌。首次保存返回版本 1。用 `view` 查看条件和版本，更新时传入当前 `--version` 和完整条件。指定的仓库保存为稳定 ID。每次 `rerun` 均按最新权限执行。查询列表用上一页末项名称作为 `--after`。
+
+`run` 和 `rerun` 的 JSON 包含 `hits`、`next`、`truncated`、`incomplete`。当 `truncated` 为真时，保留原查询参数，将 `next` 传给 `--after` 续读。`incomplete` 单独表示扫描未覆盖全部文件。文本模式在标准错误中显示相应提示。详见[代码检索范围与限制](discovery.md)。
+
 ## Issue 与合并请求
 
 使用 `og issue assign` 替换指派人，`og issue link` 设置关系，`og issue relations` 查看双向关联。参见 [Issue 多人指派、子任务、依赖与跨仓关联](relations.md)。
@@ -136,6 +153,64 @@ og mr status 2
 维护者执行 `og mr merge 2 --squash`。省略 `--squash` 生成合并提交。用 `--match-head-commit SHA` 限定源提交。服务端同时复核目标提交和准入条件。查看通知用 `og notifications list --unread`，标记已读用 `og notifications read ID`。
 
 跨仓请求用 `og mr create -R acme/demo --source alice/demo --head docs --base main -t 更新说明`。用 `og mr versions 2` 查看评审历史，`og mr diff 2 --version 1` 查看指定版本相对共同祖先的改动。用 `og mr preview 2` 获取待检查的预合并提交。合并方式可显式指定 `--method merge|squash|rebase|ff`。需要等待检查时执行 `og mr merge 2 --method rebase --enqueue`，用 `og mr cancel 2` 取消。
+
+## 跨仓项目看板
+
+项目使用 `所有者/项目名` 或项目 ID 定位。创建时省略 `--owner` 会归入当前个人账号。个人项目仅所有者可见。组织成员可以查看组织项目，组织所有者可以编辑。看板操作要求未限定仓库和权限范围的完整个人凭证。查看卡片时还会检查对应仓库的读取权限。
+
+下面以 `acme/demo` 中已有的 Issue 1 和 MR 2 为例。新项目默认创建 Todo、In Progress 和 Done 三列，ID 依次为 1、2 和 3。
+
+```sh
+og project create launch --owner acme --description "发布计划"
+og project list --owner acme --json
+og project view acme/launch
+og project column list acme/launch
+og project column create acme/launch Review
+og project item add acme/launch acme/demo 1 --column 1
+og project item add acme/launch acme/demo 2 --column 2
+og project item list acme/launch --column 2 --json
+```
+
+添加其他仓库的工作项时替换仓库路径与编号。卡片 ID 和仓库内的工作项编号各自独立。将最后一条结果中的 `id` 赋给 `CARD_ID` 后，可以移动卡片、修改排序和备注。
+
+```sh
+og project item edit acme/launch "$CARD_ID" --column 3 --position 0 --note "已合并"
+og project close acme/launch
+og project list --owner acme --closed
+og project reopen acme/launch
+```
+
+翻页时 `project list --after` 使用上一页末项的 `cursor`，`project item list --after` 使用相同筛选条件下末项的 `id`。项目关闭时暂停列、迭代和卡片写入。只有空列能删除。移除卡片或删除项目会保留仓库中的 Issue 和 MR。
+
+### 项目迭代
+
+用 Unix 秒指定开始时间和结束时间，结束时刻不计入迭代。创建后，将结果中的 `id` 赋给 `ITERATION_ID`。编辑时传入最近一次读取的 `version`，可避免覆盖他人的更新。
+
+```sh
+og project iteration create acme/launch sprint-1 --start 1798761600 --end 1799971200
+og project iteration list acme/launch --json
+og project iteration edit acme/launch "$ITERATION_ID" --version 1 --name sprint-01
+og project item edit acme/launch "$CARD_ID" --iteration "$ITERATION_ID"
+og project item list acme/launch --iteration "$ITERATION_ID"
+og project item edit acme/launch "$CARD_ID" --iteration 0
+og project item list acme/launch --iteration 0
+og project iteration delete acme/launch "$ITERATION_ID" --yes
+```
+
+`project item add` 也可直接指定 `--iteration`。编辑时省略它会保留原安排，传 0 取消安排。列表省略该选项时包含所有迭代及未安排的卡片，传 0 只显示未安排的卡片。仍有关联卡片的迭代无法删除。
+
+## 讨论、Wiki 和代码片段
+
+```sh
+og discussion create -t "如何恢复备份？" -b "需要核对哪些内容？" -R acme/demo
+og discussion list --search 备份 -R acme/demo
+og wiki put 运维/备份 -t 备份指南 --file guide.md -R acme/demo
+og wiki export wiki-copy -R acme/demo
+og snippet create -t 个人笔记 -f notes.md
+og snippet create -t 共享示例 -f main.rs -f README.md -R acme/demo
+```
+
+[讨论区](forum.md)支持分类、回复、采纳答案和关闭重开。[Wiki](wiki.md)保留全部修订，更新和恢复须提供当前版本。[片段](snippets.md)默认私有，只有显式传入 `-R` 时才操作共享片段。
 
 ## 版本和附件
 
@@ -175,7 +250,7 @@ og ssh-key expire "$PERSONAL_KEY_ID" 0
 
 ## 批量导入、导出和镜像
 
-受信客户端使用标准 Git 地址从 GitHub、GitLab、Gitea 等读取分支、标签和 notes。也支持本机仓库的绝对路径。HTTPS 由 Git 凭证助手提供认证，SSH 使用 `ssh://git@主机/组织/项目.git` 形式，禁止直接在地址中写入口令。仅导入 Git 历史，第三方平台工单、附件和 LFS 对象需要另行处理。
+受信客户端使用标准 Git 地址从 GitHub、GitLab、Gitea 等读取分支、标签和 notes。也支持本机仓库的绝对路径。HTTPS 由 Git 凭证助手提供认证，SSH 使用 `ssh://git@主机/组织/项目.git` 形式，禁止直接在地址中写入口令。`repo import` 只导入 Git 历史。工单与评审通过[协作历史导入](history.md)迁入，附件和 LFS 对象单独传输。
 
 ```sh
 og repo import https://github.com/example/lib.git acme/lib
@@ -187,7 +262,7 @@ og repo mirror push ssh://git@git.example.org/acme/lib.git -R acme/lib --state p
 og task-status pull.json
 ```
 
-导入会新建私有仓库，自动读取上游默认分支，也可显式指定 `--branch trunk`。示例清单使用独立仓库名。
+使用 1.3.0 版 `og` 导入或批量导入前，先升级服务端至 1.3.0 或更高版本。客户端若检测到服务端缺少空仓保护，会在拉取上游和建仓前退出。导入默认新建私有仓库，自动读取上游默认分支，也可显式指定 `--branch trunk`。示例清单使用独立仓库名。
 
 ```json
 [
@@ -196,9 +271,26 @@ og task-status pull.json
 ]
 ```
 
-批量导入返回各项结果，存在失败时退出码非零。若已建仓但推送失败，修复原因后用 `repo mirror pull` 重试。导出默认生成新的裸仓库目录。`--metadata` 另存协作元数据 JSON Lines，附件仅含元数据。完整实例恢复使用服务端备份。
+批量导入返回各项结果，存在失败时退出码非零。若已建仓但首次推送失败，修复原因后用相同来源和仓库名重试。
+
+```sh
+og repo import --resume https://github.com/example/lib.git acme/lib
+```
+
+批量重试时只保留失败项，对已建仓的条目加上 `"resume": true`。客户端按当前账号补全短仓库名，重新拉取上游并核对默认分支。目标须为未归档、无待处理转移且没有分支、标签或 notes 的私有仓库。若目标已有引用，先核对首次推送是否已成功。需要继续同步时使用 `repo mirror pull`。
+
+导出默认生成新的裸仓库目录。`--metadata` 另存协作元数据 JSON Lines，包括讨论、Wiki 修订和仓库共享片段的所有版本。完整个人令牌还可导出历史来源映射。附件仅含元数据。导出不包含个人片段和跨仓项目，完整实例恢复使用服务端备份。
 
 镜像使用临时裸仓库，目标必须支持原子推送。默认仅运行一轮，失败重试两次。用 `--retries` 设置重试次数，`--interval` 指定每轮完成后的等待秒数并保持前台运行。默认拒绝非快进更新并保留目标独有引用。覆盖和删除分别需要 `--force --yes` 和 `--prune --yes`。目标仓库保护规则照常生效。
+
+## 导入协作历史
+
+```sh
+og repo import-history github.json --format github --source github.com/example/lib -R acme/lib
+og repo import-status --source github.com/example/lib -R acme/lib --json
+```
+
+需要仓库管理员的完整个人令牌。支持离线 GitHub 数据和通用 JSONL，断点续传时重跑同一命令即可。见[输入格式和编号映射](history.md)。
 
 ## Webhook 与邮件
 

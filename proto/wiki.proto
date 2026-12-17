@@ -1,0 +1,74 @@
+// [INPUT]: 仓库、Wiki 相对路径、编辑版本和分页游标
+// [OUTPUT]: Markdown 页面、修订历史和可按快照导出的结果
+// [POS]: OpenGit 仓库 Wiki 的一元 gRPC 消息
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+// 只写令牌的响应中 title、body 为空。列表默认省略 body，历史摘要始终省略 body。
+message WikiPage {
+  string repo = 1;
+  string path = 2;
+  int64 version = 3;
+  string title = 4;
+  string body = 5;
+  string author = 6;
+  int64 updated = 7;
+  // created, updated, deleted 或 restored。删除记录保留标题，清空正文。
+  string action = 8;
+  int64 source_version = 9;
+}
+
+message WikiEdit {
+  string repo = 1;
+  string path = 2;
+  // 0 仅创建，编辑时提交当前版本。
+  int64 version = 3;
+  string title = 4;
+  string body = 5;
+}
+
+message WikiKey {
+  string repo = 1;
+  string path = 2;
+  // 查询用 0 读取当前可见版本，删除须指定当前版本。
+  int64 version = 3;
+}
+
+message WikiRestore {
+  string repo = 1;
+  string path = 2;
+  int64 version = 3;
+  int64 source_version = 4;
+}
+
+message WikiQuery {
+  string repo = 1;
+  string query = 2;
+  int64 after = 3;
+  int64 limit = 4;
+  // 首次留空，续页传回首次返回的 snapshot 和上一页的 next。
+  int64 snapshot = 5;
+  bool include_deleted = 6;
+  // 导出时请求正文，每页最多 10 篇。
+  bool include_body = 7;
+}
+
+message WikiPages {
+  repeated WikiPage pages = 1;
+  int64 next = 2;
+  int64 snapshot = 3;
+}
+
+message WikiHistoryQuery {
+  string repo = 1;
+  string path = 2;
+  int64 before = 3;
+  int64 limit = 4;
+}
+
+message WikiHistory {
+  repeated WikiPage versions = 1;
+  int64 next = 2;
+}

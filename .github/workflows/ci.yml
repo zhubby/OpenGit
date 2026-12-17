@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 独立 Protobuf 契约、双平台离线包与镜像、部署模板和校验清单
+# [OUTPUT]: 独立 Protobuf 契约、双平台离线包、核对版本与提交的镜像、部署模板和校验清单
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -117,6 +117,10 @@ jobs:
             docker load -i "opengit-$version-linux-$arch.docker.tar.gz"
             local_image="opengit:$version-$arch"
             test "$(docker image inspect --format '{{.Architecture}}' "$local_image")" = "$arch"
+            docker image inspect "$local_image" | jq -e --arg sha "$GITHUB_SHA" --arg version "$version" '
+              .[0].Config.Labels |
+              .["org.opencontainers.image.revision"] == $sha and
+              .["org.opencontainers.image.version"] == $version'
             docker tag "$local_image" "$image:$version-$arch"
             docker push "$image:$version-$arch"
           done
@@ -127,10 +131,22 @@ jobs:
           digest=$(docker buildx imagetools inspect "$image:$version" | awk '$1=="Digest:" {print $2}')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker buildx imagetools create -t "$image:latest" "$image@$digest"
+          latest=$(docker buildx imagetools inspect "$image:latest" | awk '$1=="Digest:" {print $2}')
+          test "$latest" = "$digest"
+          echo "Published $image:$version and latest at $digest for $GITHUB_SHA"
           cat > notes.md <<EOF
-          OpenGit 使用 gRPC 提供管理接口。服务端内置 libgit2，无需安装 Git。客户端可使用 HTTPS、SSH 或 opengit:// 适配器。新增 og 命令，可操作仓库、Issue、MR 和 Release。
+          ## 新功能
 
-          单机可用 SQLite，正式部署使用 PostgreSQL。升级前备份现有 OpenGit 数据卷和元数据。首次启动可通过 Secret 文件提供激活密钥。
+          - 在跨仓看板上管理 Issue、MR、列和迭代。代码检索可保存个人查询并按当前权限重跑。
+          - 仓库新增讨论区、可恢复和导出的 Wiki，以及个人私有或仓库共享的多文件代码片段。
+          - 首次 Git 推送失败后，可使用 \`og repo import --resume\` 重试。服务端在写入前检查私有仓库仍为空且版本一致。
+          - 支持从 GitHub 离线 JSON 或通用 JSONL 分批导入协作历史。保留来源、作者与编号映射，重复运行会跳过已导入的相同记录。历史 MR 仅供查阅，不能参与合并。
+
+          ## 升级
+
+          从 1.2.0 升级前请停服备份数据库和应用数据卷，另存 SSH 主机密钥。SQLite 和 PostgreSQL 均从格式 5 升至 11。可在停服时运行 \`opengit migrate\` 和 \`opengit verify\`，配套更新 og。需要回退时请使用旧版本和升级前的完整备份。
+
+          ## 下载
 
           - Linux AMD64 和 ARM64 镜像 \`$image:$version\`
           - 固定镜像摘要 \`$image@$digest\`

@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的托管回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的托管、检索、项目和超大卡片、知识协作与历史导入回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -17,7 +17,16 @@ initdb -D "$work/data" --encoding=UTF8 --locale=C --auth-local=trust --auth-host
 pg_ctl -D "$work/data" -o "-k $work -c listen_addresses=''" -l "$work/log" -w start
 trap cleanup EXIT
 number=0
-for case_name in team_release_restore from_sqlite to_sqlite actual_git \
+for case_name in history::collaboration_restore from_sqlite:history::collaboration_restore to_sqlite:history::collaboration_restore \
+    history::conflict_is_atomic_and_admin_only history::cli_github_and_resume \
+    forum::forum_permissions_and_answers forum::og_discussion \
+    wiki::revisions_and_access wiki::snapshot_paging_and_export \
+    snippets::private_search_history_and_validation snippets::sharing_scopes_revocation_and_archive snippets::snippet_cli \
+    projects::oversized_card_remains_editable projects::first_custom_column_has_a_fresh_id \
+    projects::board_visibility_and_restore from_sqlite:projects::board_visibility_and_restore to_sqlite:projects::board_visibility_and_restore \
+    discovery::saved_search_permissions_and_versions discovery::visibility_and_cache \
+    client::mirror_export_and_import client::saved_search_round_trip client::project_first_column_and_mr \
+    team_release_restore from_sqlite:team_release_restore to_sqlite:team_release_restore actual_git \
     failures::stream_and_snapshot failures::privileges_and_lifecycle \
     failures::stale_approvals_conflict_and_replay hosting::reject_lost_refs_and_mismatched_release \
     hosting::data_directory_is_portable_and_bound_to_engine hosting::fork_snapshot_batch_and_ref_recovery \
@@ -34,8 +43,8 @@ do
     export OPENGIT_DATABASE_URL="host=$work dbname=$db sslmode=disable"
     export OPENGIT_TEST_RESTORE_URL="host=$work dbname=${db}restore sslmode=disable"
     case "$case_name" in
-        from_sqlite) export OPENGIT_DATABASE=sqlite; unset OPENGIT_DATABASE_URL; case_name=team_release_restore ;;
-        to_sqlite) export OPENGIT_TEST_RESTORE_URL=""; case_name=team_release_restore ;;
+        from_sqlite:*) export OPENGIT_DATABASE=sqlite; unset OPENGIT_DATABASE_URL; case_name="${case_name#*:}" ;;
+        to_sqlite:*) export OPENGIT_TEST_RESTORE_URL=""; case_name="${case_name#*:}" ;;
     esac
     cargo test --locked "$@" --test journeys "$case_name" -- --exact > "$work/test.log" 2>&1 || {
         cat "$work/test.log"; tail -15 "$work/log"; exit 1

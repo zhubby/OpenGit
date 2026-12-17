@@ -1,5 +1,5 @@
 // [INPUT]: 工作项、提交快照、评审、分支规则及检查记录
-// [OUTPUT]: MR 准入、合并、补记与检查上报
+// [OUTPUT]: MR 准入、历史 MR 隔离、合并、补记与检查上报
 // [POS]: 合并前验证两端引用，失败保留源分支
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -25,6 +25,7 @@ fn branch(key: &str) -> String {
     format!("refs/heads/{key}")
 }
 pub fn heads(c: &Ctx, r: &Repository, i: &Item) -> R<(String, String)> {
+    crate::history::ensure_live_mr(i)?;
     ensure!(
         i.kind == "mr" && i.head != i.base,
         bad("distinct MR branches required")

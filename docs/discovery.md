@@ -1,7 +1,7 @@
 <!--
-[INPUT]: OpenGit 代码检索、版本比较、发布说明和来源查询 RPC。
-[OUTPUT]: og 调用示例、权限、分页与扫描限制。
-[POS]: SQLite 和 PostgreSQL 共用的 gRPC 只读接口。
+[INPUT]: OpenGit 代码检索、保存查询、版本比较、发布说明和来源查询 RPC。
+[OUTPUT]: og 调用示例、权限、仓库去重、分页与扫描限制。
+[POS]: SQLite 和 PostgreSQL 共用的检索和查询管理接口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
@@ -16,11 +16,31 @@ printf '%s\n' '{"query":"初始化","path":"src","limit":20}' | og api SearchCod
 printf '%s\n' '{"repos":["alice/demo"],"query":"初始化","revision":"v2"}' | og api SearchCode -i -
 ```
 
-`SearchCode` 需要 `code:read`。省略 `repos` 会检索调用者当前可读的仓库。显式指定时最多传入 200 个仓库名或 ID，其中任何一个不可读都会返回 `NotFound`。空仓库默认跳过。指定多个仓库时，缺少给定版本的仓库也会跳过。默认搜索每个仓库的 HEAD，可传入分支、标签或可达提交。路径按完整目录或文件名筛选。
+`SearchCode` 需要 `code:read`。省略 `repos` 会检索调用者当前可读的仓库。显式指定时最多传入 200 个仓库名或 ID，其中任何一个不可读都会返回 `NotFound`。仓库名与 ID 解析后按仓库去重。空仓库默认跳过。显式指定的仓库去重后只有一个，且指定的非 HEAD 版本不存在时返回 `NotFound`。多仓检索会跳过缺少指定版本的仓库。默认搜索每个仓库的 HEAD，可传入分支、标签或可达提交。路径按完整目录或文件名筛选。
 
 服务在 UTF-8 文本中逐行匹配区分大小写的字面量，查询长度为 1 到 512 字节，每行返回一个命中和包含匹配位置的片段。每页默认 50 项，最多 200 项。`truncated` 为真时将 `next` 填入下一页的 `after`。每次请求都复核权限。跨页没有锁定仓库集合或分支头，引用或权限变化可能使偏移量改变。要求稳定结果时可指定单仓和提交 ID。
 
 服务最多缓存 8 个仓库的提交目录快照，只记录路径和对象 ID。仓库更新后按新提交重建，重启时自动清空。单个快照最多访问 20,000 个目录项，深度上限为 128，文件路径总量约 1 MiB。单次请求按仓库累计约 100,000 个目录项，读取内容最多 64 MiB。跳过二进制文件。遇到超过 2 MiB 的文件、非 UTF-8 文本或路径、扫描预算耗尽时，`incomplete` 表示覆盖不完整。缩小仓库集合或路径可减少读取量。
+
+可读文本会按不可变 Git blob ID 共享一个内存中的三字节过滤索引。索引最多占用约 4 MiB，并保留 8,192 个文件条目。过滤器只用于跳过不可能命中的 blob，最终结果始终逐行精确匹配。新提交和服务重启不需要迁移索引，首次查询按需构建，权限判断仍在每次请求中执行。
+
+## 保存和重跑查询
+
+`SaveSearch` 按账号和名称保存条件。名称为 1 至 80 字节，以 ASCII 字母或数字开头，允许字母、数字、点、连字符和下划线。名称统一转为小写，不能包含连续的点或以点结尾。查询定义仅能用本人的完整个人令牌访问。
+
+```sh
+og search save init 初始化 --repos alice/demo --path src
+og search view init --json
+og search rerun init -L 10 --json
+og search save init 启动 --repos alice/demo --path src --version 1
+og search list --after a
+og search delete init --yes
+```
+
+- 创建时版本为 0，成功后为 1。再次保存时提供最近读取的版本号和完整条件。名称冲突返回 `AlreadyExists`，版本过期返回 `Aborted`。
+- `GetSavedSearch` 返回定义。`ListSavedSearches` 按名称分页，下一页的 `after` 取末项名称。保存时忽略搜索结果的分页参数。
+- `RunSavedSearch` 按当前权限重新检索。指定的仓库名会转换为去重后的稳定 ID，仓库改名后仍有效。任一指定仓库失去权限时返回 `NotFound`。未指定仓库时始终搜索调用者当前可见的仓库。
+- `DeleteSavedSearch` 只删除自己的定义。撤权后仍能查看和删除原条件，服务不会保留旧命中。
 
 ## 比较版本
 

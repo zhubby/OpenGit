@@ -1,5 +1,5 @@
 // [INPUT]: 终端参数、主机绑定凭证与 OpenGit gRPC 客户端
-// [OUTPUT]: og 协作、管理与外部集成命令，文本或 JSON 输出和退出码
+// [OUTPUT]: og 项目、知识协作、管理与导入命令，文本或 JSON 输出和退出码
 // [POS]: 统一请求鉴权与错误处理，领域模块只构造协议消息
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -29,11 +29,17 @@ mod api;
 mod auth;
 mod code;
 mod delivery;
+mod forum;
+mod history;
 mod items;
 mod mirror;
+mod project;
 mod release;
 mod repo;
+mod search;
+mod snippets;
 mod state;
+mod wiki;
 
 #[derive(Parser)]
 #[command(
@@ -114,6 +120,21 @@ enum Command {
     /// 创建、克隆或管理仓库
     #[command(subcommand)]
     Repo(repo::Action),
+    /// 管理跨仓项目、看板列和 Issue/MR 卡片
+    #[command(subcommand)]
+    Project(project::Action),
+    /// 执行和管理保存的代码搜索
+    #[command(subcommand)]
+    Search(search::Action),
+    /// 仓库讨论、分类、回复与答案
+    #[command(subcommand)]
+    Discussion(forum::Action),
+    /// Wiki 页面、历史和导出
+    #[command(subcommand)]
+    Wiki(wiki::Action),
+    /// 个人和仓库代码片段
+    #[command(subcommand)]
+    Snippet(snippets::Action),
     /// 查看、创建和更新 Issue
     #[command(subcommand)]
     Issue(items::Issue),
@@ -246,6 +267,11 @@ async fn execute(Cli { options, command }: Cli) -> Result<()> {
             )
         }
         Command::Repo(x) => repo::run(&mut cx, x).await,
+        Command::Project(x) => project::run(&mut cx, x).await,
+        Command::Discussion(x) => forum::run(&mut cx, x).await,
+        Command::Wiki(x) => wiki::run(&mut cx, x).await,
+        Command::Snippet(x) => snippets::run(&mut cx, x).await,
+        Command::Search(x) => search::run(&mut cx, x).await,
         Command::Issue(x) => items::issue(&mut cx, x).await,
         Command::Mr(x) => items::mr(&mut cx, x).await,
         Command::Release(x) => release::run(&mut cx, x).await,

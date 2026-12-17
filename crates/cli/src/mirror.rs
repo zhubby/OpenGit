@@ -1,5 +1,5 @@
-// [INPUT]: 受信 Git 客户端、外部仓库地址、导入清单和本次 gRPC 会话
-// [OUTPUT]: 分支、标签、notes 的单次或周期性镜像，协作元数据导出
+// [INPUT]: 受信 Git 客户端、外部仓库地址、导入清单与 gRPC 服务端能力
+// [OUTPUT]: 私有空仓库导入与重试、分支和标签及 notes 镜像、协作元数据导出
 // [POS]: 外部传输仅在客户端执行，使用独立临时裸仓库隔离外部和本机凭证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -18,11 +18,15 @@ use std::{
 pub(super) struct Import {
     /// 通过 HTTPS、SSH 或本机绝对路径读取 Git 仓库
     source: String,
-    /// 新建的 OpenGit 仓库
+    /// OpenGit 仓库名或 owner/name。默认新建，--resume 使用已有空仓库
     name: String,
     /// 上游默认分支
     #[arg(long)]
     branch: Option<String>,
+    /// 重试首次推送。仅允许默认分支一致的私有空仓库
+    #[arg(long)]
+    #[serde(default)]
+    resume: bool,
 }
 #[derive(Args)]
 pub(super) struct Mirror {
@@ -130,13 +134,26 @@ fn fetch(cmd: &mut Git, dir: &Path, url: &str, branch: &str) -> Result<()> {
     )
 }
 
-fn push(cmd: &mut Git, dir: &Path, url: &str, force: bool, prune: bool) -> Result<()> {
+enum Push<'a> {
+    Import { version: i64 },
+    Mirror(&'a Mirror),
+}
+
+fn push(cmd: &mut Git, dir: &Path, url: &str, mode: Push<'_>) -> Result<()> {
     let cmd = prepare(cmd).args(["push", "--atomic"]);
-    if force {
-        cmd.arg("--force");
-    }
-    if prune {
-        cmd.arg("--prune");
+    match mode {
+        Push::Import { version } => {
+            cmd.arg("--push-option")
+                .arg(format!("opengit.import-empty={version}"));
+        }
+        Push::Mirror(spec) => {
+            if spec.force {
+                cmd.arg("--force");
+            }
+            if spec.prune {
+                cmd.arg("--prune");
+            }
+        }
     }
     execute(cmd.args(["--", url]).args(REFS), dir, "push")
 }
@@ -144,6 +161,56 @@ fn push(cmd: &mut Git, dir: &Path, url: &str, force: bool, prune: bool) -> Resul
 fn local(cx: &Client, repo: &Repository) -> String {
     format!("opengit://{}/{}", cx.session.server.host, repo.id)
 }
+
+async fn resume_target(
+    cx: &mut Client,
+    target: &str,
+    branch: &str,
+    dir: &Path,
+) -> Result<Repository> {
+    let path = if target.contains('/') {
+        target.to_owned()
+    } else {
+        let login = rpc!(cx, profile, User::default()).login;
+        format!("{login}/{target}")
+    };
+    let repo = cx.repository(path).await?;
+    ensure!(
+        !repo.internal && !repo.archived && repo.transfer_to.is_empty(),
+        "只能向未归档且没有待处理转移的私有仓库恢复导入"
+    );
+    ensure!(
+        repo.branch == branch,
+        "目标仓库默认分支为 {}，与上游 {branch} 不一致",
+        repo.branch
+    );
+    let status = sandbox(prepare(&mut repo::adapter(cx)?), dir)
+        .args([
+            "ls-remote",
+            "--exit-code",
+            "--refs",
+            "--",
+            &local(cx, &repo),
+        ])
+        .stdout(Stdio::null())
+        .status()
+        .context("无法查询目标仓库引用")?;
+    match status.code() {
+        Some(2) => Ok(repo),
+        Some(0) => bail!("目标仓库已有引用。请核对已导入的内容，需要同步时使用 repo mirror pull"),
+        _ => bail!("无法确认目标仓库为空"),
+    }
+}
+
+async fn require_import_guard(cx: &mut Client) -> Result<()> {
+    let health = cx.api.health(Empty {}).await?.into_inner();
+    ensure!(
+        health.import_empty_guard,
+        "服务端不支持导入时的空仓检查，请先升级到 OpenGit 1.3.0 或更高版本"
+    );
+    Ok(())
+}
+
 async fn import_one(cx: &mut Client, entry: Import) -> Result<Repository> {
     let temp = tempfile::tempdir()?;
     let branch = if let Some(branch) = entry.branch {
@@ -177,27 +244,30 @@ async fn import_one(cx: &mut Client, entry: Import) -> Result<Repository> {
         "show-ref",
     )
     .context("找不到上游默认分支，请检查 --branch")?;
-    let (owner, name) = entry.name.split_once('/').unwrap_or(("", &entry.name));
-    let r = rpc!(
-        cx,
-        create_repository,
-        NewRepo {
-            owner: owner.into(),
-            name: name.into(),
-            branch,
-            ..Default::default()
-        }
-    );
+    let r = if entry.resume {
+        resume_target(cx, &entry.name, &branch, temp.path()).await?
+    } else {
+        let (owner, name) = entry.name.split_once('/').unwrap_or(("", &entry.name));
+        rpc!(
+            cx,
+            create_repository,
+            NewRepo {
+                owner: owner.into(),
+                name: name.into(),
+                branch,
+                ..Default::default()
+            }
+        )
+    };
     push(
         &mut repo::adapter(cx)?,
         temp.path(),
         &local(cx, &r),
-        false,
-        false,
+        Push::Import { version: r.version },
     )
     .with_context(|| {
         format!(
-            "目标仓库 {}/{} 已创建，请用 repo mirror pull 重试",
+            "目标仓库 {}/{} 已创建，请核对引用。若仍为空，可用 repo import --resume 重试",
             r.owner, r.name
         )
     })?;
@@ -205,6 +275,7 @@ async fn import_one(cx: &mut Client, entry: Import) -> Result<Repository> {
 }
 
 pub(super) async fn import(cx: &mut Client, entry: Import) -> Result<()> {
+    require_import_guard(cx).await?;
     let result = import_one(cx, entry).await?;
     cx.show(&result, format!("已导入 {}/{}", result.owner, result.name))
 }
@@ -214,6 +285,7 @@ pub(super) async fn batch(cx: &mut Client, manifest: PathBuf) -> Result<()> {
     for item in &imports {
         external(&item.source)?;
     }
+    require_import_guard(cx).await?;
     let mut results = Vec::new();
     let mut failures = 0;
     for item in imports {
@@ -264,7 +336,7 @@ fn sync(cx: &Client, r: &Repository, spec: &Mirror) -> Result<()> {
         (&mut adapter, &local, &mut remote, &spec.remote)
     };
     fetch(src, temp.path(), from, &r.branch)?;
-    push(dst, temp.path(), to, spec.force, spec.prune)
+    push(dst, temp.path(), to, Push::Mirror(spec))
 }
 pub(super) async fn run(cx: &mut Client, spec: Mirror) -> Result<()> {
     external(&spec.remote)?;

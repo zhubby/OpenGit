@@ -1,6 +1,6 @@
 # .github/workflows/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- ci.yml 在两个原生 Linux 运行器测试离线包、容器、Compose 启动与 Helm 渲染。版本标签发布 GHCR 镜像、离线包、独立 Protobuf 文件和部署提示。
+- ci.yml 在两个原生 Linux 运行器测试离线包、容器、Compose 启动与 Helm 渲染。版本标签核对镜像提交和版本、双平台清单与 latest 摘要，发布 GHCR 镜像、离线包、独立 Protobuf 文件和部署提示。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

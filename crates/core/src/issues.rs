@@ -1,4 +1,4 @@
-// [INPUT]: 仓库角色、工作项、索引与时间线
+// [INPUT]: 仓库角色、工作项、历史导入、索引与时间线
 // [OUTPUT]: Issue 和 MR 共用的编号、评论、筛选、指派和通知
 // [POS]: 评审模块复用此处的版本和关联校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -61,7 +61,7 @@ pub fn load(c: &Ctx, repo: &str, n: i64) -> R<Item> {
 pub fn get_item(c: &Ctx, x: ItemKey) -> R<Item> {
     load(c, &c.repo(&x.repo, 1)?.id, x.number)
 }
-fn mentions(c: &Ctx, repo: &str, e: i64, body: &str) -> R<()> {
+pub(crate) fn mentions(c: &Ctx, repo: &str, e: i64, body: &str) -> R<()> {
     for word in body
         .split_whitespace()
         .filter_map(|v| v.strip_prefix('@'))
@@ -71,7 +71,7 @@ fn mentions(c: &Ctx, repo: &str, e: i64, body: &str) -> R<()> {
     }
     Ok(())
 }
-pub fn save(c: &Ctx, mut x: Item, action: &str) -> R<Item> {
+pub(crate) fn persist(c: &Ctx, x: &mut Item) -> R<()> {
     ensure!(
         !x.title.trim().is_empty() && x.title.len() < 512 && x.body.len() <= 65536,
         bad("title or body")
@@ -89,11 +89,10 @@ pub fn save(c: &Ctx, mut x: Item, action: &str) -> R<Item> {
         )?;
     }
     x.version += 1;
-    x.updated = now();
     x.assignee = x.assignees.first().cloned().unwrap_or_default();
     c.db.execute(
         "INSERT INTO items(repo,number,body) VALUES(?,?,?) ON CONFLICT(repo,number) DO UPDATE SET body=excluded.body",
-        params![x.repo, x.number, encode(&x)?],
+        params![x.repo, x.number, encode(x)?],
     )?;
     if x.kind == "issue" {
         if x.version > 1 {
@@ -117,6 +116,12 @@ pub fn save(c: &Ctx, mut x: Item, action: &str) -> R<Item> {
         "INSERT INTO search VALUES(?,?,?)",
         params![x.repo, x.number, format!("{}\n{}", x.title, x.body)],
     )?;
+    Ok(())
+}
+
+pub fn save(c: &Ctx, mut x: Item, action: &str) -> R<Item> {
+    x.updated = now();
+    persist(c, &mut x)?;
     let e = c.event(&x.repo, action, &x.title, x.number)?;
     for login in x
         .reviewers
@@ -243,6 +248,7 @@ pub fn update_item(c: &Ctx, x: EditItem) -> R<Item> {
     let r = c.repo(&x.repo, 1)?;
     let mut i = load(c, &r.id, x.number)?;
     ensure!(i.author == c.user || r.role >= 2, denied());
+    crate::history::ensure_live_mr(&i)?;
     ensure!(!r.archived && i.state != "merged", blocked("read-only"));
     ensure!(i.version == x.version, stale());
     if x.labels.is_some() || x.assignee.is_some() || x.milestone.is_some() {

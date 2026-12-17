@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和 PostgreSQL 跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
 // [POS]: 与维护命令共享文件校验和空目标约束
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -15,6 +15,7 @@ use std::{fs, path::Path};
 const TABLES: &[(&str, &str)] = &[
     ("settings", "key,value"),
     ("principals", "name,kind,display,admin,disabled"),
+    ("saved_searches", "login,name,body,version,updated"),
     ("invitations", "login,digest,expires"),
     (
         "tokens",
@@ -50,6 +51,38 @@ const TABLES: &[(&str, &str)] = &[
     ("org_defaults", "org,role"),
     ("audit_log", "id,actor,action,repo,created"),
     ("mr_versions", "repo,number,version,head,base,ancestor"),
+    (
+        "projects",
+        "id,seq,owner,name,description,closed,version,created,updated",
+    ),
+    ("project_columns", "project,id,name,position"),
+    ("project_iterations", "project,id,name,starts,ends,version"),
+    (
+        "project_items",
+        "project,id,repo,number,column_id,iteration_id,position,note",
+    ),
+    ("forum_categories", "repo,name"),
+    (
+        "forum_topics",
+        "repo,id,category,title,body,author,closed,answer,version,created,updated",
+    ),
+    (
+        "forum_replies",
+        "repo,topic,id,reply_to,body,author,version,created,updated",
+    ),
+    (
+        "wiki_revisions",
+        "repo,path,version,seq,title,body,author,updated,action,source_version",
+    ),
+    ("snippets", "id,repo,owner,version,created"),
+    (
+        "snippet_versions",
+        "snippet,version,title,editor,updated,body",
+    ),
+    (
+        "history_mappings",
+        "repo,seq,source,kind,external_id,original_number,digest,body",
+    ),
 ];
 
 fn transfer(src: &Connection, dst: &Connection) -> Result<()> {
@@ -61,12 +94,25 @@ fn transfer(src: &Connection, dst: &Connection) -> Result<()> {
             let value = format!("?1::jsonb->>{n}");
             let (field, expr) = match key {
                 "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
-                "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen" => {
-                    (key.into(), format!("({value})::boolean"))
-                }
+                "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen"
+                | "closed" => (key.into(), format!("({value})::boolean")),
                 "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
-                | "expires" | "last_used" | "version" => (key.into(), format!("({value})::bigint")),
-                "id" if matches!(table, "events" | "comments") => {
+                | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
+                | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer"
+                | "reply_to" | "source_version" | "original_number" => {
+                    (key.into(), format!("({value})::bigint"))
+                }
+                "id" if matches!(
+                    table,
+                    "events"
+                        | "comments"
+                        | "project_columns"
+                        | "project_items"
+                        | "project_iterations"
+                        | "forum_topics"
+                        | "forum_replies"
+                ) =>
+                {
                     (key.into(), format!("({value})::bigint"))
                 }
                 "role" if table != "members" => (key.into(), format!("({value})::bigint")),

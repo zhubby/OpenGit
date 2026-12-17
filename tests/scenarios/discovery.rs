@@ -1,5 +1,5 @@
 // [INPUT]: 真实 OpenGit 进程、gRPC 客户端和 Git 提交
-// [OUTPUT]: 代码搜索、版本比较和发布来源的行为回归
+// [OUTPUT]: 仓库去重、代码搜索、保存查询、版本比较和发布来源的行为回归
 // [POS]: 验证分页边界和撤权后的实时访问控制
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -144,6 +144,16 @@ async fn visibility_and_cache() {
     };
     let first = call!(c, &a, search_code, query.clone());
     assert!(!first.incomplete && first.truncated);
+    assert_eq!(call!(c, &a, search_code, query.clone()), first);
+    for keyword in ["检", "fi", "不存在"] {
+        let warm = CodeSearch {
+            query: keyword.into(),
+            ..query.clone()
+        };
+        let result = call!(c, &a, search_code, warm.clone());
+        assert_eq!(result.hits.is_empty(), keyword == "不存在");
+        assert_eq!(call!(c, &a, search_code, warm), result);
+    }
     assert_eq!(first.hits[0].repo, "alice/first");
     assert!(first.hits[0].snippet.contains("检索 first"));
     let page = call!(
@@ -477,4 +487,259 @@ async fn release_sources() {
             .code(),
         Code::PermissionDenied
     );
+}
+
+#[tokio::test]
+async fn saved_search_permissions_and_versions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    let (server, mut c) = start(&root).await;
+    let alice = activate(&mut c).await;
+    let bob = invite(&mut c, &alice).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "saved".into(),
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.id.clone(),
+            branch: "main".into(),
+            path: "src/demo.txt".into(),
+            message: "seed".into(),
+            content: b"needle\nneedle again\n".to_vec(),
+            ..Default::default()
+        }
+    );
+    let condition = CodeSearch {
+        repos: vec!["alice/saved".into(), repo.id.clone()],
+        query: "needle".into(),
+        path: "src".into(),
+        after: -1,
+        limit: 1,
+        ..Default::default()
+    };
+    let missing = CodeSearch {
+        after: 0,
+        revision: "missing".into(),
+        ..condition.clone()
+    };
+    assert_eq!(
+        c.search_code(req(&alice, missing))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
+    let input = SavedSearch {
+        name: "TODO".into(),
+        search: Some(condition.clone()),
+        ..Default::default()
+    };
+    for invalid in [
+        None,
+        Some(CodeSearch {
+            path: "../src".into(),
+            ..condition.clone()
+        }),
+        Some(CodeSearch {
+            revision: "refs/opengit/private".into(),
+            ..condition.clone()
+        }),
+        Some(CodeSearch {
+            revision: "x".repeat(600),
+            ..condition.clone()
+        }),
+    ] {
+        let invalid = SavedSearch {
+            search: invalid,
+            ..input.clone()
+        };
+        assert_eq!(
+            c.save_search(req(&alice, invalid))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::InvalidArgument
+        );
+    }
+    assert_eq!(
+        c.save_search(req(&bob, input.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
+    let saved = call!(c, &alice, save_search, input.clone());
+    assert_eq!(saved.version, 1);
+    assert_eq!(saved.name, "todo");
+    let normalized = saved.search.as_ref().unwrap();
+    assert_eq!(normalized.repos, std::slice::from_ref(&repo.id));
+    assert_eq!((normalized.after, normalized.limit), (0, 0));
+    assert_eq!(
+        c.save_search(req(&alice, input.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::AlreadyExists
+    );
+    let key = SearchKey {
+        name: saved.name.clone(),
+    };
+    let run = SearchRun {
+        name: saved.name.clone(),
+        limit: 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        c.get_saved_search(req(&bob, key.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
+    assert_eq!(
+        c.delete_saved_search(req(&bob, key.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
+    let restricted = call!(
+        c,
+        &alice,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            scopes: vec!["code:read".into(), "issues:write".into()],
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        c.save_search(req(&restricted.token, input.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        c.run_saved_search(req(&restricted.token, run.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    let page = call!(c, &alice, run_saved_search, run.clone());
+    assert!(page.truncated && !page.incomplete);
+    assert_eq!(page.hits[0].repo, "alice/saved");
+    assert_eq!(page.hits[0].line, 1);
+    let next = call!(
+        c,
+        &alice,
+        run_saved_search,
+        SearchRun {
+            after: page.next,
+            ..run.clone()
+        }
+    );
+    assert!(!next.truncated);
+    assert_eq!(next.hits[0].line, 2);
+    let patch = SavedSearch {
+        search: Some(CodeSearch {
+            query: "again".into(),
+            ..condition
+        }),
+        ..saved
+    };
+    let edited = call!(c, &alice, save_search, patch.clone());
+    assert_eq!(edited.version, 2);
+    assert_eq!(
+        c.save_search(req(&alice, patch)).await.unwrap_err().code(),
+        Code::Aborted
+    );
+    call!(
+        c,
+        &alice,
+        update_repository,
+        RepoPatch {
+            repo: repo.id.clone(),
+            version: repo.version,
+            name: Some("renamed".into()),
+            ..Default::default()
+        }
+    );
+    drop(c);
+    drop(server);
+    let (_server, mut c) = start(&root).await;
+    let renamed = call!(c, &alice, run_saved_search, run.clone());
+    assert_eq!(renamed.hits[0].repo, "alice/renamed");
+    assert_eq!(renamed.hits[0].line, 2);
+    assert!(!renamed.truncated);
+    let grant = Grant {
+        repo: repo.id,
+        login: "bob".into(),
+        role: 1,
+        ..Default::default()
+    };
+    call!(c, &alice, set_collaborator, grant.clone());
+    let global = SavedSearch {
+        name: "all".into(),
+        search: Some(CodeSearch {
+            query: "needle".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let global = call!(c, &bob, save_search, global);
+    let shared = call!(
+        c,
+        &bob,
+        save_search,
+        SavedSearch {
+            version: 0,
+            ..edited.clone()
+        }
+    );
+    assert_eq!(shared.version, 1);
+    assert_eq!(call!(c, &bob, run_saved_search, run.clone()), renamed);
+    let first = call!(
+        c,
+        &bob,
+        list_saved_searches,
+        SearchPage {
+            limit: 1,
+            ..Default::default()
+        }
+    );
+    assert_eq!(first.searches, std::slice::from_ref(&global));
+    let last = call!(
+        c,
+        &bob,
+        list_saved_searches,
+        SearchPage {
+            after: global.name.clone(),
+            limit: 1
+        }
+    );
+    assert_eq!(last.searches, [shared]);
+    let all = SearchRun {
+        name: global.name,
+        ..Default::default()
+    };
+    assert_eq!(call!(c, &bob, run_saved_search, all.clone()).hits.len(), 2);
+    call!(c, &alice, set_collaborator, Grant { role: 0, ..grant });
+    assert_eq!(
+        c.run_saved_search(req(&bob, run)).await.unwrap_err().code(),
+        Code::NotFound
+    );
+    assert!(call!(c, &bob, run_saved_search, all).hits.is_empty());
+    call!(c, &bob, delete_saved_search, key.clone());
+    assert_eq!(call!(c, &alice, get_saved_search, key), edited);
 }

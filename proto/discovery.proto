@@ -1,0 +1,74 @@
+// [INPUT]: 可见仓库、查询条件与版本引用
+// [OUTPUT]: 代码搜索、保存查询和版本差异消息
+// [POS]: opengit.v1.OpenGit 的检索协议
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+// 跨可见仓库搜索。after 是全局匹配偏移，结果稳定性依赖提交引用，调用方应在同一 revision 下续读。
+message CodeSearch {
+  repeated string repos = 1;
+  string query = 2;
+  string revision = 3;
+  string path = 4;
+  int64 after = 5;
+  int64 limit = 6;
+}
+// 完整个人令牌专用。按用户和名称保存条件，显式仓库解析为稳定 ID。
+// version 为零表示创建，覆盖时传入当前版本。忽略分页字段。
+message SavedSearch {
+  string name = 1;
+  CodeSearch search = 2;
+  int64 version = 3;
+  int64 updated = 4;
+}
+message SearchKey { string name = 1; }
+// 以名称排序，after 传上一页末项的名称。
+message SearchPage { string after = 1; int64 limit = 2; }
+message SavedSearches { repeated SavedSearch searches = 1; }
+message SearchRun { string name = 1; int64 after = 2; int64 limit = 3; }
+message SearchHit {
+  string repo = 1;
+  string path = 2;
+  int64 line = 3;
+  string snippet = 4;
+  string oid = 5;
+}
+message SearchResults {
+  repeated SearchHit hits = 1;
+  int64 next = 2;
+  bool truncated = 3;
+  // 因扫描预算、文件编码或大小限制未覆盖全部文件。与分页标志独立。
+  bool incomplete = 4;
+}
+message VersionComparisonQuery {
+  string repo = 1;
+  string base = 2;
+  string head = 3;
+  string path = 4;
+  int64 after = 5;
+  int64 limit = 6;
+  int64 file_after = 7;
+}
+message VersionCommit {
+  string oid = 1;
+  string author = 2;
+  string summary = 3;
+  int64 created = 4;
+}
+message VersionFile {
+  string path = 1;
+  int64 additions = 2;
+  int64 deletions = 3;
+}
+message VersionComparison {
+  string base = 1;
+  string head = 2;
+  repeated VersionCommit commits = 3;
+  repeated VersionFile files = 4;
+  int64 next = 5;
+  bool truncated = 6;
+  int64 next_file = 7;
+  bool files_truncated = 8;
+}

@@ -1,11 +1,25 @@
 <!--
-[INPUT]: 实例进程、Git 命令、容器、压力测试和构建输出。
+[INPUT]: 实例进程、Git 和 og 命令、协作历史、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 本地验收
+
+## 1.3.0
+
+本轮以 `v1.2.0` 为基线，在 macOS ARM64、Rust 1.100.1 和 PostgreSQL 17.11 上验证。
+
+- `cargo test --workspace --locked --offline` 通过 61 个集成测试和 10 个单元测试。格式、全工作区严格 Clippy、Rust 文档构建与本机 release 构建通过。
+- [PostgreSQL 回归脚本](../packaging/check-postgres.sh)通过 40 个场景，包含 PostgreSQL 同引擎恢复及与 SQLite 双向恢复。[看板场景](../tests/scenarios/projects.rs)在恢复后核对迭代、卡片顺序、备注和保存查询，重新执行查询并读取真实文件命中。
+- [SQLite 升级测试](../tests/scenarios/hosting.rs)保留已有账号和仓库，分别从格式 5 和 7 开始，在第 7 和第 11 步制造表名冲突，确认建表和版本记录一并回滚。另在隔离的 PostgreSQL 实例上使用 `v1.2.0` 原始 SQL 建库。分别在第 7 和第 11 步制造冲突，均回滚至格式 5。排除冲突后连续两次执行迁移，确认格式 11、原用户和实例代次，离线校验通过。
+- [客户端场景](../tests/scenarios/client.rs)使用真实 Git 验证首次导入失败、复用原仓库重试、批量导入、元数据冲突和其他推送抢先写入标签。另从 `v1.2.0` 标签源码离线构建旧服务端，确认新版 `og` 的首次导入、`--resume` 和批量重试均在拉取上游前提示升级。
+- [历史导入和恢复场景](../tests/scenarios/history.rs)验证来源不符、同名作者、原编号与本地编号冲突、缺少父项、受限令牌、撤权、归档、重复导入和失败续传。导入的历史 MR 不能合并。SQLite、PostgreSQL 同库及双向恢复后复核讨论答案、Wiki 修订、私有和共享片段历史及来源映射。仓库元数据导出未包含个人片段。
+- [讨论区](../tests/scenarios/forum.rs)、[Wiki](../tests/scenarios/wiki.rs)和[代码片段](../tests/scenarios/snippets.rs)通过真实进程验证检索、版本冲突、权限撤销、归档和只写令牌的响应边界。Wiki 多页快照导出核对正文、版本和清单。
+- macOS ARM64 离线包解压后通过 31 项 SHA-256 校验和 53 个本地文档链接检查。独立协议重新编译出的描述符与包内文件逐字节一致。`grpcurl` 列出 150 个 RPC，较基线新增 48 个。
+- 使用包内服务与 `og` 激活临时实例、建立两个仓库、执行文档中的 GitHub 和 JSONL 示例、采纳讨论答案、导出 Wiki 和协作元数据、通过 `og api` 读取 Wiki。重启后复核跨仓卡片、迭代、个人查询、共享片段、已采纳答案和导入去重，停机校验通过。
+- actionlint、ShellCheck、Helm lint 和两种数据库模式下的 Helm 渲染、Compose 配置解析通过。双架构镜像和 Linux 上的容器验收由标签工作流执行。本地未做 Linux 压力测试或生产部署。
 
 ## 1.2.0
 

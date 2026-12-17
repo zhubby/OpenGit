@@ -1,10 +1,16 @@
 // [INPUT]: Git 原生字节流、协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的管理、代码检索、版本比较及发布来源接口
+// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、历史导入及发布来源接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 syntax = "proto3";
 package opengit.v1;
+
+import "discovery.proto";
+import "forum.proto";
+import "wiki.proto";
+import "snippets.proto";
+import "history.proto";
 
 // 除激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
@@ -57,7 +63,38 @@ service OpenGit {
   rpc RestoreRef(RefChange) returns (Commit);
   rpc ListDeletedRefs(Repo) returns (DeletedRefs);
   rpc ReadCode(CodeQuery) returns (CodeData);
+  rpc CreateForumCategory(ForumCategory) returns (ForumCategory);
+  rpc ListForumCategories(Repo) returns (ForumCategories);
+  rpc DeleteForumCategory(ForumCategory) returns (Empty);
+  rpc CreateForumTopic(NewForumTopic) returns (ForumTopic);
+  rpc GetForumTopic(ForumKey) returns (ForumTopic);
+  rpc ListForumTopics(ForumQuery) returns (ForumTopics);
+  rpc UpdateForumTopic(ForumTopicPatch) returns (ForumTopic);
+  rpc DeleteForumTopic(ForumTopicDelete) returns (Empty);
+  rpc CreateForumReply(NewForumReply) returns (ForumReply);
+  rpc ListForumReplies(ForumReplyQuery) returns (ForumReplies);
+  rpc UpdateForumReply(ForumReplyPatch) returns (ForumReply);
+  rpc DeleteForumReply(ForumReplyDelete) returns (Empty);
+  rpc PutWikiPage(WikiEdit) returns (WikiPage);
+  rpc GetWikiPage(WikiKey) returns (WikiPage);
+  rpc DeleteWikiPage(WikiKey) returns (WikiPage);
+  rpc RestoreWikiPage(WikiRestore) returns (WikiPage);
+  rpc ListWikiPages(WikiQuery) returns (WikiPages);
+  rpc ListWikiHistory(WikiHistoryQuery) returns (WikiHistory);
+  rpc CreateSnippet(NewSnippet) returns (Snippet);
+  rpc GetSnippet(SnippetKey) returns (Snippet);
+  rpc UpdateSnippet(SnippetPatch) returns (Snippet);
+  rpc DeleteSnippet(SnippetKey) returns (Empty);
+  rpc ListSnippets(SnippetQuery) returns (Snippets);
+  rpc ListSnippetVersions(SnippetHistory) returns (Snippets);
+  rpc ImportHistory(HistoryBatch) returns (HistoryResult);
+  rpc ListHistoryMappings(HistoryQuery) returns (HistoryMappings);
   rpc SearchCode(CodeSearch) returns (SearchResults);
+  rpc SaveSearch(SavedSearch) returns (SavedSearch);
+  rpc GetSavedSearch(SearchKey) returns (SavedSearch);
+  rpc ListSavedSearches(SearchPage) returns (SavedSearches);
+  rpc RunSavedSearch(SearchRun) returns (SearchResults);
+  rpc DeleteSavedSearch(SearchKey) returns (Empty);
   rpc CompareVersions(VersionComparisonQuery) returns (VersionComparison);
   rpc CommitFile(FileChange) returns (Commit);
   rpc ChangeRef(RefChange) returns (Commit);
@@ -119,6 +156,25 @@ service OpenGit {
   rpc ListKeyUsage(Empty) returns (DeployKeys);
   rpc VerifySignature(CodeQuery) returns (SignatureInfo);
   rpc MergePreview(ItemKey) returns (Commit);
+
+  // 跨仓库项目与看板。
+  rpc CreateProject(NewProject) returns (Project);
+  rpc GetProject(ProjectKey) returns (Project);
+  rpc ListProjects(ProjectQuery) returns (Projects);
+  rpc UpdateProject(ProjectPatch) returns (Project);
+  rpc DeleteProject(ProjectKey) returns (Empty);
+  rpc ListProjectColumns(ProjectKey) returns (ProjectColumns);
+  rpc CreateProjectColumn(NewProjectColumn) returns (ProjectColumn);
+  rpc UpdateProjectColumn(ProjectColumnPatch) returns (ProjectColumn);
+  rpc DeleteProjectColumn(ProjectColumnKey) returns (Empty);
+  rpc ListProjectIterations(ProjectKey) returns (ProjectIterations);
+  rpc CreateProjectIteration(NewProjectIteration) returns (ProjectIteration);
+  rpc UpdateProjectIteration(ProjectIterationPatch) returns (ProjectIteration);
+  rpc DeleteProjectIteration(ProjectIterationKey) returns (Empty);
+  rpc ListProjectItems(ProjectItemsQuery) returns (ProjectItems);
+  rpc AddProjectItem(ProjectItemInput) returns (ProjectItem);
+  rpc UpdateProjectItem(ProjectItemPatch) returns (ProjectItem);
+  rpc DeleteProjectItem(ProjectItemKey) returns (Empty);
 }
 
 message ForkSpec { string repo = 1; string owner = 2; string name = 3; bool template = 4; }
@@ -267,59 +323,6 @@ message CodeQuery {
   int64 skip = 8;
 }
 message CodeData { bytes data = 1; bool truncated = 2; string oid = 3; }
-// 跨可见仓库搜索。after 是全局匹配偏移，结果稳定性依赖提交引用，调用方应在同一 revision 下续读。
-message CodeSearch {
-  repeated string repos = 1;
-  string query = 2;
-  string revision = 3;
-  string path = 4;
-  int64 after = 5;
-  int64 limit = 6;
-}
-message SearchHit {
-  string repo = 1;
-  string path = 2;
-  int64 line = 3;
-  string snippet = 4;
-  string oid = 5;
-}
-message SearchResults {
-  repeated SearchHit hits = 1;
-  int64 next = 2;
-  bool truncated = 3;
-  // 因扫描预算、文件编码或大小限制未覆盖全部文件。与分页标志独立。
-  bool incomplete = 4;
-}
-message VersionComparisonQuery {
-  string repo = 1;
-  string base = 2;
-  string head = 3;
-  string path = 4;
-  int64 after = 5;
-  int64 limit = 6;
-  int64 file_after = 7;
-}
-message VersionCommit {
-  string oid = 1;
-  string author = 2;
-  string summary = 3;
-  int64 created = 4;
-}
-message VersionFile {
-  string path = 1;
-  int64 additions = 2;
-  int64 deletions = 3;
-}
-message VersionComparison {
-  string base = 1;
-  string head = 2;
-  repeated VersionCommit commits = 3;
-  repeated VersionFile files = 4;
-  int64 next = 5;
-  bool truncated = 6;
-  int64 next_file = 7;
-  bool files_truncated = 8;
-}
 message FileChange {
   string repo = 1;
   string branch = 2;
@@ -592,6 +595,8 @@ message HealthInfo {
   uint64 git_in_bytes = 14;
   uint64 git_out_bytes = 15;
   uint64 active_streams = 16;
+  // 支持在写入事务内核对导入目标版本和空仓状态。
+  bool import_empty_guard = 17;
 }
 
 // 规则叠加执行。pattern 为 refs/heads/* 或 refs/tags/* 下的引用匹配式。
@@ -633,3 +638,119 @@ message SignatureInfo {
   string fingerprint = 3;
   bool verified = 4;
 }
+
+// 个人项目仅本人可见，组织成员可读，所有者管理。仅使用完整个人令牌。
+// project 接受 owner/name 或稳定 ID。新项目包含三个默认列。
+message NewProject {
+  string owner = 1;
+  string name = 2;
+  string description = 3;
+}
+message ProjectKey { string project = 1; }
+message Project {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string description = 4;
+  bool closed = 5;
+  int64 version = 6;
+  int64 created = 7;
+  int64 updated = 8;
+  int64 cursor = 9;
+}
+message Projects { repeated Project projects = 1; }
+// after 为上一页最后一项的 cursor。closed 默认仅列出开放项目。
+message ProjectQuery {
+  string owner = 1;
+  int64 after = 2;
+  int64 limit = 3;
+  bool closed = 4;
+}
+message ProjectPatch {
+  string project = 1;
+  int64 version = 2;
+  optional string name = 3;
+  optional string description = 4;
+  optional bool closed = 5;
+}
+message NewProjectColumn { string project = 1; string name = 2; }
+message ProjectColumnKey { string project = 1; int64 id = 2; }
+message ProjectColumn {
+  string project = 1;
+  int64 id = 2;
+  string name = 3;
+  int64 position = 4;
+}
+message ProjectColumns { repeated ProjectColumn columns = 1; }
+message ProjectColumnPatch {
+  string project = 1;
+  int64 id = 2;
+  optional string name = 3;
+  optional int64 position = 4;
+}
+// 迭代归属于单个项目，时间范围为 Unix 秒 [start, end)，按 start、id 排序。
+message NewProjectIteration {
+  string project = 1;
+  string name = 2;
+  int64 start = 3;
+  int64 end = 4;
+}
+message ProjectIterationKey { string project = 1; int64 id = 2; }
+message ProjectIteration {
+  string project = 1;
+  int64 id = 2;
+  string name = 3;
+  int64 start = 4;
+  int64 end = 5;
+  int64 version = 6;
+}
+message ProjectIterations { repeated ProjectIteration iterations = 1; }
+message ProjectIterationPatch {
+  string project = 1;
+  int64 id = 2;
+  int64 version = 3;
+  optional string name = 4;
+  optional int64 start = 5;
+  optional int64 end = 6;
+}
+// 按 position 和 id 排序。after 传相同筛选下的末张可见卡片 ID。
+// column 为 0 时列出所有列。失效的游标需要从头读取。
+message ProjectItemsQuery {
+  string project = 1;
+  int64 column = 2;
+  int64 after = 3;
+  int64 limit = 4;
+  // 不指定时列出全部，0 仅列出未安排迭代的卡片。
+  optional int64 iteration = 5;
+}
+message ProjectItemInput {
+  string project = 1;
+  string repo = 2;
+  int64 number = 3;
+  int64 column = 4;
+  string note = 5;
+  int64 iteration = 6;
+}
+message ProjectItemKey { string project = 1; int64 id = 2; }
+message ProjectItemPatch {
+  string project = 1;
+  int64 id = 2;
+  optional int64 column = 3;
+  optional string note = 4;
+  optional int64 position = 5;
+  // 0 取消安排，省略保留原迭代。
+  optional int64 iteration = 6;
+}
+message ProjectItem {
+  string project = 1;
+  int64 id = 2;
+  string repo = 3;
+  int64 number = 4;
+  int64 column = 5;
+  int64 position = 6;
+  string note = 7;
+  // 完整卡片编码超过 3 MiB 时省略，用 repo 和 number 单独调用 GetItem。
+  Item item = 8;
+  int64 iteration = 9;
+}
+message ProjectItems { repeated ProjectItem items = 1; }

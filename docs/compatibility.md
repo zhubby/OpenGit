@@ -1,15 +1,15 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 1.2.0 使用语义与部署限制。
+[OUTPUT]: 协议模块、使用语义、新增接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# 1.2.0 接口约定
+# OpenGit 接口约定
 
 使用 [opengit.v1.OpenGit](../proto/opengit.proto)。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
 
-仅支持 OpenGit 服务名和 opengit:// 适配器。独立协议文件为 `opengit.proto` 和 `opengit.protoset`。
+仅支持 OpenGit 服务名和 opengit:// 适配器。源码构建需保留整个 `proto/` 目录，以 `opengit.proto` 为入口。离线包提供已展开的独立 `opengit.proto` 和 `opengit.protoset`，两者可分别使用。
 
 - Health、Activate 和 AcceptInvite 无需令牌。其他调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。
@@ -26,18 +26,27 @@
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
+## 1.3.0 接口扩展
+
+- [项目和迭代](projects.md)与[个人保存查询](discovery.md#保存和重跑查询)要求完整个人令牌。服务账号、限定仓库、限定操作或角色上限低于 5 的令牌均不能访问。普通 SearchCode 仍支持带有 code:read 权限的受限令牌。
+- 项目、迭代和查询定义分别维护版本。更新必须使用各自的当前版本，冲突返回 Aborted。新字段和方法已加入 opengit.v1，旧客户端可继续使用原有接口。
+
+- [讨论区](forum.md)沿用 `issues:read` 和 `issues:write`。[Wiki](wiki.md)和[仓库共享片段](snippets.md)沿用 `code:read` 和 `code:write`。个人片段只能由本人使用完整个人令牌访问。
+- [历史导入](history.md)和映射查询仅允许仓库管理员使用完整个人令牌。导入的 MR 按历史记录保存，不能用本地分支执行合并。仓库导出包含讨论、Wiki 历史和共享片段历史，完整个人令牌还可导出来源映射。
+
 ## Git 协议范围
 
 CommitFile 新建普通文件时使用 100644。修改已有文件时保留执行位和符号链接类型。编辑符号链接只更新目标文本。该接口拒绝用文件覆盖目录或子模块。
 
 - 三种入口均支持 Git v0 和 v2 拉取，仓库使用 SHA-1。支持普通克隆、拉取、推送、分支、轻量和附注标签、按深度浅克隆与补全历史。公告分支、标签、Notes 与 HEAD。v2 支持未初始化分支和 blob:none、blob:limit 过滤。
 - 支持多引用推送。全部引用先过策略校验。支持 atomic 和 push-options。客户端收到失败后用 `git ls-remote` 核对服务端状态。暂不支持 SHA-256 仓库。
+- 从 1.3.0 开始，`og repo import` 与 `og repo import-batch` 会先检查 `HealthInfo.import_empty_guard`。1.2.0 服务端只记录推送选项，客户端会在建仓前提示升级。首次导入和重试均发送 `opengit.import-empty=<仓库版本>`。服务端在写入引用的事务中核对仓库版本，目标须为未归档、无待处理转移的私有空仓库。
 - 推送最多 4096 条引用、100 万个包内对象。单个对象和差量重建结果上限 256 MiB。包长度受仓库配额限制。展开数据累计预算为配额的 16 倍。大流共享 8 个名额。单次 Git 会话最长 900 秒。
 - 服务使用 libgit2 生成差异、行归属与合并结果。文本格式和冲突判定与其他 Git 实现存在差异。归档按原始树输出 tar，不执行外部过滤器或归档替换。
 
 ## 范围和限制
 
 1. 单机单写，仅支持 Unix。服务托管代码，外部 CI 执行任务。无内置 Runner、REST 管理接口或网页。
-2. 部分集合一次返回整组结果。大型讨论、版本集合和检索仍受 gRPC 消息大小限制。单仓源码搜索遍历提交树，按字面文本匹配。全文索引覆盖工作项标题和正文。
+2. 部分集合一次返回整组结果。大型讨论、版本集合和检索仍受 gRPC 消息大小限制。跨仓源码搜索按提交树和内存过滤索引查找候选文件，按字面文本匹配。全文索引覆盖工作项标题和正文。
 3. 恢复和备份采用停服流程。推送提交阶段和合并占用数据库写事务，重负载需关注等待。引用异常时先保留数据，排查 pending，不能直接删日志。备份和磁盘加密由部署环境提供。
 4. 新实例只在空数据目录中创建表。后续启动、维护与恢复执行[顺序迁移](database.md)。

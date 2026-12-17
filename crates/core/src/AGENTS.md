@@ -8,14 +8,14 @@
 - snapshot.rs 在两种数据库之间传输便携快照。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓评审与引用回收。
 - store.rs 读取环境或文件激活密钥，校验数据库格式，执行事务、幂等重放鉴权与审计。
-- identity.rs 邀请、组织、团队和账号凭证。
+- identity.rs 实例能力、邀请、组织、团队和账号凭证。
 - org.rs 组织改名、历史 Git 路径保留与安全删除。
 - teams.rs 管理组织默认角色与团队继承，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。
-- git.rs 执行引用策略、隔离包提升与未决写入核对。
+- git.rs 执行引用策略、导入空仓校验、隔离包提升与未决写入核对。
 - transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和撤权复核。
 - code.rs 提供代码读取与归档。文件提交先检查分支保护。
-- discovery.rs 提供带实时授权复核的跨仓代码搜索、版本比较、发布说明与来源证明。
+- discovery.rs 基于内存三字节索引提供实时复核权限的跨仓代码搜索、版本比较、发布说明与来源证明。
 - issues.rs 管理工作项、多人指派、评论和检索。
 - relations.rs 维护 Issue 子任务、依赖与跨仓关联，按两端权限过滤。
 - merge.rs 在合并前复核评审和必需检查的签发人权限。
@@ -23,6 +23,7 @@
 - lfs.sql 登记仓库范围的大文件 SHA-256 摘要与大小。
 - lfs.rs 管理 LFS 对象流、短期凭据、派生复制、校验与回收。
 - activity.rs 事件订阅、通知与审计。
+- export.rs 按仓库分批导出协作元数据、讨论、Wiki、共享片段与导入映射。
 - maintenance.rs 在实例锁内通过可移植快照备份，执行校验、回收、恢复和凭证重置。
 - rpc.rs 绑定 gRPC 接口与领域方法。
 - keys.rs 管理用户和部署 SSH 公钥、使用记录、有效期与撤销。
@@ -30,5 +31,13 @@
 - policy.rs 统一检查分支与标签规则、团队名单、CI 预览和受信检查。
 - owners.rs 从 MR 目标分支解析 CODEOWNERS，按变更路径复核批准人。
 - signatures.rs 校验提交与附注标签中的 SSH 签名和当前密钥权限。
+- projects.sql、projects.rs 定义跨仓项目、看板列和 Issue/MR 卡片，按项目和仓库双重授权。
+- iterations.rs 管理项目迭代、时间范围、版本与卡片分配校验。
+- saved.sql、saved.rs 保存个人代码查询定义，运行时重新解析可见仓库。
+
+- forum.sql、forum.rs 管理仓库讨论分类、主题、回复、采纳和通知。
+- wiki.sql、wiki.rs 管理按路径追加的修订历史、恢复和快照分页。
+- snippets.sql、snippets.rs 管理私有与共享代码片段、文件检索和版本更新。
+- history.sql、history.rs 在仓库内隔离外部身份与编号，按来源和摘要去重并导入工作项和评审。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,6 +1,6 @@
 // [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 新实例初始化与格式检查、应用上下文、事务执行器、统一错误与事件
-// [POS]: 业务 RPC 在阻塞线程池访问存储，进程级代码索引只缓存不可变对象位置
+// [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
@@ -411,6 +411,7 @@ impl App {
                     | "audit"
                     | "read_code"
                     | "search_code"
+                    | "run_saved_search"
                     | "compare_versions"
                     | "generate_release_notes"
                     | "get_release_provenance"

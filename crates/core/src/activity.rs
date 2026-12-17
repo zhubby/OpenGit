@@ -1,5 +1,5 @@
 // [INPUT]: 审计事件、存储代次和个人订阅
-// [OUTPUT]: 通知、事件续读、管理员统计与仓库导出
+// [OUTPUT]: 通知、事件续读、管理员统计与事件订阅
 // [POS]: 所有查询按当前可见性过滤，恢复后拒绝过期游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -161,46 +161,5 @@ pub async fn subscribe(
             let q = x.clone();
             batch = app.run(digest.clone(), move |c| list_events(c, q)).await?;
         }
-    }))
-}
-pub async fn export(app: &App, req: Request<Repo>) -> Result<Response<Stream<Chunk>>, Status> {
-    let digest = bearer(&req)?;
-    let key = req.into_inner().repo;
-    let app = app.clone();
-    let repo = app
-        .run(digest.clone(), move |c| {
-            let r = c.repo(&key, 1)?;
-            ensure!(r.role == 5 && c.permissions.is_empty(), denied());
-            Ok(r.id)
-        })
-        .await?;
-    Ok(pipe(move |tx| async move {
-        for table in [
-            "metadata", "items", "comments", "reviews", "checks", "releases", "assets",
-        ] {
-            let mut last = 0;
-            loop {
-                let key = repo.clone();
-                let rows=app.run(digest.clone(),move|c|{
- ensure!(c.repo(&key,1)?.role==5,denied());
- list(c.db,&format!("SELECT rowid,body FROM {table} WHERE repo=? AND rowid>? ORDER BY rowid LIMIT 32"),params![key,last],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?)))
- }).await?;
-                if rows.is_empty() {
-                    break;
-                }
-                for (id, body) in rows {
-                    last = id;
-                    let line = format!("{{\"type\":\"{table}\",\"data\":{body}}}\n");
-                    for buf in line.as_bytes().chunks(65536) {
-                        tx.send(Ok(Chunk {
-                            data: buf.to_vec(),
-                            meta: None,
-                        }))
-                        .await?;
-                    }
-                }
-            }
-        }
-        Ok(())
     }))
 }

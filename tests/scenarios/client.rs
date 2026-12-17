@@ -1,5 +1,5 @@
 // [INPUT]: 隔离的服务、og、Git 客户端及回环 Webhook 接收器
-// [OUTPUT]: 凭证、仓库导入导出、双向镜像、分支和投递游标的回归
+// [OUTPUT]: 凭证、仓库导入与并发重试、双向镜像、项目迭代、个人搜索、分支和投递游标的回归
 // [POS]: 不依赖用户 Git 配置，不向外部系统发送数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -19,7 +19,7 @@ struct Og<'a> {
 }
 
 impl Og<'_> {
-    fn invoke(&self, args: &[&str], success: bool) -> Vec<Value> {
+    fn output(&self, args: &[&str], success: bool) -> (String, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_og"));
         for (key, _) in env::vars_os() {
             if key.to_string_lossy().starts_with("OPENGIT_") {
@@ -36,7 +36,7 @@ impl Og<'_> {
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_TERMINAL_PROMPT","0")
             .env("GIT_SSH_COMMAND","ssh -F /dev/null -i ./client -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=./known_hosts -o ConnectTimeout=5")
-            .args(["--json", "-R", "alice/demo"])
+            .args(["-R", "alice/demo"])
             .args(args);
         let mut child = cmd
             .stdout(Stdio::piped())
@@ -61,6 +61,10 @@ impl Og<'_> {
             success,
             "{args:?} {stderr} {stdout}"
         );
+        (stdout, stderr)
+    }
+    fn invoke(&self, args: &[&str], success: bool) -> Vec<Value> {
+        let (stdout, _) = self.output(&[&["--json"][..], args].concat(), success);
         stdout
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
@@ -246,14 +250,82 @@ async fn mirror_export_and_import() {
     g(&["-C", "source", "tag", "v1"]);
     let source = root.join("source");
     let upstream = source.to_str().unwrap();
-    let result = og.run(&["repo", "import", upstream, "demo"]);
-    assert_eq!(result["branch"], "trunk");
-    let manifest = serde_json::json!([{"source":upstream,"name":"other"}]);
-    fs::write(root.join("batch.json"), manifest.to_string()).unwrap();
+    // Git 接受指向树的 notes 引用，OpenGit 只允许它指向提交。
+    // 在建仓后的原子推送阶段失败，不依赖网络中断或计时。
+    let url = format!("opengit://{}/alice/demo", server.1);
+    g(&[
+        "-C",
+        "source",
+        "update-ref",
+        "refs/notes/bad",
+        "HEAD^{tree}",
+    ]);
+    og.reject(&["repo", "import", upstream, "demo"]);
+    let created = og.run(&["repo", "view"]);
+    assert_eq!(created["branch"], "trunk");
+    assert!(g(&["ls-remote", &url]).is_empty());
+    g(&["-C", "source", "update-ref", "-d", "refs/notes/bad"]);
+    let resumed = og.run(&["repo", "import", "--resume", upstream, "demo"]);
+    assert_eq!(resumed["id"], created["id"]);
     assert_eq!(
-        og.run(&["repo", "import-batch", "batch.json"])[0]["name"],
-        "other"
+        og.run(&["commit", "view"])["oid"],
+        g(&["-C", "source", "rev-parse", "HEAD"])
     );
+    // 在空仓检查与推送之间插入元数据修改或独立标签推送。
+    // 直接发出客户端已准备好的 Git 命令，避免客户端预检掩盖服务端遗漏。
+    let race = format!("opengit://{}/alice/race", server.1);
+    let reject_stale_push = |repo: &Value| {
+        let option = format!("opengit.import-empty={}", repo["version"]);
+        git(
+            root,
+            &server.1,
+            &token,
+            &[
+                "-C", "source", "push", "--atomic", "-o", &option, &race, "trunk",
+            ],
+            false,
+        );
+    };
+    let before = og.run(&["repo", "create", "race", "--default-branch", "trunk"]);
+    assert!(g(&["ls-remote", &race]).is_empty());
+    let after = og.run(&["repo", "edit", "alice/race", "-d", "changed"]);
+    assert_ne!(before["version"], after["version"]);
+    reject_stale_push(&before);
+    assert!(g(&["ls-remote", &race]).is_empty());
+    g(&["-C", "source", "push", &race, "refs/tags/v1"]);
+    reject_stale_push(&after);
+    assert_eq!(
+        g(&["ls-remote", &race]),
+        format!("{}\trefs/tags/v1", g(&["-C", "source", "rev-parse", "v1"]))
+    );
+    og.reject(&["repo", "import", "--resume", upstream, "alice/race"]);
+    // 即使只有新增标签，重试也不能修改已完成首次推送的仓库。
+    g(&["-C", "source", "tag", "new"]);
+    og.reject(&["repo", "import", "--resume", upstream, "alice/demo"]);
+    assert!(g(&["ls-remote", &url, "refs/tags/new"]).is_empty());
+    g(&["-C", "source", "tag", "-d", "new"]);
+    og.run(&["repo", "create", "mismatch"]);
+    og.reject(&["repo", "import", "--resume", upstream, "alice/mismatch"]);
+    og.run(&[
+        "repo",
+        "create",
+        "internal",
+        "--default-branch",
+        "trunk",
+        "--internal",
+    ]);
+    og.reject(&["repo", "import", "--resume", upstream, "alice/internal"]);
+    let empty = og.run(&["repo", "create", "pending", "--default-branch", "trunk"]);
+    let manifest = serde_json::json!([
+        {"source":upstream,"name":"other"},
+        {"source":upstream,"name":"alice/pending","resume":true}
+    ]);
+    fs::write(root.join("batch.json"), manifest.to_string()).unwrap();
+    let batch = og.run(&["repo", "import-batch", "batch.json"]);
+    assert_eq!(batch[0]["name"], "other");
+    assert_eq!(batch[1]["id"], empty["id"]);
+    let pending_url = format!("opengit://{}/alice/pending", server.1);
+    assert_eq!(g(&["ls-remote", &pending_url]), g(&["ls-remote", &url]));
     g(&["-C", "source", "commit", "--allow-empty", "-m", "next"]);
     let tip = g(&["-C", "source", "rev-parse", "HEAD"]);
     let pull = [
@@ -379,4 +451,243 @@ async fn webhook_retry_and_resume() {
     let deliveries = handler.join().unwrap();
     assert_eq!(deliveries[0], deliveries[1]);
     assert_ne!(deliveries[0].0, deliveries[2].0);
+}
+
+#[tokio::test]
+async fn project_first_column_and_mr() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let (server, mut client) = start(&root.join("data")).await;
+    let token = activate(&mut client).await;
+    let og = Og {
+        dir: root,
+        host: &server.1,
+        token: &token,
+    };
+    let board = "alice/dev";
+    let project = og.run(&["project", "create", "dev"]);
+    let column = og.run(&["project", "column", "create", board, "Review"]);
+    assert!(column["id"].as_i64().unwrap() > 3);
+    let col = column["id"].to_string();
+    assert_eq!(og.run(&["project", "list"])[0], project);
+    assert_eq!(og.run(&["project", "view", board]), project);
+    assert_eq!(
+        og.run(&["project", "column", "list", board])
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    og.run(&[
+        "project",
+        "column",
+        "edit",
+        board,
+        &col,
+        "--name",
+        "待评审",
+        "--position",
+        "0",
+    ]);
+    og.run(&["project", "edit", board, "--description", "新版本"]);
+    og.run(&["repo", "create", "demo", "--add-readme"]);
+    let base = og.run(&["branch", "create", "feature"]);
+    fs::write(root.join("change"), "example").unwrap();
+    og.run(&[
+        "commit",
+        "create",
+        "-b",
+        "feature",
+        "--expected",
+        base["oid"].as_str().unwrap(),
+        "-m",
+        "feature",
+        "--put",
+        "file=change",
+    ]);
+    og.run(&["mr", "create", "--head", "feature", "-t", "合并变更"]);
+    let iteration = og.run(&[
+        "project",
+        "iteration",
+        "create",
+        board,
+        "Sprint",
+        "--start",
+        "100",
+        "--end",
+        "200",
+    ]);
+    let sprint = iteration["id"].to_string();
+    let edit = [
+        "project",
+        "iteration",
+        "edit",
+        board,
+        &sprint,
+        "--version",
+        "1",
+        "--end",
+        "300",
+    ];
+    assert_eq!(og.run(&edit)["version"], 2);
+    og.reject(&edit);
+    assert_eq!(
+        og.run(&["project", "iteration", "list", board])[0]["end"],
+        300
+    );
+    let add = [
+        "project",
+        "item",
+        "add",
+        board,
+        "alice/demo",
+        "1",
+        "--column",
+        &col,
+        "--iteration",
+        &sprint,
+    ];
+    let card = og.run(&add);
+    assert_eq!(card["item"]["kind"], "mr");
+    assert_eq!(card["iteration"], iteration["id"]);
+    og.reject(&add);
+    let id = card["id"].to_string();
+    let delete_iteration = ["project", "iteration", "delete", board, &sprint, "--yes"];
+    og.reject(&delete_iteration);
+    og.reject(&["project", "column", "delete", board, &col, "--yes"]);
+    og.run(&[
+        "project", "item", "edit", board, &id, "--column", "3", "--note", "通过",
+    ]);
+    assert_eq!(
+        og.run(&["project", "item", "list", board, "--column", "3"])[0]["note"],
+        "通过"
+    );
+    og.run(&["project", "column", "delete", board, &col, "--yes"]);
+    let unassigned = ["project", "item", "list", board, "--iteration", "0"];
+    assert_eq!(og.run(&unassigned), serde_json::json!([]));
+    assert_eq!(
+        og.run(&["project", "item", "list", board, "--iteration", &sprint])[0]["id"],
+        card["id"]
+    );
+    og.run(&["project", "item", "edit", board, &id, "--iteration", "0"]);
+    assert_eq!(og.run(&unassigned)[0]["iteration"], 0);
+    og.run(&delete_iteration);
+    assert_eq!(
+        og.run(&["project", "iteration", "list", board]),
+        serde_json::json!([])
+    );
+    og.run(&["project", "close", board]);
+    assert_eq!(og.run(&["project", "list", "--closed"])[0]["closed"], true);
+    og.reject(&["project", "item", "delete", board, &id, "--yes"]);
+    og.run(&["project", "reopen", board]);
+    og.run(&["project", "item", "delete", board, &id, "--yes"]);
+    og.reject(&["project", "delete", board]);
+    og.run(&["project", "delete", board, "--yes"]);
+    og.reject(&["project", "view", board]);
+    assert_eq!(og.run(&["mr", "view", "1"])["title"], "合并变更");
+}
+
+#[tokio::test]
+async fn saved_search_round_trip() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let (server, mut client) = start(&root.join("data")).await;
+    let token = activate(&mut client).await;
+    let og = Og {
+        dir: root,
+        host: &server.1,
+        token: &token,
+    };
+    let repo = og.run(&["repo", "create", "demo"]);
+    let initial = call!(
+        client,
+        &token,
+        commit_file,
+        FileChange {
+            repo: "alice/demo".into(),
+            branch: "main".into(),
+            path: "src/search.rs".into(),
+            message: "search fixture".into(),
+            content: "检索第一行\n检索第二行\n".as_bytes().to_vec(),
+            ..Default::default()
+        }
+    );
+    let first = og.run(&["search", "run", "检索", "--repos", "alice/demo", "-L", "1"]);
+    assert_eq!(first["hits"][0]["line"], 1);
+    assert_eq!(first["truncated"], true);
+    assert_eq!(first["incomplete"], false);
+    assert_eq!(first["next"], 1);
+    let (rows, warning) = og.output(&["search", "run", "检索", "-L", "1"], true);
+    assert!(rows.contains("检索第一行") && !rows.contains("检索第二行"));
+    assert!(warning.contains("--after 1"));
+    let save = [
+        "search",
+        "save",
+        "code",
+        "检索",
+        "--repos",
+        "alice/demo",
+        "--revision",
+        "main",
+        "--path",
+        "src",
+    ];
+    let saved = og.run(&save);
+    assert_eq!(saved["version"], 1);
+    assert_eq!(saved["search"]["repos"][0], repo["id"]);
+    assert_eq!(saved["search"]["revision"], "main");
+    assert_eq!(saved["search"]["path"], "src");
+    og.reject(&save);
+    assert_eq!(og.run(&["search", "view", "code"]), saved);
+    let (definition, _) = og.output(&["search", "view", "code"], true);
+    assert!(definition.contains("code v1") && definition.contains("检索"));
+    assert_eq!(og.run(&["search", "rerun", "code", "-L", "1"]), first);
+    let second = og.run(&[
+        "search",
+        "rerun",
+        "code",
+        "--after",
+        &first["next"].to_string(),
+    ]);
+    assert_eq!(second["hits"][0]["line"], 2);
+    assert_eq!(second["truncated"], false);
+    let another = og.run(&["search", "save", "docs", "OpenGit"]);
+    assert_eq!(
+        og.run(&["search", "list", "-L", "1"]),
+        serde_json::json!([saved])
+    );
+    assert_eq!(
+        og.run(&["search", "list", "--after", "code"]),
+        serde_json::json!([another])
+    );
+    let edit = ["search", "save", "code", "第二行", "--version", "1"];
+    let updated = og.run(&edit);
+    assert_eq!(updated["version"], 2);
+    og.reject(&edit);
+    assert_eq!(og.run(&["search", "view", "code"]), updated);
+    let result = og.run(&["search", "rerun", "code"]);
+    assert_eq!(result["hits"], second["hits"]);
+    og.reject(&["search", "delete", "code"]);
+    og.run(&["search", "delete", "code", "--yes"]);
+    og.reject(&["search", "view", "code"]);
+    og.reject(&["search", "rerun", "code"]);
+    call!(
+        client,
+        &token,
+        commit_file,
+        FileChange {
+            repo: "alice/demo".into(),
+            branch: "main".into(),
+            path: "large.txt".into(),
+            message: "large file".into(),
+            content: vec![b'a'; 2 * 1024 * 1024 + 1],
+            expected: initial.oid,
+            ..Default::default()
+        }
+    );
+    let partial = og.run(&["search", "rerun", "docs"]);
+    assert_eq!(partial["incomplete"], true);
+    assert_eq!(partial["truncated"], false);
+    let (_, warning) = og.output(&["search", "rerun", "docs"], true);
+    assert!(warning.contains("不完整") && !warning.contains("--after"));
 }

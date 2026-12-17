@@ -1,6 +1,6 @@
 // [INPUT]: 组织名称、成员关系、仓库所有权和历史 Git 路径
 // [OUTPUT]: 组织改名、组织删除及关联权限的事务性变更
-// [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库或未决转移的组织
+// [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库、项目或未决转移的组织
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
 use crate::{identity::owns, store::*};
@@ -69,6 +69,10 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
     // foreign keys intentionally avoid ON UPDATE CASCADE on both databases.
     c.db.execute("UPDATE members SET org=? WHERE org=?", params![target, old])?;
     c.db.execute(
+        "UPDATE projects SET owner=?,version=version+1,updated=? WHERE owner=?",
+        params![target, now(), old],
+    )?;
+    c.db.execute(
         "UPDATE nested_teams SET org=? WHERE org=?",
         params![target, old],
     )?;
@@ -127,6 +131,12 @@ pub fn delete_organization(c: &Ctx, x: Org) -> R<Empty> {
             row.get(0)
         })?;
     ensure!(repositories == 0, blocked("organization has repositories"));
+    let projects: bool = c.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM projects WHERE owner=?)",
+        [&org],
+        |row| row.get(0),
+    )?;
+    ensure!(!projects, blocked("organization has projects"));
 
     // A pending transfer would otherwise retain a target that no longer exists.
     let incoming: Vec<String> = list(c.db, "SELECT body FROM repos", [], |row| row.get(0))?;

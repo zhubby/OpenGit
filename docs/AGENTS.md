@@ -2,6 +2,7 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
+- [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、授权、存储归属与恢复约束。
@@ -11,10 +12,14 @@
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [deploy.md](deploy.md) 说明 Docker Compose 和 Helm 的密钥、持久卷和验证流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
-- [validation.md](validation.md) 记录 本地部署和应用的验证环境、结果和未覆盖条件。
+- [validation.md](validation.md) 记录本地部署和应用的验证环境、结果和未覆盖条件。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景。
 - [database.md](database.md) 说明两种存储模式、升级链、备份和切换。
-- [discovery.md](discovery.md) 说明跨仓搜索、版本比较、发布说明与来源证明。
+- [discovery.md](discovery.md) 说明跨仓搜索、保存查询、版本比较、发布说明与来源证明。
+- [forum.md](forum.md) 说明讨论分类、主题、回复、采纳与关闭。
+- [wiki.md](wiki.md) 说明页面修订、删除和恢复、检索与 Markdown 导出。
+- [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
+- [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

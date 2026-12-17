@@ -1,5 +1,5 @@
 // [INPUT]: 用户、团队、邀请和令牌表
-// [OUTPUT]: 身份、组织成员、令牌生命周期与禁用账号的密钥撤销
+// [OUTPUT]: 实例能力、身份、组织成员、令牌生命周期与禁用账号的密钥撤销
 // [POS]: 登录凭证只返回一次，权限每次重新计算
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -10,6 +10,7 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         ready: true,
         database: c.db.dialect("sqlite", "postgres").into(),
         schema_version: crate::migrations::CURRENT,
+        import_empty_guard: true,
         ..Default::default()
     })
 }

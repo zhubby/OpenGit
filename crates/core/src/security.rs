@@ -1,5 +1,5 @@
 // [INPUT]: 凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 逐操作授权、限速、写入保护与管理统计
+// [OUTPUT]: 协作与代码的逐操作授权、限速、写入保护与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -128,6 +128,26 @@ impl Ctx<'_> {
         }
         let permission = match method {
             "get_repository" | "list_repositories" => return Ok(()),
+            "create_forum_category"
+            | "delete_forum_category"
+            | "create_forum_topic"
+            | "update_forum_topic"
+            | "delete_forum_topic"
+            | "create_forum_reply"
+            | "update_forum_reply"
+            | "delete_forum_reply" => "issues:write",
+            "list_forum_categories"
+            | "get_forum_topic"
+            | "list_forum_topics"
+            | "list_forum_replies" => "issues:read",
+            "put_wiki_page" | "delete_wiki_page" | "restore_wiki_page" | "create_snippet"
+            | "update_snippet" | "delete_snippet" => "code:write",
+            "get_wiki_page"
+            | "list_wiki_pages"
+            | "list_wiki_history"
+            | "get_snippet"
+            | "list_snippets"
+            | "list_snippet_versions" => "code:read",
             "read_code" | "verify_signature" | "search_code" | "compare_versions" => "code:read",
             "commit_file" | "commit_files" | "apply_commit" | "change_ref" => "code:write",
             "list_items"

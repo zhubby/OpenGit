@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait 与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含 Issue 指派和关联操作
+// [OUTPUT]: OpenGit 服务实现，包含跨仓项目、个人查询、讨论、Wiki、片段与历史导入
 // [POS]: 单次调用统一进入事务执行器，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -44,12 +44,38 @@ macro_rules! routes {
             }
             async fn export(&self, req: Request<Repo>) -> Result<Response<Self::ExportStream>, Status> {
                 self.peer(&req)?;
-                crate::activity::export(self, req).await
+                crate::export::export(self, req).await
             }
         }
     }
 }
 routes! {
+forum::create_forum_category(ForumCategory) -> ForumCategory;
+forum::list_forum_categories(Repo) -> ForumCategories;
+forum::delete_forum_category(ForumCategory) -> Empty;
+forum::create_forum_topic(NewForumTopic) -> ForumTopic;
+forum::get_forum_topic(ForumKey) -> ForumTopic;
+forum::list_forum_topics(ForumQuery) -> ForumTopics;
+forum::update_forum_topic(ForumTopicPatch) -> ForumTopic;
+forum::delete_forum_topic(ForumTopicDelete) -> Empty;
+forum::create_forum_reply(NewForumReply) -> ForumReply;
+forum::list_forum_replies(ForumReplyQuery) -> ForumReplies;
+forum::update_forum_reply(ForumReplyPatch) -> ForumReply;
+forum::delete_forum_reply(ForumReplyDelete) -> Empty;
+wiki::put_wiki_page(WikiEdit) -> WikiPage;
+wiki::get_wiki_page(WikiKey) -> WikiPage;
+wiki::delete_wiki_page(WikiKey) -> WikiPage;
+wiki::restore_wiki_page(WikiRestore) -> WikiPage;
+wiki::list_wiki_pages(WikiQuery) -> WikiPages;
+wiki::list_wiki_history(WikiHistoryQuery) -> WikiHistory;
+snippets::create_snippet(NewSnippet) -> Snippet;
+snippets::get_snippet(SnippetKey) -> Snippet;
+snippets::update_snippet(SnippetPatch) -> Snippet;
+snippets::delete_snippet(SnippetKey) -> Empty;
+snippets::list_snippets(SnippetQuery) -> Snippets;
+snippets::list_snippet_versions(SnippetHistory) -> Snippets;
+history::import_history(HistoryBatch) -> HistoryResult;
+history::list_history_mappings(HistoryQuery) -> HistoryMappings;
 policy::set_ref_rule(RefRule) -> RefRule;
 policy::list_ref_rules(Repo) -> RefRules;
 keys::add_deploy_key(DeployKey) -> DeployKey;
@@ -59,6 +85,23 @@ keys::set_ssh_key_expiry(DeployKey) -> DeployKey;
 keys::list_key_usage(Empty) -> DeployKeys;
 signatures::verify_signature(CodeQuery) -> SignatureInfo;
 policy::merge_preview(ItemKey) -> Commit;
+projects::create_project(NewProject) -> Project;
+projects::get_project(ProjectKey) -> Project;
+projects::list_projects(ProjectQuery) -> Projects;
+projects::update_project(ProjectPatch) -> Project;
+projects::delete_project(ProjectKey) -> Empty;
+projects::list_project_columns(ProjectKey) -> ProjectColumns;
+projects::create_project_column(NewProjectColumn) -> ProjectColumn;
+projects::update_project_column(ProjectColumnPatch) -> ProjectColumn;
+projects::delete_project_column(ProjectColumnKey) -> Empty;
+iterations::list_project_iterations(ProjectKey) -> ProjectIterations;
+iterations::create_project_iteration(NewProjectIteration) -> ProjectIteration;
+iterations::update_project_iteration(ProjectIterationPatch) -> ProjectIteration;
+iterations::delete_project_iteration(ProjectIterationKey) -> Empty;
+projects::list_project_items(ProjectItemsQuery) -> ProjectItems;
+projects::add_project_item(ProjectItemInput) -> ProjectItem;
+projects::update_project_item(ProjectItemPatch) -> ProjectItem;
+projects::delete_project_item(ProjectItemKey) -> Empty;
 identity::health(Empty) -> HealthInfo;
 identity::activate(Signup) -> Credential;
 identity::invite(Login) -> Credential;
@@ -95,6 +138,11 @@ repos::restore_repository(Repo) -> Repository;
 repos::purge_repository(Repo) -> Empty;
 code::read_code(CodeQuery) -> CodeData;
 discovery::search_code(CodeSearch) -> SearchResults;
+saved::save_search(SavedSearch) -> SavedSearch;
+saved::get_saved_search(SearchKey) -> SavedSearch;
+saved::list_saved_searches(SearchPage) -> SavedSearches;
+saved::run_saved_search(SearchRun) -> SearchResults;
+saved::delete_saved_search(SearchKey) -> Empty;
 discovery::compare_versions(VersionComparisonQuery) -> VersionComparison;
 code::commit_file(FileChange) -> Commit;
 code::commit_files(FileBatch) -> Commit;
