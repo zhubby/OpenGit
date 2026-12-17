@@ -7,7 +7,7 @@
 
 # 部署 OpenGit
 
-开发版使用 `opengit:1.2.0-dev`。本地构建或导入同一版本镜像。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
+开发版使用 `opengit:1.2.0`。本地构建或导入同一版本镜像。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 
 ## 准备镜像
 
@@ -15,7 +15,7 @@
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-docker build -t opengit:1.2.0-dev -f Containerfile .
+docker build -t opengit:1.2.0 -f Containerfile .
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -25,8 +25,8 @@ export PATH="$PWD/bin:$PATH"
 target="$(uname -m)-unknown-linux-gnu"
 cargo build --locked --workspace --release --bins --target "$target"
 sh packaging/bundle.sh "$target"
-tar -xzf "target/opengit-1.2.0-dev-$target.tar.gz"
-cd "opengit-1.2.0-dev-$target"
+tar -xzf "target/opengit-1.2.0-$target.tar.gz"
+cd "opengit-1.2.0-$target"
 ```
 
 下面的命令都在包含 `deploy/` 的目录执行。两种部署各用一套独立证书和激活密钥。请在客户端安装同版本的 og。
@@ -97,7 +97,7 @@ docker compose -f deploy/compose.yaml ps
 
 | 配置 | 默认值 | 用途 |
 |---|---|---|
-| OPENGIT_IMAGE | opengit:1.2.0-dev | 本机镜像名。使用私有仓库时先拉取镜像 |
+| OPENGIT_IMAGE | opengit:1.2.0 | 本机镜像名。使用私有仓库时先拉取镜像 |
 | OPENGIT_VOLUME | data | 应用命名卷。可改为宿主机专用目录的绝对路径 |
 | OPENGIT_SECRETS_DIR | ./secrets | 相对 Compose 文件解析。也可用绝对路径 |
 | OPENGIT_BIND | 127.0.0.1 | 宿主机监听 IP |
@@ -121,7 +121,7 @@ docker compose -f deploy/compose.yaml up -d --wait
 
 ## Helm
 
-使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.2.0-dev`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
+使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.2.0`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
 
 Chart 固定单副本。默认申请 20 GiB 的 ReadWriteOnce 卷。选择支持本地文件锁、硬链接和原子改名的块存储或本地盘。禁止 NFS 和多写共享卷。卷必须可由 UID/GID 65532 写入。StorageClass 不支持 fsGroup 时，先由存储管理员配置权限。
 

@@ -1,11 +1,11 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 1.2.0-dev 使用语义与部署限制。
+[OUTPUT]: 1.2.0 使用语义与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# 1.2.0-dev 接口约定
+# 1.2.0 接口约定
 
 使用 [opengit.v1.OpenGit](../proto/opengit.proto)。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
 

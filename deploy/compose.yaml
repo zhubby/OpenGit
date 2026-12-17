@@ -6,7 +6,7 @@
 name: opengit
 services:
   opengit:
-    image: "${OPENGIT_IMAGE:-opengit:1.2.0-dev}"
+    image: "${OPENGIT_IMAGE:-opengit:1.2.0}"
     pull_policy: never
     restart: unless-stopped
     stop_grace_period: 60s
