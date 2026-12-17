@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait 与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓项目、个人查询、讨论、Wiki、片段与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含密钥轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段与历史导入
 // [POS]: 单次调用统一进入事务执行器，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -77,6 +77,8 @@ snippets::list_snippet_versions(SnippetHistory) -> Snippets;
 history::import_history(HistoryBatch) -> HistoryResult;
 history::list_history_mappings(HistoryQuery) -> HistoryMappings;
 policy::set_ref_rule(RefRule) -> RefRule;
+policy::get_ref_policy(RefTarget) -> RefPolicy;
+keys::rotate_deploy_key(DeployKey) -> DeployKey;
 policy::list_ref_rules(Repo) -> RefRules;
 keys::add_deploy_key(DeployKey) -> DeployKey;
 keys::delete_deploy_key(DeployKey) -> Empty;

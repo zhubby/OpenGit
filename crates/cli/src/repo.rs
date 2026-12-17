@@ -1,5 +1,5 @@
 // [INPUT]: 明确的仓库名或本地 Git origin、已登录主机
-// [OUTPUT]: 仓库信息、授权、所有权转移、协作历史导入、派生与原生或 gRPC 克隆
+// [OUTPUT]: 仓库信息、授权、转移、批量导入导出、镜像预演、派生与原生或 gRPC 克隆
 // [POS]: 从会话构造可信地址，仅同主机 opengit:// 传输继承环境令牌
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -40,7 +40,14 @@ pub(super) enum Action {
         #[arg(long)]
         metadata: bool,
     },
-    /// 执行一次或周期性同步分支、标签和 notes
+    /// 按 JSON 仓库列表导出多个裸仓库，可同时保存协作元数据
+    ExportBatch {
+        manifest: PathBuf,
+        output: PathBuf,
+        #[arg(long)]
+        metadata: bool,
+    },
+    /// 预演、执行一次或周期性同步分支、标签和 notes
     Mirror(mirror::Mirror),
     /// 创建仓库。NAME 可使用 owner/name，默认私有
     Create {
@@ -268,6 +275,13 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
         Action::Import(spec) => return mirror::import(cx, spec).await,
         Action::ImportBatch { manifest } => return mirror::batch(cx, manifest).await,
         Action::Export { output, metadata } => return mirror::export(cx, output, metadata).await,
+        Action::ExportBatch {
+            manifest,
+            output,
+            metadata,
+        } => {
+            return mirror::export_batch(cx, manifest, output, metadata).await;
+        }
         Action::Mirror(spec) => return mirror::run(cx, spec).await,
         Action::Transfer { owner, accept, yes } => {
             ensure!(yes, "转移仓库需要 --yes");

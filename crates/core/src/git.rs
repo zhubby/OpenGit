@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、git2 对象库、导入时的空仓版本和写入意图
-// [OUTPUT]: 引用读取、写入前规则检查、隔离包提交和中断恢复
+// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、隔离包提交和中断恢复
 // [POS]: 协议推送与业务写入在同一授权与审计边界提交
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -95,6 +95,9 @@ pub fn allow_direct_update(r: &Repository, key: &str, old: &str) -> R<()> {
     }
     Ok(())
 }
+pub(crate) fn published_tag(c: &Ctx, r: &Repository, tag: &str) -> R<bool> {
+    c.db.query_row(c.db.dialect("SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND json_extract(body,'$.published')>0)", "SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND (body::jsonb->>'published')::bigint>0)"),params![r.id,tag],|row|row.get(0))
+}
 fn policy(c: &Ctx, r: &Repository, v: &Change, objects: &Bare) -> R<()> {
     reference(&v.key)?;
     ensure!(oid(&v.old) && oid(&v.new), bad("oid"));
@@ -102,8 +105,7 @@ fn policy(c: &Ctx, r: &Repository, v: &Change, objects: &Bare) -> R<()> {
     let rules = r.rules.as_ref().unwrap();
     if let Some(tag) = v.key.strip_prefix("refs/tags/") {
         ensure!(!rules.protect_tags || r.role >= 4, denied());
-        let published:bool=c.db.query_row(c.db.dialect("SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND json_extract(body,'$.published')>0)", "SELECT EXISTS(SELECT 1 FROM releases WHERE repo=? AND tag=? AND (body::jsonb->>'published')::bigint>0)"),params![r.id,tag],|row|row.get(0))?;
-        ensure!(!published, blocked("released tag"));
+        ensure!(!published_tag(c, r, tag)?, blocked("released tag"));
     } else if v.key == format!("refs/heads/{}", r.branch) {
         ensure!(v.new != ZERO, blocked("default branch"));
         if v.old != ZERO {

@@ -5,6 +5,6 @@
 - bundle.sh 汇总 OpenGit 服务、og、Git 适配器、展开的单文件协议、描述符、部署模板和离线使用说明。
 - check-deploy.sh 验证两种模式的 Compose 和 Helm 配置，实测 SQLite 激活、重建与迁移。提供第二个本地 PostgreSQL 镜像参数时同时实测数据库 TLS 和卷配对。
 - smoke.sh 验证无 Git 依赖、平台、三端口非特权启动、og 健康查询、SIGTERM 与停服校验。
-- check-postgres.sh 使用隔离 PostgreSQL 实例验证真实客户端、导入重试、项目迭代、个人查询、讨论、Wiki、片段、历史导入和跨引擎恢复。
+- check-postgres.sh 使用隔离 PostgreSQL 实例验证真实客户端、密钥轮换、镜像和 Webhook、导入重试、项目迭代、个人查询、讨论、Wiki、片段、历史导入和跨引擎恢复。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

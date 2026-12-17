@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
-// [OUTPUT]: 实例统计、审计、账号与仓库管理、私有令牌文件和部署密钥
+// [OUTPUT]: 实例统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
 // [POS]: 依赖服务端鉴权。令牌仅落入新文件，轮换时先持久化再撤销
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -291,6 +291,13 @@ pub(super) enum Deploy {
         #[arg(long, default_value_t = 0)]
         expires: i64,
     },
+    /// 原子替换部署公钥，保留标题、期限和原权限
+    Rotate {
+        id: String,
+        file: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
     /// 撤销仓库部署公钥
     Delete {
         id: String,
@@ -339,6 +346,25 @@ pub(super) async fn deploy(cx: &mut Client, action: Deploy) -> Result<()> {
                     title,
                     writable,
                     expires,
+                    ..Default::default()
+                }
+            );
+            cx.show(&key, format!("{} · {}", key.id, key.fingerprint))
+        }
+        Deploy::Rotate { id, file, yes } => {
+            ensure!(yes, "轮换部署公钥需要 --yes");
+            let public_key = std::fs::read_to_string(file)?;
+            ensure!(
+                public_key.lines().count() == 1 && public_key.starts_with("ssh-ed25519 "),
+                "请指定单行 Ed25519 公钥文件"
+            );
+            let key = rpc!(
+                cx,
+                rotate_deploy_key,
+                DeployKey {
+                    repo,
+                    id,
+                    public_key,
                     ..Default::default()
                 }
             );

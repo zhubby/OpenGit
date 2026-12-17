@@ -1,5 +1,5 @@
 // [INPUT]: 受信 Git 客户端、外部仓库地址、导入清单与 gRPC 服务端能力
-// [OUTPUT]: 私有空仓库导入与重试、分支和标签及 notes 镜像、协作元数据导出
+// [OUTPUT]: 私有空仓库导入与重试、裸仓库和元数据批量导出、镜像预演和同步
 // [POS]: 外部传输仅在客户端执行，使用独立临时裸仓库隔离外部和本机凭证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -7,7 +7,9 @@ use super::{state::State, *};
 use opengit_remote::client::git_command;
 use serde::Deserialize;
 use std::{
+    collections::HashSet,
     fs,
+    os::unix::fs::DirBuilderExt,
     path::Path,
     process::{Command as Git, Stdio},
     time::Duration,
@@ -33,18 +35,22 @@ pub(super) struct Mirror {
     #[arg(value_parser=["pull","push"])]
     direction: String,
     remote: String,
-    #[arg(long)]
-    state: PathBuf,
+    /// 同步状态。预演不会读取或写入该文件
+    #[arg(long, required_unless_present = "dry_run")]
+    state: Option<PathBuf>,
+    /// 仅显示引用变更计划，预演一次，不推送
+    #[arg(long, conflicts_with = "interval")]
+    dry_run: bool,
     /// 每轮完成后等待的秒数。省略时只运行一轮
     #[arg(long,value_parser=clap::value_parser!(u64).range(1..=86400))]
     interval: Option<u64>,
     #[arg(long,default_value_t=2,value_parser=clap::value_parser!(u8).range(0..=10))]
     retries: u8,
     /// 允许覆盖非快进更新
-    #[arg(long, requires = "yes")]
+    #[arg(long)]
     force: bool,
     /// 允许删除源仓库没有的分支、标签和 notes
-    #[arg(long, requires = "yes")]
+    #[arg(long)]
     prune: bool,
     #[arg(long)]
     yes: bool,
@@ -76,7 +82,9 @@ fn external(url: &str) -> Result<Git> {
         }
     };
     let mut cmd = git_command();
-    cmd.env("GIT_ALLOW_PROTOCOL", protocol)
+    // 不把上游服务的诊断和 Git 凭证助手重写的地址传到终端或状态文件。
+    cmd.stderr(Stdio::null())
+        .env("GIT_ALLOW_PROTOCOL", protocol)
         .env_remove("OPENGIT_CONFIG_DIR");
     Ok(cmd)
 }
@@ -121,7 +129,15 @@ fn prepare(cmd: &mut Git) -> &mut Git {
 }
 fn fetch(cmd: &mut Git, dir: &Path, url: &str, branch: &str) -> Result<()> {
     execute(
-        prepare(&mut git_command()).args(["init", "--bare", "--quiet", "--initial-branch", branch]),
+        // 全局模板可含额外引用，不能把本机模板里的分支带入镜像或导出。
+        prepare(&mut git_command()).args([
+            "init",
+            "--bare",
+            "--quiet",
+            "--template=",
+            "--initial-branch",
+            branch,
+        ]),
         dir,
         "init",
     )?;
@@ -132,30 +148,6 @@ fn fetch(cmd: &mut Git, dir: &Path, url: &str, branch: &str) -> Result<()> {
         dir,
         "fetch",
     )
-}
-
-enum Push<'a> {
-    Import { version: i64 },
-    Mirror(&'a Mirror),
-}
-
-fn push(cmd: &mut Git, dir: &Path, url: &str, mode: Push<'_>) -> Result<()> {
-    let cmd = prepare(cmd).args(["push", "--atomic"]);
-    match mode {
-        Push::Import { version } => {
-            cmd.arg("--push-option")
-                .arg(format!("opengit.import-empty={version}"));
-        }
-        Push::Mirror(spec) => {
-            if spec.force {
-                cmd.arg("--force");
-            }
-            if spec.prune {
-                cmd.arg("--prune");
-            }
-        }
-    }
-    execute(cmd.args(["--", url]).args(REFS), dir, "push")
 }
 
 fn local(cx: &Client, repo: &Repository) -> String {
@@ -259,11 +251,14 @@ async fn import_one(cx: &mut Client, entry: Import) -> Result<Repository> {
             }
         )
     };
-    push(
-        &mut repo::adapter(cx)?,
+    execute(
+        prepare(&mut repo::adapter(cx)?)
+            .args(["push", "--atomic", "--push-option"])
+            .arg(format!("opengit.import-empty={}", r.version))
+            .args(["--", &local(cx, &r)])
+            .args(REFS),
         temp.path(),
-        &local(cx, &r),
-        Push::Import { version: r.version },
+        "push",
     )
     .with_context(|| {
         format!(
@@ -309,7 +304,10 @@ pub(super) async fn export(cx: &mut Client, output: PathBuf, metadata: bool) -> 
         return code::download(cx, stream, output).await;
     }
     let r = cx.repository(repo).await?;
-    ensure!(!output.try_exists()?, "目标目录已存在");
+    ensure!(
+        !output.try_exists()? && !output.is_symlink(),
+        "目标目录已存在"
+    );
     let parent = output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -325,6 +323,99 @@ pub(super) async fn export(cx: &mut Client, output: PathBuf, metadata: bool) -> 
     cx.show(&json!({"path":output}), output.display())
 }
 
+async fn export_one(
+    cx: &mut Client,
+    name: &str,
+    output: &Path,
+    metadata: bool,
+    seen: &mut HashSet<String>,
+) -> Result<serde_json::Value> {
+    let r = cx.repository(name.to_owned()).await?;
+    // 绝不把清单中的名字或远端路径直接拼入文件名，重命名后仍沿用同一标识。
+    ensure!(
+        r.id.len() == 32 && r.id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "服务端返回无效仓库 ID"
+    );
+    ensure!(seen.insert(r.id.to_ascii_lowercase()), "清单内仓库重复");
+    let dest = output.join(&r.id);
+    let temp = tempfile::tempdir_in(output)?;
+    let bare = temp.path().join("repo.git");
+    fs::create_dir(&bare)?;
+    fetch(&mut repo::adapter(cx)?, &bare, &local(cx, &r), &r.branch)?;
+    if metadata {
+        let mut stream = rpc!(cx, export, Repo { repo: r.id.clone() });
+        let mut file = fs::File::create_new(temp.path().join("metadata.jsonl"))?;
+        while let Some(chunk) = stream.message().await? {
+            file.write_all(&chunk.data)?;
+        }
+        file.sync_all()?;
+    }
+    fs::rename(temp.path(), &dest)?;
+    Ok(json!({"name":name, "repo":format!("{}/{}",r.owner,r.name), "id":r.id, "path":dest}))
+}
+
+pub(super) async fn export_batch(
+    cx: &mut Client,
+    manifest: PathBuf,
+    output: PathBuf,
+    metadata: bool,
+) -> Result<()> {
+    let names: Vec<String> = serde_json::from_reader(fs::File::open(manifest)?)?;
+    ensure!(!names.is_empty(), "导出清单为空");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&output)
+        .context("无法新建导出目录，请确保目标不存在且父目录可写")?;
+    let mut seen = HashSet::new();
+    let mut results = Vec::new();
+    let mut failures = 0;
+    for name in names {
+        match export_one(cx, &name, &output, metadata, &mut seen).await {
+            Ok(result) => results.push(result),
+            Err(e) => {
+                failures += 1;
+                results.push(json!({"name":name,"error":e.to_string()}));
+            }
+        }
+    }
+    let mut report = fs::File::create_new(output.join("results.json"))?;
+    serde_json::to_writer_pretty(&mut report, &results)?;
+    report.sync_all()?;
+    cx.show(&results, serde_json::to_string_pretty(&results)?)?;
+    ensure!(failures == 0, "{failures} 个仓库导出失败");
+    Ok(())
+}
+
+fn preview(cx: &Client, cmd: &mut Git, dir: &Path) -> Result<()> {
+    let result = sandbox(cmd, dir).output().context("无法预演 Git 推送")?;
+    let mut plan = Vec::new();
+    // Git porcelain 中的目标地址、服务端提示及诊断不属于计划。只消费逐引用状态列。
+    let stdout = std::str::from_utf8(&result.stdout).context("预演含非 UTF-8 引用")?;
+    for line in stdout.lines() {
+        let Some((flag, fields)) = line.split_once('\t') else {
+            continue;
+        };
+        let action = match flag {
+            "*" => "create",
+            "-" => "delete",
+            " " => "fast-forward",
+            "+" => "force",
+            "!" => "rejected",
+            "=" => "unchanged",
+            _ => continue,
+        };
+        let Some((_, name)) = fields.split('\t').next().and_then(|v| v.split_once(':')) else {
+            bail!("无法解析 Git 预演结果");
+        };
+        ensure!(name.starts_with("refs/"), "无效目标引用");
+        plan.push(json!({"ref":name, "action":action}));
+    }
+    let report = json!({"dry_run":true,"success":result.status.success(),"refs":plan});
+    cx.show(&report, serde_json::to_string_pretty(&report)?)?;
+    ensure!(result.status.success(), "Git push 预演失败");
+    Ok(())
+}
+
 fn sync(cx: &Client, r: &Repository, spec: &Mirror) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let mut adapter = repo::adapter(cx)?;
@@ -336,13 +427,34 @@ fn sync(cx: &Client, r: &Repository, spec: &Mirror) -> Result<()> {
         (&mut adapter, &local, &mut remote, &spec.remote)
     };
     fetch(src, temp.path(), from, &r.branch)?;
-    push(dst, temp.path(), to, Push::Mirror(spec))
+    let push = prepare(dst).args(["push", "--atomic"]);
+    if spec.force {
+        push.arg("--force");
+    }
+    if spec.prune {
+        push.arg("--prune");
+    }
+    if spec.dry_run {
+        push.args(["--dry-run", "--porcelain"]);
+    }
+    push.args(["--", to]).args(REFS);
+    if spec.dry_run {
+        return preview(cx, push, temp.path());
+    }
+    execute(push, temp.path(), "push")
 }
 pub(super) async fn run(cx: &mut Client, spec: Mirror) -> Result<()> {
+    ensure!(
+        spec.dry_run || spec.yes || !(spec.force || spec.prune),
+        "覆盖或删除引用需要 --yes"
+    );
     external(&spec.remote)?;
     let repo = cx.repository(cx.repo(None)?).await?;
+    if spec.dry_run {
+        return sync(cx, &repo, &spec);
+    }
     let mut state = State::open(
-        spec.state.clone(),
+        spec.state.clone().context("镜像同步需要 --state")?,
         &[
             "mirror",
             &cx.session.server.host,

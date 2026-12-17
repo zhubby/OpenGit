@@ -1,5 +1,5 @@
 // [INPUT]: 仓库引用、提交、代码路径和引用规则
-// [OUTPUT]: 代码内容、差异、引用变更、签名结果与原子文件提交
+// [OUTPUT]: 代码内容、差异、引用变更、生效保护策略、签名结果与原子文件提交
 // [POS]: 写分支时发送预期提交，避免覆盖并发变更
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -37,6 +37,8 @@ pub(super) enum Branch {
     Restore { name: String, oid: String },
     /// 列出所有引用保护规则
     Rules,
+    /// 查看分支或标签的生效规则和当前身份的名单权限
+    Policy { name: String },
     /// 设置或替换一条保护规则，需提供完整引用匹配式
     Protect {
         pattern: String,
@@ -101,6 +103,15 @@ pub(super) async fn branch(cx: &mut Client, action: Branch) -> Result<()> {
             return cx.list(&branches, "分支\t提交", |(name, id)| {
                 format!("{name}\t{id}")
             });
+        }
+        Branch::Policy { name } => {
+            let name = if name.starts_with("refs/") {
+                name
+            } else {
+                format!("refs/heads/{name}")
+            };
+            let policy = rpc!(cx, get_ref_policy, RefTarget { repo, name });
+            return cx.show(&policy, serde_json::to_string_pretty(&policy)?);
         }
         Branch::Rules => {
             let rules = rpc!(cx, list_ref_rules, Repo { repo });

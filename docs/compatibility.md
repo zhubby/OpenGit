@@ -26,6 +26,10 @@
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
+## 1.4.0 接口扩展
+
+新增 `GetRefPolicy` 与 `RotateDeployKey`，见[仓库保护](policy.md)。客户端[镜像和批量导出](mirrors.md)使用现有 Git 和导出接口。[Webhook](webhooks.md) 沿用事件流和分页接口。无过滤任务可继续使用原状态文件，修改过滤条件需另选状态文件。
+
 ## 1.3.0 接口扩展
 
 - [项目和迭代](projects.md)与[个人保存查询](discovery.md#保存和重跑查询)要求完整个人令牌。服务账号、限定仓库、限定操作或角色上限低于 5 的令牌均不能访问。普通 SearchCode 仍支持带有 code:read 权限的受限令牌。

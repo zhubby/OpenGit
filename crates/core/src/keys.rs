@@ -1,11 +1,11 @@
 // [INPUT]: 个人令牌、仓库授权和 OpenSSH 公钥
-// [OUTPUT]: 个人与部署公钥的登记、过期、列举和撤销
+// [OUTPUT]: 个人与部署公钥的登记、过期、原子轮换、列举和撤销
 // [POS]: 账号持有个人密钥，仓库管理员限定部署密钥的范围
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::{
     Ctx, DeployKey, DeployKeys, Empty, Key, NewSshKey, R, Repo, SshKey, SshKeys, absent, bad,
-    ensure, id, list, now, params,
+    denied, ensure, id, list, now, params,
 };
 use ssh_key::{Algorithm, HashAlg, PublicKey};
 
@@ -131,6 +131,35 @@ pub(crate) fn set_ssh_key_expiry(c: &Ctx, x: DeployKey) -> R<DeployKey> {
         .into_iter()
         .find(|k| k.id == x.id)
         .ok_or_else(absent)
+}
+// 先登记替换密钥再撤销旧密钥。两步和审计共用一个事务，失败时旧密钥仍可用。
+pub(crate) fn rotate_deploy_key(c: &Ctx, x: DeployKey) -> R<DeployKey> {
+    let repo = c.repo(&x.repo, 5)?.id;
+    let prior = keys(c, &repo)?
+        .keys
+        .into_iter()
+        .find(|k| k.id == x.id)
+        .ok_or_else(absent)?;
+    // SSH 以登记人身份检查分支白名单，轮换不能改变执行身份。
+    let owner: String = c.db.query_row(
+        "SELECT login FROM ssh_keys WHERE id=?",
+        [&prior.id],
+        |row| row.get(0),
+    )?;
+    ensure!(owner == c.user, denied());
+    let next = register(
+        c,
+        DeployKey {
+            repo,
+            title: prior.title.clone(),
+            writable: prior.writable,
+            expires: prior.expires,
+            public_key: x.public_key,
+            ..Default::default()
+        },
+    )?;
+    delete_deploy_key(c, prior)?;
+    Ok(next)
 }
 pub(crate) fn delete_deploy_key(c: &Ctx, x: DeployKey) -> R<Empty> {
     let repo = c.repo(&x.repo, 5)?.id;

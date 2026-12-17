@@ -26,9 +26,9 @@
 - export.rs 按仓库分批导出协作元数据、讨论、Wiki、共享片段与导入映射。
 - maintenance.rs 在实例锁内通过可移植快照备份，执行校验、回收、恢复和凭证重置。
 - rpc.rs 绑定 gRPC 接口与领域方法。
-- keys.rs 管理用户和部署 SSH 公钥、使用记录、有效期与撤销。
+- keys.rs 管理用户和部署 SSH 公钥、使用记录、有效期、部署密钥轮换与撤销。
 - policy.sql 新建引用规则与 SSH 访问策略，保留已有用户公钥。
-- policy.rs 统一检查分支与标签规则、团队名单、CI 预览和受信检查。
+- policy.rs 汇总生效策略，统一检查分支与标签规则、团队名单、CI 预览和受信检查。
 - owners.rs 从 MR 目标分支解析 CODEOWNERS，按变更路径复核批准人。
 - signatures.rs 校验提交与附注标签中的 SSH 签名和当前密钥权限。
 - projects.sql、projects.rs 定义跨仓项目、看板列和 Issue/MR 卡片，按项目和仓库双重授权。

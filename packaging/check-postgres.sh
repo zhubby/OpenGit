@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的托管、检索、项目和超大卡片、知识协作与历史导入回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作与历史导入回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -25,6 +25,8 @@ for case_name in history::collaboration_restore from_sqlite:history::collaborati
     projects::oversized_card_remains_editable projects::first_custom_column_has_a_fresh_id \
     projects::board_visibility_and_restore from_sqlite:projects::board_visibility_and_restore to_sqlite:projects::board_visibility_and_restore \
     discovery::saved_search_permissions_and_versions discovery::visibility_and_cache \
+    mirrors::mirror_preview_and_batch_export hooks::filtered_delivery_and_replay \
+    client::native_clone_and_key_revocation client::token_admin_and_changes \
     client::mirror_export_and_import client::saved_search_round_trip client::project_first_column_and_mr \
     team_release_restore from_sqlite:team_release_restore to_sqlite:team_release_restore actual_git \
     failures::stream_and_snapshot failures::privileges_and_lifecycle \

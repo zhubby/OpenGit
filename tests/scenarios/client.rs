@@ -1,5 +1,5 @@
 // [INPUT]: 隔离的服务、og、Git 客户端及回环 Webhook 接收器
-// [OUTPUT]: 凭证、仓库导入与并发重试、双向镜像、项目迭代、个人搜索、分支和投递游标的回归
+// [OUTPUT]: 密钥轮换、叠加规则、仓库导入与并发重试、双向镜像、项目迭代、个人搜索、分支和投递游标的回归
 // [POS]: 不依赖用户 Git 配置，不向外部系统发送数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -99,6 +99,9 @@ async fn native_clone_and_key_revocation() {
             .success()
     );
     let key = og.run(&["deploy-key", "add", "client.pub", "-t", "reader"]);
+    let old = key["id"].as_str().unwrap();
+    og.reject(&["deploy-key", "rotate", old, "client.pub", "--yes"]);
+    assert_eq!(og.run(&["deploy-key", "list"])[0]["id"], old);
     let port = endpoints[1].rsplit_once(':').unwrap().1;
     og.run(&[
         "repo",
@@ -117,7 +120,47 @@ async fn native_clone_and_key_revocation() {
             .unwrap()
             > 0
     );
-    og.run(&["deploy-key", "delete", key["id"].as_str().unwrap(), "--yes"]);
+    assert!(
+        Command::new("ssh-keygen")
+            .current_dir(root)
+            .args(["-q", "-t", "ed25519", "-N", "", "-f", "next"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let replacement = og.run(&["deploy-key", "rotate", old, "next.pub", "--yes"]);
+    assert_ne!(replacement["id"], old);
+    assert_eq!(replacement["writable"], false);
+    assert_eq!(replacement["title"], "reader");
+    assert_eq!(og.run(&["deploy-key", "list"]).as_array().unwrap().len(), 1);
+    og.reject(&[
+        "repo",
+        "clone",
+        "alice/demo",
+        "old-key",
+        "--protocol",
+        "ssh",
+        "--port",
+        port,
+    ]);
+    fs::rename(root.join("next"), root.join("client")).unwrap();
+    fs::rename(root.join("next.pub"), root.join("client.pub")).unwrap();
+    og.run(&[
+        "repo",
+        "clone",
+        "alice/demo",
+        "new-key",
+        "--protocol",
+        "ssh",
+        "--port",
+        port,
+    ]);
+    og.run(&[
+        "deploy-key",
+        "delete",
+        replacement["id"].as_str().unwrap(),
+        "--yes",
+    ]);
     og.reject(&[
         "repo",
         "clone",
@@ -217,6 +260,24 @@ async fn token_admin_and_changes() {
             .contains("two")
     );
     og.run(&["branch", "protect", "refs/heads/topic", "--deny-delete"]);
+    og.run(&[
+        "branch",
+        "protect",
+        "refs/heads/t*",
+        "--approvals",
+        "2",
+        "--push-allow",
+        "bob",
+    ]);
+    let active = og.run(&["branch", "policy", "topic"]);
+    assert_eq!(active["matching"].as_array().unwrap().len(), 2);
+    assert_eq!(active["push_access"], false);
+    assert_eq!(active["approvals"], 2);
+    assert_eq!(active["require_mr"], true);
+    assert_eq!(active["deny_delete"], true);
+    og.reject(&["branch", "policy", "refs/opengit/mr/1"]);
+    assert_eq!(og.run(&["branch", "policy", "main"])["deny_force"], true);
+    og.run(&["branch", "unprotect", "refs/heads/t*", "--yes"]);
     let deletion = ["branch", "delete", "topic", "--expected", head, "--yes"];
     og.reject(&deletion);
     og.run(&["branch", "unprotect", "refs/heads/topic", "--yes"]);

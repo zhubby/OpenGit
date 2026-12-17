@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 单机安装、激活、项目管理、知识协作和历史导入入口。
+[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook 和协作入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,15 +10,19 @@
 Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
 
-## 1.3.0 新功能
+## 1.4.0 新功能
+
+使用 [镜像预演与批量导出](docs/mirrors.md) 核对引用变更，按清单导出 Git 与协作元数据。管理员可以[轮换部署密钥、查询生效规则](docs/policy.md)，集成方可以[筛选和重投 Webhook](docs/webhooks.md)。
+
+### 1.3.0 回顾
 
 本版新增[跨仓项目与迭代](docs/projects.md)、[代码索引和个人保存查询](docs/discovery.md)，以及首次 Git 推送失败后的 [导入重试](docs/cli.md#批量导入导出和镜像)。仓库成员可以使用[讨论区](docs/forum.md)、[Wiki](docs/wiki.md)和[代码片段](docs/snippets.md)。管理员可从 GitHub 离线数据或 JSONL [导入协作历史](docs/history.md)。
 
-[下载 OpenGit 1.3.0](https://github.com/zhubby/OpenGit/releases/tag/v1.3.0)，配套使用同版本服务和客户端。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。
+[下载 OpenGit 1.4.0](https://github.com/zhubby/OpenGit/releases/tag/v1.4.0)，配套使用同版本服务和客户端。1.4 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。
 
 ## 部署
 
-使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均支持两种存储模式并启用 TLS。多架构镜像为 `ghcr.io/zhubby/opengit:1.3.0`，支持 Linux AMD64 和 ARM64。
+使用[部署指南](docs/deploy.md)启动 [Docker Compose](deploy/compose.yaml) 或 [Helm Chart](deploy/helm/opengit/Chart.yaml)。两者均支持两种存储模式并启用 TLS。多架构镜像为 `ghcr.io/zhubby/opengit:1.4.0`，支持 Linux AMD64 和 ARM64。
 
 | 部署方式 | 元数据 | 应用数据 |
 |---|---|---|

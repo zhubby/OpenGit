@@ -20,4 +20,7 @@
 - snippets.rs 覆盖多文件片段、范围隔离、版本和归档。
 - history.rs 覆盖离线导入来源与父项校验、断点重试、冲突回滚、作者和编号隔离，并复查新模块跨库恢复。
 
+- hooks.rs 验证签名投递、过滤、重投、恢复和状态绑定。
+- mirrors.rs 验证预演、批量导出、模板隔离和部分失败。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

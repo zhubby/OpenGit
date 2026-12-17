@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 组织策略、RefRule、SSH 公钥、CODEOWNERS 和合并预览接口
-[OUTPUT]: 分支与标签保护、部署授权、签名验证和持续集成接入步骤
+[OUTPUT]: 生效规则、部署授权和轮换、签名验证和持续集成接入步骤
 [POS]: 供仓库管理员、评审人和自动化任务维护者使用
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,6 +8,12 @@
 # 仓库保护和合并检查
 
 [管理接口](../proto/opengit.proto)在 PostgreSQL 和 SQLite 上使用同一套规则。仓库管理员调用 `SetRefRule`，同一仓库内按完整 `pattern` 新建或替换。传入 `remove=true` 删除这一条。仓库读者用 `ListRefRules` 查看所有规则。
+
+## 查询生效规则与轮换密钥
+
+`og branch policy main -R acme/demo --json` 或 `og branch policy refs/tags/v1 -R acme/demo` 调用 `GetRefPolicy`。结果同时列出命中规则和合并后的要求。审批数取最大值，检查取并集，各名单须同时满足。`push_access` 和 `merge_access` 只表示角色、归档状态与名单是否允许操作。强推、删除、已有分支的 MR 要求、已发布标签锁定、提交签名及检查仍单独校验。
+
+原登记人仍具备仓库管理权限时可用 `og deploy-key rotate KEY_ID next.pub -R acme/demo --yes`。仅提供新 Ed25519 公钥。服务沿用登记人、名称、读写权限与到期时间，生成新 ID 并撤销旧 ID。重复公钥、过期密钥或轮换失败不会撤销旧记录。其他管理员可撤销后另行登记，按新登记人重新核对分支名单。
 
 ## 组织默认权限与团队继承
 

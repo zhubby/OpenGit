@@ -1,5 +1,5 @@
 // [INPUT]: 真实 Git、临时 Ed25519 个人及部署密钥和两个账号
-// [OUTPUT]: 组织与团队授权、保护规则、签名、CODEOWNERS 与合并检查的端到端回归
+// [OUTPUT]: 组织与团队授权、部署密钥轮换身份、保护规则、签名、CODEOWNERS 与合并检查的端到端回归
 // [POS]: 共享真实服务进程和回环 SSH、HTTP、gRPC 访问
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -47,6 +47,30 @@ async fn deploy_key_is_scoped_and_revoked() {
         ..Default::default()
     };
     let read = call!(c, &a, add_deploy_key, key.clone());
+    let b = invite(&mut c, &a).await;
+    call!(
+        c,
+        &a,
+        set_collaborator,
+        Grant {
+            repo: repo.repo.clone(),
+            role: 5,
+            login: "bob".into(),
+            ..Default::default()
+        }
+    );
+    let replacement = tempfile::tempdir().unwrap();
+    let rotated = DeployKey {
+        public_key: keypair(replacement.path()),
+        ..read.clone()
+    };
+    assert_eq!(
+        c.rotate_deploy_key(req(&b, rotated))
+            .await
+            .err()
+            .map(|e| e.code()),
+        Some(Code::PermissionDenied)
+    );
     assert!(call!(c, &a, list_key_usage, Empty {}).keys.is_empty());
     native_git(root, "", &["ls-remote", &other], false);
     native_git(root, "", &["clone", &ssh, "src"], true);

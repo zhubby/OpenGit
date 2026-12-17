@@ -1,4 +1,4 @@
-// [INPUT]: Git 原生字节流、协作资源、Issue 指派与关联
+// [INPUT]: Git 原生字节流、生效引用策略、部署密钥轮换和协作资源、Issue 指派与关联
 // [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、历史导入及发布来源接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -148,6 +148,8 @@ service OpenGit {
   rpc Subscribe(EventQuery) returns (stream Event);
   rpc Export(Repo) returns (stream Chunk);
   rpc SetRefRule(RefRule) returns (RefRule);
+  rpc GetRefPolicy(RefTarget) returns (RefPolicy);
+  rpc RotateDeployKey(DeployKey) returns (DeployKey);
   rpc ListRefRules(Repo) returns (RefRules);
   rpc AddDeployKey(DeployKey) returns (DeployKey);
   rpc DeleteDeployKey(DeployKey) returns (Empty);
@@ -619,6 +621,27 @@ message RefRule {
   bool remove = 15;
 }
 message RefRules { repeated RefRule rules = 1; }
+message RefTarget { string repo = 1; string name = 2; }
+// 生效策略快照，不预测新提交的签名、血缘或 CI 结果。
+message RefPolicy {
+  string name = 1;
+  repeated RefRule matching = 2;
+  bool default_branch = 3;
+  bool require_mr = 4;
+  bool deny_force = 5;
+  bool deny_delete = 6;
+  bool signed = 7;
+  bool codeowners = 8;
+  bool resolve_threads = 9;
+  bool up_to_date = 10;
+  int64 approvals = 11;
+  repeated string checks = 12;
+  repeated string merge_checks = 13;
+  // 角色和名单判定。直接更新仍须满足 require_mr、签名和发布标签锁定等条件。
+  bool push_access = 14;
+  bool merge_access = 15;
+  bool published_tag = 16;
+}
 // expires 为 Unix 秒，零表示长期有效。部署密钥默认只读。
 message DeployKey {
   string repo = 1;

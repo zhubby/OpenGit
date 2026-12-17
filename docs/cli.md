@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、评审、发布、镜像、外部通知和管理示例。
+[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、评审、发布、镜像预演、部署密钥轮换、外部通知和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -239,6 +239,8 @@ og auth token rotate "$TOKEN_ID" --yes -o /secure/build.next
 og auth token revoke "$OLD_ID" --yes
 og deploy-key add /secure/build.pub -R acme/demo -t builder
 og deploy-key list -R acme/demo
+og deploy-key rotate "$KEY_ID" /secure/next.pub -R acme/demo --yes
+# 单独撤销时使用要撤销的当前 ID
 og deploy-key delete "$KEY_ID" -R acme/demo --yes
 og ssh-key usage
 og ssh-key expire "$PERSONAL_KEY_ID" 0
@@ -262,7 +264,9 @@ og repo mirror push ssh://git@git.example.org/acme/lib.git -R acme/lib --state p
 og task-status pull.json
 ```
 
-使用 1.3.0 版 `og` 导入或批量导入前，先升级服务端至 1.3.0 或更高版本。客户端若检测到服务端缺少空仓保护，会在拉取上游和建仓前退出。导入默认新建私有仓库，自动读取上游默认分支，也可显式指定 `--branch trunk`。示例清单使用独立仓库名。
+[镜像与导出指南](mirrors.md)包含双向预演、批量导出与部分失败处理。
+
+使用 1.3.0 版及后续版本的 `og` 导入或批量导入前，先升级服务端至 1.3.0 或更高版本。客户端若检测到服务端缺少空仓保护，会在拉取上游和建仓前退出。导入默认新建私有仓库，自动读取上游默认分支，也可显式指定 `--branch trunk`。示例清单使用独立仓库名。
 
 ```json
 [
@@ -302,9 +306,9 @@ og email --smtp smtp.example.org --from og@example.org --to team@example.org --u
 og task-status hook.json --json
 ```
 
-Webhook 以 POST 发送原始事件 JSON。`X-OpenGit-Event` 为事件类型，`X-OpenGit-Delivery` 为 `epoch-id`，`X-Hub-Signature-256` 为 `sha256=` 加原始请求体的 HMAC-SHA256 小写十六进制签名。密钥文件至少 16 字节，去掉末尾换行。接收端应使用常量时间比较验证签名并按投递 ID 去重。仅接受 2xx，不跟随跳转，仅回环 IP 可用明文 HTTP。邮件使用隐式 TLS，默认端口 465。两种任务都可用 `--delivery-ca` 指定目标私有 CA。
+指定一个或多个 `--event` 可筛选事件类型，`--replay` 按编号重投，详见 [Webhook 指南](webhooks.md)。Webhook 以 POST 发送原始事件 JSON。`X-OpenGit-Event` 为事件类型，`X-OpenGit-Delivery` 为 `epoch-id`，`X-Hub-Signature-256` 为 `sha256=` 加原始请求体的 HMAC-SHA256 小写十六进制签名。密钥文件至少 16 字节，去掉末尾换行。接收端应使用常量时间比较验证签名并按投递 ID 去重。仅接受 2xx，不跟随跳转，仅回环 IP 可用明文 HTTP。邮件使用隐式 TLS，默认端口 465。两种任务都可用 `--delivery-ca` 指定目标私有 CA。
 
-首次从仓库可读历史开始投递，成功后才推进游标。`--once` 等待并投递一条事件后退出。默认失败后指数退避重试三次，超过 `--retries` 或订阅断开时退出，重启原命令可续读。实例恢复导致 epoch 变化时，先核对接收方记录再使用新的状态文件重放。通知和镜像均保留最近 100 条尝试记录。状态文件绑定登录主机、仓库 ID 与任务目标，只允许单个写入进程。请保存在安全的可写目录内。
+首次从仓库可读历史开始投递，成功或过滤跳过后推进游标。`--once` 等待并投递一条事件后退出。默认失败后指数退避重试三次，超过 `--retries` 或订阅断开时退出，重启原命令可续读。实例恢复导致 epoch 变化时，先核对接收方记录再使用新的状态文件重放。通知和镜像均保留最近 100 条尝试记录。状态文件绑定登录主机、仓库 ID 与任务目标，只允许单个写入进程。请保存在安全的可写目录内。
 
 ## 直接调用 gRPC
 

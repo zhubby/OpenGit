@@ -1,5 +1,5 @@
 // [INPUT]: 客户端服务地址、仓库 ID、任务目标和本地状态文件
-// [OUTPUT]: 绑定目标的事件游标、最近尝试记录及镜像同步结果
+// [OUTPUT]: 绑定目标和过滤条件的事件游标、投递与重投记录及镜像同步结果
 // [POS]: 同一状态文件仅允许一个写者，先写临时文件再原子替换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -30,6 +30,22 @@ struct Attempt {
     attempt: u8,
     success: bool,
     detail: String,
+    #[serde(default)]
+    replay: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Delivery<'a> {
+    Live(&'a Event),
+    Replay(&'a Event),
+}
+
+impl<'a> Delivery<'a> {
+    pub(super) fn event(self) -> &'a Event {
+        match self {
+            Self::Live(event) | Self::Replay(event) => event,
+        }
+    }
 }
 
 pub(super) struct State {
@@ -55,7 +71,7 @@ impl State {
             let prior: Progress = serde_json::from_reader(File::open(&path)?)?;
             ensure!(
                 prior.binding == fingerprint,
-                "任务主机、仓库或目标已变化，请另选状态文件"
+                "任务主机、仓库、目标或事件过滤条件已变化，请另选状态文件"
             );
             prior
         } else {
@@ -86,16 +102,22 @@ impl State {
         file.persist(&self.path)?;
         Ok(())
     }
+    pub(super) fn skip(&mut self, event: &Event) -> Result<()> {
+        self.progress.epoch.clone_from(&event.epoch);
+        self.progress.after = event.id;
+        self.persist()
+    }
     pub(super) fn record(
         &mut self,
         cx: &Client,
-        event: Option<&Event>,
+        delivery: Option<Delivery<'_>>,
         attempt: u8,
         result: &Result<()>,
     ) -> Result<()> {
         let entry = Attempt {
             time: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
-            event: event.map_or(0, |e| e.id),
+            event: delivery.map_or(0, |d| d.event().id),
+            replay: matches!(delivery, Some(Delivery::Replay(_))),
             attempt,
             success: result.is_ok(),
             detail: result
@@ -104,18 +126,20 @@ impl State {
                 .map(ToString::to_string)
                 .unwrap_or_default(),
         };
-        if let Some(event) = event
-            && entry.success
-        {
-            self.progress.after = event.id;
+        if let Some(Delivery::Live(event)) = delivery {
+            // 即使第一条失败也记录代次，避免实例恢复后把原来的事件 ID 误认为新事件。
             self.progress.epoch.clone_from(&event.epoch);
+            if entry.success {
+                self.progress.after = event.id;
+            }
         }
         if self.progress.history.len() >= 100 {
             self.progress.history.pop_front();
         }
         let message = format!(
-            "{} · #{} · 第 {} 次 · {}",
+            "{} · {}#{} · 第 {} 次 · {}",
             entry.time,
+            if entry.replay { "重投 " } else { "" },
             entry.event,
             entry.attempt,
             if entry.success {

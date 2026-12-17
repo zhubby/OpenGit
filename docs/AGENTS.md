@@ -22,4 +22,7 @@
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 
+- [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
+- [webhooks.md](webhooks.md) 说明事件过滤、签名与单条重投。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

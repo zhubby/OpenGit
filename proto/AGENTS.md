@@ -1,7 +1,7 @@
 # proto/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- opengit.proto 定义 opengit.v1 的管理接口、组织权限、Issue 指派与关联、跨仓项目、看板与迭代、代码检索与个人查询、导入保护能力、发布来源、引用保护、合并预览、SSH 密钥和可选 Git 双向流。
+- opengit.proto 定义 opengit.v1 的管理接口、组织权限、Issue 指派与关联、跨仓项目、看板与迭代、代码检索与个人查询、导入保护能力、发布来源、生效引用策略、合并预览、SSH 密钥轮换和可选 Git 双向流。
 
 - discovery.proto 定义代码检索、个人保存查询和版本比较消息。
 - forum.proto 定义讨论分类、主题、回复与采纳答案消息。

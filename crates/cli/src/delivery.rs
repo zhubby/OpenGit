@@ -1,9 +1,12 @@
-// [INPUT]: 仓库 Subscribe 事件、独立的通知密钥和目标地址
-// [OUTPUT]: 有签名的 Webhook 或 TLS 邮件、可续读的本地投递记录
-// [POS]: 在受信客户端顺序发送，成功后才更新游标。服务进程不连接外部目标
+// [INPUT]: 仓库订阅或指定历史事件、精确事件类型、独立通知密钥和目标地址
+// [OUTPUT]: 有签名的 Webhook 或 TLS 邮件、可续读的本地投递及单条重投记录
+// [POS]: 受信客户端推进成功或过滤掉的事件游标，重投保留原游标。服务进程不连接外部目标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use super::{state::State, *};
+use super::{
+    state::{Delivery, State},
+    *,
+};
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::Mailbox,
@@ -39,6 +42,12 @@ pub(super) struct Webhook {
     /// HMAC 密钥文件（至少 16 字节）
     #[arg(long)]
     secret_file: PathBuf,
+    /// 只投递指定的事件类型（精确匹配，可重复）
+    #[arg(long, value_name = "ACTION")]
+    event: Vec<String>,
+    /// 在原任务的代次内重投指定事件，保留原订阅游标
+    #[arg(long, value_name = "ID", value_parser = clap::value_parser!(i64).range(1..))]
+    replay: Option<i64>,
     #[command(flatten)]
     options: Options,
 }
@@ -131,7 +140,18 @@ impl Target for Hook {
     }
 }
 
-pub(super) async fn webhook(cx: &mut Client, args: Webhook) -> Result<()> {
+pub(super) async fn webhook(cx: &mut Client, mut args: Webhook) -> Result<()> {
+    for action in &args.event {
+        ensure!(
+            (1..=128).contains(&action.len())
+                && action
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')),
+            "请提供完整的事件类型，如 issue.created"
+        );
+    }
+    args.event.sort_unstable();
+    args.event.dedup();
     let url = endpoint(&args.url)?;
     let secret = secret(&args.secret_file)?;
     ensure!(secret.len() >= 16, "HMAC 密钥至少 16 字节");
@@ -148,7 +168,15 @@ pub(super) async fn webhook(cx: &mut Client, args: Webhook) -> Result<()> {
         key: hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()),
         url,
     };
-    deliver(cx, args.options, target.url.as_str(), &target).await
+    deliver(
+        cx,
+        args.options,
+        target.url.as_str(),
+        &target,
+        &args.event,
+        args.replay,
+    )
+    .await
 }
 
 struct Mail {
@@ -193,7 +221,27 @@ pub(super) async fn email(cx: &mut Client, args: Email) -> Result<()> {
         to: args.to.parse()?,
     };
     let target = serde_json::to_string(&(args.smtp, args.port, args.from, args.to))?;
-    deliver(cx, args.options, &target, &mail).await
+    deliver(cx, args.options, &target, &mail, &[], None).await
+}
+
+async fn send(
+    cx: &Client,
+    state: &mut State,
+    target: &impl Target,
+    delivery: Delivery<'_>,
+    retries: u8,
+) -> Result<()> {
+    for retry in 0..=retries {
+        if retry > 0 {
+            state::backoff(retry - 1).await;
+        }
+        let result = target.send(delivery.event()).await;
+        state.record(cx, Some(delivery), retry + 1, &result)?;
+        if result.is_ok() || retry == retries {
+            return result;
+        }
+    }
+    unreachable!("at least one delivery attempt")
 }
 
 async fn deliver(
@@ -201,12 +249,47 @@ async fn deliver(
     options: Options,
     destination: &str,
     target: &impl Target,
+    actions: &[String],
+    replay: Option<i64>,
 ) -> Result<()> {
     let repo = cx.repository(cx.repo(None)?).await?.id;
-    let mut state = State::open(
-        options.state,
-        &["delivery", &cx.session.server.host, &repo, destination],
-    )?;
+    let matches = |event: &Event| actions.is_empty() || actions.contains(&event.action);
+    // 空过滤条件沿用 1.3 的任务指纹，避免升级后重发已投递的事件。
+    let mut binding = vec!["delivery", &cx.session.server.host, &repo, destination];
+    binding.extend(actions.iter().map(String::as_str));
+    if replay.is_some() {
+        ensure!(options.state.try_exists()?, "重投需要原任务的状态文件");
+    }
+    let mut state = State::open(options.state, &binding)?;
+    if let Some(id) = replay {
+        let epoch = &state.progress.epoch;
+        ensure!(!epoch.is_empty(), "无法确认原任务的实例代次，请先启动订阅");
+        // 事件编号全局分配，其他仓库的编号可能落在本仓库的两个事件之间。
+        let page = rpc!(
+            cx,
+            list_events,
+            EventQuery {
+                repo: repo.clone(),
+                epoch: epoch.clone(),
+                after: id - 1,
+                limit: 1,
+            }
+        );
+        let event = page.events.first().context("找不到要重投的事件")?;
+        ensure!(
+            event.repo == repo && event.id == id && event.epoch == *epoch && page.epoch == *epoch,
+            "找不到原任务在此仓库中的指定事件"
+        );
+        ensure!(matches(event), "事件类型不在此任务的过滤范围内");
+        return send(
+            cx,
+            &mut state,
+            target,
+            Delivery::Replay(event),
+            options.retries,
+        )
+        .await;
+    }
     let mut stream = rpc!(
         cx,
         subscribe,
@@ -225,19 +308,18 @@ async fn deliver(
                 && (state.progress.epoch.is_empty() || state.progress.epoch == event.epoch),
             "服务端返回意外的仓库或事件游标"
         );
-        for retry in 0..=options.retries {
-            if retry > 0 {
-                state::backoff(retry - 1).await;
-            }
-            let result = target.send(&event).await;
-            state.record(cx, Some(&event), retry + 1, &result)?;
-            if result.is_ok() {
-                break;
-            }
-            if retry == options.retries {
-                result?;
-            }
+        if !matches(&event) {
+            state.skip(&event)?;
+            continue;
         }
+        send(
+            cx,
+            &mut state,
+            target,
+            Delivery::Live(&event),
+            options.retries,
+        )
+        .await?;
         if options.once {
             return Ok(());
         }

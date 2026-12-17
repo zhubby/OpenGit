@@ -1,5 +1,5 @@
 // [INPUT]: 授权上下文、完整 Git 引用和待合并提交
-// [OUTPUT]: 多条引用规则的联合准入和可重放的 CI 合并预览
+// [OUTPUT]: 生效策略查询、多条引用规则的联合准入和可重放的 CI 合并预览
 // [POS]: Git 推送、API 编辑和 MR 共用策略，签名与代码所有者独立校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -7,8 +7,8 @@ use crate::{
     git::{self, Change, ZERO},
     issues, merge, signatures,
     store::{
-        Commit, Ctx, Eligibility, Item, ItemKey, R, RefRule, RefRules, Repo, Repository, bad,
-        blocked, denied, encode, ensure, jsons, name, now, params,
+        Commit, Ctx, Eligibility, Item, ItemKey, R, RefPolicy, RefRule, RefRules, RefTarget, Repo,
+        Repository, bad, blocked, denied, encode, ensure, jsons, name, now, params,
     },
 };
 use git2::{Oid, Repository as Bare};
@@ -128,6 +128,60 @@ pub(crate) fn includes(c: &Ctx, r: &Repository, allowed: &[String], user: &str) 
         }
     }
     Ok(false)
+}
+
+pub(crate) fn get_ref_policy(c: &Ctx, x: RefTarget) -> R<RefPolicy> {
+    git::reference(&x.name)?;
+    let tag = x.name.strip_prefix("refs/tags/");
+    ensure!(
+        tag.is_some() || x.name.starts_with("refs/heads/"),
+        bad("branch or tag required")
+    );
+    let r = c.repo(&x.repo, 1)?;
+    let default_branch = x.name.strip_prefix("refs/heads/") == Some(r.branch.as_str());
+    let published_tag = match tag {
+        Some(name) => git::published_tag(c, &r, name)?,
+        None => false,
+    };
+    let protected = tag.is_some() && r.rules.as_ref().is_some_and(|rules| rules.protect_tags);
+    let mut policy = RefPolicy {
+        default_branch,
+        published_tag,
+        deny_delete: default_branch || published_tag,
+        deny_force: default_branch || published_tag,
+        matching: rules(c, &r, &x.name)?,
+        push_access: !r.archived && r.role >= if protected { 4 } else { 3 },
+        merge_access: !r.archived && r.role >= 4 && tag.is_none(),
+        name: x.name,
+        ..Default::default()
+    };
+    if let Some(rules) = r.rules.as_ref().filter(|_| default_branch) {
+        policy.require_mr = rules.require_mr;
+        policy.approvals = rules.approvals;
+        policy.checks.clone_from(&rules.checks);
+        policy.resolve_threads = rules.resolve_threads;
+    }
+    for rule in &policy.matching {
+        policy.require_mr |= rule.require_mr;
+        policy.deny_delete |= rule.deny_delete || rule.require_mr;
+        policy.deny_force |= rule.deny_force || rule.require_mr;
+        policy.signed |= rule.signed;
+        policy.codeowners |= rule.codeowners;
+        policy.resolve_threads |= rule.resolve_threads;
+        policy.up_to_date |= rule.up_to_date;
+        policy.approvals = policy.approvals.max(rule.approvals);
+        policy.checks.extend_from_slice(&rule.checks);
+        policy.merge_checks.extend_from_slice(&rule.merge_checks);
+        policy.push_access &=
+            rule.push_allow.is_empty() || includes(c, &r, &rule.push_allow, &c.user)?;
+        policy.merge_access &=
+            rule.merge_allow.is_empty() || includes(c, &r, &rule.merge_allow, &c.user)?;
+    }
+    for checks in [&mut policy.checks, &mut policy.merge_checks] {
+        checks.sort_unstable();
+        checks.dedup();
+    }
+    Ok(policy)
 }
 
 fn authorize_push(c: &Ctx, r: &Repository, rule: &RefRule, old: &str) -> R<()> {
