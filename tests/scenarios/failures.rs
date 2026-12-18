@@ -354,6 +354,46 @@ async fn stream_and_snapshot() {
 }
 
 #[tokio::test]
+async fn subscriptions_share_stream_capacity() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let token = activate(&mut c).await;
+    let repo = call!(
+        c,
+        &token,
+        create_repository,
+        NewRepo {
+            name: "subscriptions".into(),
+            ..Default::default()
+        }
+    )
+    .id;
+    let query = EventQuery {
+        repo,
+        ..Default::default()
+    };
+    let mut streams = Vec::new();
+    for _ in 0..8 {
+        streams.push(c.subscribe(req(&token, query.clone())).await.unwrap());
+    }
+    assert_eq!(
+        c.subscribe(req(&token, query.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::ResourceExhausted
+    );
+    drop(streams);
+    for _ in 0..20 {
+        if c.subscribe(req(&token, query.clone())).await.is_ok() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("stream capacity was not released after subscriptions closed");
+}
+
+#[tokio::test]
 async fn stale_approvals_conflict_and_replay() {
     let tmp = tempfile::tempdir().unwrap();
     let (server, mut c) = start(tmp.path()).await;

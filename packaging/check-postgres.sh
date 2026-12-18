@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评审分页、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评审分页、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -18,6 +18,9 @@ pg_ctl -D "$work/data" -o "-k $work -c listen_addresses=''" -l "$work/log" -w st
 trap cleanup EXIT
 number=0
 for case_name in backup::online_snapshot from_sqlite:backup::online_snapshot to_sqlite:backup::online_snapshot \
+    backup::writes_during_copy metrics::export_monitoring \
+    concurrency::repository_writers concurrency::postgres_write_barriers \
+    queue::queue_pagination_and_scopes queue::queue_backoff_retry_and_revocation \
     backup::backup_guardrails restore_repo::repository_point_in_time restore_repo::approvals_and_board restore_repo::interrupted_switch \
     restore_repo::review_ids_survive_multiple_restores restore_repo::replay_after_restore \
     queue::pending_page_does_not_starve_other_repos queue::impossible_ff_does_not_block_other_repos \

@@ -69,7 +69,8 @@ async fn upgrade_v5_rolls_back_and_retries() {
     {
         // 保留真实用户、仓库和已发布脚本的校验记录，还原 1.2.0 的格式 5。
         let db = rusqlite::Connection::open(root.join("meta.db")).unwrap();
-        let remove_new = "DROP TABLE history_mappings; DROP TABLE snippet_versions;
+        let remove_new = "DROP TABLE merge_queue_backoff; DROP TABLE history_mappings;
+            DROP TABLE snippet_versions;
             DROP TABLE snippets; DROP TABLE wiki_revisions; DROP TABLE forum_replies;
             DROP TABLE forum_topics; DROP TABLE forum_categories;";
         db.execute_batch(remove_new).unwrap();
@@ -106,8 +107,8 @@ async fn upgrade_v5_rolls_back_and_retries() {
         db.execute_batch("DROP TABLE history_mappings").unwrap();
         for _ in 0..2 {
             assert!(maintenance(root, "migrate"));
-            assert_eq!(scalar("PRAGMA user_version"), 11);
-            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 11);
+            assert_eq!(scalar("PRAGMA user_version"), 12);
+            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 12);
         }
     }
     let (_server, mut c) = start(root).await;
@@ -122,7 +123,7 @@ async fn upgrade_v5_rolls_back_and_retries() {
     assert_eq!(existing.name, repo.name);
     let health = c.health(Empty {}).await.unwrap().into_inner();
     assert!(health.import_empty_guard);
-    assert_eq!(health.schema_version, 11);
+    assert_eq!(health.schema_version, 12);
     let board = call!(
         c,
         &alice,

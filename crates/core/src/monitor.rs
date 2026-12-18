@@ -1,5 +1,5 @@
 // [INPUT]: 管理接口执行时长、Git 传输计数、卷容量和持久化巡检报告
-// [OUTPUT]: 管理员可读的请求延迟、吞吐、并发、错误、存储及维护状态
+// [OUTPUT]: 管理员可读的进程计数起点、采样时间、请求延迟、吞吐、并发、错误、存储及维护状态
 // [POS]: 实例内有界采样，计入鉴权失败和取消，排除后台事务与流式 RPC
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -57,6 +57,7 @@ impl Counters {
 
 pub(crate) struct Monitor {
     start: Instant,
+    started_unix_nano: u64,
     counters: Mutex<Counters>,
 }
 
@@ -64,6 +65,10 @@ impl Default for Monitor {
     fn default() -> Self {
         Self {
             start: Instant::now(),
+            started_unix_nano: std::time::UNIX_EPOCH
+                .elapsed()
+                .unwrap_or_default()
+                .as_nanos() as u64,
             counters: Mutex::default(),
         }
     }
@@ -110,13 +115,16 @@ pub(crate) fn get_monitoring(c: &Ctx, _: Empty) -> R<Monitoring> {
     ensure!(c.admin, denied());
     let app = c.app.ok_or_else(denied)?;
     let monitor = &app.monitor;
-    let requests = monitor
-        .counters
-        .lock()
-        .map_err(|_| full())?
-        .snapshot(monitor.start.elapsed());
+    let counters = monitor.counters.lock().map_err(|_| full())?;
+    let elapsed = monitor.start.elapsed();
+    let requests = counters.snapshot(elapsed);
+    drop(counters);
     let volume = rustix::fs::statvfs(c.root)?;
     Ok(Monitoring {
+        started_unix_nano: monitor.started_unix_nano,
+        sampled_unix_nano: monitor
+            .started_unix_nano
+            .saturating_add(elapsed.as_nanos() as u64),
         git_in_bytes: app.limits.incoming.load(Relaxed),
         git_out_bytes: app.limits.outgoing.load(Relaxed),
         active_streams: 8 - app.streams.available_permits() as u64,

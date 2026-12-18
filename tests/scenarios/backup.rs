@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、管理员与受限令牌、在线写入和独立备份目录
-// [OUTPUT]: 备份权限和路径边界、并发发布的标签一致性与换机恢复回读
+// [OUTPUT]: 备份权限、冻结后写入与撤权、路径边界、并发发布的标签一致性与换机恢复回读
 // [POS]: 仅在临时目录内执行，可同库或跨 SQLite 和 PostgreSQL 验证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -195,4 +195,102 @@ async fn online_snapshot() {
             }
         }
     }
+}
+
+// 冻结结束后才创建外置暂存目录。在复制较大对象期间提交一笔业务写入，
+// 检查最终文件、元数据与 Git 均停在冻结点，且发布目录不与源共享 inode。
+#[tokio::test]
+async fn writes_during_copy() {
+    use std::os::unix::fs::MetadataExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    let dir = tmp.path().join("backup");
+    fs::create_dir(&dir).unwrap();
+    let (server, mut c, _) = launch_configured(&root, false, 0, 0, Some(&dir)).await;
+    let admin = activate(&mut c).await;
+    let repo = upkeep::create(&mut c, &admin, "active").await;
+    call!(c, &admin, create_release, release(&repo, "frozen"));
+    let blob = root.join("blobs").join("a".repeat(32));
+    fs::File::create(&blob)
+        .unwrap()
+        .set_len(128 * 1024 * 1024)
+        .unwrap();
+    let run = |mut client: Client, token: String, label: &'static str| {
+        tokio::spawn(async move { client.create_backup(req(&token, request(label))).await })
+    };
+    let wait_stage = || async {
+        timeout(Duration::from_secs(15), async {
+            loop {
+                if let Some(entry) = fs::read_dir(&dir)
+                    .unwrap()
+                    .flatten()
+                    .find(|e| e.file_name().to_string_lossy().starts_with('.'))
+                {
+                    break entry.path();
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .expect("private staging directory")
+    };
+    let task = run(c.clone(), admin.clone(), "point");
+    let stage = wait_stage().await;
+    call!(c, &admin, create_release, release(&repo, "later"));
+    assert!(stage.is_dir(), "write must complete before publication");
+    task.await.unwrap().unwrap();
+    let point = dir.join("point");
+    let saved = point.join("blobs").join(blob.file_name().unwrap());
+    assert_ne!(
+        fs::metadata(&saved).unwrap().ino(),
+        fs::metadata(&blob).unwrap().ino()
+    );
+    assert_eq!(fs::metadata(&blob).unwrap().nlink(), 1);
+    let db = rusqlite::Connection::open(point.join("meta.db")).unwrap();
+    let bare = git2::Repository::open_bare(point.join("repos").join(&repo)).unwrap();
+    for (tag, expected) in [("frozen", true), ("later", false)] {
+        let present: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM releases WHERE tag=?)",
+                [tag],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(present, expected);
+        assert_eq!(
+            bare.refname_to_id(&format!("refs/tags/{tag}")).is_ok(),
+            expected
+        );
+    }
+    let other = call!(
+        c,
+        &admin,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            name: "backup".into(),
+            ..Default::default()
+        }
+    );
+    let task = run(c.clone(), other.token, "revoked");
+    let stage = wait_stage().await;
+    call!(c, &admin, revoke_token, Key { id: other.id });
+    assert_eq!(
+        task.await.unwrap().unwrap_err().code(),
+        Code::Unauthenticated
+    );
+    assert!(!stage.exists() && !dir.join("revoked").exists());
+    assert_eq!(fs::metadata(&blob).unwrap().nlink(), 1);
+    drop(server);
+    // 模拟冻结后进程退出遗留的硬链接，只清理本服务专用名称。
+    let abandoned = root
+        .join("tmp")
+        .join(format!(".opengit-freeze-{}", "c".repeat(32)));
+    fs::create_dir(&abandoned).unwrap();
+    fs::hard_link(&blob, abandoned.join("old")).unwrap();
+    let keep = root.join("tmp/.opengit-freeze-unrelated");
+    fs::create_dir(&keep).unwrap();
+    let (_server, _) = start(&root).await;
+    assert!(keep.is_dir() && !abandoned.exists());
+    assert_eq!(fs::metadata(blob).unwrap().nlink(), 1);
 }

@@ -1,20 +1,42 @@
 // [INPUT]: Protobuf 服务 trait 与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
-// [POS]: 单次调用统一进入事务执行器，流式调用独立控制背压
+// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
+// [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{store::*, transport::Stream};
 use opengit_proto::api::open_git_server::OpenGit;
 
+// 仅显式标注、且业务操作无法跨仓写入的路由允许按仓并行。
+macro_rules! target {
+    ($request:ident, repo) => {
+        Some($request.get_ref().repo.clone())
+    };
+    ($request:ident, files) => {
+        $request
+            .get_ref()
+            .files
+            .first()
+            .map(|file| file.repo.clone())
+    };
+    ($request:ident) => {
+        None
+    };
+}
+
 macro_rules! routes {
-    ($($module:ident::$method:ident ($input:ty) -> $reply:ty;)*) => {
+    ($($module:ident::$method:ident ($input:ty) -> $reply:ty $([$scope:ident])?;)*) => {
         #[tonic::async_trait]
         impl OpenGit for App {
             $(
                 async fn $method(&self, request: Request<$input>) -> Result<Response<$reply>, Status> {
-                    self.monitor.measure(self.rpc(request, stringify!($method), crate::$module::$method)).await
+                    let repository = target!(request $(, $scope)?);
+                    self.monitor.measure(self.rpc_scoped(request, stringify!($method), crate::$module::$method, repository)).await
                 }
             )*
+
+            async fn create_backup(&self, req: Request<BackupRequest>) -> Result<Response<BackupResult>, Status> {
+                self.monitor.measure(crate::backup::run(self, req)).await
+            }
 
             async fn run_maintenance(&self, req: Request<MaintenanceRequest>) -> Result<Response<MaintenanceReport>, Status> {
                 self.monitor.measure(crate::upkeep::run(self, req)).await
@@ -54,7 +76,6 @@ macro_rules! routes {
     }
 }
 routes! {
-maintenance::create_backup(BackupRequest) -> BackupResult;
 monitor::get_monitoring(Empty) -> Monitoring;
 forum::create_forum_category(ForumCategory) -> ForumCategory;
 forum::list_forum_categories(Repo) -> ForumCategories;
@@ -154,37 +175,39 @@ saved::list_saved_searches(SearchPage) -> SavedSearches;
 saved::run_saved_search(SearchRun) -> SearchResults;
 saved::delete_saved_search(SearchKey) -> Empty;
 discovery::compare_versions(VersionComparisonQuery) -> VersionComparison;
-code::commit_file(FileChange) -> Commit;
-code::commit_files(FileBatch) -> Commit;
-code::apply_commit(CommitAction) -> Commit;
+code::commit_file(FileChange) -> Commit [repo];
+code::commit_files(FileBatch) -> Commit [files];
+code::apply_commit(CommitAction) -> Commit [repo];
 collaboration::fork_repository(ForkSpec) -> Repository;
 collaboration::sync_fork(Repo) -> Repository;
 collaboration::cross_merge(CrossSpec) -> Item;
 collaboration::refresh_cross_merge(CrossUpdate) -> Item;
 merge::merge_with(MergePlan) -> Item;
 merge::cancel_merge(ItemKey) -> Empty;
+queue::list_merge_queue(MergeQueueQuery) -> MergeQueue;
+queue::retry_merge(ItemKey) -> Empty;
 collaboration::verify_repository(Repo) -> Empty;
 collaboration::restore_ref(RefChange) -> Commit;
 collaboration::list_deleted_refs(Repo) -> DeletedRefs;
-code::change_ref(RefChange) -> Commit;
-issues::put_label(Label) -> Label;
-issues::put_milestone(Milestone) -> Milestone;
+code::change_ref(RefChange) -> Commit [repo];
+issues::put_label(Label) -> Label [repo];
+issues::put_milestone(Milestone) -> Milestone [repo];
 issues::list_metadata(Repo) -> Metadata;
-issues::create_issue(NewItem) -> Item;
+issues::create_issue(NewItem) -> Item [repo];
 issues::get_item(ItemKey) -> Item;
-issues::update_item(EditItem) -> Item;
-issues::set_assignees(Assignment) -> Item;
+issues::update_item(EditItem) -> Item [repo];
+issues::set_assignees(Assignment) -> Item [repo];
 relations::set_relation(IssueRelation) -> Empty;
 relations::list_relations(ItemKey) -> IssueRelations;
 issues::list_items(Filter) -> Items;
-issues::comment(Discussion) -> Discussion;
+issues::comment(Discussion) -> Discussion [repo];
 issues::list_comments(ItemKey) -> Discussions;
 issues::timeline(ItemKey) -> Events;
 merge::create_merge_request(NewItem) -> Item;
-merge::review(Decision) -> Decision;
+merge::review(Decision) -> Decision [repo];
 merge::list_reviews(ItemKey) -> Decisions;
 merge::list_review_history(ReviewHistoryQuery) -> ReviewHistory;
-merge::report_check(Check) -> Check;
+merge::report_check(Check) -> Check [repo];
 merge::list_checks(CodeQuery) -> Checks;
 merge::list_merge_versions(ItemKey) -> MergeVersions;
 merge::merge_status(ItemKey) -> Eligibility;

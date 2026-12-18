@@ -1,0 +1,46 @@
+<!--
+[INPUT]: PostgreSQL 独立数据库、SQLite 数据目录、Git 会话与单仓 RPC。
+[OUTPUT]: 跨仓写入范围、权限复核、事务顺序和锁等待诊断。
+[POS]: 单实例运维与开发指南。数据库格式 12 的合并队列退避迁移另见数据库说明。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+
+# PostgreSQL 按仓写入
+
+同一实例中，左仓库长时间计算文件变更时，右仓库可以创建 Issue 或提交文件。相同仓库仍顺序写入。SQLite 仍使用单写者事务。普通写请求先在实例内按顺序等待，最多等 5 秒取得写入名额。独立维护和备份仍由数据库写事务协调。只读请求无需取得写入名额。服务保留一条不持有事务的 SQLite 连接，减少最后一个请求退出时重复清理和重建 WAL 的开销。两种数据库都要求单个 OpenGit 实例独占对应的数据卷。
+
+## 哪些操作可以并行
+
+| 操作 | PostgreSQL 的行为 |
+|---|---|
+| CommitFile、CommitFiles、ApplyCommit、ChangeRef | 以不可变仓库 ID 串行化操作，重新检查期望提交和分支规则 |
+| CreateIssue、UpdateItem、SetAssignees、Comment、PutLabel、PutMilestone | 同仓编号和版本检查互斥，其他仓库可以并行 |
+| Review、ReportCheck | 按仓复核评审版本、签发人、检查批次与状态 |
+| Git 传输 | 登记会话和最终发布分别持有仓库锁。接收 pack 期间沿用进程内写会话保护，不在网络传输期间保持数据库事务 |
+| 权限修改、转移与改名、合并队列、跨仓操作、维护及未列出的写入 | 使用全局独占写事务。持锁期间其他写入等待 |
+
+带有非空 `idempotency-key` 的写请求仍执行全局互斥。相同令牌下，同一个方法和键可跨仓发生冲突。保留原有重放语义，防止并发更新不同仓库后才发现重键。已提交的操作可用同一凭据和相同请求重放，详见[兼容性说明](compatibility.md)。
+
+## 授权、事件与一致性
+
+PostgreSQL 的单仓事务先取得全局共享锁，阻止改名、授权变动和全局维护并发修改当前映射。仓库 ID、大小写不同的路径和 Git 历史路径使用同一把仓库锁。管理 RPC 仍按当前路径查找。取锁后重新验证凭据和权限。写事务使用 READ COMMITTED，等待后的版本检查能看到前一个事务已提交的内容。
+
+事件 ID 用于管理员审计和跨仓通知的翻页。业务事务在分配第一个事件编号前取得全局事件锁，直至事务结束。Git 写入在规则检查后、发布引用和写未决日志之前取得该锁，避免等待超时后出现未登记的分支变更。这可以避免先提交的高编号事件推进游标，导致随后提交的低编号事件被跳过。回滚可能产生空号。提交阶段、同一令牌的使用时间和全局写操作仍可能造成短时等待。
+
+## 排查等待
+
+在 OpenGit 专用 PostgreSQL 数据库执行只读查询。应用无需额外监控权限。
+
+```sql
+SELECT pid, mode, classid, objid, objsubid, granted, pg_blocking_pids(pid)
+FROM pg_locks
+WHERE locktype = 'advisory'
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+ORDER BY granted, pid;
+```
+
+- `objsubid=1` 时，`objid=1330071892` 是全局读写屏障，`1330071893` 保护事件顺序。
+- `objsubid=2` 且 `classid=1330071892` 时，`objid` 来自仓库 ID 的哈希。哈希碰撞只会让两个仓库额外等待。
+- 默认锁等待上限为 5 秒。遇到 `ResourceExhausted` 时还要排查磁盘、连接和速率限制。先检查目标分支与业务状态，再决定是否重试。若仓库存在未决引用更新，按[运维说明](operations.md)处理，勿手工删除日志。
+
+锁键的数据库解释见 [PostgreSQL 事务级咨询锁](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS) 和 [pg_locks](https://www.postgresql.org/docs/17/view-pg-locks.html)。

@@ -1,5 +1,5 @@
-// [INPUT]: 写事务或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
-// [OUTPUT]: 在线与停服备份、对象图校验与回收、整库和单仓恢复、令牌与公钥失效及清理
+// [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
+// [OUTPUT]: 在线与停服备份目标隔离、对象图校验与回收、整库和单仓恢复、令牌与公钥失效及清理
 // [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -76,7 +76,7 @@ pub(crate) fn copy(
     }
     Ok(())
 }
-fn verify(root: &Path, db: &Connection) -> R<()> {
+pub(crate) fn verify(root: &Path, db: &Connection) -> R<()> {
     if !db.postgres() {
         ensure!(
             db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
@@ -189,7 +189,7 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
     tx.commit()?;
     Ok(())
 }
-fn vacant(dest: &Path) -> R<()> {
+pub(crate) fn vacant(dest: &Path) -> R<()> {
     match fs::symlink_metadata(dest) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.into()),
@@ -197,51 +197,42 @@ fn vacant(dest: &Path) -> R<()> {
     }
 }
 
-pub(crate) fn create_backup(c: &Ctx, request: BackupRequest) -> R<BackupResult> {
-    ensure!(c.admin, denied());
-    c.unrestricted()?;
-    let name = name(&request.name)?;
-    let dir = crate::config("BACKUP_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute() && p.is_dir())
-        .ok_or_else(|| blocked("configure an existing absolute OPENGIT_BACKUP_DIR"))?
-        .canonicalize()?;
-    ensure!(
-        !dir.starts_with(c.root.canonicalize()?),
-        blocked("backup directory inside data volume")
-    );
-    let dest = dir.join(&name);
-    vacant(&dest)?;
-    // 此 RPC 已持有写事务。Git 流可能在事务外准备对象，不能将半次推送纳入副本。
-    let app = c.app.ok_or_else(denied)?;
-    ensure!(
-        app.writes.lock().unwrap().is_empty(),
-        blocked("push active")
-    );
-    ensure!(
-        fs::read_dir(c.root.join("pending"))?.next().is_none()
-            && !c.root.join("restore-repo.pending").try_exists()?,
-        blocked("recovery required")
-    );
-    let bytes = size(&c.root.join("repos"))?
-        .checked_add(size(&c.root.join("blobs"))?)
-        .ok_or_else(full)?;
-    crate::security::space(&dir, bytes.try_into()?)?;
-    // 第二条连接只读已提交数据，避免在 SQLite 写事务的连接上等待自身。
-    // PostgreSQL 也固定读视图，避免跨页读取并发追加的审计记录。
-    let mut db = connect(c.root)?;
-    let view = db.begin(crate::database::Mode::Read)?;
-    let created = now();
-    verify(c.root, &view)?;
-    snapshot(c.root, &dest, Some(&view))?;
-    let manifest_sha256 = digest(&dest.join("manifest.json"))?;
-    let result = BackupResult {
-        name,
-        manifest_sha256,
-        created,
-    };
-    c.event("", "backup.created", &encode(&result)?, 0)?;
-    Ok(result)
+// canonicalize 无法识别容器里的重复挂载。尤其不能将快照写入 pending，
+// 否则重启时会把目录当作未完成的引用更新。仓库和附件的深层目录在遍历时核对。
+pub(crate) fn check_backup_parent(root: &Path, parent: &Path) -> R<()> {
+    let outside = || blocked("backup directory inside data volume");
+    ensure!(!parent.starts_with(root), outside());
+    let target = fs::metadata(parent)?;
+    for dir in ["", "pending", "tmp", "repos", "blobs"] {
+        let source = match fs::metadata(root.join(dir)) {
+            Ok(value) => value,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        ensure!(
+            (source.dev(), source.ino()) != (target.dev(), target.ino()),
+            outside()
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn backup_parent_rejects_directory_aliases() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    fs::create_dir(&root).unwrap();
+    check_backup_parent(&root, tmp.path()).unwrap();
+    for dir in ["pending", "tmp", "repos", "blobs"] {
+        let source = root.join(dir);
+        fs::create_dir(&source).unwrap();
+        // 模拟不同绝对路径指向同一设备和 inode，覆盖仅检查路径前缀的漏洞。
+        let alias = tmp.path().join(dir);
+        std::os::unix::fs::symlink(source, &alias).unwrap();
+        let error = check_backup_parent(&root, &alias).unwrap_err();
+        assert_eq!(status(error).code(), tonic::Code::FailedPrecondition);
+    }
 }
 
 fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
@@ -255,7 +246,12 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
         !parent.starts_with(root.canonicalize()?),
         bad("destination must be outside the source tree")
     );
-    let tmp = tempfile::tempdir_in(&parent)?;
+    if source_db.is_some() {
+        check_backup_parent(&root.canonicalize()?, &parent)?;
+    }
+    let tmp = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in(&parent)?;
     let mut sums = BTreeMap::new();
     let metadata = Path::new("meta.db");
     if let Some(db) = source_db {
@@ -292,6 +288,10 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
         crate::restore_repo::flush_tree(tmp.path())?;
         crate::security::space(&parent, 0)?;
     }
+    publish(&tmp, dest, &parent)
+}
+
+pub(crate) fn publish(tmp: &tempfile::TempDir, dest: &Path, parent: &Path) -> R<()> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     // 预检之后目标仍可能被另一份任务占用，包括空目录和悬空链接。
     match renameat_with(CWD, tmp.path(), CWD, dest, RenameFlags::NOREPLACE) {

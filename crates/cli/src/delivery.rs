@@ -1,5 +1,5 @@
-// [INPUT]: 仓库订阅或指定历史事件、精确事件类型、独立通知密钥和目标地址
-// [OUTPUT]: 有签名的 Webhook 或 TLS 邮件、可续读的本地投递及单条重投记录
+// [INPUT]: 仓库订阅或指定历史事件、精确事件类型、独立通知密钥与通知或指标投递地址
+// [OUTPUT]: 受限 HTTP 客户端、有签名的 Webhook 或 TLS 邮件、可续读的本地投递及单条重投记录
 // [POS]: 受信客户端推进成功或过滤掉的事件游标，重投保留原游标。服务进程不连接外部目标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -82,8 +82,8 @@ fn secret(path: &Path) -> Result<String> {
     Ok(value.to_owned())
 }
 
-fn endpoint(value: &str) -> Result<Url> {
-    let url = Url::parse(value).context("Webhook 地址无效")?;
+pub(super) fn endpoint(value: &str) -> Result<Url> {
+    let url = Url::parse(value).context("投递地址无效")?;
     let host = url.host_str().context("缺少主机")?;
     let local = host
         .trim_matches(['[', ']'])
@@ -91,16 +91,28 @@ fn endpoint(value: &str) -> Result<Url> {
         .is_ok_and(|ip| ip.is_loopback());
     ensure!(
         url.scheme() == "https" || (url.scheme() == "http" && local),
-        "Webhook 必须使用 HTTPS，回环 IP 可用 HTTP"
+        "投递必须使用 HTTPS，回环 IP 可用 HTTP"
     );
     ensure!(
         url.username().is_empty()
             && url.password().is_none()
             && url.query().is_none()
             && url.fragment().is_none(),
-        "Webhook URL 不允许包含凭证、查询或片段"
+        "投递 URL 不允许包含凭证、查询或片段"
     );
     Ok(url)
+}
+
+pub(super) fn http_client(ca: Option<&Path>) -> Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder()
+        .redirect(Policy::none())
+        .no_proxy()
+        .timeout(Duration::from_secs(20));
+    if let Some(path) = ca {
+        builder =
+            builder.add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(path)?)?);
+    }
+    Ok(builder.build()?)
 }
 
 trait Target {
@@ -155,16 +167,8 @@ pub(super) async fn webhook(cx: &mut Client, mut args: Webhook) -> Result<()> {
     let url = endpoint(&args.url)?;
     let secret = secret(&args.secret_file)?;
     ensure!(secret.len() >= 16, "HMAC 密钥至少 16 字节");
-    let mut builder = reqwest::Client::builder()
-        .redirect(Policy::none())
-        .no_proxy()
-        .timeout(Duration::from_secs(20));
-    if let Some(path) = &args.options.delivery_ca {
-        builder =
-            builder.add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(path)?)?);
-    }
     let target = Hook {
-        client: builder.build()?,
+        client: http_client(args.options.delivery_ca.as_deref())?,
         key: hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()),
         url,
     };

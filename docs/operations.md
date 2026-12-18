@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 服务环境变量、维护子命令和安装包。
-[OUTPUT]: 单节点启动、监控、巡检、在线和停服备份、整库与单仓恢复步骤。
+[OUTPUT]: 单节点启动、监控、巡检、在线冻结、停服备份、加密归档、整库与单仓恢复步骤。
 [POS]: 供主机保管人执行，密钥不进入仓库和命令参数。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -47,15 +47,17 @@ GitHub Actions 在 Ubuntu 24.04 的 AMD64 和 ARM64 运行器分别构建。目�
 
 使用离线包前核对 SHA256SUMS 中的文件摘要。容器使用与该包相同版本的镜像。
 
-自行构建时，在 Linux 源码目录执行下列命令。示例使用 x86_64。
+自行构建时，在 Linux 源码目录执行下列命令。示例使用 x86_64，镜像版本取自源码。
 
 ```sh
 cargo build --workspace --locked --release --bins --target x86_64-unknown-linux-gnu
-sh packaging/bundle.sh x86_64-unknown-linux-gnu
-tar -xzf target/opengit-1.6.1-x86_64-unknown-linux-gnu.tar.gz
-cd opengit-1.6.1-x86_64-unknown-linux-gnu
+bundle=$(sh packaging/bundle.sh x86_64-unknown-linux-gnu)
+tar -xzf "$bundle"
+cd "$(basename "$bundle" .tar.gz)"
 shasum -a 256 -c SHA256SUMS
-docker build -f Containerfile -t opengit:1.6.1 .
+version=$(bin/og --version | awk '{print $2}')
+export OPENGIT_IMAGE="opengit:$version"
+docker build -f Containerfile -t "$OPENGIT_IMAGE" .
 ```
 
 默认镜像仅需 Ubuntu 24.04 基础层。构建期间无需安装软件包。断网构建用 `--build-arg RUNTIME=本地镜像名` 指定可信 Ubuntu 兼容镜像。新镜像的冒烟测试检查系统中没有 git 命令。
@@ -67,7 +69,7 @@ docker run --rm -p 50051:50051 -p 8443:8443 -p 2222:2222 -v opengit:/var/lib/ope
   -e OPENGIT_GIT_HTTP_LISTEN=0.0.0.0:8443 -e OPENGIT_GIT_SSH_LISTEN=0.0.0.0:2222 \
   -v "$PWD/tls:/tls:ro" -e OPENGIT_LISTEN=0.0.0.0:50051 \
   -e OPENGIT_CERT=/tls/cert.pem -e OPENGIT_KEY=/tls/key.pem \
-  -e OPENGIT_BOOTSTRAP opengit:1.6.1
+  -e OPENGIT_BOOTSTRAP "$OPENGIT_IMAGE"
 ```
 
 ## 对象存储与维护
@@ -90,7 +92,13 @@ og admin audit --json
 
 仅完整实例管理员个人令牌可调用 `CreateBackup`。名称限 1 至 80 个 ASCII 字母、数字、点、下划线或短横线，以字母或数字起始，不能含连续点或以点结尾。名称统一小写。服务端核验存储后将元数据库、Git、LFS 和附件写入临时目录，生成 `manifest.json`，同步后原子改名。已存在的目录、文件或链接均不可覆盖。返回名称、快照时间和清单的 SHA-256，成功后写入 `backup.created` 事件。客户端断开后任务仍可能完成，重试前先检查目标和审计记录。
 
-已有推送或待恢复的写入会阻止备份。备份期间服务保持在线，普通只读查询可继续。校验和复制全程持有数据库写事务，其他写入和新 Git 会话可能排队或超时。按完整数据量预留空间，在低峰执行。没有自动清理，保留周期和异地复制由运维方安排。
+已有推送或待恢复的写入会阻止备份。1.6.1 在校验和复制全程持有写事务。1.7 开发版每个实例同时只运行一个在线备份，普通查询可继续，写入按以下阶段处理。
+
+1. 在全局写事务内固定 SQLite WAL 或 PostgreSQL 可重复读视图，并在数据卷的私有临时目录冻结仓库和附件。引用、配置、日志等逐文件复制，不可变 Git 对象、LFS 对象和附件优先使用硬链接。不支持硬链接时回退到复制。文件多或需要回退时，这一步仍可能让其他写入和新 Git 会话等待或超时。
+2. 解除写入限制后导出元数据，释放数据库读视图，再将冻结文件独立复制到外置卷并校验。此时的新写入不会进入本次备份。请监测 SQLite WAL 或 PostgreSQL 旧版本占用，为冻结副本和外置全量快照分别预留空间。
+3. 在最终写事务内复核管理员权限，权限已撤销时放弃发布。原子改名后仍要同步父目录和提交审计事务。若此时发生错误或中断，可能已有目录却无审计记录。检查目标、清单和审计后再决定是否重试。
+
+重启会清理数据卷 `tmp` 中服务专用的冻结目录。外置卷上中断遗留的私有暂存目录仍可能含有明文，请确认没有运行中的任务并核实内容后再处理。已发布的全量快照不会自动删除。可在备份主机配置[定时加密归档](archive.md)，独立保留去重副本和恢复回执。
 
 在线与停服快照共用恢复格式。整库恢复请从下节第 2 步开始。只回退单个仓库请按[单仓恢复指南](restore-repo.md)先停服预演。
 

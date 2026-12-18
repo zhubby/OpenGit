@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 新实例初始化与格式检查、应用上下文、维护状态、队列和 RPC 事务执行器、统一错误与事件
+// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、快照清理与退避状态
 // [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -151,12 +151,19 @@ pub struct App {
     pub(crate) upkeep: Arc<crate::upkeep::Upkeep>,
     pub(crate) limits: Arc<crate::security::Limits>,
     pub(crate) search_index: Arc<crate::discovery::SearchIndex>,
+    sqlite: Option<Arc<SqliteWriter>>,
     _lock: Arc<File>,
     slots: Arc<Semaphore>,
     pub streams: Arc<Semaphore>,
     pub(crate) rotation_key: Arc<ring::hmac::Key>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+}
+struct SqliteWriter {
+    // 保留一条无事务的连接，让 SQLite 按正常阈值执行检查点。否则最后一个
+    // 请求关闭连接时会独占数据库执行检查点并删除 WAL，下一次访问再重建。
+    _idle: std::sync::Mutex<rusqlite::Connection>,
+    turn: Arc<Semaphore>,
 }
 pub struct Ctx<'a> {
     pub(crate) db: &'a Connection,
@@ -246,7 +253,16 @@ impl Ctx<'_> {
         );
         Ok(())
     }
+    pub(crate) fn lock_events(&self) -> R<()> {
+        // 全局审计和跨仓通知都按事件 ID 续读。先锁后取序号，防止较大 ID 提前提交。
+        if self.db.postgres() {
+            self.db
+                .execute_batch("SELECT pg_advisory_xact_lock(1330071893)")?;
+        }
+        Ok(())
+    }
     pub fn event(&self, repo: &str, action: &str, detail: &str, number: i64) -> R<i64> {
+        self.lock_events()?;
         let eid=self.db.query_row(
             "INSERT INTO events(repo,actor,action,detail,number,created) VALUES(?,?,?,?,?,?) RETURNING id",
             params![repo,self.user,action,detail,number,now()],|r|r.get(0))?;
@@ -305,7 +321,16 @@ impl App {
             fs::create_dir_all(root.join(dir))?;
         }
         crate::git::recover(&root, &mut db)?;
+        crate::backup::cleanup(&root)?;
+        let sqlite = match db {
+            Connection::Local(db) => Some(Arc::new(SqliteWriter {
+                _idle: std::sync::Mutex::new(db),
+                turn: Arc::new(Semaphore::new(1)),
+            })),
+            Connection::Server(_) => None,
+        };
         Ok(Self {
+            sqlite,
             root: Arc::new(root),
             monitor: Arc::default(),
             upkeep,
@@ -344,14 +369,40 @@ impl App {
         read_only: bool,
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
+        self.execute_scoped(digest, read_only, None, f).await
+    }
+    pub(crate) async fn execute_scoped<T: Send + 'static>(
+        &self,
+        digest: String,
+        read_only: bool,
+        repository: Option<String>,
+        f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
+    ) -> Result<T, Status> {
         let start = std::time::Instant::now();
         let app = self.clone();
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| full())?;
+        // SQLite 只有一个写者。在有限名额内按到达顺序等待，避免多个阻塞
+        // 线程同时争抢 BEGIN IMMEDIATE。客户端断开后，正在执行的事务仍持有名额。
+        let writer = if let Some(sqlite) = &self.sqlite
+            && !read_only
+        {
+            Some(
+                tokio::time::timeout(Duration::from_secs(5), sqlite.turn.clone().acquire_owned())
+                    .await
+                    .map_err(|_| full())?
+                    .map_err(|_| full())?,
+            )
+        } else {
+            None
+        };
         let result = tokio::task::spawn_blocking(move || {
             let _permit = permit;
+            let _writer = writer;
             let mut db = connect(&app.root)?;
             let tx = db.begin(if read_only {
                 crate::database::Mode::Read
+            } else if repository.is_some() {
+                crate::database::Mode::Repository
             } else {
                 crate::database::Mode::Write
             })?;
@@ -373,17 +424,27 @@ impl App {
                     app.limits.count(format!("token:{}", c.token))?;
                 }
             }
+            // paths 还包括 Git 的历史路径。这里仅解析锁对象，实际 RPC 保留原有路径语义。
+            // 等锁后重新认证（凭据可能已自然过期），再从当前状态执行领域授权。
+            let c = if let Some(key) = repository.filter(|_| tx.postgres()) {
+                let id = c.git_repo(&key, 1)?.id;
+                tx.lock_repository(&id)?;
+                auth(&tx, &app.root, &digest)?
+            } else {
+                c
+            };
             let c = Ctx {
                 app: Some(&app),
                 ..c
             };
+            let out = f(&c)?;
+            // 同一个自动化令牌可操作不同仓库。仅在提交尾段更新使用时间，避免长持令牌行锁。
             if !read_only && !c.token.is_empty() {
                 tx.execute(
                     "UPDATE tokens SET last_used=? WHERE id=? AND last_used<?",
                     params![now(), c.token, now() - 60],
                 )?;
             }
-            let out = f(&c)?;
             let repo = c.journal.borrow().clone();
             drop(c);
             tx.commit()?;
@@ -403,6 +464,15 @@ impl App {
         req: Request<I>,
         method: &'static str,
         f: fn(&Ctx, I) -> R<O>,
+    ) -> Result<Response<O>, Status> {
+        self.rpc_scoped(req, method, f, None).await
+    }
+    pub(crate) async fn rpc_scoped<I: Message + 'static, O: Message + Default + 'static>(
+        &self,
+        req: Request<I>,
+        method: &'static str,
+        f: fn(&Ctx, I) -> R<O>,
+        repository: Option<String>,
     ) -> Result<Response<O>, Status> {
         self.peer(&req)?;
         let digest = if matches!(method, "health" | "activate" | "accept_invite") {
@@ -434,7 +504,9 @@ impl App {
                     | "merge_status"
                     | "verify_signature"
             );
-        self.execute(digest, read_only, move |c| {
+        // 请求键按令牌和方法全局唯一。同键可指向不同仓库，继续使用独占写事务。
+        let repository = repository.filter(|_| key.is_empty() && !read_only);
+        self.execute_scoped(digest, read_only, repository, move |c| {
             c.authorize(method)?;
             if !read_only {
                 crate::security::space(c.root, 0)?;

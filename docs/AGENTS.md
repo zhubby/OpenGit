@@ -30,4 +30,10 @@
 - [upkeep.md](upkeep.md) 说明维护计划、按仓巡检、自动回收和监控口径。
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。
 
+- [queue.md](queue.md) 说明合并队列查询、退避与人工重试。
+- [concurrency.md](concurrency.md) 列出 PostgreSQL 按仓事务范围与排障步骤。
+- [archive.md](archive.md) 说明定时加密归档、保留和恢复验证。
+- [metrics.md](metrics.md) 说明 Prometheus 文本和 OTLP 指标导出。
+- [load.md](load.md) 说明元数据负载基准、重启核对、未确认写入追查与大仓库传输。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

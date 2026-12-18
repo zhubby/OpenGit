@@ -1,5 +1,5 @@
 // [INPUT]: 本地 SQLite 或 TLS PostgreSQL 连接与参数化查询
-// [OUTPUT]: 共享事务、类型绑定、行解码和后端选择
+// [OUTPUT]: 全局与单仓写事务、类型绑定、行解码和后端选择
 // [POS]: 只在阻塞工作线程执行，两个引擎共用领域授权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -285,7 +285,12 @@ impl Connection {
             Mode::Read => self.dialect("BEGIN", "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"),
             Mode::Write => self.dialect(
                 "BEGIN IMMEDIATE",
-                "BEGIN; SELECT pg_advisory_xact_lock(1330071892)",
+                "BEGIN ISOLATION LEVEL READ COMMITTED; SELECT pg_advisory_xact_lock(1330071892)",
+            ),
+            // 先锁住仓库和权限映射。等待后下一条语句必须能读到刚刚提交的状态。
+            Mode::Repository => self.dialect(
+                "BEGIN IMMEDIATE",
+                "BEGIN ISOLATION LEVEL READ COMMITTED; SELECT pg_advisory_xact_lock_shared(1330071892)",
             ),
         })?;
         Ok(Transaction {
@@ -297,6 +302,7 @@ impl Connection {
 pub(crate) enum Mode {
     Read,
     Write,
+    Repository,
 }
 pub(crate) struct Transaction<'db> {
     db: &'db Connection,
@@ -309,6 +315,18 @@ impl Deref for Transaction<'_> {
     }
 }
 impl Transaction<'_> {
+    // 所有单仓写在业务读取前按不可变 ID 互斥。双整数键与全局大整数键空间隔离。
+    // 哈希碰撞最多让两个不同仓库相互等待，不改变授权目标。
+    pub(crate) fn lock_repository(&self, id: &str) -> Result<()> {
+        if self.postgres() {
+            self.query_row(
+                "SELECT pg_advisory_xact_lock(1330071892,hashtext(?))",
+                [&id],
+                |_| Ok(()),
+            )?;
+        }
+        Ok(())
+    }
     pub(crate) fn commit(mut self) -> Result<()> {
         self.db.execute_batch("COMMIT")?;
         self.done = true;

@@ -139,6 +139,13 @@ pub async fn subscribe(
     req: Request<EventQuery>,
 ) -> Result<Response<Stream<Event>>, Status> {
     let digest = bearer(&req)?;
+    // Subscribe 是长期占用的流，必须和 Git、归档、附件及 LFS 流共享配额。
+    // 在首次查询前取得名额，避免突发连接绕过流限制争抢数据库连接。
+    let permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| full())?;
     let mut x = req.into_inner();
     let app = app.clone();
     let mut batch = app
@@ -152,6 +159,7 @@ pub async fn subscribe(
         .await?;
     x.epoch = batch.epoch.clone();
     Ok(pipe(move |tx| async move {
+        let _permit = permit;
         loop {
             for e in batch.events {
                 x.after = e.id;

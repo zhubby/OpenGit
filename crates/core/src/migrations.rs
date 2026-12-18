@@ -18,6 +18,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("wiki.sql"),
     include_str!("snippets.sql"),
     include_str!("history.sql"),
+    include_str!("queue.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {

@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端身份、密钥轮换、镜像导出、Webhook、代码、Issue 关联、跨仓项目、知识协作、历史导入、合并队列、在线备份、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
+// [OUTPUT]: 端到端身份、密钥轮换、镜像导出、Webhook、代码、Issue 关联、跨仓项目、知识协作、历史导入、并发事务、合并队列、在线备份、指标导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -74,6 +74,9 @@ async fn launch_configured(
     if root.ends_with("restore") {
         restored_database(&mut command);
     }
+    spawn_server(root, command).await
+}
+async fn spawn_server(root: &Path, mut command: Command) -> (Server, Client, Vec<String>) {
     let mut child = command
         .env("PATH", "")
         .env("OPENGIT_BOOTSTRAP", SECRET)
@@ -557,6 +560,8 @@ mod backup;
 mod budget;
 #[path = "scenarios/client.rs"]
 mod client;
+#[path = "scenarios/concurrency.rs"]
+mod concurrency;
 #[path = "scenarios/discovery.rs"]
 mod discovery;
 #[path = "scenarios/embedded.rs"]
@@ -571,6 +576,8 @@ mod history;
 mod hosting;
 #[path = "scenarios/lfs.rs"]
 mod lfs;
+#[path = "scenarios/load.rs"]
+mod load;
 #[path = "scenarios/native.rs"]
 mod native;
 #[path = "scenarios/og.rs"]
@@ -599,6 +606,8 @@ mod projects;
 #[path = "scenarios/queue.rs"]
 mod queue;
 
+#[path = "scenarios/metrics.rs"]
+mod metrics;
 #[path = "scenarios/restore_repo.rs"]
 mod restore_repo;
 #[path = "scenarios/upkeep.rs"]

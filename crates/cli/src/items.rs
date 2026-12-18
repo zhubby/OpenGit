@@ -1,5 +1,5 @@
 // [INPUT]: 仓库定位、工作项编号和合并准入快照
-// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审历史分段续读、排队与多策略合并
+// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审历史分段续读、队列查询与重试、多策略合并
 // [POS]: 共享编号先检查工作项类型，写入携带版本或提交 ID
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -107,6 +107,16 @@ pub(super) enum Mr {
     Status { number: i64 },
     /// 查看待检查的合并预览提交
     Preview { number: i64 },
+    /// 按入队时间列出合并请求与失败退避
+    Queue {
+        /// 上一页返回的 next
+        #[arg(long, default_value = "")]
+        after: String,
+        #[arg(short = 'L', long, default_value_t = 50, value_parser = clap::value_parser!(i64).range(1..=200))]
+        limit: i64,
+    },
+    /// 解除失败退避，按原排队人的权限和当前规则重新检查
+    Retry { number: i64 },
     /// 取消排队的合并请求
     Cancel { number: i64 },
     /// 比较目标提交和源提交
@@ -502,6 +512,37 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                     head
                 }
             )
+        }
+        Mr::Queue { after, limit } => {
+            let page = rpc!(cx, list_merge_queue, MergeQueueQuery { repo, after, limit });
+            if cx.options.json {
+                return cx.show(&page, "");
+            }
+            if !page.next.is_empty() {
+                eprintln!("og: 下一页加 --after {}", page.next);
+            }
+            return cx.list(
+                &page.entries,
+                "编号\t方法\t状态\t连续失败\t重试时间\t原因\t源提交",
+                |v| {
+                    let retry = if v.retry_at == 0 {
+                        "-".into()
+                    } else {
+                        v.retry_at.to_string()
+                    };
+                    format!(
+                        "#{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                        v.number, v.method, v.state, v.failures, retry, v.reason, v.head
+                    )
+                },
+            );
+        }
+        Mr::Retry { number } => {
+            rpc!(cx, retry_merge, key(number));
+            return cx.show(
+                &json!({"retry_requested":true, "number":number}),
+                format!("#{number} 已解除退避，等待下一轮检查"),
+            );
         }
         Mr::Ready { number } => {
             update(

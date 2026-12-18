@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审、备份与维护入口。
+[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审、备份、归档、队列与指标入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,10 @@
 
 Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
+
+## 1.7 开发版
+
+源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 12，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 修复
 
@@ -30,7 +34,7 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 本版新增[跨仓项目与迭代](docs/projects.md)、[代码索引和个人保存查询](docs/discovery.md)，以及首次 Git 推送失败后的 [导入重试](docs/cli.md#批量导入导出和镜像)。仓库成员可以使用[讨论区](docs/forum.md)、[Wiki](docs/wiki.md)和[代码片段](docs/snippets.md)。管理员可从 GitHub 离线数据或 JSONL [导入协作历史](docs/history.md)。
 
-[下载 OpenGit 1.6.1](https://github.com/zhubby/OpenGit/releases/tag/v1.6.1)，配套使用同版本服务和客户端。1.6 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。
+[下载 OpenGit 1.6.1](https://github.com/zhubby/OpenGit/releases/tag/v1.6.1)，配套使用同版本服务和客户端。1.6.1 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。升级到 1.7 开发版时会追加格式 12 的合并队列退避迁移。
 
 ## 部署
 

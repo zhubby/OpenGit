@@ -1,13 +1,13 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: Compose 与 Helm 两种数据库模式下的首次启动、激活、卷复用、在线备份与定时维护配置。
+[OUTPUT]: Compose 与 Helm 开发镜像选择、两种数据库模式下的首次启动、激活、卷复用、在线备份与定时维护配置。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 部署 OpenGit
 
-部署模板默认使用 `opengit:1.6.1`。本地构建或导入同一版本镜像。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
+部署模板默认使用 `opengit:1.6.1`。本地构建或导入同一版本镜像。测试 1.7 开发版请显式指定自建镜像。Compose 使用 `OPENGIT_IMAGE`，Helm 使用 `image.repository` 和 `image.tag`。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 
 ## 准备镜像
 
@@ -24,7 +24,9 @@ Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` �
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-docker build -t opengit:1.6.1 -f Containerfile .
+version=$(bin/og --version | awk '{print $2}')
+export OPENGIT_IMAGE="opengit:$version"
+docker build -t "$OPENGIT_IMAGE" -f Containerfile .
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -33,9 +35,9 @@ export PATH="$PWD/bin:$PATH"
 ```sh
 target="$(uname -m)-unknown-linux-gnu"
 cargo build --locked --workspace --release --bins --target "$target"
-sh packaging/bundle.sh "$target"
-tar -xzf "target/opengit-1.6.1-$target.tar.gz"
-cd "opengit-1.6.1-$target"
+bundle=$(sh packaging/bundle.sh "$target")
+tar -xzf "$bundle"
+cd "$(basename "$bundle" .tar.gz)"
 ```
 
 下面的命令都在包含 `deploy/` 的目录执行。两种部署各用一套独立证书和激活密钥。请在客户端安装同版本的 og。

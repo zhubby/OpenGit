@@ -1,5 +1,5 @@
 // [INPUT]: 管理员令牌或实例巡检计划、仓库登记表、对象库和流式访问记录
-// [OUTPUT]: 逐仓校验与可选回收、维护审计和最近一次报告
+// [OUTPUT]: 快照任务互斥、逐仓校验与可选回收、维护审计和最近一次报告
 // [POS]: 一个实例同时只运行一轮，逐仓取得写事务和独占访问权，故障不跨仓传播
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,6 +11,7 @@ pub(crate) struct Upkeep {
     pub verify: u64,
     pub gc: u64,
     pub worker: Arc<Semaphore>,
+    pub backup: Arc<Semaphore>,
     // 正数是活跃访问者数量，零表示维护独占。空闲仓库无条目。
     users: Mutex<HashMap<String, usize>>,
 }
@@ -33,6 +34,7 @@ impl Upkeep {
             verify: interval("VERIFY_INTERVAL_SECONDS")?,
             gc: interval("GC_INTERVAL_SECONDS")?,
             worker: Arc::new(Semaphore::new(1)),
+            backup: Arc::new(Semaphore::new(1)),
             users: Mutex::default(),
         })
     }

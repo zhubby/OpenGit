@@ -1,5 +1,5 @@
 // [INPUT]: Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -63,6 +63,8 @@ service OpenGit {
   rpc RefreshCrossMerge(CrossUpdate) returns (Item);
   rpc MergeWith(MergePlan) returns (Item);
   rpc CancelMerge(ItemKey) returns (Empty);
+  rpc ListMergeQueue(MergeQueueQuery) returns (MergeQueue);
+  rpc RetryMerge(ItemKey) returns (Empty);
   rpc ApplyCommit(CommitAction) returns (Commit);
   rpc CommitFiles(FileBatch) returns (Commit);
   rpc VerifyRepository(Repo) returns (Empty);

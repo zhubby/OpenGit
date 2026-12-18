@@ -1,5 +1,5 @@
-// [INPUT]: 工作项评论、评审决定和合并请求快照
-// [OUTPUT]: 行内讨论、版本评审和含版本内续读游标的历史分页消息
+// [INPUT]: 工作项评论、评审决定、合并请求快照与排队记录
+// [OUTPUT]: 行内讨论、版本评审和含版本内续读游标的历史分页消息、合并队列与失败退避状态
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和原有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -55,4 +55,27 @@ message ReviewHistory {
   int64 next = 2;
   // 非空时继续读取同一版本。读完该版本后再使用 next 翻至更早的版本。
   optional string next_cursor = 3;
+}
+
+// 按入队时间和 MR 编号升序。首屏省略 after，后续传上页的 next。
+message MergeQueueQuery {
+  string repo = 1;
+  string after = 2;
+  int64 limit = 3;
+}
+message MergeQueueEntry {
+  int64 number = 1;
+  string method = 2;
+  string head = 3;
+  int64 created = 4;
+  // queued 包括等待审批和检查。backoff 等待重试，retry_due 已可重试。
+  string state = 5;
+  int64 failures = 6;
+  // 仅返回固定分类，不返回凭据或原始错误。
+  string reason = 7;
+  int64 retry_at = 8;
+}
+message MergeQueue {
+  repeated MergeQueueEntry entries = 1;
+  string next = 2;
 }

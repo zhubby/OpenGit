@@ -43,6 +43,10 @@ const TABLES: &[(&str, &str)] = &[
     ("ssh_policy", "id,repo,writable,expires,last_used"),
     ("forks", "repo,upstream"),
     ("merge_queue", "repo,number,token,method,head,created"),
+    (
+        "merge_queue_backoff",
+        "repo,number,created,failures,reason,retry_at",
+    ),
     ("recycle", "repo,name,oid,expires"),
     ("issue_links", "repo,number,relation,target,other"),
     ("assignees", "repo,number,login"),
@@ -85,8 +89,22 @@ const TABLES: &[(&str, &str)] = &[
     ),
 ];
 
+fn has_table(db: &Connection, table: &str) -> Result<bool> {
+    db.query_row(
+        db.dialect(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
+            "SELECT to_regclass(?) IS NOT NULL",
+        ),
+        [&table],
+        |row| row.get(0),
+    )
+}
+
 fn transfer(src: &Connection, dst: &Connection) -> Result<()> {
     for &(table, columns) in TABLES {
+        if !has_table(src, table)? {
+            continue;
+        }
         transfer_table(src, dst, table, columns, None)?;
     }
     Ok(())
@@ -95,6 +113,9 @@ fn transfer(src: &Connection, dst: &Connection) -> Result<()> {
 pub(crate) fn restore_content(src: &Connection, dst: &Connection, repo: &str) -> Result<()> {
     // 实例身份、访问策略、检查、任务、审计和跨仓引用不跟随仓库回滚。
     for &(table, columns) in TABLES {
+        if !has_table(src, table)? {
+            continue;
+        }
         let predicate = match table {
             "items" | "search" | "metadata" | "comments" | "reviews" | "releases" | "assets"
             | "lfs_objects" | "recycle" | "assignees" | "mr_versions" | "forum_categories"
@@ -135,7 +156,9 @@ fn transfer_table(
             "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
             | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
             | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer" | "reply_to"
-            | "source_version" | "original_number" => (key.into(), format!("({value})::bigint")),
+            | "source_version" | "original_number" | "failures" | "retry_at" => {
+                (key.into(), format!("({value})::bigint"))
+            }
             "id" if matches!(
                 table,
                 "events"

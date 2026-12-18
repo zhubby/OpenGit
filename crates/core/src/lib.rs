@@ -1,9 +1,10 @@
 // [INPUT]: PostgreSQL 或 SQLite、裸仓库与含项目、知识协作与导入的 Protobuf
-// [OUTPUT]: 应用、在线监控、整库与单仓维护入口、OPENGIT_* 配置和 Git 会话
+// [OUTPUT]: 应用、合并队列、在线备份与监控、整库与单仓维护入口、OPENGIT_* 配置和 Git 会话
 // [POS]: 各协议共享同一实例和写入锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 mod activity;
+mod backup;
 mod code;
 mod collaboration;
 mod database;
@@ -25,6 +26,7 @@ mod org;
 mod owners;
 mod policy;
 mod projects;
+mod queue;
 mod relations;
 mod releases;
 mod repos;

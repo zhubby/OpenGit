@@ -1,4 +1,4 @@
-// [INPUT]: 独立 OpenGit 进程、仓库事件、受限令牌和本地 HTTP 接收器
+// [INPUT]: 独立 OpenGit 进程、仓库事件、受限令牌和本地 HTTP 阻塞式接收器
 // [OUTPUT]: 精确过滤、游标持久化、补投去重标识、拒绝错误来源和代次的回归
 // [POS]: 通过真实 og 命令及回环请求核对送达内容和本地状态，无外部依赖
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -19,6 +19,7 @@ struct Receipt {
 }
 
 fn receive(mut stream: TcpStream, response: &str) -> Receipt {
+    stream.set_nonblocking(false).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();

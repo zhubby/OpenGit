@@ -1,11 +1,19 @@
 <!--
-[INPUT]: Rust 2024 服务端、协议库、Git 适配器和临时实例和运维快照。
+[INPUT]: Rust 2024 服务端、协议库、Git 适配器和临时实例、锁等待、负载和运维快照。
 [OUTPUT]: OpenGit 发布前审查发现、修复位置与回归入口。
 [POS]: 记录风险判断，测试范围见 validation.md。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 发布前代码审查
+
+## 1.7 开发版
+
+- PostgreSQL 的事件锁可能在 Git 引用落盘之后等待超时。隔离库复现了请求失败却出现新分支、保留未决日志并阻塞备份。[引用提交](../crates/core/src/git.rs)现先取得事件锁。用[并发测试](../tests/scenarios/concurrency.rs)验证超时不变更引用，随后写入和备份成功。
+- Linux 容器将 `pending` 重复挂载为备份卷时，快照目录被误当作待恢复日志，停服核验失败。[目录检查](../crates/core/src/maintenance.rs)核对实际设备号和 inode。在同样的重复挂载下确认拒绝备份且停服核验通过。临时目录创建时即设私有权限。
+- restic 标签变更输出同时包含 ID 和统计记录。jq 1.6 曾因最后一行无 ID 将成功判为失败。[归档脚本](../packaging/opengit-archive.sh)读取完整响应，只接受唯一匹配的 ID。[隔离回归](../packaging/check-archive.py)覆盖正常归档、部分上传、保留与整库恢复。
+- SQLite 在长时间并发写入时曾出现超过 5 秒的请求。[事务执行器](../crates/core/src/store.rs)现将普通写请求排队并保留空闲连接，保持原有持久性设置。测试覆盖写锁等待时读取和重启回读。[完整负载](load.md)按原时限判断，不自动重试。
+- 合并队列失败退避原先只保存在服务进程内，重启会立即重复尝试。[queue.sql](../crates/core/src/queue.sql)新增格式 12 迁移，将失败次数、原因和下一次重试时间写入数据库。列表、人工重试、轮询和成功清理共用该记录，快照字段同步更新。
 
 ## 1.6.1
 

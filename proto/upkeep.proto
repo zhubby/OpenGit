@@ -1,5 +1,5 @@
 // [INPUT]: 实例管理员凭证与可选的仓库选择
-// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求与磁盘统计
+// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻
 // [POS]: 仅限完整管理员令牌，维护失败明细通过仓库 ID 定位
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -64,4 +64,7 @@ message Monitoring {
   bool running = 18;
   MaintenanceReport last_verify = 19;
   MaintenanceReport last_gc = 20;
+  // 计数器起点和本次采样时间，单位为 Unix 纳秒。旧服务不提供，解码为 0。
+  uint64 started_unix_nano = 21;
+  uint64 sampled_unix_nano = 22;
 }

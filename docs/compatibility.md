@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 协议模块、使用语义、在线维护接口与部署限制。
+[OUTPUT]: 协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -24,11 +24,15 @@
 - Issue 与 MR 共用仓库内编号。ListItems 用 kind 区分 issue 和 mr。MR 支持同仓分支和跨 Fork 快照。评论 number 为 0 时须指定提交。评审绑定源提交。解决行内讨论时传入原评论 ID 和 resolve。
 - SetRules 配置默认分支保护。审批、检查与未解决线程要求会自动启用必须经过 MR。外部 CI 使用服务令牌 Subscribe 订阅 push，以 ReportCheck 上报提交结果。检查名称采用 `令牌ID/检查名`。run 递增，旧结果不能覆盖新批次。合并时同时传入 MergeStatus 返回的 head 和 base。squash 可选择压缩合并。
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
-- 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
+- 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
+
+## 1.7 开发版接口扩展
+
+新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。开发版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7 开发版数据库格式为 12，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 兼容性
 
-数据库沿用格式 11。ListReviewHistory 未提供 cursor 时沿用整版查询。显式传空字符串启用版本内续读，有 next_cursor 时用它继续当前版本，读完再用 next 作为 before。旧服务忽略新增字段，读取超大版本需要配套升级。
+数据库沿用格式 12。ListReviewHistory 未提供 cursor 时沿用整版查询。显式传空字符串启用版本内续读，有 next_cursor 时用它继续当前版本，读完再用 next 作为 before。旧服务忽略新增字段，读取超大版本需要配套升级。
 
 新增 PrepareServiceTokenRotation 和 RotateServiceToken。轮换服务令牌需升级服务和 og，旧客户端单独发放和撤销凭据不会切换必需检查。轮换后由新凭据重新上报检查。
 
@@ -64,7 +68,7 @@ CommitFile 新建普通文件时使用 100644。修改已有文件时保留执�
 
 ## 范围和限制
 
-1. 单机单写，仅支持 Unix。服务托管代码，外部 CI 执行任务。无内置 Runner、REST 管理接口或网页。
+1. 单实例，仅支持 Unix。SQLite 串行写入，PostgreSQL 支持部分[按仓并发写入](concurrency.md)。服务托管代码，外部 CI 执行任务。无内置 Runner、REST 管理接口或网页。
 2. 部分集合一次返回整组结果。大型讨论、版本集合和检索仍受 gRPC 消息大小限制。跨仓源码搜索按提交树和内存过滤索引查找候选文件，按字面文本匹配。全文索引覆盖工作项标题和正文。
-3. 恢复需要停服。在线备份占用写事务。推送提交阶段和合并占用数据库写事务，重负载需关注等待。引用异常时先保留数据，排查 pending，不能直接删日志。备份和磁盘加密由部署环境提供。
+3. 恢复需要停服。1.7 在线备份在冻结与发布时占用全局写事务。推送提交阶段和合并占用数据库写事务，重负载需关注等待。引用异常时先保留数据，排查 pending，不能直接删日志。原始快照和数据卷需由部署方保护。可另用[加密归档](archive.md)保存副本。
 4. 新实例只在空数据目录中创建表。后续启动、维护与恢复执行[顺序迁移](database.md)。

@@ -1,5 +1,5 @@
 // [INPUT]: 工作项、提交快照、评审、分支规则及检查记录
-// [OUTPUT]: MR 准入、评审快照、队列分批轮询与失败隔离、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
+// [OUTPUT]: MR 准入、评审快照、入队与取消、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
 // [POS]: 合并前验证两端引用，失败保留源分支
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -266,7 +266,7 @@ fn unresolved(c: &Ctx, repo: &str, number: i64, head: &str) -> R<bool> {
     }
 }
 
-fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
+pub(crate) fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
     let (head, base) = heads(c, r, i)?;
     let mut out = Eligibility {
         head: head.clone(),
@@ -345,7 +345,7 @@ pub fn merge(c: &Ctx, x: MergeSpec) -> R<Item> {
     let method = if x.squash { "squash" } else { "merge" };
     perform(c, x, method)
 }
-fn perform(c: &Ctx, x: MergeSpec, method: &str) -> R<Item> {
+pub(crate) fn perform(c: &Ctx, x: MergeSpec, method: &str) -> R<Item> {
     let r = c.repo(&x.repo, 4)?;
     let i = issues::load(c, &r.id, x.number)?;
     let result = evaluate(c, &r, &i)?;
@@ -413,11 +413,17 @@ pub fn merge_with(c: &Ctx, plan: MergePlan) -> R<Item> {
     ensure!(i.state == "open" && !i.draft, blocked("not ready"));
     let (head, base) = heads(c, &r, &i)?;
     ensure!(head == spec.head && base == spec.base, stale());
+    let created = now();
     c.db.execute(
         "INSERT INTO merge_queue VALUES(?,?,?,?,?,?)",
-        params![r.id, i.number, c.token, plan.method, head, now()],
+        params![r.id, i.number, c.token, plan.method, head, created],
     )?;
     c.event(&r.id, "merge.queued", &plan.method, i.number)?;
+    // 重新排队必须清除同一工作项的旧退避记录。
+    c.db.execute(
+        "DELETE FROM merge_queue_backoff WHERE repo=? AND number=? AND created=?",
+        params![r.id, i.number, created],
+    )?;
     Ok(i)
 }
 pub(crate) fn dequeue(c: &Ctx, repo: &str, n: i64) -> R<usize> {
@@ -431,129 +437,4 @@ pub fn cancel_merge(c: &Ctx, x: ItemKey) -> R<Empty> {
     ensure!(dequeue(c, &r.id, x.number)? == 1, absent());
     c.event(&r.id, "merge.cancelled", "", x.number)?;
     Ok(Empty {})
-}
-
-// 轮次上界避免持续追加时永久跳过已经就绪的旧请求。游标只用于调度，
-// 进程重启后从头扫描。每次执行都在独立事务中重新读取当前排队记录。
-type Position = (i64, String, i64);
-
-fn queue_page(c: &Ctx, after: &Position, end: Option<Position>) -> R<(Position, Vec<Position>)> {
-    let position = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
-    let end = match end {
-        Some(v) => v,
-        None => c.db.query_row(
-            "SELECT created,repo,number FROM merge_queue ORDER BY created DESC,repo DESC,number DESC LIMIT 1",
-            [],position
-        ).optional()?.unwrap_or_default()
-    };
-    let page = list(
-        c.db,
-        "SELECT created,repo,number FROM merge_queue
-         WHERE (created,repo,number)>(?,?,?) AND (created,repo,number)<=(?,?,?)
-         ORDER BY created,repo,number LIMIT 64",
-        params![after.0, after.1, after.2, end.0, end.1, end.2],
-        position,
-    )?;
-    Ok((end, page))
-}
-
-fn run_queued(c: &Ctx, (created, repo, number): Position) -> R<bool> {
-    let entry = c.db.query_row(
-        "SELECT q.method,q.head,coalesce(t.digest,'') FROM merge_queue q LEFT JOIN tokens t ON q.token=t.id
-         WHERE q.repo=? AND q.number=? AND q.created=?",
-        params![repo,number,created],
-        |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?))
-    ).optional()?;
-    let Some((method, head, digest)) = entry else {
-        return Ok(false);
-    };
-    let check = || {
-        ensure!(!digest.is_empty(), unauth());
-        let actor = Ctx {
-            app: c.app,
-            ..auth(c.db, c.root, &digest)?
-        };
-        actor.authorize("merge_with")?;
-        let r = actor.repo(&repo, 4)?;
-        let i = issues::load(&actor, &repo, number)?;
-        let (live, base) = heads(&actor, &r, &i)?;
-        ensure!(i.state == "open" && live == head, stale());
-        Ok::<_, anyhow::Error>((actor, r, i, base))
-    };
-    let (actor, r, i, base) = match check() {
-        Ok(result) => result,
-        Err(e) => {
-            let error = status(e);
-            if !matches!(
-                error.code(),
-                tonic::Code::Unauthenticated
-                    | tonic::Code::PermissionDenied
-                    | tonic::Code::NotFound
-                    | tonic::Code::Aborted
-                    | tonic::Code::FailedPrecondition
-            ) {
-                return Err(error.into());
-            }
-            dequeue(c, &repo, number)?;
-            c.event(&repo, "merge.cancelled", "stale or unauthorized", number)?;
-            return Ok(false);
-        }
-    };
-    if !evaluate(&actor, &r, &i)?.reasons.is_empty() {
-        return Ok(false);
-    }
-    crate::security::space(actor.root, 0)?;
-    perform(
-        &actor,
-        MergeSpec {
-            repo,
-            number,
-            head,
-            base,
-            squash: false,
-        },
-        &method,
-    )?;
-    *c.journal.borrow_mut() = actor.journal.into_inner();
-    Ok(true)
-}
-
-impl App {
-    pub async fn process_queue(self) {
-        let mut after = Position::default();
-        let mut end = None;
-        loop {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            let cursor = after.clone();
-            let bound = end.clone();
-            let (last, page) = match self
-                .execute(String::new(), true, move |c| queue_page(c, &cursor, bound))
-                .await
-            {
-                Ok(page) => page,
-                Err(e) => {
-                    eprintln!("merge queue: {e}");
-                    continue;
-                }
-            };
-            if page.is_empty() {
-                after = Position::default();
-                end = None;
-                continue;
-            }
-            end = Some(last.clone());
-            for key in page {
-                after = key.clone();
-                match self.run(String::new(), move |c| run_queued(c, key)).await {
-                    Ok(true) => break,
-                    Ok(false) => (),
-                    Err(e) => eprintln!("merge queue {}/{}: {e}", after.1, after.2),
-                }
-            }
-            if after == last {
-                after = Position::default();
-                end = None;
-            }
-        }
-    }
 }

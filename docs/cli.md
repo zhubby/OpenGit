@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、运维监控和管理示例。
+[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -152,7 +152,7 @@ og mr status 2
 
 维护者执行 `og mr merge 2 --squash`。省略 `--squash` 生成合并提交。用 `--match-head-commit SHA` 限定源提交。服务端同时复核目标提交和准入条件。查看通知用 `og notifications list --unread`，标记已读用 `og notifications read ID`。
 
-跨仓请求用 `og mr create -R acme/demo --source alice/demo --head docs --base main -t 更新说明`。用 `og mr versions 2` 查看评审历史，`og mr diff 2 --version 1` 查看指定版本相对共同祖先的改动。用 `og mr preview 2` 获取待检查的预合并提交。合并方式可显式指定 `--method merge|squash|rebase|ff`。需要等待检查时执行 `og mr merge 2 --method rebase --enqueue`，用 `og mr cancel 2` 取消。队列按入队时间分批轮询，等待审批或合并失败的请求不阻塞后续仓库。
+跨仓请求用 `og mr create -R acme/demo --source alice/demo --head docs --base main -t 更新说明`。用 `og mr versions 2` 查看评审历史，`og mr diff 2 --version 1` 查看指定版本相对共同祖先的改动。用 `og mr preview 2` 获取待检查的预合并提交。合并方式可显式指定 `--method merge|squash|rebase|ff`。需要等待检查时执行 `og mr merge 2 --method rebase --enqueue`，用 `og mr cancel 2` 取消。队列按入队时间分批轮询，等待审批或合并失败的请求不阻塞后续仓库。1.7 开发版用 `og mr queue -R acme/demo --json` 查看[排队状态](queue.md)，用 `og mr retry 2 -R acme/demo` 提前结束失败退避。
 
 ### 跨仓更新与变基合并
 
@@ -265,7 +265,7 @@ og ssh-key expire "$PERSONAL_KEY_ID" 0
 
 服务端启用独立备份目录后，用完整实例管理员令牌执行 `og admin backup daily-01 --json`。记录返回的名称、时间和清单摘要。快照保存在服务器上，详见[在线备份](operations.md#在线备份)。[单仓恢复](restore-repo.md)在已停服的实例本机执行。
 
-实例管理员可执行[在线巡检、对象回收与监控](upkeep.md)。管理员用 `og admin disable bob --yes` 禁用账号并撤销凭证，重新启用用 `og admin enable bob`。`stats` 含数据库类型与迁移版本。数据库升级由服务端负责，客户端无需数据库地址或口令。
+实例管理员可执行[在线巡检、对象回收与监控](upkeep.md)。1.7 开发版可用 `og admin metrics` [导出指标](metrics.md)，在备份主机执行[加密归档与恢复](archive.md)。管理员用 `og admin disable bob --yes` 禁用账号并撤销凭证，重新启用用 `og admin enable bob`。`stats` 含数据库类型与迁移版本。数据库升级由服务端负责，客户端无需数据库地址或口令。
 
 签发令牌时 `-R` 显式限定仓库。服务令牌必须指定仓库。角色 1 至 5 对应读取、分流、写入、维护和管理。默认角色为 1，默认有效期 90 天，`--ttl` 单位为秒。轮换沿用旧授权，先写新文件再撤销旧令牌，使用新文件更新相关服务配置。轮换服务令牌请同时升级服务和 og 至 1.6.1 或更高版本。轮换成功后，仓库和引用规则中的必需检查改用新签发人。更新 CI 配置并重跑检查，详见[保护策略](policy.md)。单独撤销不会改写规则。部署密钥默认只读，可加 `--writable` 和 `--expires Unix秒数`。个人公钥可更新到期时间，0 表示长期有效。
 

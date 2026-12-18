@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
-// [OUTPUT]: 在线备份、实例监控与维护、统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
+// [OUTPUT]: 在线备份、实例监控、指标导出与维护、统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
 // [POS]: 令牌仅落入新文件，服务令牌持久化后才激活并迁移 CI 规则
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,6 +14,8 @@ pub(super) enum Action {
     Backup { name: String },
     /// 查看请求、传输、磁盘和上次维护结果
     Monitor,
+    /// 将实例指标写到 Prometheus 文本或发送至 OTLP/HTTP 接收器
+    Metrics(metrics::Export),
     /// 巡检全部仓库，加 -R 指定单仓，加 --gc --yes 回收对象
     Maintenance {
         #[arg(long)]
@@ -53,6 +55,7 @@ pub(super) enum Action {
 
 pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
     match action {
+        Action::Metrics(args) => metrics::run(cx, args).await,
         Action::Monitor => {
             let s = rpc!(cx, get_monitoring, Empty {});
             cx.show(&s, serde_json::to_string_pretty(&s)?)

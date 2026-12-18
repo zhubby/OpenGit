@@ -168,6 +168,8 @@ fn replace_content(source: &Connection, db: &Connection, repo: &str) -> R<()> {
         "wiki_revisions",
         "snippets",
         "history_mappings",
+        "merge_queue_backoff",
+        "merge_queue",
     ] {
         db.execute(&format!("DELETE FROM {table} WHERE repo=?"), [&repo])?;
     }

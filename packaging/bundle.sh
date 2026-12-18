@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 目标平台的 release 输出、protoc 和离线使用文档
-# [OUTPUT]: 带独立协议、评审历史、在线备份、单仓恢复、运维监控、镜像与 Webhook 指南、部署模板与 SHA-256 校验清单的离线包
+# [OUTPUT]: 带独立协议、合并队列、按仓并发、评审历史、在线备份、单仓恢复、加密归档、指标导出、镜像与 Webhook 指南、部署模板与 SHA-256 校验清单的离线包
 # [POS]: 从项目根目录执行，排除运行数据与用户凭证
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -eu
@@ -35,6 +35,8 @@ cp "$chart/templates/service.yaml" "$chart/templates/statefulset.yaml" "$tmp/$na
 cp docs/reviews.md docs/mirrors.md docs/webhooks.md docs/forum.md docs/wiki.md docs/snippets.md docs/history.md "$tmp/$name/docs/"
 cp docs/restore-repo.md docs/upkeep.md docs/projects.md docs/discovery.md docs/org.md docs/relations.md "$tmp/$name/docs/"
 cp docs/database.md docs/policy.md docs/lfs.md docs/deploy.md docs/cli.md docs/operations.md docs/compatibility.md "$tmp/$name/docs/"
+cp packaging/opengit-archive.sh "$tmp/$name/bin/"
+cp docs/metrics.md docs/archive.md docs/concurrency.md docs/queue.md "$tmp/$name/docs/"
 cp packaging/Containerfile README.md "$tmp/$name/"
 (cd "$tmp/$name" && shasum -a 256 bin/* proto/* docs/* Containerfile README.md deploy/*.yaml deploy/*.sh "$chart"/*.yaml "$chart"/.helmignore "$chart"/templates/*.yaml > SHA256SUMS)
 COPYFILE_DISABLE=1 tar -C "$tmp" -czf "target/$name.tar.gz" "$name"

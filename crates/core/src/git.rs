@@ -1,6 +1,6 @@
 // [INPUT]: 仓库角色、git2 对象库、导入时的空仓版本和写入意图
-// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、隔离包提交、单仓恢复和引用更新中断核对
-// [POS]: 协议推送与业务写入在同一授权与审计边界提交
+// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、按仓提交隔离包、单仓恢复和引用更新中断核对
+// [POS]: 协议推送与业务写入均在发布引用前取得审计顺序锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -158,6 +158,8 @@ fn commit(
         // 隔离目录在仓库内，usage 已计入收到的 pack 与索引。
         ensure!(crate::maintenance::usage(c, r)? <= r.quota, full());
     }
+    // 事件锁超时必须发生在引用、隔离包和未决日志落盘之前。
+    c.lock_events()?;
     // 缺少锁时可以直接重试。开始提交后若失败，保留日志逐条核对实际引用。
     opengit_git::apply(&repo, &ops, expected, || {
         if let Some((stage, _)) = staged {
@@ -201,7 +203,8 @@ pub fn publish(
         None
     };
     let mut db = connect(root)?;
-    let tx = db.transaction()?;
+    let tx = db.begin(crate::database::Mode::Repository)?;
+    tx.lock_repository(id)?;
     let c = auth(&tx, root, digest)?;
     c.require("code:write")?;
     crate::security::space(root, 0)?;
