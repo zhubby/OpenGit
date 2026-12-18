@@ -1,0 +1,192 @@
+/**
+ * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
+ * [OUTPUT]: 路由状态、演示交互、响应式和数据隔离的回归断言。
+ * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { expect, test } from "@playwright/test";
+
+const repo = "/repos/alice/demo";
+
+test("login is a read-only preview and activation returns to it", async ({ page }) => {
+  await page.goto("/login");
+  const token = page.getByLabel("Sample personal token");
+  await expect(token).not.toBeEditable();
+  await expect(token).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(token).toHaveAttribute("type", "text");
+  await page.getByRole("link", { name: /Activate with og/ }).click();
+  await expect(page.getByText(/og auth accept-invite bob/)).toBeVisible();
+  await page.getByRole("link", { name: /Back to login/ }).click();
+  await page.getByRole("link", { name: /Open demo workspace/ }).click();
+  await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+});
+
+test("issue search keeps # numbers separate from ! merge requests", async ({ page }) => {
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Search workspace" });
+  await expect(search).toHaveCount(1);
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await search.fill("#43");
+  await expect(page.getByText("No workspace results.")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await search.fill("reconnect");
+  await search.press("Enter");
+  await expect(page).toHaveURL(repo + "/issues/42");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("SSE reconnect");
+  await expect(page.getByText(/jules commented/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close issue" })).toBeDisabled();
+});
+
+test("repository filter, sort, star and empty state agree across routes", async ({ page }) => {
+  await page.goto("/repos");
+  const results = page.getByRole("region", { name: "Repository results" });
+  const rows = results.getByRole("link");
+  await page.getByLabel("Sort repositories").selectOption("stars");
+  await expect(rows.first()).toContainText("opengit-docs");
+  const filter = page.getByLabel("Filter repositories", { exact: true });
+  await filter.fill("unknown");
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await filter.fill("typescript");
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+  await expect(page.getByRole("region", { name: "Source preview" })).toContainText("terminal.tsx");
+  await expect(page.getByText("refs/heads/trunk")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Issues\s*0/ })).toBeVisible();
+  await page.getByRole("button", { name: /Star 8/ }).click();
+  await expect(page.getByRole("button", { name: /Starred 9/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: /All repositories/ }).click();
+  await expect(page).toHaveURL("/repos");
+  const starred = page.getByRole("button", { name: "Starred", exact: true });
+  await starred.click();
+  await expect(starred).toHaveAttribute("aria-pressed", "true");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("terminal-ui");
+  await expect(rows.first()).toContainText("9");
+});
+
+test("issue counts, state filter, wrapping and closed detail", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Open issues" }).getByRole("link")).toHaveCount(3);
+  await page.getByRole("link", { name: "Open repository alice/demo" }).click();
+  await page.getByRole("link", { name: /Issues\s*3/ }).click();
+  const panel = page.getByRole("region", { name: "Repository issues" });
+  const rows = panel.getByRole("link");
+  await expect(rows).toHaveCount(3);
+  const title = panel.getByText(/Add a compact tree view/);
+  await expect(title).toBeVisible();
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.getByRole("button", { name: "All 4" }).click();
+  await expect(rows).toHaveCount(4);
+  await panel.getByRole("button", { name: "Closed 1" }).click();
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+  await expect(page).toHaveURL(repo + "/issues/37");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Document private CA rotation");
+  await expect(page.getByRole("button", { name: "Reopen issue" })).toBeDisabled();
+});
+
+test("activity replay stays inside the repository and restores the list", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("POLL 30s");
+  await expect(page.getByRole("button", { name: "Replay sample events" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Open repository alice/demo" }).click();
+  const activity = page.getByRole("region", { name: "Repository activity" });
+  const events = activity.getByRole("link");
+  const play = activity.getByRole("button", { name: "Replay sample events" });
+  await expect(events).toHaveCount(4);
+  await play.click();
+  await expect(events).toHaveCount(1);
+  await expect(events.first()).toContainText("created branch");
+  await activity.getByRole("button", { name: "Stop replay" }).click();
+  await expect(events).toHaveCount(4);
+  await play.click();
+  await expect(activity.getByRole("status")).toContainText("SSE · DEMO 2/4");
+  await expect(play).toBeVisible();
+  await expect(events).toHaveCount(4);
+  await expect(events.first()).toContainText("opened Issue #42");
+  await events.first().click();
+  await expect(page).toHaveURL(repo + "/issues/42");
+});
+
+test("watch preference is local to a repository and resets on reload", async ({ page }) => {
+  await page.goto(repo);
+  const watch = page.getByRole("button", { name: "Watch", exact: true });
+  const watching = page.getByRole("button", { name: "Watching", exact: true });
+  await watch.click();
+  await expect(watching).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Browse code" }).click();
+  await expect(page.getByRole("region", { name: "Directory contents" })).toBeVisible();
+  await expect(watching).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: /All repositories/ }).click();
+  await page.getByRole("link", { name: "Open repository alice/terminal-ui" }).click();
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  await watch.click();
+  await expect(watching).toBeVisible();
+  await page.goto("/repos/alice/terminal-ui");
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+});
+
+test("code navigation preserves path and changes content with revision", async ({ page }) => {
+  await page.goto(repo);
+  await page.getByRole("link", { name: "Browse code" }).click();
+  for (const entry of ["crates", "core", "src", "activity.rs"]) {
+    await page.getByRole("region", { name: "Directory contents" }).getByRole("link").filter({ hasText: entry }).click();
+  }
+  const source = page.getByRole("region", { name: "Source preview" });
+  await expect(source).toContainText("9f3a1c2");
+  await expect(source).toContainText("last_id: u64");
+  await page.getByRole("link", { name: "fix/stream-retry" }).click();
+  await expect(page).toHaveURL(repo + "/tree/crates/core/src/activity.rs?ref=fix%2Fstream-retry");
+  await expect(source).toContainText("e82a45f");
+  await expect(source).toContainText("cursor.confirmed_id");
+  await page.getByRole("link", { name: "core", exact: true }).click();
+  await expect(page).toHaveURL(repo + "/tree/crates/core?ref=fix%2Fstream-retry");
+  await expect(page.getByRole("button", { name: "Archive" })).toBeDisabled();
+});
+
+test("marking one notification leaves the other unread until opened", async ({ page }) => {
+  await page.goto("/");
+  const summary = page.getByRole("region", { name: "Workspace summary" });
+  await expect(summary).toContainText("2 unread");
+  await page.getByRole("button", { name: /Mark as read: jules/ }).click();
+  await expect(summary).toContainText("1 unread");
+  await page.getByRole("link", { name: "View inbox" }).click();
+  await expect(page).toHaveURL("/notifications");
+  await page.getByRole("button", { name: "Unread" }).click();
+  const inbox = page.getByRole("region", { name: "Inbox" });
+  await expect(inbox.getByRole("link")).toHaveCount(1);
+  await inbox.getByRole("link", { name: /mika opened Issue #42/ }).click();
+  await expect(page).toHaveURL(repo + "/issues/42");
+  await page.getByRole("link", { name: "Workspace", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await expect(summary).toContainText("0 unread");
+  await expect(page.getByText("All caught up.")).toBeVisible();
+});
+
+test("invalid and cross-repository resources return HTTP 404", async ({ request }) => {
+  for (const path of ["/repos/ghost/missing", "/repos/alice/terminal-ui/issues/42",
+    ...["/issues/999", "/issues/43", "/issues/042", "/issues/4.2e1", "/tree/no/such/path",
+      "/tree?ref=missing", "/tree?ref=", "/tree?ref=main&ref=main"].map(s => repo + s)]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(404);
+  }
+});
+
+test("routes fit the viewport and render with reduced motion", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  for (const path of ["/", "/login", "/activate", "/notifications", "/repos", repo, repo + "/issues",
+    repo + "/issues/42", repo + "/tree/crates/core/src/activity.rs", "/repos/infra/opengit-docs"]) {
+    expect((await page.goto(path))?.status(), path).toBe(200);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator("h1")).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("main")!).animationName)).toBe("none");
+  }
+  await expect(page.getByRole("region", { name: "Source preview" })).toContainText("operations.md");
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,25 @@
+# [INPUT]: Web Deployment labels and Service configuration.
+# [OUTPUT]: ClusterIP HTTP Service for the Web BFF.
+# [POS]: Internal entry point for an ingress or trusted reverse proxy.
+# [PROTOCOL]: Update this header, then check AGENTS.md
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app.kubernetes.io/name: opengit-web
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: opengit-web
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

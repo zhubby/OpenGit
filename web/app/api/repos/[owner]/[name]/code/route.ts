@@ -1,0 +1,10 @@
+/**
+ * [INPUT]: Authenticated repository code query.
+ * [OUTPUT]: Redacted code metadata and base64 bytes.
+ * [POS]: ReadCode BFF route.
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
+import { isSession, repoName, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
+export const runtime = "nodejs"; export const dynamic = "force-dynamic";
+export async function GET(request: Request, context: { params: Promise<{ owner: string; name: string }> }) { const session = await requireSession(request); if (!isSession(session)) return session; const { owner, name } = await context.params; const repo = repoName(owner, name); if (!repo) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository path."); const url = new URL(request.url); const allowed = new Set(["action", "revision", "path", "base", "limit", "query", "skip"]); for (const key of url.searchParams.keys()) if (!allowed.has(key)) return jsonFailure(request, 400, "BAD_REQUEST", "Unknown query parameter."); const action = url.searchParams.get("action") ?? "file"; if (!["refs", "log", "tree", "file", "diff"].includes(action)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid code action."); try { const result = await requestClient(request).readCode(session.token, { repo, action, revision: url.searchParams.get("revision") ?? "", path: url.searchParams.get("path") ?? "", base: url.searchParams.get("base") ?? "", limit: url.searchParams.get("limit") ?? "0", query: url.searchParams.get("query") ?? "", skip: url.searchParams.get("skip") ?? "0" }, request.headers.get("x-request-id") ?? undefined); const bytes = result.data instanceof Uint8Array ? Buffer.from(result.data).toString("base64") : typeof result.data === "string" ? Buffer.from(result.data, "base64").toString("base64") : ""; return jsonSuccess(request, { dataBase64: bytes, truncated: Boolean(result.truncated), oid: String(result.oid ?? "") }); } catch (error) { return upstreamFailure(request, error); } }

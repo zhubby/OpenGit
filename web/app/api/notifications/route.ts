@@ -1,0 +1,10 @@
+/**
+ * [INPUT]: Authenticated notification page query.
+ * [OUTPUT]: Redacted notification events and decimal cursor values.
+ * [POS]: ListNotifications BFF route.
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
+import { isSession, projectEvent, requireSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
+export const runtime = "nodejs"; export const dynamic = "force-dynamic";
+export async function GET(request: Request) { const session = await requireSession(request); if (!isSession(session)) return session; const url = new URL(request.url); const allowed = new Set(["after", "limit", "unread"]); for (const key of url.searchParams.keys()) if (!allowed.has(key)) return jsonFailure(request, 400, "BAD_REQUEST", "Unknown query parameter."); const unreadValue = url.searchParams.get("unread"); if (unreadValue && unreadValue !== "true" && unreadValue !== "false") return jsonFailure(request, 400, "BAD_REQUEST", "Invalid unread filter."); const after = url.searchParams.get("after") === null ? "0" : strictNonNegativeInt(url.searchParams.get("after")); const limit = url.searchParams.get("limit") === null ? "50" : strictNonNegativeInt(url.searchParams.get("limit")); if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination."); try { const result = await requestClient(request).listNotifications(session.token, { after, limit, unread: unreadValue === "true" }, request.headers.get("x-request-id") ?? undefined); const notifications = Array.isArray(result.notifications) ? result.notifications.map((notice) => ({ event: projectEvent(notice.event ?? {}), read: Boolean(notice.read) })) : []; const nextAfter = notifications.length ? notifications[notifications.length - 1].event.id : undefined; return jsonSuccess(request, { notifications }, 200, nextAfter ? { nextAfter } : undefined); } catch (error) { return upstreamFailure(request, error); } }

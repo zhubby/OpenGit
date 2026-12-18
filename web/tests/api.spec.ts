@@ -1,0 +1,51 @@
+/**
+ * [INPUT]: 本地 Web BFF Route Handler 和默认未配置的 OpenGit upstream。
+ * [OUTPUT]: 健康、CSRF、会话和 token exchange 的安全边界断言。
+ * [POS]: P0 BFF 负向验收，不替代真实 gRPC 集成测试。
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+
+import { expect, test } from "@playwright/test";
+
+test.describe("BFF security boundary", () => {
+  test("health returns a sanitized configuration failure", async ({ request }) => {
+    const response = await request.get("/api/health");
+    expect([501, 503]).toContain(response.status());
+    const payload = await response.json();
+    expect(payload.error.code).toMatch(/CONFIG_MISSING|UPSTREAM_NOT_IMPLEMENTED/);
+    expect(payload.error.message).not.toMatch(/database|sqlite|target|token/i);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect(response.headers()["x-request-id"]).toBeTruthy();
+  });
+
+  test("csrf bootstrap sets a non-HttpOnly token and session is denied", async ({ page }) => {
+    const csrf = await page.request.get("/api/auth/csrf");
+    expect(csrf.ok()).toBeTruthy();
+    const body = await csrf.json();
+    expect(body.data.token).toMatch(/^[0-9a-f-]{68}$/);
+    const csrfCookie = (await page.context().cookies()).find(cookie => cookie.name === "opengit_csrf");
+    expect(csrfCookie?.httpOnly).toBeFalsy();
+
+    const session = await page.request.get("/api/session");
+    expect(session.status()).toBe(401);
+    expect((await session.json()).error.code).toBe("UNAUTHORIZED");
+  });
+
+  test("logout rejects missing CSRF proof", async ({ request }) => {
+    const bootstrap = await request.get("/api/auth/csrf");
+    const response = await request.post("/api/auth/logout", { headers: { origin: new URL(bootstrap.url()).origin } });
+    expect(response.status()).toBe(403);
+    expect((await response.json()).error.code).toBe("CSRF_REQUIRED");
+  });
+
+  test("token exchange never reports success without a configured upstream", async ({ page }) => {
+    const csrf = await page.request.get("/api/auth/csrf");
+    const { data } = await csrf.json();
+    const response = await page.request.post("/api/auth/session", {
+      data: { token: "demo-token" },
+      headers: { "x-csrf-token": data.token, origin: new URL(csrf.url()).origin },
+    });
+    expect([501, 503]).toContain(response.status());
+    expect((await response.json()).error.code).toMatch(/CONFIG_MISSING|UPSTREAM_NOT_IMPLEMENTED/);
+  });
+});

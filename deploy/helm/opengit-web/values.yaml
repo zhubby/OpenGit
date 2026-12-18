@@ -1,0 +1,46 @@
+# [INPUT]: Web image, OpenGit gRPC endpoint, TLS CA and existing Secret/PVC names.
+# [OUTPUT]: Secure single-replica Web BFF defaults.
+# [POS]: Operators provide all credentials and persistent storage explicitly.
+# [PROTOCOL]: Update this header, then check AGENTS.md
+
+replicaCount: 1
+
+image:
+  repository: opengit-web
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+service:
+  type: ClusterIP
+  port: 3000
+  annotations: {}
+
+web:
+  origin: ""
+  sessionDatabase: /var/lib/opengit-web/session.sqlite
+  sessionSecret:
+    existingSecret: opengit-web-session
+    key: session.key
+
+opengit:
+  grpcTarget: opengit:50051
+  tls: true
+  serverName: ""
+  caSecret:
+    existingSecret: opengit-tls
+    key: ca.crt
+
+persistence:
+  existingClaim: ""
+  storageClass: ""
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

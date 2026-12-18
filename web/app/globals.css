@@ -1,0 +1,118 @@
+/*
+ * [INPUT]: PxlKit 主题、shadcn/ui 语义变量、Tailwind 和本地字体。
+ * [OUTPUT]: 深墨终端主题、键盘焦点、点阵和低动态效果。
+ * [POS]: 全站样式入口。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+@import "@pxlkit/ui-kit/styles.css";
+
+:root {
+  color-scheme: dark;
+  --retro-bg: #090e0d;
+  --retro-surface: #101816;
+  --retro-card: #16231e;
+  --retro-text: #e0ece5;
+  --retro-border: #2a3d35;
+  --retro-border-strong: #3b5a4a;
+  --retro-primary: #93fa97;
+  --retro-secondary: #16231e;
+  --retro-accent: #ffc372;
+  --retro-muted: #95aa9f;
+  --retro-green: #93fa97;
+  --retro-green-hover: #bbffbf;
+  --retro-cyan: #84cafa;
+  --retro-red: #ff8586;
+  --retro-gold: #ffc372;
+  --retro-purple: #c0a7ff;
+  --retro-pink: #ff9ac2;
+  --retro-shadow-green: #2b7d46;
+  --retro-shadow-green-lg: #1c5730;
+  --retro-shadow-gold: #8d5c26;
+  --ink: #090e0d;
+  --panel: #101816;
+  --panel-2: #16231e;
+  --line: #2a3d35;
+  --muted: #95aa9f;
+  --text: #e0ece5;
+  --green: #93fa97;
+  --green-dim: #63bd80;
+  --amber: #ffc372;
+  --red: #ff8586;
+  --blue: #84cafa;
+  --terminal-grid: radial-gradient(#45634d35 .85px, transparent 1px);
+}
+@theme inline {
+  --color-background: var(--ink);
+  --color-foreground: var(--text);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--text);
+  --color-primary: var(--green);
+  --color-primary-foreground: var(--ink);
+  --color-muted: var(--panel-2);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--green);
+  --color-destructive: var(--red);
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", monospace;
+  --font-pixel: "Pixelify Sans", monospace;
+}
+@layer base {
+  html { background: var(--ink); }
+  body { color: var(--text); font-family: "IBM Plex Mono", "SFMono-Regular", monospace; }
+  code, pre, kbd { font-family: inherit; }
+  button, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  ::selection { background: var(--green); color: var(--ink); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  h1, h2, h3, p { overflow-wrap: anywhere; }
+  svg { flex-shrink: 0; }
+}
+.crt-grid { background-image: var(--terminal-grid); background-size: 10px 10px; }
+.crt-scanlines::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, #b7ffc205 3px 4px);
+}
+.panel { border: 1px solid var(--line); background-color: var(--panel); }
+.section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .105em; }
+.section-label svg { color: var(--green); }
+.terminal-link { color: var(--green); font-size: 12px; }
+.terminal-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.og-button { font-family: var(--font-mono); padding-block: 0; }
+.og-button > span { display: inline-flex; align-items: center; gap: inherit; }
+.og-button:focus-visible { box-shadow: inset 0 0 0 2px currentColor; }
+.og-badge { font: 600 11px/1.4 var(--font-mono); letter-spacing: .045em; padding: 3px 7px; }
+.panel { min-width: 0; }
+.panel-heading .section-label > svg { width: 17px; height: 17px; }
+select.panel { min-height: 36px; max-width: 100%; }
+.boot { animation: boot .36s steps(6, end) both; }
+@keyframes boot { from { opacity: .42; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.event-arrival { animation: event-arrival .5s ease-out; }
+@keyframes event-arrival { from { background-color: #93fa9724; } to { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .crt-scanlines::after { display: none; }
+}
+.frame { width: min(1240px, calc(100% - 72px)); margin-inline: auto; }
+@media (max-width: 760px) { .frame { width: calc(100% - 32px); } }
+@media (max-width: 370px) { .frame { width: calc(100% - 24px); } nav[aria-label="Primary navigation"] a { font-size: 10px; } }
+.panel-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:15px 20px; border-bottom:1px solid var(--line); background:#14201b; }
+.section-label { display:flex; align-items:center; gap:10px; }
+@media (max-width: 480px) { .panel-heading { padding-inline:16px; } }
+.workspace-banner {
+  background: linear-gradient(90deg, #101b16 0%, #101b16 34%, #101b1600 68%),
+    url("/ridge.svg") right center / auto 100% no-repeat, #101b16;
+}
+@media (max-width: 930px) {
+  .workspace-banner {
+    background-image: linear-gradient(90deg, #101b16 18%, #101b16e6 44%, #101b1600 85%), url("/ridge.svg");
+  }
+}
+@media (max-width: 670px) {
+  .workspace-banner {
+    padding-bottom: 90px;
+    background: linear-gradient(180deg, #101b16 0%, #101b16 42%, #101b1600 73%),
+      url("/ridge.svg") right bottom / auto 135px no-repeat, #101b16;
+  }
+}

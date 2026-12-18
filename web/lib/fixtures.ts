@@ -1,0 +1,38 @@
+/**
+ * [INPUT]: 纯演示仓库、活动、工作项和通知。
+ * [OUTPUT]: 可在本地筛选的原型样例，含用于隔离验证的 MR。
+ * [POS]: 不与服务端共享的静态数据。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+export type Repo = { owner: string; name: string; description: string; branch: string; stars: number; updated: string; language: string; visibility: "PRIVATE" | "INTERNAL" };
+export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; created: string; tone?: "green" | "amber" | "blue" };
+export type Issue = { repo: string; number: number; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number; kind?: "issue" | "mr" };
+export type Notification = { id: string; text: string; time: string; unread: boolean; href: string };
+
+export const repos: Repo[] = [
+  { owner: "alice", name: "demo", description: "A small code host that feels like home.", branch: "main", stars: 12, updated: "2 min ago", language: "Rust", visibility: "PRIVATE" },
+  { owner: "alice", name: "terminal-ui", description: "Pixel interfaces for serious tools.", branch: "trunk", stars: 8, updated: "2 hr ago", language: "TypeScript", visibility: "PRIVATE" },
+  { owner: "infra", name: "opengit-docs", description: "Operations, policy, and the long way around.", branch: "main", stars: 31, updated: "yesterday", language: "Markdown", visibility: "INTERNAL" },
+];
+
+export const events: Event[] = [
+  { id: "1842", actor: "mika", action: "opened Issue #42", repo: "alice/demo", number: "42", created: "2 min ago", tone: "green" },
+  { id: "1841", actor: "alice", action: "pushed 3 commits to main", repo: "alice/demo", created: "18 min ago", tone: "blue" },
+  { id: "1840", actor: "jules", action: "commented on Issue #39", repo: "alice/demo", number: "39", created: "41 min ago", tone: "amber" },
+  { id: "1839", actor: "mika", action: "created branch fix/stream-retry", branch: "fix/stream-retry", repo: "alice/demo", created: "1 hr ago", tone: "green" },
+];
+
+export const issues: Issue[] = [
+  { repo: "alice/demo", number: 43, kind: "mr", title: "Fix event replay", state: "OPEN", author: "alice", updated: "1 min ago", labels: [], comments: 0 },
+  { repo: "alice/demo", number: 42, title: "SSE reconnect loses the last event", state: "OPEN", author: "mika", updated: "2 min ago", labels: ["bug", "realtime"], comments: 4 },
+  { repo: "alice/demo", number: 41, title: "Add a compact tree view for large repos", state: "OPEN", author: "alice", updated: "yesterday", labels: ["enhancement"], comments: 2 },
+  { repo: "alice/demo", number: 39, title: "Archive download should expose checksum", state: "OPEN", author: "jules", updated: "41 min ago", labels: ["api"], comments: 7 },
+  { repo: "alice/demo", number: 37, title: "Document private CA rotation", state: "CLOSED", author: "alice", updated: "4 days ago", labels: ["docs"], comments: 3 },
+];
+
+// 按事件 ID 升序，收件箱优先显示较早的未读通知。
+export const notifications: Notification[] = [
+  { id: "n-1811", text: "You were added as a reviewer on a change", time: "yesterday", unread: false, href: "/repos/alice/demo" },
+  { id: "n-1840", text: "jules commented on Issue #39", time: "41 min ago", unread: true, href: "/repos/alice/demo/issues/39" },
+  { id: "n-1842", text: "mika opened Issue #42", time: "2 min ago", unread: true, href: "/repos/alice/demo/issues/42" },
+];

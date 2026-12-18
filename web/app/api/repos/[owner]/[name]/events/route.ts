@@ -1,0 +1,203 @@
+/**
+ * [INPUT]: Authenticated repository SSE request with epoch and Last-Event-ID.
+ * [OUTPUT]: A guarded SSE stream boundary or an explicit JSON failure.
+ * [POS]: Repository-scoped event BFF with bounded Subscribe forwarding.
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+
+import { jsonFailure } from "@/lib/api/errors";
+import { currentSession } from "@/lib/auth/session";
+import { BoundedEventQueue, encodeHeartbeat, encodeSseEvent, projectPublicEvent, validateEventStreamRequest } from "@/lib/events";
+import { projectRepository } from "@/lib/api/opengit";
+import { recordIssuedEvent, touchEventCursor, validateEventCursor } from "@/lib/events/cursor-store";
+import { registerSessionStream } from "@/lib/events/stream-registry";
+import { OpenGitConfigError, OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
+import * as grpc from "@grpc/grpc-js";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+let activeStreams = 0;
+const MAX_STREAMS = 2;
+const activeSessions = new Set<string>();
+
+function controlFrame(name: string, data: Record<string, unknown>): string {
+  return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ owner: string; name: string }> },
+) {
+  const { owner, name } = await context.params;
+  const validation = validateEventStreamRequest(request, owner, name);
+  if (!validation.ok) return jsonFailure(request, 400, "BAD_REQUEST", validation.error.message);
+
+  const session = await currentSession();
+  if (!session) return jsonFailure(request, 401, "UNAUTHORIZED", "A valid session is required.");
+
+  let repositoryId: string;
+  try {
+    const repository = projectRepository(await openGitClient().getRepository(
+      session.token,
+      { repo: validation.value.repo },
+      request.headers.get("x-request-id") ?? undefined,
+    ));
+    repositoryId = repository.id;
+    if (!/^[0-9a-f]{32}$/.test(repositoryId)) {
+      return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+    }
+  } catch (error) {
+    if (error instanceof OpenGitConfigError) return jsonFailure(request, 503, "CONFIG_MISSING", "OpenGit upstream is not configured.", true);
+    if (error instanceof OpenGitGrpcError) return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+    return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+  }
+
+  const hasCursor = validation.value.after > BigInt(0) || validation.value.epoch !== "";
+  if (hasCursor) {
+    const cursor = validateEventCursor({
+      sessionId: session.id,
+      login: session.login,
+      repoId: repositoryId,
+      epoch: validation.value.epoch,
+      sessionExpiresAt: session.expiresAt,
+    }, validation.value.after);
+    if (!cursor.ok) {
+      return jsonFailure(request, 409, "CONFLICT", "Event history must be resynchronized.", false, true);
+    }
+  }
+
+  if (activeStreams >= MAX_STREAMS || activeSessions.has(session.id)) {
+    const response = jsonFailure(request, 429, "UPSTREAM_UNAVAILABLE", "The live event stream limit has been reached.", true);
+    response.headers.set("retry-after", "15");
+    return response;
+  }
+
+  const after = validation.value.after.toString(10);
+  const requestId = request.headers.get("x-request-id") ?? undefined;
+  let source: grpc.ClientReadableStream<Record<string, unknown>> | undefined;
+  try {
+    activeStreams += 1;
+    activeSessions.add(session.id);
+    source = openGitClient().subscribe(session.token, {
+      repo: validation.value.repo,
+      after,
+      limit: "200",
+      epoch: validation.value.epoch,
+    }, requestId) as unknown as grpc.ClientReadableStream<Record<string, unknown>>;
+  } catch (error) {
+    activeStreams = Math.max(0, activeStreams - 1);
+    activeSessions.delete(session.id);
+    if (error instanceof OpenGitConfigError) return jsonFailure(request, 503, "CONFIG_MISSING", "OpenGit upstream is not configured.", true);
+    if (error instanceof OpenGitGrpcError) return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+    return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+  }
+
+  const encoder = new TextEncoder();
+  const queue = new BoundedEventQueue<Uint8Array>();
+  let released = false;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let unregisterStream: (() => void) | undefined;
+  let cancelStream: (() => void) | undefined;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (heartbeat) clearInterval(heartbeat);
+    activeStreams = Math.max(0, activeStreams - 1);
+    activeSessions.delete(session.id);
+    unregisterStream?.();
+    unregisterStream = undefined;
+  };
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        release();
+        try { controller.close(); } catch { /* already closed */ }
+      };
+      cancelStream = () => {
+        source?.cancel();
+        close();
+      };
+      unregisterStream = registerSessionStream(session.id, cancelStream);
+      const write = (value: string) => {
+        if (closed) return;
+        const bytes = encoder.encode(value);
+        try {
+          if ((controller.desiredSize ?? 0) > 0 && queue.length === 0) {
+            controller.enqueue(bytes);
+            return;
+          }
+          if (!queue.push(bytes, bytes.byteLength)) {
+            try { controller.enqueue(encoder.encode(controlFrame("live_unavailable", { retryable: true }))); } catch { /* already closed */ }
+            source?.cancel();
+            close();
+          }
+        } catch {
+          close();
+        }
+      };
+      heartbeat = setInterval(() => {
+        touchEventCursor({
+          sessionId: session.id,
+          login: session.login,
+          repoId: repositoryId,
+          epoch: validation.value.epoch,
+          sessionExpiresAt: session.expiresAt,
+        });
+        write(encodeHeartbeat());
+      }, 15_000);
+      source?.on("data", (event) => {
+        try {
+          const projected = projectPublicEvent(event);
+          const eventEpoch = typeof event.epoch === "string" ? event.epoch : validation.value.epoch;
+          if (validation.value.epoch !== "" && eventEpoch !== validation.value.epoch) {
+            try { controller.enqueue(encoder.encode(controlFrame("resync_required", { retryable: false }))); } catch { /* already closed */ }
+            source?.cancel();
+            close();
+            return;
+          }
+          recordIssuedEvent({
+            sessionId: session.id,
+            login: session.login,
+            repoId: repositoryId,
+            epoch: eventEpoch,
+            sessionExpiresAt: session.expiresAt,
+          }, projected.id);
+          write(encodeSseEvent(projected));
+        }
+        catch { source?.cancel(); close(); }
+      });
+      source?.on("end", close);
+      source?.on("error", () => {
+        if (closed) return;
+        try { controller.enqueue(encoder.encode(controlFrame("live_unavailable", { retryable: true }))); } catch { /* already closed */ }
+        source?.cancel();
+        close();
+      });
+      request.signal.addEventListener("abort", () => cancelStream?.(), { once: true });
+    },
+    pull(controller) {
+      // Flush queued frames only when the browser has made room. The queue is
+      // bounded so a stalled tab cannot retain an unbounded upstream stream.
+      while ((controller.desiredSize ?? 0) > 0) {
+        const value = queue.shift();
+        if (!value) break;
+        controller.enqueue(value);
+      }
+    },
+    cancel() { cancelStream?.(); },
+  });
+  return new Response(body, {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "private, no-store, no-transform",
+      "connection": "keep-alive",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      ...(requestId ? { "x-request-id": requestId } : {}),
+    },
+  });
+}

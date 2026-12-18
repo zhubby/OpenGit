@@ -1,0 +1,182 @@
+/**
+ * [INPUT]: Private OpenGit gRPC configuration and an optional bearer token.
+ * [OUTPUT]: A server-only, allowlisted read client backed by the live proto.
+ * [POS]: Dynamic Node gRPC boundary for Phase 2 Route Handlers.
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+
+import { readFileSync } from "node:fs";
+import { isAbsolute, join, dirname, resolve } from "node:path";
+import * as grpc from "@grpc/grpc-js";
+import { loadSync } from "@grpc/proto-loader";
+import { readOpenGitConfig, type OpenGitConfig } from "./config";
+
+type Message = Record<string, unknown>;
+type UnaryCallback = (error: grpc.ServiceError | null, response: Message) => void;
+type UnaryMethod = (request: Message, metadata: grpc.Metadata, options: grpc.CallOptions, callback: UnaryCallback) => grpc.ClientUnaryCall;
+type ServerStreamMethod = (request: Message, metadata: grpc.Metadata) => grpc.ClientReadableStream<Message>;
+type DynamicClient = grpc.Client & Record<string, UnaryMethod>;
+type ServiceConstructor = new (target: string, credentials: grpc.ChannelCredentials, options?: grpc.ChannelOptions) => DynamicClient;
+
+export class OpenGitGrpcError extends Error {
+  constructor(readonly code: grpc.status, message = "OpenGit request failed.") {
+    super(message);
+    this.name = "OpenGitGrpcError";
+  }
+}
+
+export class OpenGitConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OpenGitConfigError";
+  }
+}
+
+function protoPath(config: OpenGitConfig): string {
+  if (isAbsolute(config.protoFile)) return config.protoFile;
+  const candidates = [
+    resolve(process.cwd(), config.protoFile),
+    resolve(process.cwd(), "proto/opengit.proto"),
+    join(resolve(process.cwd(), ".."), config.protoFile),
+  ];
+  const candidate = candidates.find((path) => {
+    try {
+      readFileSync(path, { flag: "r" });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!candidate) throw new OpenGitConfigError("The configured OpenGit proto file is unavailable.");
+  return candidate;
+}
+
+function configureTracing() {
+  const trace = process.env.OPENGIT_GRPC_TRACE?.trim();
+  if (trace) process.env.GRPC_TRACE ??= trace;
+  const verbosity = process.env.OPENGIT_GRPC_VERBOSITY?.trim();
+  if (verbosity) process.env.GRPC_VERBOSITY ??= verbosity;
+}
+
+function credentials(config: OpenGitConfig): grpc.ChannelCredentials {
+  if (!config.tls) return grpc.credentials.createInsecure();
+  let ca: Buffer | undefined;
+  if (config.caFile) {
+    try {
+      ca = readFileSync(config.caFile);
+    } catch {
+      throw new OpenGitConfigError("The configured OpenGit CA file is unavailable.");
+    }
+  }
+  return grpc.credentials.createSsl(ca);
+}
+
+let cached: { key: string; client: DynamicClient } | undefined;
+
+function clientFor(config: OpenGitConfig): DynamicClient {
+  configureTracing();
+  const path = protoPath(config);
+  const key = `${config.target}|${config.tls}|${config.serverName ?? ""}|${config.caFile ?? ""}|${path}`;
+  if (cached?.key === key) return cached.client;
+
+  const definition = loadSync(path, {
+    includeDirs: [dirname(path)],
+    keepCase: false,
+    longs: String,
+    enums: String,
+    defaults: true,
+    oneofs: true,
+    bytes: Buffer,
+  });
+  const loaded = grpc.loadPackageDefinition(definition) as unknown as Record<string, unknown>;
+  const namespace = (loaded["opengit.v1"] ?? (loaded.opengit as Record<string, unknown> | undefined)?.v1) as Record<string, unknown> | undefined;
+  const service = namespace?.OpenGit;
+  if (!service) throw new OpenGitConfigError("The OpenGit service is missing from the configured proto.");
+  const client = new (service as ServiceConstructor)(config.target, credentials(config), config.serverName ? {
+    "grpc.ssl_target_name_override": config.serverName,
+  } : undefined);
+  cached = { key, client };
+  return client;
+}
+
+function metadata(token: string | undefined, requestId: string | undefined, idempotencyKey?: string): grpc.Metadata {
+  const result = new grpc.Metadata();
+  if (token) result.set("authorization", `Bearer ${token}`);
+  if (requestId) result.set("x-request-id", requestId);
+  if (idempotencyKey) result.set("idempotency-key", idempotencyKey);
+  return result;
+}
+
+function unary(client: DynamicClient, method: string, request: Message, token?: string, requestId?: string, idempotencyKey?: string): Promise<Message> {
+  const rpcName = method.charAt(0).toUpperCase() + method.slice(1);
+  const call = client[rpcName];
+  if (!call) throw new OpenGitConfigError(`OpenGit method ${rpcName} is unavailable.`);
+  return new Promise((resolveResponse, reject) => {
+    call.call(client, request, metadata(token, requestId, idempotencyKey), { deadline: new Date(Date.now() + 5_000) }, (error, response) => {
+      if (error) {
+        reject(new OpenGitGrpcError(error.code, "OpenGit request failed."));
+        return;
+      }
+      resolveResponse(response ?? {});
+    });
+  });
+}
+
+export type ReadonlyOpenGitClient = {
+  health(requestId?: string): Promise<Message>;
+  profile(token: string, requestId?: string): Promise<Message>;
+  listTokens(token: string, requestId?: string): Promise<Message>;
+  listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
+  getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  getPreference(token: string, input: Message, requestId?: string): Promise<Message>;
+  setPreference(token: string, input: Message, requestId?: string): Promise<Message>;
+  readCode(token: string, input: Message, requestId?: string): Promise<Message>;
+  listItems(token: string, input: Message, requestId?: string): Promise<Message>;
+  createIssue(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
+  updateItem(token: string, input: Message, requestId?: string): Promise<Message>;
+  comment(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
+  getItem(token: string, input: Message, requestId?: string): Promise<Message>;
+  listComments(token: string, input: Message, requestId?: string): Promise<Message>;
+  timeline(token: string, input: Message, requestId?: string): Promise<Message>;
+  listNotifications(token: string, input: Message, requestId?: string): Promise<Message>;
+  markRead(token: string, input: Message, requestId?: string): Promise<Message>;
+  listEvents(token: string, input: Message, requestId?: string): Promise<Message>;
+  subscribe(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
+  archive(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
+};
+
+export function openGitClient(): ReadonlyOpenGitClient {
+  const config = readOpenGitConfig();
+  if (!config) throw new OpenGitConfigError("OpenGit upstream is not configured.");
+  const client = clientFor(config);
+  return {
+    health: (requestId) => unary(client, "health", {}, undefined, requestId),
+    profile: (token, requestId) => unary(client, "profile", {}, token, requestId),
+    listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),
+    listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
+    getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),
+    getPreference: (token, input, requestId) => unary(client, "getPreference", input, token, requestId),
+    setPreference: (token, input, requestId) => unary(client, "setPreference", input, token, requestId),
+    readCode: (token, input, requestId) => unary(client, "readCode", input, token, requestId),
+    listItems: (token, input, requestId) => unary(client, "listItems", input, token, requestId),
+    createIssue: (token, input, requestId, idempotencyKey) => unary(client, "createIssue", input, token, requestId, idempotencyKey),
+    updateItem: (token, input, requestId) => unary(client, "updateItem", input, token, requestId),
+    comment: (token, input, requestId, idempotencyKey) => unary(client, "comment", input, token, requestId, idempotencyKey),
+    getItem: (token, input, requestId) => unary(client, "getItem", input, token, requestId),
+    listComments: (token, input, requestId) => unary(client, "listComments", input, token, requestId),
+    timeline: (token, input, requestId) => unary(client, "timeline", input, token, requestId),
+    listNotifications: (token, input, requestId) => unary(client, "listNotifications", input, token, requestId),
+    markRead: (token, input, requestId) => unary(client, "markRead", input, token, requestId),
+    listEvents: (token, input, requestId) => unary(client, "listEvents", input, token, requestId),
+    subscribe: (token, input, requestId) => {
+      const call = client.Subscribe as unknown as ServerStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method subscribe is unavailable.");
+      return call.call(client, input, metadata(token, requestId));
+    },
+    archive: (token, input, requestId) => {
+      const call = client.Archive as unknown as ServerStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method archive is unavailable.");
+      return call.call(client, input, metadata(token, requestId));
+    },
+  };
+}

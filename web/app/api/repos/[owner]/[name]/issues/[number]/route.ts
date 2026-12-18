@@ -1,0 +1,22 @@
+/**
+ * [INPUT]: Authenticated repository issue number.
+ * [OUTPUT]: Issue, timeline and comment projections with redacted detail.
+ * [POS]: Fixed GetItem/ListComments/Timeline aggregation route.
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
+import { csrfFailure, readJsonBody, RequestBodyTooLargeError } from "@/lib/api/security";
+import { isSession, positiveInt, projectEvent, projectItem, repoName, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
+export const runtime = "nodejs"; export const dynamic = "force-dynamic";
+export async function GET(request: Request, context: { params: Promise<{ owner: string; name: string; number: string }> }) { const session = await requireSession(request); if (!isSession(session)) return session; const { owner, name, number } = await context.params; const repo = repoName(owner, name); const itemNumber = positiveInt(number, "number"); if (!repo || !itemNumber) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue path."); try { const client = requestClient(request); const id = request.headers.get("x-request-id") ?? undefined; const key = { repo, number: itemNumber }; const item = await client.getItem(session.token, key, id); if (String(item.kind ?? "") !== "issue") return jsonFailure(request, 404, "NOT_FOUND", "Issue not found."); const [comments, timeline] = await Promise.all([client.listComments(session.token, key, id), client.timeline(session.token, key, id)]); return jsonSuccess(request, { item: projectItem(item), comments: Array.isArray(comments.comments) ? comments.comments.map((comment) => ({ id: String(comment.id ?? "0"), author: String(comment.author ?? ""), body: String(comment.body ?? ""), replyTo: String(comment.replyTo ?? comment.reply_to ?? "0"), created: String(comment.created ?? "0") })) : [], timeline: Array.isArray(timeline.events) ? timeline.events.map(projectEvent) : [] }); } catch (error) { return upstreamFailure(request, error); } }
+
+export async function PATCH(request: Request, context: { params: Promise<{ owner: string; name: string; number: string }> }) {
+  const csrf = await csrfFailure(request); if (csrf) return csrf;
+  const session = await requireSession(request); if (!isSession(session)) return session;
+  const { owner, name, number } = await context.params; const repo = repoName(owner, name); const itemNumber = positiveInt(number, "number"); if (!repo || !itemNumber) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue path.");
+  let body: unknown; try { body = await readJsonBody(request); } catch (error) { if (error instanceof RequestBodyTooLargeError) return jsonFailure(request, 413, "BAD_REQUEST", error.message); return jsonFailure(request, 400, "BAD_REQUEST", "The request body must be JSON."); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue update.");
+  const value = body as Record<string, unknown>; const allowed = new Set(["version", "title", "body", "state", "labels", "assignee", "milestone"]);
+  if (Object.keys(value).some((field) => !allowed.has(field)) || typeof value.version !== "string" || !positiveInt(value.version) || (value.title !== undefined && typeof value.title !== "string") || (value.body !== undefined && typeof value.body !== "string") || (value.state !== undefined && value.state !== "open" && value.state !== "closed") || (value.labels !== undefined && (!Array.isArray(value.labels) || value.labels.some((item) => typeof item !== "string"))) || (value.assignee !== undefined && typeof value.assignee !== "string") || (value.milestone !== undefined && typeof value.milestone !== "string")) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue update.");
+  try { const item = await requestClient(request).updateItem(session.token, { repo, number: itemNumber, version: value.version, ...(value.title !== undefined ? { title: value.title } : {}), ...(value.body !== undefined ? { body: value.body } : {}), ...(value.state !== undefined ? { state: value.state } : {}), ...(value.labels !== undefined ? { labels: { values: value.labels } } : {}), ...(value.assignee !== undefined ? { assignee: value.assignee } : {}), ...(value.milestone !== undefined ? { milestone: value.milestone } : {}) }, request.headers.get("x-request-id") ?? undefined); return jsonSuccess(request, { item: projectItem(item) }); } catch (error) { return upstreamFailure(request, error); }
+}

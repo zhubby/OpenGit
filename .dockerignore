@@ -1,0 +1,10 @@
+.git
+target
+**/node_modules
+**/.next
+**/.next-dev
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+notes.md
+task_plan.md

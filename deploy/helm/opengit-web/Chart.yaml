@@ -1,0 +1,11 @@
+# [INPUT]: Web BFF image and private Secret references.
+# [OUTPUT]: Chart metadata for the independent OpenGit Web workload.
+# [POS]: Web deployment is separate from the OpenGit StatefulSet.
+# [PROTOCOL]: Update this header, then check AGENTS.md
+
+apiVersion: v2
+name: opengit-web
+description: OpenGit Next.js Web BFF
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

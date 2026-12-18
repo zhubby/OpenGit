@@ -14,6 +14,7 @@
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
 - [validation.md](validation.md) 记录本地部署和应用的验证环境、结果和未覆盖条件。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
+- [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订和验收条件。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景。
 - [database.md](database.md) 说明两种存储模式、升级链、备份和切换。
 - [discovery.md](discovery.md) 说明跨仓搜索、保存查询、版本比较、发布说明与来源证明。

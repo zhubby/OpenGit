@@ -1,16 +1,18 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审、备份、归档、队列与指标入口。
+[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审、备份、归档、队列、指标和源码中的 Web 原型入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit
 
-Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。无网页和 REST 管理接口。
+Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。服务端不提供网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
 
 ## 1.7 开发版
+
+源码中的 `web/` 目录提供独立的交互原型和 Node BFF，启动与测试步骤见 `web/README.md`。页面默认使用本地样例，配置 OpenGit gRPC 后可启用 P0 服务端路由。Web 镜像和 Helm Chart 位于 `web/Dockerfile` 与 `deploy/helm/opengit-web`。
 
 源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 12，1.6.1 的格式 11 会自动升级。
 

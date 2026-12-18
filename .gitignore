@@ -5,3 +5,10 @@
 .env
 .DS_Store
 /deploy/secrets/
+/web/node_modules/
+/web/.next/
+/web/tsconfig.tsbuildinfo
+/web/.next-dev/
+/web/next-env.d.ts
+/web/test-results/
+/web/playwright-report/

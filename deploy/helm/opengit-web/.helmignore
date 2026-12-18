@@ -1,0 +1,8 @@
+# [INPUT]: Chart maintenance files.
+# [OUTPUT]: Packaged chart excludes repository maps and local artifacts.
+# [POS]: Keeps Helm template input limited to deployable resources.
+# [PROTOCOL]: Update this header, then check AGENTS.md
+
+AGENTS.md
+templates/AGENTS.md
+.DS_Store

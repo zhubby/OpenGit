@@ -1,0 +1,88 @@
+/**
+ * [INPUT]: 仓库、活动记录和本地收藏状态。
+ * [OUTPUT]: 可导航的仓库列表和活动时间线，单仓可手动回放示例事件。
+ * [POS]: 工作区及仓库总览的通用内容，不建立网络订阅。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { PixelIcon } from "./pixel-icons";
+import { ArrowUpRight, GitBranch, LockKeyhole, Play, Square, Star, Users } from "lucide-react";
+import { events as fixtureEvents, type Event, type Repo } from "@/lib/fixtures";
+import { Avatar } from "./pixels";
+import { useDemo } from "./demo-state";
+
+export function ActivityStream({ repo, items = fixtureEvents }: { repo?: string; items?: Event[] }) {
+  const visibleEvents = items.filter(event => !repo || event.repo === repo);
+  const [pending, setPending] = useState<number | null>(null);
+  const replaying = pending !== null;
+  useEffect(() => {
+    if (pending === null) return;
+    const timer = window.setTimeout(() => setPending(pending > 0 ? pending - 1 : null), 900);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+
+  return <section className="panel" aria-label={repo ? "Repository activity" : "Recent activity"}>
+    <div className="panel-heading">
+      <h2 className="section-label"><PixelIcon name="feed" />Activity</h2>
+      <div className="flex items-center gap-3">
+        <span role="status" className="text-[11px] text-muted-foreground">
+          {repo ? "SSE · DEMO" : "POLL 30s · DEMO"}
+          {replaying && ` ${visibleEvents.length - pending}/${visibleEvents.length}`}
+        </span>
+        {repo && visibleEvents.length > 1 && (
+          <button type="button" onClick={() => setPending(replaying ? null : visibleEvents.length - 1)}
+            className="terminal-link -my-2 flex min-h-9 items-center gap-1"
+            aria-label={replaying ? "Stop replay" : "Replay sample events"}>
+            {replaying ? <><Square size={12} aria-hidden />Stop</> : <><Play size={12} aria-hidden />Replay</>}
+          </button>
+        )}
+      </div>
+    </div>
+    <ol className="flex flex-col px-4 sm:px-5">
+      {/* 保留待播放行的高度，窄屏滚到底部时回放不会改变页面高度。 */}
+      {visibleEvents.map((event, index) => (
+        <li key={event.id} className={`border-b border-border last:border-b-0 ${
+          index < (pending ?? 0) ? "invisible order-last" : index === pending ? "event-arrival" : ""
+        }`}>
+          <Link href={"/repos/" + event.repo + (event.number ? "/issues/" + event.number : "/tree" + (event.branch ? "?ref=" + encodeURIComponent(event.branch) : ""))}
+            className="group flex items-start gap-3 py-4 text-[13px] leading-5">
+            <Avatar name={event.actor} />
+            <span className="min-w-0">
+              <span className="group-hover:text-primary"><strong>{event.actor}</strong> {event.action}</span>
+              <span className="mt-1 block text-xs text-muted-foreground">{event.repo} · {event.created}</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+    {!visibleEvents.length && <p className="p-5 text-sm text-muted-foreground">No recent activity.</p>}
+  </section>;
+}
+
+export function RepoRow({ repo }: { repo: Repo }) {
+  const { starred } = useDemo();
+  const name = repo.owner + "/" + repo.name;
+  const saved = starred.includes(name);
+  const color = repo.language === "Rust" ? "var(--amber)" : repo.language === "TypeScript" ? "var(--blue)" : "var(--green)";
+  const Privacy = repo.visibility === "PRIVATE" ? LockKeyhole : Users;
+  return <Link href={"/repos/" + name} aria-label={"Open repository " + name}
+    className="group flex items-center justify-between gap-2 border-b border-border px-4 py-4 last:border-b-0 hover:bg-muted sm:px-5">
+    <div className="min-w-0">
+      <div className="flex items-center gap-2 text-[15px] font-semibold text-primary">
+        <span className="break-all"><span className="font-normal text-muted-foreground">{repo.owner}/</span>{repo.name}</span>
+        <Privacy size={13} className="text-muted-foreground" aria-label={repo.visibility} />
+      </div>
+      <p className="mt-1 text-[13px] leading-5">{repo.description}</p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><i className="size-2" style={{backgroundColor: color}}/>{repo.language}</span>
+        <span className="flex items-center gap-1"><GitBranch size={13} aria-hidden />{repo.branch}</span>
+        <span className="flex items-center gap-1"><Star size={13} className={saved ? "text-[var(--amber)]" : ""} fill={saved ? "currentColor" : "none"} aria-hidden />{repo.stars + Number(saved)}</span>
+        <span>{repo.updated}</span>
+      </div>
+    </div>
+    <ArrowUpRight size={18} className="text-muted-foreground group-hover:text-primary" aria-hidden />
+  </Link>;
+}

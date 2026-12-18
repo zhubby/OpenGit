@@ -2,5 +2,7 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - [2026-12-15-001-feat-opengit-code-hosting-plan.md](2026-12-15-001-feat-opengit-code-hosting-plan.md) 记录首版实施单元与验收依据。
+- [2026-12-18-002-feat-opengit-web-frontend-plan.md](2026-12-18-002-feat-opengit-web-frontend-plan.md) 规划复古终端 Web 前端、Next BFF、契约生成和 SSE 实时交互。
+- [2026-12-18-002-feat-opengit-web-frontend-review.md](2026-12-18-002-feat-opengit-web-frontend-review.md) 记录该计划的 P0/P1 缺陷修复和重新评审门槛。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

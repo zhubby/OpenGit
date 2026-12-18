@@ -1,0 +1,177 @@
+/**
+ * [INPUT]: opengit.v1 protobuf 响应对象。
+ * [OUTPUT]: BFF 使用的最小、稳定的服务端领域投影。
+ * [POS]: Protobuf 与浏览器 JSON 之间的显式映射，不作为第二份领域契约。
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+
+export type OpenGitRepository = {
+  id: string;
+  owner: string;
+  name: string;
+  description: string;
+  branch: string;
+  role: string;
+  archived: boolean;
+  internal: boolean;
+  topics: string[];
+  cursor: string;
+};
+
+export type OpenGitIssue = {
+  repo: string;
+  number: string;
+  kind: "issue" | "mr";
+  title: string;
+  body: string;
+  author: string;
+  state: string;
+  labels: string[];
+  assignees: string[];
+  milestone: string;
+  version: string;
+  created: string;
+  updated: string;
+};
+
+export type OpenGitEvent = {
+  id: string;
+  repo: string;
+  actor: string;
+  action: string;
+  number: string;
+  created: string;
+  epoch: string;
+};
+
+export type OpenGitNotice = {
+  event: OpenGitEvent;
+  read: boolean;
+};
+
+export type OpenGitCode = {
+  dataBase64: string;
+  truncated: boolean;
+  oid: string;
+};
+
+export type OpenGitUser = {
+  login: string;
+  display: string;
+  disabled: boolean;
+  admin: boolean;
+};
+
+export type OpenGitPreference = {
+  repo: string;
+  star: boolean;
+  watch: boolean;
+  mute: boolean;
+};
+
+export function asString(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
+  if (typeof value === "bigint") return value.toString(10);
+  return fallback;
+}
+
+export function asBoolean(value: unknown): boolean {
+  return value === true;
+}
+
+export function asStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => asString(item)).filter(Boolean);
+}
+
+export function projectRepository(value: unknown): OpenGitRepository {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    id: asString(item.id),
+    owner: asString(item.owner),
+    name: asString(item.name),
+    description: asString(item.description),
+    branch: asString(item.branch, "main"),
+    role: asString(item.role, "0"),
+    archived: asBoolean(item.archived),
+    internal: asBoolean(item.internal),
+    topics: asStringList(item.topics),
+    cursor: asString(item.cursor, "0"),
+  };
+}
+
+export function projectIssue(value: unknown): OpenGitIssue {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const assignees = asStringList(item.assignees);
+  const legacyAssignee = asString(item.assignee);
+  return {
+    repo: asString(item.repo),
+    number: asString(item.number),
+    kind: asString(item.kind) === "mr" ? "mr" : "issue",
+    title: asString(item.title),
+    body: asString(item.body),
+    author: asString(item.author),
+    state: asString(item.state),
+    labels: asStringList(item.labels),
+    assignees: assignees.length ? assignees : legacyAssignee ? [legacyAssignee] : [],
+    milestone: asString(item.milestone),
+    version: asString(item.version, "0"),
+    created: asString(item.created, "0"),
+    updated: asString(item.updated, "0"),
+  };
+}
+
+export function projectEvent(value: unknown): OpenGitEvent {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    id: asString(item.id, "0"),
+    repo: asString(item.repo),
+    actor: asString(item.actor),
+    action: asString(item.action),
+    number: asString(item.number, "0"),
+    created: asString(item.created, "0"),
+    epoch: asString(item.epoch),
+  };
+}
+
+export function projectNotice(value: unknown): OpenGitNotice {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return { event: projectEvent(item.event), read: asBoolean(item.read) };
+}
+
+export function projectUser(value: unknown): OpenGitUser {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    login: asString(item.login),
+    display: asString(item.display),
+    disabled: asBoolean(item.disabled),
+    admin: asBoolean(item.admin),
+  };
+}
+
+export function projectPreference(value: unknown): OpenGitPreference {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    repo: asString(item.repo),
+    star: asBoolean(item.star),
+    watch: asBoolean(item.watch),
+    mute: asBoolean(item.mute),
+  };
+}
+
+export function bytesToBase64(value: unknown): string {
+  if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
+  if (Buffer.isBuffer(value)) return value.toString("base64");
+  if (typeof value === "string") return Buffer.from(value, "utf8").toString("base64");
+  return "";
+}
+
+export function projectCode(value: unknown): OpenGitCode {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    dataBase64: bytesToBase64(item.data),
+    truncated: asBoolean(item.truncated),
+    oid: asString(item.oid),
+  };
+}
