@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、账号密码升级、访问方式、验收证据和清理边界。
+[OUTPUT]: 本工作区的默认部署入口、账号密码与通知铃铛升级、访问方式、验收证据和清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -100,6 +100,16 @@ git clone ssh://git@macbook-pro.civet-beta.ts.net:30222/owner/repository.git
 初始密码按用户要求保留为 `opengit`，没有强制首次换密，请使用 `/account/security` 立即更换。验收普通账号 `accept-5cccebc0-0ec` 已禁用且所有令牌已撤销，当前没有删除用户的产品接口，其禁用记录和密码摘要保留。临时仓库 `admin/auth-delivery-20261219175059` 已软删除，遵守七天回收期。只撤销本次验收签发的令牌，原令牌 ID 完整保留。脱敏结果分别位于 `web/playwright-report/cluster-auth-b4beab9/summary.json` 与 `web/playwright-report/cluster-p0-b4beab9/summary.json`，不提交测试产物。
 
 本次没有在常驻集群重跑全局 epoch、容量故障和长时压力，也没有重新验证另一台 Tailnet 设备。Context7 本轮仍返回月度配额耗尽，部署依项目已有命令和实际回读核对。
+
+## 通知铃铛版本部署
+
+2026-12-20 将 Web 更新为源码 `3f1f8660c931e0ac10790aa2c6f908be0aaeae72`，通知入口从主导航移至顶部右侧铃铛，保留首页未读摘要。铃铛显示共享未读计数，零未读时隐藏角标，超过 99 条显示 `99+`，无障碍名称保留完整计数。小屏隐藏 LIVE/DEMO 徽标以避免拥挤。[该提交的 Web CI](https://github.com/zhubby/OpenGit/actions/runs/50549061182) 已通过类型检查、Lint、构建、探针故障、三视口回归、容器和 Helm 检查。
+
+Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运行身份为 `1001:1001`，固定摘要为 `10.169.1.237:32345/opengit/opengit-web@sha256:1d320b0beee9543413912d43f3b155cbe01b4f1b4133de83fd9fc518b0d1a858`。Web Helm revision 为 4，实际 Pod 的 `imageID` 一致，live/ready 探针健康且零重启。此次仅更新 Web，后端仍使用 `b4beab9` 镜像，数据库保持格式 13。后端与数据库 Pod UID、三个 PVC 的 UID/卷名、Service 端口和四个运行时 Secret 的 UID/版本均未改变。
+
+通过实际 Tailscale HTTPS 地址完成七组验收，包含升级前管理员会话保留，1440、390、320 像素下铃铛位置、44 像素点击区域、键盘进入收件箱，真实通知单条已读及刷新持久化，打开来源后角标清零，新通知经可见性刷新更新角标。结果见 `web/playwright-report/cluster-bell-3f1f866/summary.json` 和同目录 `runtime.json`，三种视口截图仅保存为本地验收产物。完整本地 fixture 回归为 90 项通过，129 项 live opt-in 按预期跳过，线上七组单独执行且全部通过。本次没有重跑完整 43 项高风险套件或长时压力。
+
+升级前的 Web values/manifest 和资源身份基线保存在 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-19-224019-bell/`。本次不修改数据格式，无需回退数据库，失败时可用同目录旧 Web values 恢复先前镜像，保留会话卷和密钥。验收临时普通账号 `bell-17cf9687-aa8` 已禁用，其令牌全部撤销，禁用账号记录保留。临时仓库 `admin/bell-17cf9687-aa8` 已软删除，遵守七天回收期。所有验收 Web 会话已退出，原管理员凭据保持。
 
 ## 本机清理结果
 

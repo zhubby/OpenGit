@@ -1,11 +1,17 @@
 <!--
-[INPUT]: 常驻集群与 Tailscale 链路、实例进程、Git 和 og 命令、真实 Web API/浏览器验收、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 验收记录
+
+## 通知铃铛集群交付
+
+2026-12-20 将 Web 源码 `3f1f8660c931e0ac10790aa2c6f908be0aaeae72` 部署到默认集群。通知入口位于顶部右侧铃铛，首页摘要保留。本地类型检查、Lint、生产构建及三视口 90 项 fixture 回归通过，129 项真实环境 opt-in 不计入通过数。[该提交的 Web CI](https://github.com/zhubby/OpenGit/actions/runs/50549061182) 同样通过。
+
+实际 Tailscale 地址的七组验收全部通过，覆盖旧会话保留、1440/390/320 像素的铃铛位置与键盘跳转、真实通知已读后计数更新及刷新持久化、打开来源后角标清零、新通知可见性刷新。脱敏记录位于 `web/playwright-report/cluster-bell-3f1f866/`。运行时 imageID 与固定摘要一致，Web revision 4 探针健康，后端、数据库 Pod、PVC、Service 和 Secret 身份未变，格式仍为 13。临时账号已禁用并撤销其令牌，临时仓库软删除并保留七天。未重跑完整 43 项套件或长时压力，部署与恢复边界见[集群指南](cluster.md)。
 
 ## 账号密码集群交付
 
