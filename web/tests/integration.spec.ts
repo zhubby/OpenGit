@@ -82,8 +82,8 @@ test.describe("real OpenGit BFF integration", () => {
     const repository = await request.get(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
     expect(repository.status(), await repository.text()).toBe(200);
     const repositoryBody = await repository.json();
-    expect(repositoryBody.data.owner).toBe(owner);
-    expect(repositoryBody.data.name).toBe(name);
+    expect(repositoryBody.data.repository.owner).toBe(owner);
+    expect(repositoryBody.data.repository.name).toBe(name);
 
     const history = await request.get(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history?limit=1`);
     expect(history.status(), await history.text()).toBe(200);

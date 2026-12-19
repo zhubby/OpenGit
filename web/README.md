@@ -65,11 +65,13 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ```sh
 OPENGIT_GRPC_TARGET=127.0.0.1:50051 \
-OPENGIT_GRPC_TLS=false \
+OPENGIT_GRPC_TLS=true \
+OPENGIT_GRPC_SERVER_NAME=localhost \
+OPENGIT_GRPC_CA_FILE=../deploy/secrets/ca.crt \
 OPENGIT_TEST_TOKEN='填入临时只读令牌' \
 OPENGIT_TEST_REPO=owner/name \
 OPENGIT_TEST_URL=http://127.0.0.1:3010 \
 npm run test:integration
 ```
 
-`OPENGIT_GRPC_TARGET` 和 `OPENGIT_TEST_TOKEN` 缺失时，集成套件会显示为跳过。生产环境禁止明文 gRPC，示例中的 `OPENGIT_GRPC_TLS=false` 只适用于本机隔离实例。令牌通过进程环境传入，不会写入 Cookie、URL、断言输出或 BFF JSON。`OPENGIT_TEST_REPO` 省略时仍会运行健康、会话和仓库列表 smoke，仓库详情与事件历史用例会跳过。
+`OPENGIT_GRPC_TARGET` 和 `OPENGIT_TEST_TOKEN` 缺失时，集成套件会显示为跳过。启用 TLS 时，`OPENGIT_GRPC_SERVER_NAME` 必须匹配证书中的 DNS 名称。使用 IP 作为 `OPENGIT_GRPC_TARGET` 时也要单独设置它，不能把 IP 当作 TLS Server Name。生产环境禁止明文 gRPC。令牌通过进程环境传入，不会写入 Cookie、URL、断言输出或 BFF JSON。`OPENGIT_TEST_REPO` 省略时仍会运行健康、会话和仓库列表 smoke，仓库详情与事件历史用例会跳过。
