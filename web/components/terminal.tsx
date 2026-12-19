@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 页面内容、当前路由、账户和共享未读通知状态。
- * [OUTPUT]: 像素主导航、顶部右侧通知铃铛、跨资源搜索、账户安全入口与终端状态栏。
- * [POS]: Web 所有工作区页面共用的外壳与标题。
+ * [INPUT]: 页面内容、当前路由、已复核管理员权限的账户和共享未读通知状态。
+ * [OUTPUT]: 按账户权限显示管理入口的主导航、通知铃铛、账户菜单与状态栏。
+ * [POS]: Web 工作区外壳，管理入口的服务端授权由管理页面和 BFF 独立执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -25,7 +25,7 @@ const primaryLinks = [
   { label: "Admin", short: "Admin", href: "/admin/health", icon: "server" },
 ] as const;
 
-export function TerminalFrame({ children, releases, account = { login: "alice", display: "Demo account", demo: true } }: { children: ReactNode; releases: ReleaseLink[]; account?: { login: string; display: string; demo: boolean } }) {
+export function TerminalFrame({ children, releases, account = { login: "alice", display: "Demo account", demo: true, admin: true } }: { children: ReactNode; releases: ReleaseLink[]; account?: { login: string; display: string; demo: boolean; admin: boolean } }) {
   const path = usePathname();
   const { unread } = useDemo();
   const notificationsActive = path === "/notifications" || path.startsWith("/notifications/");
@@ -36,15 +36,16 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
         <div className="frame flex flex-wrap items-center justify-between gap-x-5 gap-y-3 pt-3 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
           <Brand />
           <nav aria-label="Primary navigation" className="order-3 flex w-full justify-between gap-1 xl:order-none xl:w-auto xl:gap-5">
-            {primaryLinks.map(({ label, short, href, icon }) => {
+            {primaryLinks.filter(({ icon }) => icon !== "server" || account.admin).map(({ label, short, href, icon }) => {
               const active = path === href || (href !== "/" && path.startsWith(href + "/")) || (icon === "server" && path === "/admin/audit");
+              const NavigationLink = icon === "server" ? "a" : Link;
               return (
-                <Link key={href} href={href} aria-current={active ? "page" : undefined}
+                <NavigationLink key={href} href={href} aria-current={active ? "page" : undefined}
                   aria-label={label}
                   className="flex h-14 flex-col items-center justify-center gap-1 sm:flex-row sm:h-11 border-b-2 border-transparent text-[11px] text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary sm:gap-2 sm:text-[13px] xl:h-[72px]">
                   <PixelIcon name={icon} active={active} />
                   <span><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>
-                </Link>
+                </NavigationLink>
               );
             })}
           </nav>
@@ -72,7 +73,7 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
               <div className="panel absolute right-0 z-40 mt-2 w-48 p-2 text-[13px] shadow-2xl">
                 <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.display}</p>
                 {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">Login preview</Link><Link className="block p-2 hover:bg-muted" href="/activate">Activate with og</Link></> : <><Link className="block p-2 hover:bg-muted" href="/account/security">Account security</Link><LogoutButton /></>}
-                <Link className="block p-2 hover:bg-muted" href="/admin/audit">Audit log</Link>
+                {account.admin && <a className="block p-2 hover:bg-muted" href="/admin/audit">Audit log</a>}
               </div>
             </details>
           </div>

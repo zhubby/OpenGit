@@ -2,19 +2,23 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
-- [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密和激活指引，`(app)` 提供工作区、仓库、代码、Issue 和通知页面。
+- [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密和激活指引，`(app)` 提供工作区、仓库、代码、Issue、通知和真实 Admin 页面。
 - [components/workspace-banner.tsx](components/workspace-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
-- [components/terminal.tsx](components/terminal.tsx) 提供工作区顶栏、主导航与账户菜单，通知入口位于顶部右侧铃铛，显示共享未读计数并链接收件箱。
+- [components/terminal.tsx](components/terminal.tsx) 提供工作区顶栏、主导航与账户菜单，通知入口位于顶部右侧铃铛，显示共享未读计数并链接收件箱。Admin 与 Audit log 仅按远端实时管理员身份展示。
 - [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌入口保留。
 - [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，`app/api/auth/` 提供显式登录、注册和改密 BFF。
+- [lib/admin/](lib/admin/) 共用实时 Profile 管理员门禁和固定 Stats/GetMonitoring/Audit 投影，页面与 BFF 各自重新验证身份，计数与审计游标保持字符串，不回退样例。
+- [components/admin/](components/admin/) 展示真实健康及审计游标分页，保留独立 fixture 预览。
+- [tests/admin-live.spec.ts](tests/admin-live.spec.ts) 覆盖八项真实管理权限、数据、脱敏、三视口和旧会话撤权恢复，[admin-projection.spec.ts](tests/admin-projection.spec.ts) 回归大整数投影和显示。
 - [tests/auth-live.spec.ts](tests/auth-live.spec.ts) 通过临时真实 TLS 实例验证默认管理员、普通注册、改密撤权与 CSRF。
 - [components/](components/) 包含终端外壳、搜索、仓库导航、活动回放和源码预览。[demo-state.tsx](components/demo-state.tsx) 共享 fixture 偏好或真实通知轮询、持久化已读与完整未读摘要。[repository-events.tsx](components/repository-events.tsx) 是仓库 layout 唯一的 SSE provider，负责确认游标、自动重连、重新快照、撤权清理和容量降级轮询。
 - [components/ui/](components/ui/) 存放按终端主题适配的 shadcn/ui 基础组件。
 - [lib/](lib/) 保存静态样例、按类型划分的 Issue 查询、分支和目录树查询、服务端 BFF/gRPC 适配器以及会话绑定的 SQLite 事件游标。会话与游标连接均在完整初始化成功后缓存，冷启动锁失败允许重试。[events-client.ts](lib/events-client.ts) 校验浏览器 SSE 帧和公开事件，[notifications.ts](lib/notifications.ts) 统一通知映射及递增 int64 分页校验。
 - [public/](public/) 提供首页和登录页使用的像素插图。
 - [app/api/live/](app/api/live/) 提供只检查进程的启动与存活探针，[app/api/ready/](app/api/ready/) 检查会话密钥、SQLite 完整性与写事务、OpenGit TLS 健康和可选兼容版本。[scripts/test-probes.mjs](scripts/test-probes.mjs) 回归配置、CA、损坏数据库、热写锁和冷初始化锁释放恢复九类故障。一次性 kind 集群已通过运行身份、只读根目录、PVC、Pod 恢复、SSE、上游故障及同镜像配置回滚九项检查。
-- [scripts/test-integration.mjs](scripts/test-integration.mjs) 创建隔离 TLS OpenGit、四种身份、两个私有仓库、55 条通知与 3600 秒个人令牌，运行五套真实验收并清理自身资源。[integration-control.mjs](scripts/integration-control.mjs) 仅为 runner 自有进程和临时 SQLite 提供回环随机路径控制，注入断流、重启、实际 OpenGit epoch 轮换、未来会话 deadline、大事件 ID、游标丢失或过期及授权变化，不进入产品路由或已有实例。[integration-streams.mjs](scripts/integration-streams.mjs) 占满并释放隔离 OpenGit 的八条真实共享流。[integration-slow-consumer.mjs](scripts/integration-slow-consumer.mjs) 通过 `test:integration:p05` 可选启用独立第三仓库的真实暂停 TCP 读取、队列溢出与重新快照验收。
-- [tests/](tests/) 包含桌面与触控视口的 Playwright 回归。[integration.spec.ts](tests/integration.spec.ts) 提供基础九项，[permissions-live.spec.ts](tests/permissions-live.spec.ts) 提供七项角色与撤权矩阵，[notifications-live.spec.ts](tests/notifications-live.spec.ts) 提供五项分页、已读、来源与轮询场景，[sse-recovery-live.spec.ts](tests/sse-recovery-live.spec.ts) 提供十七项重放、重启、实际代次轮换、游标、页面恢复、八流容量、绝对会话到期和真实 int64 场景。[helpers/](tests/helpers/) 以浏览器 fetch 消费真实 SSE。[events-client.spec.ts](tests/events-client.spec.ts) 验证分块 UTF-8、int64 精度、队列项数/字节上限和通知分页边界，[cursor-store.spec.ts](tests/cursor-store.spec.ts) 验证真实冷启动写锁失败后的初始化恢复。完整隔离 runner 要求当前 43 项零跳过、零 unexpected、零 flaky，账号密码及既有四套在完整临时实例中验证，P0.5 独立慢读项另验。[preview/](preview/) 保存两种视口的原型截图。
+- [scripts/test-admin-cluster.mjs](scripts/test-admin-cluster.mjs) 在显式授权入口验证真实 Admin、升级前会话与三视口，只创建并最终禁用自己的临时普通账号，不注入常驻故障。
+- [scripts/test-integration.mjs](scripts/test-integration.mjs) 创建隔离 TLS OpenGit、四种身份、两个私有仓库、55 条通知与 3600 秒个人令牌，运行六套真实验收并清理自身资源。[integration-control.mjs](scripts/integration-control.mjs) 仅为 runner 自有进程和临时 SQLite 提供回环随机路径控制，注入断流、重启、实际 OpenGit epoch 轮换、未来会话 deadline、大事件 ID、游标丢失或过期及授权变化，不进入产品路由或已有实例。[integration-streams.mjs](scripts/integration-streams.mjs) 占满并释放隔离 OpenGit 的八条真实共享流。[integration-slow-consumer.mjs](scripts/integration-slow-consumer.mjs) 通过 `test:integration:p05` 可选启用独立第三仓库的真实暂停 TCP 读取、队列溢出与重新快照验收。
+- [tests/](tests/) 包含桌面与触控视口的 Playwright 回归。[integration.spec.ts](tests/integration.spec.ts) 提供基础九项，[permissions-live.spec.ts](tests/permissions-live.spec.ts) 提供七项角色与撤权矩阵，[notifications-live.spec.ts](tests/notifications-live.spec.ts) 提供五项分页、已读、来源与轮询场景，[sse-recovery-live.spec.ts](tests/sse-recovery-live.spec.ts) 提供十七项重放、重启、实际代次轮换、游标、页面恢复、八流容量、绝对会话到期和真实 int64 场景。[helpers/](tests/helpers/) 以浏览器 fetch 消费真实 SSE。[events-client.spec.ts](tests/events-client.spec.ts) 验证分块 UTF-8、int64 精度、队列项数/字节上限和通知分页边界，[cursor-store.spec.ts](tests/cursor-store.spec.ts) 验证真实冷启动写锁失败后的初始化恢复。完整隔离 runner 要求当前 51 项零跳过、零 unexpected、零 flaky，账号密码及 Admin 与既有四套在完整临时实例中验证，P0.5 独立慢读项另验。[preview/](preview/) 保存两种视口的原型截图。
 
 页面仍保留 fixture 模式用于本地原型回归，未配置上游时跳过 live 套件属于预期。完整真实验收使用 `npm run test:integration:local`，不能用缺少身份或控制入口时的跳过结果替代。Node.js Route Handler 保持显式 BFF/gRPC 边界和仓库范围 SSE，当前角色矩阵不包含完整 triage、maintain 或组织继承，常驻集群已通过 Tailscale 基础九项、Pod 恢复及 Git 鉴权验收，跨设备访问与长时压力验收仍有缺口，见[集群指南](../docs/cluster.md)。实现与验收遵守 [Web 实施计划](../docs/plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)。
 

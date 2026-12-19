@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性实例的进程控制、CLI 身份与专用 Web SQLite 路径。
- * [OUTPUT]: 仅回环随机路径上的验收控制服务，支持断流、代次轮换、容量、会话到期与隔离权限变更。
+ * [OUTPUT]: 仅回环随机路径上的验收控制服务，支持断流、代次轮换、容量、会话到期与实例/仓库权限变更。
  * [POS]: 本地真实集成 runner 的测试设施，不进入 Web 产品路由或已有实例。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,7 +8,7 @@ import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-export async function integrationControl({ og, userEnvironments, repository, secondRepository, sessionDatabase, restartWeb, restartOpenGit, rotateOpenGitEpoch, advanceEventSequence, upstreamStreams, disconnectStreams }) {
+export async function integrationControl({ og, userEnvironments, repository, secondRepository, sessionDatabase, restartWeb, restartOpenGit, rotateOpenGitEpoch, advanceEventSequence, setSeedAdmin, upstreamStreams, disconnectStreams }) {
   const prefix = `/${randomBytes(24).toString("hex")}`;
   let tail = Promise.resolve();
   const server = http.createServer((request, response) => {
@@ -51,6 +51,11 @@ export async function integrationControl({ og, userEnvironments, repository, sec
         }
         else if (route === "/disconnect-streams") result = { disconnected: disconnectStreams() };
         else if (route === "/stats") result = JSON.parse((await og(["admin", "stats", "--json"])).output);
+        else if (route === "/monitoring") result = JSON.parse((await og(["admin", "monitor", "--json"])).output);
+        else if (route === "/seed-admin") {
+          if (typeof input.admin !== "boolean" || typeof setSeedAdmin !== "function") throw new Error("Invalid disposable administrator state.");
+          result = await setSeedAdmin(input.admin);
+        }
         else if (route === "/cursor") {
           const repoInfo = JSON.parse((await og(["repo", "view", "-R", repo, "--json"])).output);
           const db = new DatabaseSync(sessionDatabase);

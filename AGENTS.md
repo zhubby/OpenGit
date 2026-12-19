@@ -14,7 +14,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [src/](src/AGENTS.md) 装配服务、og 与Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
 - [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
-- [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。账号密码与四身份双仓库的 43 项真实验收全通过，P0.5 额外验证真实慢读队列溢出、重新快照和恢复。生产部署与长时压力边界另行记录。
+- [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。账号密码、真实 Admin 门禁与统计审计、四身份双仓库的 51 项真实验收全通过，P0.5 额外验证真实慢读队列溢出、重新快照和恢复。生产部署与长时压力边界另行记录。
 - [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)。

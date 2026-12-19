@@ -1,11 +1,19 @@
 <!--
-[INPUT]: 常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 验收记录
+
+## Admin 权限与真实数据验证
+
+2026-12-20 补齐实例管理员的菜单、页面和只读 BFF 门禁。真实健康数据来自 Stats 与 GetMonitoring，动作审计来自 Audit。固定白名单投影省略原始详情，计数和游标保留整数精度，撤权后的既有 Web 会话由实时 Profile 和后端逐次授权拒绝。
+
+完整临时 TLS 实例六套共 51 项全部通过，零 skipped、unexpected 和 flaky，用时约 2.6 分钟。新增八项包括匿名/普通/仓库管理员拒绝、初始管理员真实数据对比、1440/390/320px 页面与分页、实时新增审计、非法参数、旧管理员页面在撤权后点击审计入口被拒绝、会话恢复和普通注册防提权。其余认证、仓库、通知和 SSE 故障套件同步复验。报告位于 `web/playwright-report/integration-local-2026-12-19T23-53-17-680Z/summary.json`，本轮一次性服务、令牌和数据库均已清理，默认集群保持独立。
+
+本地类型检查、Lint、生产构建、九类探针故障和 Helm 安全回归通过。三视口 fixture/协议回归共 96 项通过，153 项 live opt-in 跳过不计作真实验收。两个新增投影测试分别在三个项目执行。Context7 本轮返回月度配额耗尽，沿用项目已有 Next/gRPC/Playwright API 并执行真实回归。本节为本地证据，集群部署结果另行记录。
 
 ## 通知铃铛集群交付
 

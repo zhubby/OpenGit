@@ -14,7 +14,7 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 本工作区默认部署到 `codehub-release` 集群的 `opengit` 命名空间，Web 通过 Tailscale 访问。入口与运维命令见[默认集群环境](docs/cluster.md)，本机测试实例和数据已清理。
 
-源码中的 `web/` 目录提供独立的交互原型和 Node BFF，启动与测试步骤见 `web/README.md`。页面默认使用本地样例，配置 OpenGit gRPC 后可启用 P0 服务端路由。Web 镜像和 Helm Chart 位于 `web/Dockerfile` 与 `deploy/helm/opengit-web`。
+源码中的 `web/` 目录提供独立的交互原型和 Node BFF，启动与测试步骤见 `web/README.md`。页面默认使用本地样例，配置 OpenGit gRPC 后可启用 P0 服务端路由，实例管理员可访问真实健康与审计页面，权限及数据口径见[管理员访问](docs/auth.md#web-管理员访问)。Web 镜像和 Helm Chart 位于 `web/Dockerfile` 与 `deploy/helm/opengit-web`。
 
 源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 13，追加账号密码摘要，1.6.1 的格式 11 会自动升级。
 
