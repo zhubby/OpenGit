@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Private OpenGit gRPC configuration and an optional bearer token.
- * [OUTPUT]: A server-only, allowlisted read client backed by the live proto.
- * [POS]: Dynamic Node gRPC boundary for Phase 2 Route Handlers.
+ * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含账号密码认证及资源读写。
+ * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -123,6 +123,9 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
 }
 
 export type ReadonlyOpenGitClient = {
+  passwordLogin(input: Message, requestId?: string): Promise<Message>;
+  register(input: Message, requestId?: string): Promise<Message>;
+  changePassword(token: string, input: Message, requestId?: string): Promise<Message>;
   health(requestId?: string): Promise<Message>;
   profile(token: string, requestId?: string): Promise<Message>;
   listTokens(token: string, requestId?: string): Promise<Message>;
@@ -150,6 +153,9 @@ export function openGitClient(): ReadonlyOpenGitClient {
   if (!config) throw new OpenGitConfigError("OpenGit upstream is not configured.");
   const client = clientFor(config);
   return {
+    passwordLogin: (input, requestId) => unary(client, "passwordLogin", input, undefined, requestId),
+    register: (input, requestId) => unary(client, "register", input, undefined, requestId),
+    changePassword: (token, input, requestId) => unary(client, "changePassword", input, token, requestId),
     health: (requestId) => unary(client, "health", {}, undefined, requestId),
     profile: (token, requestId) => unary(client, "profile", {}, token, requestId),
     listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),

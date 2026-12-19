@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本机 Helm 与 Web Chart，测试用 kubectl/curl 替身。
-# [OUTPUT]: 默认不访问集群、显式上下文、现有 PVC、输出保留与转发进程清理的回归结果。
+# [OUTPUT]: 固定 NodePort、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
 # [POS]: 集群验收脚本的安全回归，不连接 Kubernetes，也不替代真实集群验收。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 set -eu
@@ -71,6 +71,16 @@ cd "$root"
 ./deploy/verify-opengit-web.sh --render --output "$work/kept.yaml" >/dev/null
 [ -s "$work/kept.yaml" ]
 [ ! -e "$VERIFY_TEST_LOG" ] || { echo 'render unexpectedly accessed cluster tools' >&2; exit 1; }
+"$REAL_HELM" template ports deploy/helm/opengit-web --set web.origin=https://git.example.test \
+  --set service.type=NodePort --set service.nodePort=30821 > "$work/web-nodeport.yaml"
+grep -q 'nodePort: 30821' "$work/web-nodeport.yaml"
+"$REAL_HELM" template ports deploy/helm/opengit-web --set web.origin=https://git.example.test \
+  --set service.nodePort=30821 > "$work/web-clusterip.yaml"
+if grep -q 'nodePort:' "$work/web-clusterip.yaml"; then echo 'ClusterIP rendered a nodePort' >&2; exit 1; fi
+"$REAL_HELM" template ports deploy/helm/opengit --set service.type=NodePort \
+  --set service.nodePorts.grpc=30051 --set service.nodePorts.https=30443 \
+  --set service.nodePorts.ssh=30222 > "$work/backend-nodeport.yaml"
+for port in 30051 30443 30222; do grep -q "nodePort: $port" "$work/backend-nodeport.yaml"; done
 if ./deploy/verify-opengit-web.sh --live >/dev/null 2>&1; then echo 'live accepted implicit context/values' >&2; exit 1; fi
 if ./deploy/verify-opengit-web.sh --values >/dev/null 2>&1; then echo 'missing value accepted' >&2; exit 1; fi
 if "$REAL_HELM" template invalid deploy/helm/opengit-web --set web.origin=https://git.example.test --set replicaCount=2 >/dev/null 2>&1; then echo 'multi-replica SQLite deployment accepted' >&2; exit 1; fi

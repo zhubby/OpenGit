@@ -1,5 +1,5 @@
 // [INPUT]: 凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、代码的逐操作授权、限速、写入保护与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、代码的逐操作授权、密码限流、限速、写入保护与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -55,6 +55,9 @@ impl Limits {
         if self.per_minute == 0 {
             return Ok(());
         }
+        self.count_auth(key, self.per_minute)
+    }
+    pub fn count_auth(&self, key: String, limit: u64) -> Result<(), Status> {
         let mut requests = self.requests.lock().map_err(|_| full())?;
         if requests.len() >= 16384 {
             requests.retain(|_, (start, _)| start.elapsed().as_secs() < 60);
@@ -67,7 +70,7 @@ impl Limits {
             *start = Instant::now();
             *count = 0;
         }
-        if *count >= self.per_minute {
+        if *count >= limit {
             return Err(Status::resource_exhausted("request rate exceeded"));
         }
         *count += 1;

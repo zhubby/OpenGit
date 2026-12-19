@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: 探针、权限、通知及 SSE 代次/容量/到期/大 ID、可选真实慢读故障的脱敏结果与清理。
+ * [OUTPUT]: 账号密码、探针、权限、通知及 SSE 代次/容量/到期/大 ID、可选真实慢读故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -333,7 +333,7 @@ try {
       OPENGIT_TEST_TOKEN_FILE: tokenFile, OPENGIT_TEST_REPO: report.repository,
       OPENGIT_TEST_READER_TOKEN_FILE: tokenFiles.reader, OPENGIT_TEST_WRITER_TOKEN_FILE: tokenFiles.writer,
       OPENGIT_TEST_OUTSIDER_TOKEN_FILE: tokenFiles.outsider, OPENGIT_TEST_SECOND_REPO: secondRepository,
-      OPENGIT_TEST_REQUIRE_EXTENDED: "1", OPENGIT_TEST_CONTROL_URL: control.url,
+      OPENGIT_TEST_AUTH: "1", OPENGIT_TEST_REQUIRE_EXTENDED: "1", OPENGIT_TEST_CONTROL_URL: control.url,
       OPENGIT_TEST_ALLOW_WRITES: "1", OPENGIT_TEST_REQUIRE_LIVE: "1", OPENGIT_TEST_HTTPS: "true",
       OPENGIT_TEST_ALTERNATE_REF: "feature/web-p0",
       PLAYWRIGHT_JSON_OUTPUT_FILE: path.join(temporary, "playwright.json"),
@@ -353,7 +353,7 @@ try {
   const count = suite => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((sum, child) => sum + count(child), 0);
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || report.suites.length !== 4 || report.suites.some(suite => suite.tests === 0) || report.expectedTests < 38) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || report.suites.length !== 5 || report.suites.some(suite => suite.tests === 0) || report.expectedTests < 43) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
 } catch (error) {
   report.status = "failed";

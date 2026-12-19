@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 单机安装、激活、镜像、部署密钥、Webhook、跨仓评审、备份、归档、队列、指标和源码中的 Web 原型入口。
+[OUTPUT]: 安装、账号密码、初始管理员、默认集群入口、激活、镜像、协作、备份、队列、指标和独立 Web 入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,9 +12,11 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 ## 1.7 开发版
 
+本工作区默认部署到 `codehub-release` 集群的 `opengit` 命名空间，Web 通过 Tailscale 访问。入口与运维命令见[默认集群环境](docs/cluster.md)，本机测试实例和数据已清理。
+
 源码中的 `web/` 目录提供独立的交互原型和 Node BFF，启动与测试步骤见 `web/README.md`。页面默认使用本地样例，配置 OpenGit gRPC 后可启用 P0 服务端路由。Web 镜像和 Helm Chart 位于 `web/Dockerfile` 与 `deploy/helm/opengit-web`。
 
-源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 12，1.6.1 的格式 11 会自动升级。
+源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 13，追加账号密码摘要，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 修复
 
@@ -36,7 +38,7 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 本版新增[跨仓项目与迭代](docs/projects.md)、[代码索引和个人保存查询](docs/discovery.md)，以及首次 Git 推送失败后的 [导入重试](docs/cli.md#批量导入导出和镜像)。仓库成员可以使用[讨论区](docs/forum.md)、[Wiki](docs/wiki.md)和[代码片段](docs/snippets.md)。管理员可从 GitHub 离线数据或 JSONL [导入协作历史](docs/history.md)。
 
-[下载 OpenGit 1.6.1](https://github.com/zhubby/OpenGit/releases/tag/v1.6.1)，配套使用同版本服务和客户端。1.6.1 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。升级到 1.7 开发版时会追加格式 12 的合并队列退避迁移。
+[下载 OpenGit 1.6.1](https://github.com/zhubby/OpenGit/releases/tag/v1.6.1)，配套使用同版本服务和客户端。1.6.1 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。升级到 1.7 开发版时会追加格式 12 的合并队列退避与格式 13 的账号密码迁移。
 
 ## 部署
 
@@ -60,7 +62,9 @@ cargo build --workspace --locked --release --bins
 export PATH="$PWD/target/release:$PATH"
 ```
 
-首次启动前用密钥管理工具生成至少 32 字节的随机激活密钥。仅向服务和首次激活的客户端注入 `OPENGIT_BOOTSTRAP`。默认数据目录为当前目录下的 `data`。使用专用非特权用户。
+1.7 开发版首次启动创建 `opengit/opengit` 初始管理员，可通过 Web 登录并在 Account security 修改密码。默认密码公开，远程使用前务必更换。已有同名身份保持原权限和凭据。详见[登录与注册](docs/auth.md)。
+
+旧激活流程可选，使用时先用密钥管理工具生成至少 32 字节的随机激活密钥，仅向服务和首次激活的客户端注入 `OPENGIT_BOOTSTRAP`。稳定版 1.6.1 仍按此流程激活。默认数据目录为当前目录下的 `data`。使用专用非特权用户。
 
 ```sh
 umask 077

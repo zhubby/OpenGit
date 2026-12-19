@@ -1,5 +1,5 @@
-# [INPUT]: Release 名称和 Service 参数
-# [OUTPUT]: 无头 Service 和客户端 TCP 入口
+# [INPUT]: Release 名称、Service 参数与可选固定 NodePort
+# [OUTPUT]: 无头 Service 和客户端 TCP 入口，支持稳定的节点端口
 # [POS]: 集群 DNS 使用固定身份，客户端独立选择访问方式
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -34,9 +34,18 @@ spec:
     - name: grpc
       port: {{ .Values.service.grpcPort }}
       targetPort: grpc
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePorts.grpc }}
+      nodePort: {{ .Values.service.nodePorts.grpc }}
+      {{- end }}
     - name: https
       port: {{ .Values.service.httpsPort }}
       targetPort: https
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePorts.https }}
+      nodePort: {{ .Values.service.nodePorts.https }}
+      {{- end }}
     - name: ssh
       port: {{ .Values.service.sshPort }}
       targetPort: ssh
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePorts.ssh }}
+      nodePort: {{ .Values.service.nodePorts.ssh }}
+      {{- end }}

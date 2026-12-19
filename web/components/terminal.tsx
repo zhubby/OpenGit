@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 页面内容、当前路由和演示账户的通知状态。
- * [OUTPUT]: 像素主导航、跨资源搜索、正文区域与终端状态栏。
+ * [OUTPUT]: 像素主导航、跨资源搜索、账户安全入口、正文区域与终端状态栏。
  * [POS]: Web 所有工作区页面共用的外壳与标题。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,7 +67,7 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
               </summary>
               <div className="panel absolute right-0 z-40 mt-2 w-48 p-2 text-[13px] shadow-2xl">
                 <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.display}</p>
-                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">Login preview</Link><Link className="block p-2 hover:bg-muted" href="/activate">Activate with og</Link></> : <LogoutButton />}
+                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">Login preview</Link><Link className="block p-2 hover:bg-muted" href="/activate">Activate with og</Link></> : <><Link className="block p-2 hover:bg-muted" href="/account/security">Account security</Link><LogoutButton /></>}
                 <Link className="block p-2 hover:bg-muted" href="/admin/audit">Audit log</Link>
               </div>
             </details>

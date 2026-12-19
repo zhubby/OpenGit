@@ -1,11 +1,13 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: Compose 与 Helm 部署、Web 独立探针、兼容版本、SSE Ingress、持久卷与集群回读流程。
+[OUTPUT]: Compose 与 Helm 部署、默认远端集群入口、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 部署 OpenGit
+
+本工作区默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
 部署模板默认使用 `opengit:1.6.1`。本地构建或导入同一版本镜像。测试 1.7 开发版请显式指定自建镜像。Compose 使用 `OPENGIT_IMAGE`，Helm 使用 `image.repository` 和 `image.tag`。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 

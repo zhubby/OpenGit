@@ -1,5 +1,5 @@
 // [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
-// [OUTPUT]: 在线与停服备份目标隔离、对象图校验与回收、整库和单仓恢复、令牌与公钥失效及清理
+// [OUTPUT]: 在线与停服备份目标隔离、对象图校验与回收、整库和单仓恢复、原管理员优先恢复、令牌与公钥失效及清理
 // [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -172,7 +172,7 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
         )?
     } else {
         tx.query_row(
-            "SELECT name FROM principals WHERE admin AND NOT disabled LIMIT 1",
+            "SELECT name FROM principals WHERE admin AND NOT disabled ORDER BY CASE WHEN name=coalesce((SELECT value FROM settings WHERE key='password_seed_admin'),'') THEN 1 ELSE 0 END,name LIMIT 1",
             [],
             |r| r.get(0),
         )?

@@ -1,5 +1,5 @@
 # [INPUT]: 镜像、数据库模式、命名空间内现有 Secret、存储配置与维护间隔
-# [OUTPUT]: StatefulSet 与 Service 的默认参数
+# [OUTPUT]: StatefulSet 与 Service 的默认参数，支持固定 NodePort
 # [POS]: 只引用密钥名称，防止密钥写入 Helm 发布记录
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -27,6 +27,10 @@ service:
   grpcPort: 50051
   httpsPort: 8443
   sshPort: 2222
+  nodePorts:
+    grpc: null
+    https: null
+    ssh: null
 
 persistence:
   existingClaim: ""

@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "test:probes": "node scripts/test-probes.mjs",
-    "test:integration": "playwright test tests/integration.spec.ts tests/permissions-live.spec.ts tests/notifications-live.spec.ts tests/sse-recovery-live.spec.ts --project=desktop --workers=1",
+    "test:integration": "playwright test tests/auth-live.spec.ts tests/integration.spec.ts tests/permissions-live.spec.ts tests/notifications-live.spec.ts tests/sse-recovery-live.spec.ts --project=desktop --workers=1",
     "test:integration:local": "node scripts/test-integration.mjs",
     "test:integration:p05": "node scripts/test-integration.mjs --slow-consumer"
   },

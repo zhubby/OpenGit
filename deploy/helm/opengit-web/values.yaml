@@ -1,5 +1,5 @@
 # [INPUT]: Web 镜像、OpenGit gRPC 地址、TLS CA、既有 Secret/PVC 与可选 Ingress。
-# [OUTPUT]: 单副本 Web BFF 与默认关闭的 Ingress 配置。
+# [OUTPUT]: 单副本 Web BFF、可选固定 NodePort 与默认关闭的 Ingress 配置。
 # [POS]: 部署方显式提供凭据和存储，Chart 只引用现有 Secret。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -14,6 +14,7 @@ imagePullSecrets: []
 service:
   type: ClusterIP
   port: 3000
+  nodePort: null
   annotations: {}
 
 web:

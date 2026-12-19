@@ -1,11 +1,28 @@
 <!--
-[INPUT]: 实例进程、Git 和 og 命令、真实 Web API/浏览器验收、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 常驻集群与 Tailscale 链路、实例进程、Git 和 og 命令、真实 Web API/浏览器验收、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# OpenGit 本地验收
+# OpenGit 验收记录
+
+## 账号密码与初始管理员验证
+
+2026-12-20 在 macOS ARM64 验证格式 13 的账号密码实现。后端使用 ring PBKDF2-HMAC-SHA256、独立随机盐和 600000 次迭代，功能与边界见[认证说明](auth.md)。本轮未修改常驻集群、管理员 Token 或原数据，也未提交或推送。
+
+- `cargo test --workspace --locked -- --test-threads=2` 通过 94 项真实进程测试及 15 项单元测试。默认忽略的元数据负载仍未执行，不将它计入通过数。新增 7 项覆盖默认管理员、无 bootstrap 启动、同名旧身份不提权、密码独立盐、普通注册、重复及并发、改密与令牌撤销、禁用、重启、限流和整库恢复。
+- PostgreSQL 17 运行 `packaging/check-postgres.sh` 的 74 个场景全部通过。包括新增的五项 PostgreSQL 认证场景，以及 SQLite → PostgreSQL、PostgreSQL → SQLite 两个方向的密码恢复，临时数据库和服务已清理。
+- 完整 Rust 回归发现新初始管理员影响恢复 Token 的接收账号，已按初始化标记优先选取原有管理员，恢复、LFS、项目、协作历史及在线备份复验通过。一次并发编译时的 Webhook 子进程路径失败，独立复测及最终工作区复跑均通过。
+- Web 的类型检查、零警告 Lint、生产构建、三视口 fixture 90 项及九类探针故障通过。fixture 模式的 129 项 live opt-in 按预期跳过，真实功能结果单独核对。
+- 最终完整 TLS runner 的五套真实 Web 验收 43 项全部通过，零 skipped、unexpected 与 flaky，用时约 2.5 分钟。新增五项涵盖初始管理员浏览器登录、320 像素注册与重登、普通角色、非法字段与超长密码、跨会话改密撤权及 CSRF。注册页改为水合完成后启用表单，测试等待路由切换完成，并核对首页显示真实账号。脱敏证据位于 `web/playwright-report/integration-local-2026-12-19T17-22-32-777Z/summary.json`，四个临时验收令牌撤销成功，全部自有服务、账号数据、证书和临时配置已清理。
+- `cargo fmt --all -- --check`、严格 Clippy 和 `git diff --check` 通过。Context7 文档刷新因月配额耗尽不可用，密码 API 按已安装 ring 0.17.14 的文档与源码核对。
+
+## 默认集群与 Tailscale 验收
+
+本工作区现使用 `codehub-release` 的 `opengit` 命名空间。集群编号、访问地址、镜像摘要、NodePort、恢复和本机清理边界见[默认集群环境](cluster.md)。已部署 CI 提交 `53e19d5`，保留既有 PostgreSQL、原始应用与数据库 PVC、管理员令牌及 SSH 主机密钥。最终 P0 真实验收通过 9 项，零跳过，用时 16.4 秒，全部走实际 Tailscale HTTPS 地址。另通过 Web Pod 会话/游标持久化、运行权限、后端约 7.7 秒恢复及 Git HTTPS/SSH 鉴权克隆验收。
+
+脱敏记录保存在 `web/playwright-report/cluster-default-53e19d5/`。本机旧服务、专用卷和临时测试密钥已删除。该结果未覆盖另一台 Tailnet 设备或长时压力测试，也没有在常驻集群注入全局事件代次与容量故障。
 
 ## 1.7.0-dev 本地开发验证
 

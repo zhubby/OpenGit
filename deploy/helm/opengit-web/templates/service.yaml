@@ -1,6 +1,6 @@
-# [INPUT]: Web Deployment labels and Service configuration.
-# [OUTPUT]: ClusterIP HTTP Service for the Web BFF.
-# [POS]: Internal entry point for an ingress or trusted reverse proxy.
+# [INPUT]: Web Deployment 标签、Service 类型与可选固定 NodePort。
+# [OUTPUT]: Web BFF HTTP Service，支持集群内或 NodePort 入口。
+# [POS]: 为 Ingress 或受信反向代理提供稳定入口。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 
 apiVersion: v1
@@ -23,3 +23,6 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}

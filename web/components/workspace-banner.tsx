@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 可见仓库、开放 Issue 和未读通知计数。
- * [OUTPUT]: 可直达工作区各分区的终端欢迎栏和像素风景。
+ * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数。
+ * [OUTPUT]: 按真实账号显示的终端欢迎栏和像素风景。
  * [POS]: 首页摘要，插图不承载业务信息。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { useDemo } from "./demo-state";
 
-export function WorkspaceBanner({ repoCount, issueCount }: { repoCount: number; issueCount: number }) {
+export function WorkspaceBanner({ repoCount, issueCount, login = "alice", display = "Alice" }: { repoCount: number; issueCount: number; login?: string; display?: string }) {
   const { unread } = useDemo();
   const stats = [
     { label: "repos", count: repoCount, href: "/repos" },
@@ -19,9 +19,9 @@ export function WorkspaceBanner({ repoCount, issueCount }: { repoCount: number; 
   return (
     <section className="workspace-banner panel relative mb-6 isolate overflow-hidden" aria-label="Workspace summary">
       <div className="relative z-10 px-5 py-6 sm:px-8 sm:py-8">
-        <p className="text-xs tracking-[.12em] text-primary">alice@opengit <span className="text-muted-foreground">~/workspace</span> $</p>
+        <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~/workspace</span> $</p>
         <h1 className="my-3 font-pixel text-[clamp(1.95rem,4.2vw,3.6rem)] leading-[1.08] font-semibold tracking-tight">
-          Welcome back, <span className="text-primary">Alice</span><span aria-hidden className="text-primary">_</span>
+          Welcome back, <span className="break-all text-primary">{display}</span><span aria-hidden className="text-primary">_</span>
         </h1>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:gap-x-5 sm:text-sm">
           {stats.map(({ href, count, label }) => (

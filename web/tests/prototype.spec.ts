@@ -15,7 +15,7 @@ test("login is a read-only preview and activation returns to it", async ({ page 
   await expect(token).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Show" }).click();
   await expect(token).toHaveAttribute("type", "text");
-  await page.getByRole("link", { name: /Activate with og/ }).click();
+  await page.getByRole("link", { name: /Invitation and CLI access/ }).click();
   await expect(page.getByText(/og auth accept-invite bob/)).toBeVisible();
   await page.getByRole("link", { name: /Back to login/ }).click();
   await page.getByRole("link", { name: /Open demo workspace/ }).click();

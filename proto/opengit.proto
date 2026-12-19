@@ -1,4 +1,4 @@
-// [INPUT]: Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
+// [INPUT]: 账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
 // [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -14,10 +14,13 @@ import "history.proto";
 import "reviews.proto";
 import "upkeep.proto";
 
-// 除激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
+// 除密码登录、公开注册、激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
 service OpenGit {
   rpc Health(Empty) returns (HealthInfo);
+  rpc PasswordLogin(PasswordCredentials) returns (Credential);
+  rpc Register(PasswordCredentials) returns (Credential);
+  rpc ChangePassword(PasswordChange) returns (Empty);
   rpc Activate(Signup) returns (Credential);
   rpc Invite(Login) returns (Credential);
   rpc AcceptInvite(Signup) returns (Credential);
@@ -213,6 +216,8 @@ message SshKeys { repeated SshKey keys = 1; }
 message Key { string id = 1; }
 message Login { string login = 1; }
 message Signup { string login = 1; string secret = 2; }
+message PasswordCredentials { string login = 1; string password = 2; }
+message PasswordChange { string current_password = 1; string password = 2; }
 message Credential {
   string token = 1;
   string id = 2;

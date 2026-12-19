@@ -14,14 +14,14 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [src/](src/AGENTS.md) 装配服务、og 与Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
 - [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
-- [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。四身份双仓库的 38 项真实验收全通过，P0.5 额外验证真实慢读队列溢出、重新快照和恢复。生产部署与长时压力边界另行记录。
+- [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。账号密码与四身份双仓库的 43 项真实验收全通过，P0.5 额外验证真实慢读队列溢出、重新快照和恢复。生产部署与长时压力边界另行记录。
 - [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
-- [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针、验收工具与一次性 kind 九项功能验收已落地。
+- [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
 - [.github/](.github/AGENTS.md) 在 Linux AMD64 和 ARM64 上验证并发布构建产物。
 - [docs/](docs/AGENTS.md) 保存架构决策、运维与验收记录。
-- [README.md](README.md) 提供首次安装和接入步骤。
+- [README.md](README.md) 提供首次安装和接入步骤。账号密码登录、注册、初始管理员与换密见[认证说明](docs/auth.md)。
 - [评审历史](docs/reviews.md)说明跨仓版本、批准决定和行内回复。
 - [镜像和导出](docs/mirrors.md)、[Webhook](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代与保存查询。

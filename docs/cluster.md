@@ -1,0 +1,89 @@
+<!--
+[INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
+[OUTPUT]: 本工作区的默认部署入口、访问方式、验收证据和清理边界。
+[POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
+[PROTOCOL]: Update this header, then check AGENTS.md
+-->
+
+# 默认集群环境
+
+本工作区后续部署使用集群 `18bb87c4-2b3b-40de-a3b7-e5177e823eed`。用户已确认其 API 地址为 `https://10.169.1.237:6443`，本机 context 为 `codehub-release`，命名空间为 `opengit`。部署脚本始终显式传递 context，不改变 kubeconfig 的当前上下文。
+
+## 访问入口
+
+Web 地址为 <https://macbook-pro.civet-beta.ts.net:9451>。访问设备需要加入当前 Tailnet 并获得相应 ACL 权限。
+
+| 服务 | Tailscale 入口 | 本机回环代理端口 | 集群 NodePort |
+|---|---|---|---|
+| Web | HTTPS 9451 | 30821 | 30821 |
+| og / gRPC | TLS TCP 30051 | 30051 | 30051 |
+| Git HTTPS | TLS TCP 30443 | 30443 | 30443 |
+| Git SSH | TCP 30222 | 30222 | 30222 |
+
+Web 链路为 Tailscale Serve HTTPS、本机 nginx、`10.169.1.239:30821`、Web Service、单副本 Web Pod。其余端口通过 Tailscale TCP 和 nginx stream 透传到同一节点的对应 NodePort，TLS 在 OpenGit 终止。没有启用公开互联网 Funnel。
+
+nginx 只绑定本机回环地址，配置保存在 `~/.config/opengit-tailnet-proxy/compose.yaml` 与同目录 `nginx.conf`。容器以 UID 101、只读根目录运行，设置 `restart: unless-stopped`。Web 关闭响应和请求缓冲，读取与发送超时为 3600 秒，保留 `Last-Event-ID`。Origin 采用实际 Tailscale HTTPS 地址。
+
+原有 `30820` 属于 Artifactory，其容器、配置及 Tailscale 入口保持不变。其他既有 Tailscale 入口也保持不变。
+
+## 部署与核对
+
+运行以下命令回读当前环境。它不修改集群。
+
+```sh
+./deploy/cluster.sh --check
+```
+
+只渲染资源时执行以下命令。
+
+```sh
+./deploy/cluster.sh --render > /tmp/opengit-cluster.yaml
+```
+
+获得部署授权后执行以下命令。脚本核对 API 地址与 `kube-system` UID，并在更新前核对既有 PVC 和 Secret。
+
+```sh
+./deploy/cluster.sh --deploy
+```
+
+后端参数保存在 `deploy/cluster-opengit.yaml`，Web 参数保存在 `deploy/cluster-web.yaml`。两者固定镜像摘要。更新版本时先构建和验证镜像，再更改这两个文件。脚本不会重新安装数据库 Chart、创建本机测试实例、生成凭据、删除 PVC 或回滚数据库格式。
+
+本机集群管理员客户端为 `~/.config/opengit-k8s/10.169.1.237/og`，使用独立的受保护登录配置。该配置指向 Tailscale gRPC 入口，不再需要 SSH 隧道。客户端需要信任该目录 `pki/app-ca.crt`。不得将个人令牌、CA 私钥或数据库连接串提交到仓库。
+
+```sh
+~/.config/opengit-k8s/10.169.1.237/og admin stats --json
+```
+
+Git HTTPS 使用内部 CA 和个人令牌，SSH 使用已登记的个人公钥。示例中的仓库须已存在。
+
+```sh
+GIT_SSL_CAINFO="$HOME/.config/opengit-k8s/10.169.1.237/pki/app-ca.crt" \
+  git clone https://macbook-pro.civet-beta.ts.net:30443/owner/repository.git
+git clone ssh://git@macbook-pro.civet-beta.ts.net:30222/owner/repository.git
+```
+
+## 持久化与恢复
+
+沿用已有 `opengit` StatefulSet、`opengit-db` PostgreSQL 和原始 PVC `data-opengit-0`、`data-opengit-db-0`，两个卷均为 20 GiB。Web 使用独立的 `opengit-web-data` 1 GiB RWO 卷，保存加密会话、幂等记录和 SSE 游标，保持单副本。
+
+运行时 Secret 包含 `opengit-tls`、`opengit-postgres`、`opengit-web-ca` 和 `opengit-web-session`。会话密钥必须是 Base64 编码的 32 字节随机值。Web CA 独立引用公开根证书，服务端 Secret 只包含 TLS 证书和私钥。
+
+本轮升级前的 PostgreSQL 自定义格式备份、应用卷归档、旧 Helm values/manifest 和旧 TLS Secret 保存在本机私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-19-53e19d5/`，权限仅当前用户可读。数据库备份已通过 `pg_restore --list`，应用归档已核对目录。该目录属于集群恢复资料，不属于待删除的本机测试数据。
+
+升级保留了应用卷的 `postgres.id` 和 SSH 主机密钥。为 Tailscale gRPC/Git TLS 访问重新签发服务证书，保留原 CA 并添加 `macbook-pro.civet-beta.ts.net` SAN。证书有效期一年，轮换时应更新 Secret 并重启后端。需要恢复时先核对数据库格式兼容性与应用卷配对关系，再采用[数据库指南](database.md)和[运维指南](operations.md)中的恢复流程。不可把 Helm 回滚等同于数据恢复。
+
+## 验收与限制
+
+本轮使用已通过 CI 的源码提交 `53e19d52575ecb25544747f8e15d615d692069aa`。后端直接采用该次 CI 的 Linux AMD64 镜像，核对镜像 revision。Web 从同一提交构建。两者均推送到集群镜像仓库并按摘要部署。
+
+通过实际 Tailscale 地址运行的基础 P0 Playwright 验收共 9 项，全部通过且零跳过，覆盖登录、仓库和代码、中文路径、分支、归档、评论、幂等、退出和真实 SSE。另行验证 Web Pod 重建后保留登录和已签发 SSE 游标、UID 1001、只读根目录和 PVC 可写。后端受控重建后约 7.7 秒恢复 Web 就绪，原会话与 SSE 游标保留。这是单次恢复采样，期间允许短暂 502/503。Git HTTPS 与 SSH 均通过真实鉴权克隆，SSH 主机指纹保持不变。
+
+这些结果不代表四身份 38 项高风险故障套件已经在常驻集群重跑。全局事件代次、容量耗尽等破坏性场景保留在隔离验收环境，常驻集群仅做受控重建和临时仓库验收。详细脱敏记录位于 `web/playwright-report/cluster-default-53e19d5/`。
+
+当前后端、数据库和 Web 各一个副本，使用节点本地盘。没有跨节点存储冗余、自动异地备份或高可用承诺。访问仍依赖本机、Docker 代理与 Tailscale 在线。本轮未验证另一台 Tailnet 设备的实际访问，也未运行长时间压力测试。Context7 文档刷新因配额不可用，本轮依据项目配置、CLI 帮助和实际集群回读实施。
+
+## 本机清理结果
+
+旧本机 `opengit-opengit-1` 容器和专用 `opengit_data` 卷已删除。删除前只读核对其数据库仅有一个测试账号和令牌，仓库、Issue、评论均为零。`deploy/secrets/`、两个 `odyssey-live.*` 目录、旧 BFF Playwright 数据、测试构建临时目录及 33 个 OpenGit/Odyssey 本机镜像标签均已删除，当前交付的临时令牌、克隆和数据库副本也已移除。其他项目容器和数据保持不变，OpenGit 本机仅保留访问代理及集群客户端/恢复资料。Docker 构建缓存和共享基础层未执行全局清理。
+
+集群验收临时令牌已撤销，临时 SSH 公钥已删除，原管理员令牌保留。临时仓库 `admin/cluster-acceptance-20261219` 已软删除，不再出现在普通列表中。OpenGit 的七天回收保留期仍有效，未通过直接修改数据库绕过保留期。

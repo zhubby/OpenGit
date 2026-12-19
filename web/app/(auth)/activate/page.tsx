@@ -1,6 +1,6 @@
 /**
  * [INPUT]: docs/cli.md 的首次激活和受邀登录示例。
- * [OUTPUT]: 分场景的本地命令说明，不接收一次性凭据。
+ * [OUTPUT]: 分场景的本地命令说明及账号密码入口，不接收一次性凭据。
  * [POS]: 登录前首次接入指引。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,7 +27,7 @@ export default function ActivatePage() {
           <code className="block bg-background p-3 text-[13px] leading-6 break-words text-primary">{command}</code>
         </div>)}
         <p className="text-sm leading-6 text-muted-foreground">
-          The CLI signs you in and saves your credentials locally. Keep the files private. This Web preview uses a demo account.
+          The CLI signs you in and saves your credentials locally. Keep the files private. You can also register a regular account or use password login on the Web. Token-only accounts continue to use personal tokens.
         </p>
         <Button asChild><Link href="/login">Back to login →</Link></Button>
       </section>

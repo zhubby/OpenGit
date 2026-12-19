@@ -1,6 +1,7 @@
 # deploy/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
+- cluster.sh 默认回读已确认的 codehub-release/opengit 环境，显式 `--deploy` 才部署。cluster-opengit.yaml 与 cluster-web.yaml 固定集群镜像摘要、持久化和 NodePort。
 - compose.yaml 启动带 TLS、健康检查与共享数据目录的 SQLite 单实例，可指定宿主机目录和维护间隔。
 - compose.backup.yaml 挂载独立的现有宿主机目录，启用在线备份。
 - compose.init.yaml 首次启动时额外挂载激活密钥。

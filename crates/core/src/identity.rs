@@ -1,5 +1,5 @@
 // [INPUT]: 用户、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 身份、组织成员、令牌生命周期、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -29,7 +29,7 @@ fn credential(ttl: i64) -> Credential {
         rotation: None,
     }
 }
-fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
+pub(crate) fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
     let value = credential(t.ttl);
     db.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,?,?,?,?,?)",params![value.id,hash(&value.token),login,t.repo,t.role,value.expires,t.service,t.name])?;
     crate::security::validate(&t.scopes)?;
@@ -41,7 +41,7 @@ fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
     }
     Ok(value)
 }
-fn register(c: &Ctx, login: &str, admin: bool) -> R<Credential> {
+pub(crate) fn register(c: &Ctx, login: &str, admin: bool) -> R<Credential> {
     c.db.execute(
         "INSERT INTO principals(name,kind,admin) VALUES(?,'user',?)",
         params![login, admin],

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 账号密码、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@
 
 仅支持 OpenGit 服务名和 opengit:// 适配器。源码构建需保留整个 `proto/` 目录，以 `opengit.proto` 为入口。离线包提供已展开的独立 `opengit.proto` 和 `opengit.protoset`，两者可分别使用。
 
-- Health、Activate 和 AcceptInvite 无需令牌。其他调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
+- Health、Activate、AcceptInvite、PasswordLogin 和 Register 无需令牌。其他调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
@@ -28,11 +28,11 @@
 
 ## 1.7 开发版接口扩展
 
-新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。开发版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7 开发版数据库格式为 12，1.6.1 的格式 11 会自动升级。
+新增 `PasswordLogin`、`Register` 和 `ChangePassword`，权限及初始管理员见[认证说明](auth.md)。新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。开发版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7 开发版数据库格式为 13，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 兼容性
 
-数据库沿用格式 12。ListReviewHistory 未提供 cursor 时沿用整版查询。显式传空字符串启用版本内续读，有 next_cursor 时用它继续当前版本，读完再用 next 作为 before。旧服务忽略新增字段，读取超大版本需要配套升级。
+1.6.1 数据库沿用格式 11。ListReviewHistory 未提供 cursor 时沿用整版查询。显式传空字符串启用版本内续读，有 next_cursor 时用它继续当前版本，读完再用 next 作为 before。旧服务忽略新增字段，读取超大版本需要配套升级。
 
 新增 PrepareServiceTokenRotation 和 RotateServiceToken。轮换服务令牌需升级服务和 og，旧客户端单独发放和撤销凭据不会切换必需检查。轮换后由新凭据重新上报检查。
 

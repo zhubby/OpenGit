@@ -1,4 +1,4 @@
-// [INPUT]: schema.sql、激活密钥、令牌摘要、SSH 登记 ID 和数据根目录
+// [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、快照清理与退避状态
 // [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -128,7 +128,7 @@ fn bootstrap() -> R<String> {
         (None, Some(path)) => fs::read_to_string(path)?
             .trim_end_matches(['\r', '\n'])
             .to_owned(),
-        (None, None) => anyhow::bail!("OPENGIT_BOOTSTRAP or OPENGIT_BOOTSTRAP_FILE required"),
+        (None, None) => return Ok(hash(format!("{}{}", id(), id()))),
         _ => anyhow::bail!("set only one bootstrap source"),
     };
     ensure!(secret.len() >= 24, "bootstrap must have at least 24 bytes");
@@ -317,6 +317,7 @@ impl App {
         let secret = fresh.then(bootstrap).transpose()?;
         let mut db = connect(&root)?;
         crate::migrations::prepare(&root, &mut db, secret)?;
+        crate::passwords::initialize(&mut db, &root)?;
         for dir in ["repos", "blobs", "pending", "tmp"] {
             fs::create_dir_all(root.join(dir))?;
         }
@@ -475,7 +476,21 @@ impl App {
         repository: Option<String>,
     ) -> Result<Response<O>, Status> {
         self.peer(&req)?;
-        let digest = if matches!(method, "health" | "activate" | "accept_invite") {
+        if matches!(method, "password_login" | "register") {
+            // 独立于数据库事务计数，认证失败回滚不会清空限流。
+            let peer = req
+                .remote_addr()
+                .map(|a| a.ip().to_string())
+                .unwrap_or_else(|| "local".into());
+            self.limits.count_auth(
+                format!("auth:{method}:{peer}"),
+                if method == "register" { 10 } else { 30 },
+            )?;
+        }
+        let digest = if matches!(
+            method,
+            "health" | "activate" | "accept_invite" | "password_login" | "register"
+        ) {
             String::new()
         } else {
             bearer(&req)?
