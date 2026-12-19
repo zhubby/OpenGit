@@ -35,9 +35,9 @@ npm run dev -- --hostname 127.0.0.1 --port 3010
 | [Issue 列表](http://127.0.0.1:3010/repos/alice/demo/issues) 和 [详情](http://127.0.0.1:3010/repos/alice/demo/issues/42) | 筛选打开和关闭状态，查看说明与对应时间线。MR #43 不出现在 Issue 中 |
 | [通知](http://127.0.0.1:3010/notifications) | 筛选未读，单条标记或跳到来源，核对工作区与顶栏计数 |
 
-收藏、关注和已读状态仅在当前工作区的客户端导航间保留，刷新后重置。未知仓库、分支、路径和 Issue 返回 404。登录页不接收真实凭据，Issue 写操作与归档下载已禁用。
+fixture 模式下收藏、关注和已读状态仅在当前工作区的客户端导航间保留，刷新后重置。未知仓库、分支、路径和 Issue 返回 404。fixture 模式不接收真实凭据，Issue 写操作与归档下载保持演示边界。remote 模式会通过 BFF 使用真实会话、仓库数据、Issue 评论和归档下载。
 
-页面默认继续使用本地样例，方便视觉回归。Node Route Handler 已提供 P0 BFF、会话存储、动态 gRPC 客户端和仓库 SSE。配置 `OPENGIT_GRPC_TARGET`、TLS/CA、`WEB_SESSION_KEY`、`WEB_SESSION_DB` 与 `WEB_ORIGIN` 后，使用集成 smoke 验证真实上游。生产镜像和 Helm 发布入口见 [`../deploy/helm/opengit-web`](../deploy/helm/opengit-web)。
+页面默认继续使用本地样例，方便视觉回归。设置 `OPENGIT_WEB_DATA_SOURCE=remote` 后，Node Route Handler 会提供真实 P0 BFF、会话存储、动态 gRPC 客户端和仓库 SSE。配置 `OPENGIT_GRPC_TARGET`、TLS/CA、`WEB_SESSION_KEY`、`WEB_SESSION_DB`、`WEB_ORIGIN` 和服务端可访问的 `OPENGIT_WEB_API_ORIGIN` 后，使用集成 smoke 验证真实上游。生产镜像和 Helm 发布入口见 [`../deploy/helm/opengit-web`](../deploy/helm/opengit-web)。
 
 ## 验证
 

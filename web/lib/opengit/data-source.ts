@@ -1,132 +1,124 @@
 /**
- * [INPUT]: Web 数据源环境变量、当前会话 Cookie 和 BFF JSON 响应。
- * [OUTPUT]: 可在 fixtures 与同源 BFF 之间切换的服务端查询边界。
- * [POS]: Server Component 与未来真实 OpenGit 数据接入的唯一入口，不在浏览器暴露上游配置。
+ * [INPUT]: Web data-source environment variables, current session Cookie and BFF JSON responses.
+ * [OUTPUT]: A server-side boundary that switches between fixtures and same-origin BFF data.
+ * [POS]: Server Components and the real OpenGit P0 page integration seam.
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { cookies } from "next/headers";
-import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
-import type { Notification } from "@/lib/fixtures";
+import { repos as fixtureRepos, type Event, type Issue, type Repo, type Notification } from "@/lib/fixtures";
+import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
+import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
 
 export type WebDataMode = "fixtures" | "remote";
-
-export type RemoteRepository = {
-  id: string;
-  owner: string;
-  name: string;
-  description?: string;
-  branch?: string;
-  role?: string;
-  archived?: boolean;
-  internal?: boolean;
-  topics?: string[];
-};
-
+export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; archived?: boolean; internal?: boolean; topics?: string[] };
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
+export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
+export type RemoteIssueDetail = { item: RemoteIssue; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
+export type RemoteCode = { dataBase64: string; truncated: boolean; oid: string };
 
 export class WebDataSourceError extends Error {
-  constructor(message: string, readonly status = 503) {
-    super(message);
-    this.name = "WebDataSourceError";
-  }
+  constructor(message: string, readonly status = 503) { super(message); this.name = "WebDataSourceError"; }
 }
 
-/**
- * The default remains local fixtures so the design prototype stays usable
- * without an OpenGit process. Set OPENGIT_WEB_DATA_SOURCE=remote only after
- * the BFF routes and a session are available.
- */
-export function webDataMode(): WebDataMode {
-  return process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "remote" : "fixtures";
-}
+export function webDataMode(): WebDataMode { return process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "remote" : "fixtures"; }
 
 function apiOrigin(): URL {
-  const raw = process.env.OPENGIT_WEB_API_ORIGIN?.trim();
-  if (!raw) throw new WebDataSourceError("OPENGIT_WEB_API_ORIGIN is required for remote Web data.");
+  const raw = process.env.OPENGIT_WEB_API_ORIGIN?.trim() || process.env.WEB_ORIGIN?.trim();
+  if (!raw) throw new WebDataSourceError("WEB_ORIGIN is required for remote Web data.");
   let origin: URL;
-  try {
-    origin = new URL(raw);
-  } catch {
-    throw new WebDataSourceError("OPENGIT_WEB_API_ORIGIN must be an absolute URL.", 400);
-  }
-  if (origin.protocol !== "http:" && origin.protocol !== "https:") {
-    throw new WebDataSourceError("OPENGIT_WEB_API_ORIGIN must use HTTP or HTTPS.", 400);
-  }
-  if (origin.username || origin.password) {
-    throw new WebDataSourceError("OPENGIT_WEB_API_ORIGIN must not contain credentials.", 400);
-  }
+  try { origin = new URL(raw); } catch { throw new WebDataSourceError("WEB_ORIGIN must be an absolute URL.", 400); }
+  if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password) throw new WebDataSourceError("WEB_ORIGIN must be a clean HTTP origin.", 400);
   return origin;
 }
 
 async function bffJson<T>(path: string): Promise<T> {
   const url = new URL(path, apiOrigin());
   const store = await cookies();
-  const requestHeaders = new Headers({ accept: "application/json" });
   const sessionName = process.env.NODE_ENV === "production" ? "__Host-opengit_session" : "opengit_session";
   const csrfName = process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf";
   const session = store.get(sessionName)?.value;
   const csrf = store.get(csrfName)?.value;
-  if (session) requestHeaders.set("cookie", `${sessionName}=${encodeURIComponent(session)}${csrf ? `; ${csrfName}=${encodeURIComponent(csrf)}` : ""}`);
-  const response = await fetch(url, { headers: requestHeaders, cache: "no-store" });
-  if (!response.ok) {
-    throw new WebDataSourceError(`BFF request failed with HTTP ${response.status}.`, response.status);
-  }
+  const headers = new Headers({ accept: "application/json" });
+  if (session) headers.set("cookie", `${sessionName}=${encodeURIComponent(session)}${csrf ? `; ${csrfName}=${encodeURIComponent(csrf)}` : ""}`);
+  const response = await fetch(url, { headers, cache: "no-store" });
+  if (!response.ok) throw new WebDataSourceError(`BFF request failed with HTTP ${response.status}.`, response.status);
   const payload: unknown = await response.json();
-  if (!payload || typeof payload !== "object" || !("data" in payload)) {
-    throw new WebDataSourceError("BFF returned an invalid JSON envelope.", 502);
-  }
+  if (!payload || typeof payload !== "object" || !("data" in payload)) throw new WebDataSourceError("BFF returned an invalid JSON envelope.", 502);
   return (payload as { data: T }).data;
 }
 
 function mapRepository(repository: RemoteRepository): Repo {
-  return {
-    owner: repository.owner,
-    name: repository.name,
-    description: repository.description ?? "",
-    branch: repository.branch ?? "main",
-    stars: 0,
-    updated: "recently",
-    language: "Unknown",
-    visibility: repository.internal ? "INTERNAL" : "PRIVATE",
-  };
+  return { owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", stars: 0, updated: "recently", language: "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
+}
+
+function mapIssue(item: RemoteIssue): Issue {
+  const number = Number(item.number);
+  return { repo: item.repo ?? "", number: Number.isSafeInteger(number) ? number : 0, kind: item.kind === "mr" ? "mr" : "issue", title: item.title ?? "", state: String(item.state ?? "OPEN").toUpperCase() as Issue["state"], author: item.author ?? "", updated: item.updated ?? "", labels: item.labels ?? [], comments: 0 };
+}
+
+function decodeBase64(value: string): Uint8Array {
+  return Uint8Array.from(Buffer.from(value, "base64"));
+}
+function textCode(code: RemoteCode): string { return Buffer.from(decodeBase64(code.dataBase64)).toString("utf8"); }
+function fileNode(code: RemoteCode): TreeFile { return { kind: "file", oid: code.oid, lines: textCode(code).split("\n") }; }
+function parseTree(code: RemoteCode): TreeDirectory {
+  const entries: Record<string, TreeNode> = {};
+  for (const line of textCode(code).split("\n")) {
+    if (!line.trim()) continue;
+    const match = /^\d+\s+(blob|tree)\s+([0-9a-f]+)\s+[^\t]*\t(.+)$/.exec(line);
+    if (!match) continue;
+    const [, kind, oid, name] = match;
+    entries[name] = kind === "tree" ? { kind: "directory", entries: {} } : { kind: "file", oid, lines: [] };
+  }
+  return { kind: "directory", entries };
 }
 
 export async function readRepositories(): Promise<Repo[]> {
   if (webDataMode() === "fixtures") return fixtureRepos;
-  const page = await bffJson<RemoteRepositoryPage>("/api/repos");
+  const page = await bffJson<RemoteRepositoryPage>("/api/repos?limit=200");
   return page.repositories.map(mapRepository);
 }
-
 export async function readRepository(owner: string, name: string): Promise<Repo | undefined> {
-  const repositories = await readRepositories();
-  return repositories.find((repository) => repository.owner === owner && repository.name === name);
+  if (webDataMode() === "fixtures") return fixtureRepos.find((item) => item.owner === owner && item.name === name);
+  try { const data = await bffJson<{ repository: RemoteRepository }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`); return mapRepository(data.repository); } catch (error) { if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return undefined; throw error; }
 }
-
-/**
- * These helpers deliberately preserve the fixture shape. They are the
- * migration seam for the remaining P0 resources once their BFF handlers are
- * available, while keeping the prototype's current client components stable.
- */
 export async function readIssues(repo: string): Promise<Issue[]> {
-  if (webDataMode() === "fixtures") {
-    const { issuesForRepo } = await import("@/lib/issues");
-    return issuesForRepo(repo);
-  }
-  const page = await bffJson<{ items: Issue[] }>(`/api/repos/${encodeURIComponent(repo.split("/")[0])}/${encodeURIComponent(repo.split("/")[1])}/issues`);
-  return page.items;
+  if (webDataMode() === "fixtures") return fixtureIssuesForRepo(repo);
+  const [owner, name] = repo.split("/");
+  const page = await bffJson<{ items: RemoteIssue[] }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues?limit=200`);
+  return page.items.filter((item) => item.kind !== "mr").map((item) => mapIssue({ ...item, repo }));
 }
-
+export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
+  return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
+}
 export async function readNotifications(): Promise<Notification[]> {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).notifications;
-  const page = await bffJson<{ notifications: Notification[] }>("/api/notifications");
-  return page.notifications;
+  const page = await bffJson<{ notifications: Array<{ event: { id: string; repo: string; number: string; actor: string; action: string; created: string }; read: boolean }> }>("/api/notifications?limit=50");
+  return page.notifications.map(({ event, read }) => ({ id: event.id, text: `${event.actor} ${event.action}`, time: new Date(Number(event.created) * 1000).toISOString(), unread: !read, href: `/repository-lookup/${encodeURIComponent(event.repo)}` }));
 }
-
 export async function readEvents(repo?: string): Promise<Event[]> {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).events.filter((event) => !repo || event.repo === repo);
   if (!repo) return [];
   const [owner, name] = repo.split("/");
-  const page = await bffJson<{ events: Event[] }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history`);
-  return page.events;
+  const page = await bffJson<{ events: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history?limit=200`);
+  return page.events.map((event) => ({ id: event.id, repo, actor: event.actor, action: event.action, number: event.number && event.number !== "0" ? event.number : undefined, created: new Date(Number(event.created) * 1000).toISOString() }));
+}
+export async function readCode(owner: string, name: string, input: { action: string; revision: string; path?: string }): Promise<RemoteCode> {
+  const query = new URLSearchParams({ action: input.action, revision: input.revision });
+  if (input.path) query.set("path", input.path);
+  return bffJson<RemoteCode>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/code?${query}`);
+}
+export async function readRemoteTree(owner: string, name: string, revision: string, path: string[] = []): Promise<RepoTree> {
+  const code = await readCode(owner, name, { action: "tree", revision, path: path.join("/") });
+  const root = parseTree(code);
+  return { previewPath: [], roots: { [revision]: root } };
+}
+export async function readRemoteFile(owner: string, name: string, revision: string, path: string[]): Promise<TreeFile> {
+  return fileNode(await readCode(owner, name, { action: "file", revision, path: path.join("/") }));
+}
+
+export async function readRemoteRefs(owner: string, name: string): Promise<string[]> {
+  const code = await readCode(owner, name, { action: "refs", revision: "" });
+  return textCode(code).split("\n").map((line) => line.trim().split(/\s+/, 2)[0] ?? "").filter((ref) => ref.startsWith("refs/heads/")).map((ref) => ref.slice("refs/heads/".length));
 }

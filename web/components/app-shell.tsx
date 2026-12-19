@@ -14,7 +14,7 @@ import { events as fixtureEvents, type Event, type Repo } from "@/lib/fixtures";
 import { Avatar } from "./pixels";
 import { useDemo } from "./demo-state";
 
-export function ActivityStream({ repo, items = fixtureEvents }: { repo?: string; items?: Event[] }) {
+export function ActivityStream({ repo, items = fixtureEvents, history = false }: { repo?: string; items?: Event[]; history?: boolean }) {
   const visibleEvents = items.filter(event => !repo || event.repo === repo);
   const [pending, setPending] = useState<number | null>(null);
   const replaying = pending !== null;
@@ -29,10 +29,10 @@ export function ActivityStream({ repo, items = fixtureEvents }: { repo?: string;
       <h2 className="section-label"><PixelIcon name="feed" />Activity</h2>
       <div className="flex items-center gap-3">
         <span role="status" className="text-[11px] text-muted-foreground">
-          {repo ? "SSE · DEMO" : "POLL 30s · DEMO"}
+          {history ? "HISTORY · OpenGit" : repo ? "SSE · DEMO" : "POLL 30s · DEMO"}
           {replaying && ` ${visibleEvents.length - pending}/${visibleEvents.length}`}
         </span>
-        {repo && visibleEvents.length > 1 && (
+        {repo && !history && visibleEvents.length > 1 && (
           <button type="button" onClick={() => setPending(replaying ? null : visibleEvents.length - 1)}
             className="terminal-link -my-2 flex min-h-9 items-center gap-1"
             aria-label={replaying ? "Stop replay" : "Replay sample events"}>

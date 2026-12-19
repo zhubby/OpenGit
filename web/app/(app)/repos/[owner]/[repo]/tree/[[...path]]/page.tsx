@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { CodeViewer } from "@/components/code-viewer";
 import { Button } from "@/components/ui/button";
 import { repos } from "@/lib/fixtures";
+import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode } from "@/lib/opengit/data-source";
 import { findTreeNode, getRepoTree, getTreeRoot, treeHref, type TreeDirectory } from "@/lib/tree";
 
 type TreePageProps = {
@@ -77,39 +78,26 @@ function DirectoryListing({ owner, repo, path, revision, node }: Location & { no
 export default async function TreePage({ params, searchParams }: TreePageProps) {
   const { owner, repo, path = [] } = await params;
   const { ref } = await searchParams;
-  const repository = repos.find((item) => item.owner === owner && item.name === repo);
-  const tree = getRepoTree(owner, repo);
-  if (!repository || !tree || Array.isArray(ref)) notFound();
-
+  if (Array.isArray(ref)) notFound();
+  const remote = webDataMode() === "remote";
+  const repository = remote ? await readRepository(owner, repo) : repos.find((item) => item.owner === owner && item.name === repo);
+  if (!repository) notFound();
   const revision = ref ?? repository.branch;
-  const root = getTreeRoot(tree, revision);
-  const node = root && findTreeNode(root, path);
-  if (!node) notFound();
+  if (remote) {
+    try {
+      const refs = await readRemoteRefs(owner, repo);
+      if (!refs.includes(revision)) notFound();
+      const location = { owner, repo, path, revision };
+      let node: import("@/lib/tree").TreeDirectory | undefined;
+      let file: import("@/lib/tree").TreeFile | undefined;
+      try { node = getTreeRoot(await readRemoteTree(owner, repo, revision, path), revision); }
+      catch { if (path.length) file = await readRemoteFile(owner, repo, revision, path); }
+      if (!node && !file) notFound();
+      return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label="Repository ref" className="flex flex-wrap items-center gap-2"><GitBranch aria-hidden="true" className="size-4 text-[var(--muted)]" />{refs.map((branch) => <Button asChild size="sm" variant={revision === branch ? "default" : "outline"} key={branch}><Link href={treeHref(owner, repo, path, branch)} aria-current={revision === branch ? "page" : undefined}>{branch}</Link></Button>)}</nav><Button asChild size="sm" variant="outline"><a href={`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`} download><Download aria-hidden="true" /> Archive</a></Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{file ? <CodeViewer file={file} path={path} revision={revision} /> : <DirectoryListing {...location} node={node!} />}</>;
+    } catch { notFound(); }
+  }
+  const tree = getRepoTree(owner, repo); if (!tree) notFound();
+  const root = getTreeRoot(tree, revision); const node = root && findTreeNode(root, path); if (!node) notFound();
   const location = { owner, repo, path, revision };
-
-  return (
-    <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Repository ref" className="flex flex-wrap items-center gap-2">
-          <GitBranch aria-hidden="true" className="size-4 text-[var(--muted)]" />
-          {Object.keys(tree.roots).map((branch) => (
-            <Button asChild size="sm" variant={revision === branch ? "default" : "outline"} key={branch}>
-              <Link href={treeHref(owner, repo, path, branch)} aria-current={revision === branch ? "page" : undefined}>
-                {branch}
-              </Link>
-            </Button>
-          ))}
-        </nav>
-        <Button size="sm" variant="outline" disabled title="Archive downloads are unavailable in this demo">
-          <Download aria-hidden="true" /> Archive
-        </Button>
-      </div>
-      <div className="mb-3"><Breadcrumbs {...location} /></div>
-      {node.kind === "directory" ? (
-        <DirectoryListing {...location} node={node} />
-      ) : (
-        <CodeViewer file={node} path={path} revision={revision} />
-      )}
-    </>
-  );
+  return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label="Repository ref" className="flex flex-wrap items-center gap-2"><GitBranch aria-hidden="true" className="size-4 text-[var(--muted)]" />{Object.keys(tree.roots).map((branch) => <Button asChild size="sm" variant={revision === branch ? "default" : "outline"} key={branch}><Link href={treeHref(owner, repo, path, branch)} aria-current={revision === branch ? "page" : undefined}>{branch}</Link></Button>)}</nav><Button size="sm" variant="outline" disabled title="Archive downloads are unavailable in this demo"><Download aria-hidden="true" /> Archive</Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{node.kind === "directory" ? <DirectoryListing {...location} node={node} /> : <CodeViewer file={node} path={path} revision={revision} />}</>;
 }

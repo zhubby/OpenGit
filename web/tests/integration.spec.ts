@@ -92,4 +92,30 @@ test.describe("real OpenGit BFF integration", () => {
     expect(JSON.stringify(historyBody)).not.toContain(token);
     for (const event of historyBody.data.events) expect(event).not.toHaveProperty("detail");
   });
+
+  test("renders the real P0 browser path", async ({ page }) => {
+    test.skip(test.info().project.name !== "desktop", "The live upstream browser smoke runs once in the desktop project.");
+    const parts = repositoryParts(configuredRepository);
+    test.skip(!parts, "Set OPENGIT_TEST_REPO=owner/name to exercise the real P0 browser path.");
+    const [owner, name] = parts as [string, string];
+
+    await page.goto("/login");
+    await page.getByLabel("OpenGit personal token").fill(token as string);
+    await page.getByRole("button", { name: /Open session/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goto(`/repos/${owner}/${name}`);
+    await expect(page.getByRole("link", { name: new RegExp(`Open repository ${owner}/${name}`) })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: new RegExp(`${owner}/`) }).first()).toBeVisible();
+
+    await page.getByRole("link", { name: "Code" }).click();
+    await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Archive" })).toHaveAttribute("href", new RegExp(`/api/repos/${owner}/${name}/archive`));
+
+    await page.goto(`/repos/${owner}/${name}/issues`);
+    await expect(page.getByRole("region", { name: "Repository issues" })).toBeVisible();
+    const issue = page.getByRole("region", { name: "Repository issues" }).getByRole("link").first();
+    await issue.click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Comment on issue")).toBeVisible();
+  });
 });

@@ -1,14 +1,15 @@
 /**
- * [INPUT]: 演示账户与首次访问入口。
- * [OUTPUT]: 只读凭据预览、工作区入口与 og 指引链接。
- * [POS]: 登录页面，真实会话交换由后续 BFF 实现。
+ * [INPUT]: 演示账户或 OpenGit 个人令牌与首次访问入口。
+ * [OUTPUT]: 演示工作区入口或真实会话交换表单与 og 指引链接。
+ * [POS]: 登录页面，远端模式通过 BFF 建立会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import Link from "next/link";
 import { LoginForm } from "@/components/interactive";
 import { Brand } from "@/components/pixels";
+import { webDataMode } from "@/lib/opengit/data-source";
 
-export const metadata = { title: "Login preview" };
+export const metadata = { title: "OpenGit session" };
 
 export default function LoginPage() {
   return (
@@ -18,7 +19,7 @@ export default function LoginPage() {
         <div className="p-6 sm:p-9">
           <Brand />
           <h1 className="mt-5 mb-7 font-pixel text-3xl font-semibold">Open a session</h1>
-          <LoginForm />
+          <LoginForm remote={webDataMode() === "remote"} />
           <p className="mt-6 text-center text-xs text-muted-foreground">
             First time here? <Link href="/activate" className="terminal-link whitespace-nowrap">Activate with og ↗</Link>
           </p>

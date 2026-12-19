@@ -16,7 +16,7 @@ import type { Repo } from "@/lib/fixtures";
 import { useDemo } from "./demo-state";
 import { Button } from "./ui/button";
 
-export function RepoChrome({ repo, children }: { repo: Repo; children: React.ReactNode }) {
+export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCount?: number; children: React.ReactNode }) {
   const path = usePathname();
   const { starred, toggleStar, watched, toggleWatch } = useDemo();
   const [copyStatus, setCopyStatus] = useState("");
@@ -24,7 +24,7 @@ export function RepoChrome({ repo, children }: { repo: Repo; children: React.Rea
   const base = "/repos/" + name;
   const saved = starred.includes(name);
   const watching = watched.includes(name);
-  const count = issuesForRepo(name).filter(item => item.state === "OPEN").length;
+  const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
   const links: { label: string; href: string; icon: Glyph; count?: number }[] = [
     { label: "Overview", href: base, icon: "repo" },
     { label: "Code", href: base + "/tree", icon: "code" },

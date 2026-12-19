@@ -14,10 +14,13 @@ import { readEvents, readIssues, readRepositories, webDataMode } from "@/lib/ope
 
 export default async function HomePage() {
   const repos = await readRepositories();
-  const open = webDataMode() === "fixtures"
+  const remote = webDataMode() === "remote";
+  const open = !remote
     ? (await import("@/lib/fixtures")).issues.filter(issue => issue.kind !== "mr" && issue.state === "OPEN")
     : (await Promise.all(repos.map(repo => readIssues(`${repo.owner}/${repo.name}`)))).flat().filter(issue => issue.state === "OPEN");
-  const activities = await readEvents();
+  const activities = remote
+    ? (await Promise.all(repos.map(repo => readEvents(`${repo.owner}/${repo.name}`)))).flat().sort((a, b) => b.created.localeCompare(a.created))
+    : await readEvents();
 
   const openIssues = open;
 
@@ -49,7 +52,7 @@ export default async function HomePage() {
       </div>
       <div className="grid gap-5 lg:gap-6">
         <NotificationList compact />
-        <ActivityStream items={activities} />
+        <ActivityStream items={activities} history={remote} />
       </div>
     </div>
   </>;

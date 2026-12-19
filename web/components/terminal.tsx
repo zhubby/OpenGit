@@ -16,6 +16,7 @@ import { CommandBar } from "./command-bar";
 import { useDemo } from "./demo-state";
 import { Avatar, Brand } from "./pixels";
 import { PxlBadge } from "./pxlkit";
+import { LogoutButton } from "./logout-button";
 
 const primaryLinks = [
   { label: "Workspace", short: "Home", href: "/", icon: "home" },
@@ -25,7 +26,7 @@ const primaryLinks = [
   { label: "Admin", short: "Admin", href: "/admin/health", icon: "server" },
 ] as const;
 
-export function TerminalFrame({ children, releases }: { children: ReactNode; releases: ReleaseLink[] }) {
+export function TerminalFrame({ children, releases, account = { login: "alice", display: "Demo account", demo: true } }: { children: ReactNode; releases: ReleaseLink[]; account?: { login: string; display: string; demo: boolean } }) {
   const path = usePathname();
   const { unread } = useDemo();
   return (
@@ -54,20 +55,19 @@ export function TerminalFrame({ children, releases }: { children: ReactNode; rel
             <CommandBar key={path} releases={releases} />
           </div>
           <div className="order-1 flex items-center gap-4 xl:order-3">
-            <PxlBadge tone="gold">DEMO</PxlBadge>
+            <PxlBadge tone={account.demo ? "gold" : "green"}>{account.demo ? "DEMO" : "LIVE"}</PxlBadge>
             <details key={path} className="group relative" onKeyDown={e => {
               if (e.key === "Escape") {
                 e.currentTarget.open = false;
                 e.currentTarget.querySelector("summary")?.focus();
               }
             }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-              <summary aria-label="Alice account" className="flex cursor-pointer list-none items-center gap-2 text-sm">
-                <Avatar name="alice" /><ChevronDown size={15} className="text-muted-foreground group-open:rotate-180" aria-hidden />
+              <summary aria-label={`${account.login} account`} className="flex cursor-pointer list-none items-center gap-2 text-sm">
+                <Avatar name={account.login} /><ChevronDown size={15} className="text-muted-foreground group-open:rotate-180" aria-hidden />
               </summary>
               <div className="panel absolute right-0 z-40 mt-2 w-48 p-2 text-[13px] shadow-2xl">
-                <p className="border-b border-border p-2 text-muted-foreground">alice · Demo account</p>
-                <Link className="block p-2 hover:bg-muted" href="/login">Login preview</Link>
-                <Link className="block p-2 hover:bg-muted" href="/activate">Activate with og</Link>
+                <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.display}</p>
+                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">Login preview</Link><Link className="block p-2 hover:bg-muted" href="/activate">Activate with og</Link></> : <LogoutButton />}
                 <Link className="block p-2 hover:bg-muted" href="/admin/audit">Audit log</Link>
               </div>
             </details>

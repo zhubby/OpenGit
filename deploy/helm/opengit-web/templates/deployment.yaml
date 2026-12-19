@@ -61,6 +61,10 @@ spec:
           env:
             - name: WEB_ORIGIN
               value: {{ required "web.origin is required" .Values.web.origin | quote }}
+            - name: OPENGIT_WEB_API_ORIGIN
+              value: {{ .Values.web.apiOrigin | quote }}
+            - name: OPENGIT_WEB_DATA_SOURCE
+              value: {{ .Values.web.dataSource | quote }}
             - name: WEB_SESSION_DB
               value: {{ .Values.web.sessionDatabase | quote }}
             - name: WEB_SESSION_KEY

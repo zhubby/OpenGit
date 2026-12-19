@@ -7,9 +7,14 @@
 import { releaseLinks } from "@/lib/releases";
 import { TerminalFrame } from "@/components/terminal";
 import { DemoProvider } from "@/components/demo-state";
-import { readNotifications } from "@/lib/opengit/data-source";
+import { readNotifications, webDataMode } from "@/lib/opengit/data-source";
+import { currentSession } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
+  const remote = webDataMode() === "remote";
+  const session = remote ? await currentSession() : null;
+  if (remote && !session) redirect("/login");
   const notifications = await readNotifications();
-  return <DemoProvider initialNotifications={notifications}><TerminalFrame releases={releaseLinks}>{children}</TerminalFrame></DemoProvider>;
+  return <DemoProvider initialNotifications={notifications}><TerminalFrame releases={releaseLinks} account={remote && session ? { login: session.login, display: session.display, demo: false } : { login: "alice", display: "Demo account", demo: true }}>{children}</TerminalFrame></DemoProvider>;
 }

@@ -40,15 +40,15 @@ revision: 3
 
 ## 当前实施状态
 
-截至 2026-12-18，工作区已具备前端原型、P0 BFF 纵向链路和仓库范围 SSE 的第一版实现。真实上游、生产部署和 Rust 集成验收仍未完成。当前代码与本计划的关系如下。
+截至 2026-12-19，工作区已具备前端原型、真实 P0 页面纵向链路、独立 Web CI 和仓库范围 SSE 的第一版实现。真实 OpenGit 上游浏览器验收、SSE 长流、评论真实写入、归档下载和生产集群部署仍未完成。当前代码与本计划的关系如下。
 
 | 范围 | 当前状态 | 证据和边界 |
 |---|---|---|
 | 静态 Web 原型 | 已存在 | `web/` 已提供 Next.js App Router、终端风格页面、P0/P1 信息架构、fixtures、响应式页面和 Playwright 原型回归。页面切换、收藏、通知标记和 Activity 回放在本地可操作，数据来自 fixture，回放由浏览器计时器驱动。该原型不代表真实鉴权、资源写入、归档下载或 gRPC 已接通。 |
 | BFF 安全骨架 | 已实现，真实上游待验 | `web/app/api/` 已有 health、CSRF、session、logout、仓库、代码、Issue、通知、偏好和通知已读路由。会话使用 Node SQLite 与 AES-256-GCM，生产环境要求 `WEB_SESSION_KEY` 和 `WEB_SESSION_DB`。当前没有真实服务连接时明确返回配置错误，不能把负向验收当成真实登录成功。 |
-| 真实 gRPC BFF | P0 已实现，集成待验 | `@grpc/grpc-js` 与 `@grpc/proto-loader` 动态加载 `proto/opengit.proto`，固定 RPC allowlist、TLS/CA/SNI、Bearer metadata、int64 字符串、bytes Base64、错误映射和显式 JSON projection。已实现 P0 仓库、稳定 ID 查询、代码、tar 归档、Issue 创建/修改/评论、通知和偏好 Route Handler。未完成真实 OpenGit 进程集成测试。 |
+| 真实 P0 页面与 gRPC BFF | 页面已接入，真实集成待验 | 远端模式已经把登录、仓库列表/总览、README、代码树/文件、归档入口、Issue 列表/详情、评论提交、通知和历史活动接到固定 BFF。`@grpc/grpc-js` 与 `@grpc/proto-loader` 动态加载 `proto/opengit.proto`，保留固定 RPC allowlist、TLS/CA/SNI、Bearer metadata、int64 字符串、bytes Base64、错误映射和显式 JSON projection。未完成真实 OpenGit 进程、评论写入、归档下载和 SSE 长流现场验收。 |
 | 仓库 SSE | BFF 和单副本持久化游标已实现，真实长流待验 | `/events` 和 `/events/history` 已接入 `Subscribe`/`ListEvents`，包含 Last-Event-ID、epoch 校验、heartbeat、abort/cancel、有界队列、单会话和全局 admission、detail 脱敏、降级控制帧，以及按 session、login、repo、filter version、epoch 绑定的 SQLite 游标。游标有上界校验、过期清理、重启恢复和登出撤销联动。真实上游长流、撤权后的服务端行为和多副本共享存储仍未验收。 |
-| Web 部署 | 镜像和 Helm Chart 已补齐，集群发布待验 | `web/Dockerfile` 提供非 root standalone 镜像，`deploy/helm/opengit-web` 提供单副本 Deployment、ClusterIP、SQLite PVC、Web session Secret、OpenGit CA、HTTP 探针和 gRPC 配置。真实镜像仓库、Ingress/SSE 反代、集群安装、升级回滚仍待环境验收。 |
+| Web CI 与部署 | CI 已补齐，集群发布待验 | `.github/workflows/ci.yml` 独立执行 Node 22、npm ci、typecheck、lint、生产构建、Playwright fixture 回归、容器构建和 Helm lint/template。`web/Dockerfile` 提供非 root standalone 镜像，`deploy/helm/opengit-web` 提供单副本 Deployment、ClusterIP、SQLite PVC、Web session Secret、OpenGit CA、HTTP 探针和 gRPC 配置。真实镜像仓库、Ingress/SSE 反代、集群安装、升级回滚仍待环境验收。 |
 
 ## 一、目标架构和部署边界
 

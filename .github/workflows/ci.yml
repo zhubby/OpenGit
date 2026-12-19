@@ -13,6 +13,51 @@ permissions:
   contents: read
 
 jobs:
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Check Web types and lint
+        working-directory: web
+        run: |
+          npm run typecheck
+          npm run lint
+      - name: Build Web application
+        working-directory: web
+        run: npm run build
+      - name: Install Playwright browser
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Run Web fixture regression
+        working-directory: web
+        run: npm test -- --workers=2
+      - name: Build Web container
+        run: docker build --pull=false --provenance=false -f web/Dockerfile -t opengit-web:ci .
+      - name: Validate Web Helm chart
+        run: |
+          helm lint deploy/helm/opengit-web \
+            --set web.origin=https://git.example.test
+          helm template ci deploy/helm/opengit-web \
+            --set web.origin=https://git.example.test \
+            --set opengit.serverName=opengit.git.svc.cluster.local > /tmp/opengit-web.yaml
+          grep -q 'kind: Deployment' /tmp/opengit-web.yaml
+          grep -q 'kind: Service' /tmp/opengit-web.yaml
+          grep -q 'kind: PersistentVolumeClaim' /tmp/opengit-web.yaml
+
   build:
     name: Linux ${{ matrix.arch }}
     strategy:

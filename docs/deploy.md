@@ -148,6 +148,7 @@ helm upgrade --install opengit-web deploy/helm/opengit-web -n git --create-names
   --set image.repository=registry.example.test/opengit-web \
   --set image.tag=0.1.0 \
   --set web.origin=https://git.example.test \
+  --set web.apiOrigin=http://127.0.0.1:3000 \
   --set opengit.grpcTarget=opengit.git.svc.cluster.local:50051 \
   --set opengit.caSecret.existingSecret=opengit-tls
 kubectl -n git rollout status deployment/opengit-web
@@ -156,7 +157,7 @@ kubectl -n git get deployment/opengit-web service/opengit-web pvc/opengit-web-da
 
 反向代理必须转发 SSE 响应并关闭缓冲，保留长连接和 `Last-Event-ID`。生产 Web 环境必须设置 `WEB_ORIGIN`、`WEB_SESSION_KEY`、OpenGit TLS CA 和持久化 PVC。`/api/health` 是应用探针，未配置 OpenGit 时返回配置错误，不应把该状态当作真实上游就绪。
 
-Chart 固定单副本。默认申请 20 GiB 的 ReadWriteOnce 卷。选择支持本地文件锁、硬链接和原子改名的块存储或本地盘。禁止 NFS 和多写共享卷。卷必须可由 UID/GID 65532 写入。StorageClass 不支持 fsGroup 时，先由存储管理员配置权限。
+Chart 固定单副本。默认申请 1 GiB 的 ReadWriteOnce 卷，按仓库、会话和活动规模调整 `persistence.size`。选择支持本地文件锁、硬链接和原子改名的块存储或本地盘。禁止 NFS 和多写共享卷。卷必须可由 UID/GID 1001 写入。StorageClass 不支持 fsGroup 时，先由存储管理员配置权限。
 
 本地验证可生成仅用于端口转发的证书。生产环境请替换成实际访问域名的证书和单独生成的高熵激活文件。激活密钥建议用 `openssl rand -hex 32` 生成。Secret 由部署方提供，Helm 只存储名称。
 

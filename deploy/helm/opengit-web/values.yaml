@@ -18,6 +18,8 @@ service:
 
 web:
   origin: ""
+  apiOrigin: http://127.0.0.1:3000
+  dataSource: remote
   sessionDatabase: /var/lib/opengit-web/session.sqlite
   sessionSecret:
     existingSecret: opengit-web-session
