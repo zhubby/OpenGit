@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、持久化 Web 会话、多用户令牌和临时故障控制端。
- * [OUTPUT]: 真实 SSE 断流重放、进程重启、游标绑定、撤权和资源释放验收。
+ * [OUTPUT]: 真实 SSE 代次恢复、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
  * [POS]: 扩展 live 套件，仅通过一次性 runner 启用，不替代页面自动恢复验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -179,6 +179,26 @@ test.describe("real SSE recovery", () => {
     } finally { await context.close(); }
   });
 
+  test("requires a fresh snapshot after a real OpenGit epoch rotation", async ({ browser }) => {
+    const { context, page } = await session(browser);
+    try {
+      const initial = await snapshot(context.request);
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(200);
+      await control("rotate-epoch");
+      await expect.poll(async () => (await streamState(page)).ended, { timeout: 15_000 }).toBe(true);
+      expect((await streamState(page)).frames.some(frame => ["resync_required", "live_unavailable"].includes(frame.name))).toBe(true);
+      await resync(await context.request.get(`${api}/events/history?${new URLSearchParams({ epoch: initial.epoch, after: initial.after })}`));
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(409);
+      const fresh = await snapshot(context.request);
+      expect(fresh.epoch).not.toBe(initial.epoch);
+      expect(fresh.ids).toEqual(initial.ids);
+      expect((await openStream(page, api, fresh.epoch, fresh.after)).status).toBe(200);
+      await control("comment", { body: `After epoch rotation ${crypto.randomUUID()}` });
+      await awaitEvent(page, fresh.after);
+      await stopStream(page);
+    } finally { await context.close(); }
+  });
+
   test("stops a revoked repository stream and preserves access to another repository", async ({ browser }) => {
     const { context, page } = await session(browser);
     try {
@@ -307,5 +327,78 @@ test.describe("real SSE recovery", () => {
       await stopStream(owner.page);
       await stopStream(writer.page);
     } finally { await first.context.close(); await sameAccount.context.close(); await writer.context.close(); await owner.context.close(); }
+  });
+
+  test("recovers after all eight real OpenGit shared stream slots are exhausted", async ({ browser }) => {
+    const { context, page } = await session(browser);
+    try {
+      const initial = await snapshot(context.request);
+      const saturated = await control("saturate-upstream");
+      expect(saturated.data).toEqual({ activeStreams: "8", rejectedCode: 8 });
+      expect((await context.request.get(`${api}/issues`)).status()).toBe(200);
+      expect((await context.request.get("/api/notifications")).status()).toBe(200);
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(200);
+      await expect.poll(async () => (await streamState(page)).ended).toBe(true);
+      const unavailable = (await streamState(page)).frames;
+      expect(unavailable).toContainEqual({ name: "live_unavailable", data: { retryable: true } });
+      expect(unavailable.every(frame => frame.id === undefined)).toBe(true);
+      expect((await control("release-upstream")).data.activeStreams).toBe("0");
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(200);
+      await control("comment", { body: `After upstream capacity release ${crypto.randomUUID()}` });
+      await awaitEvent(page, initial.after);
+      await stopStream(page);
+      await expect.poll(async () => String((await control("stats")).data.active_streams)).toBe("0");
+    } finally { await context.close(); await control("release-upstream"); }
+  });
+
+  test("expires an active stream at its persisted absolute session deadline and releases its slot", async ({ browser }) => {
+    const { context, page } = await session(browser);
+    let replacement: Awaited<ReturnType<typeof session>> | undefined;
+    try {
+      const deadline = (await control("session-deadline", { login: "reader" })).data.expiresAt as number;
+      const initial = await snapshot(context.request);
+      expect(Date.now()).toBeLessThan(deadline);
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(200);
+      // 将一次性会话的真实 deadline 缩短为十秒，随后等待真实时间越界，未伪造 HTTP 或 SSE。
+      await expect.poll(async () => (await streamState(page)).ended, { timeout: 25_000 }).toBe(true);
+      expect(Date.now()).toBeGreaterThanOrEqual(deadline);
+      expect((await streamState(page)).frames).toContainEqual({ name: "session_expired", data: { retryable: false } });
+      expect((await context.request.get("/api/session")).status()).toBe(401);
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(401);
+      await expect.poll(async () => String((await control("stats")).data.active_streams)).toBe("0");
+      replacement = await session(browser);
+      const fresh = await snapshot(replacement.context.request);
+      expect((await openStream(replacement.page, api, fresh.epoch, fresh.after)).status).toBe(200);
+      await control("comment", { body: `After expired session reauthentication ${crypto.randomUUID()}` });
+      await awaitEvent(replacement.page, fresh.after);
+      await stopStream(replacement.page);
+    } finally { await context.close(); await replacement?.context.close(); }
+  });
+
+  test("preserves real near-int64 event IDs through history, SSE and confirmed replay", async ({ browser }) => {
+    const { context, page } = await session(browser);
+    try {
+      const initial = await snapshot(context.request);
+      const sequence = (await control("advance-event-sequence")).data.sequence as string;
+      await control("comment", { body: `Real int64 event ${crypto.randomUUID()}` });
+      const firstId = (BigInt(sequence) + BigInt(1)).toString();
+      const history = await snapshot(context.request);
+      expect(history.epoch).toBe(initial.epoch);
+      expect(history.ids.at(-1)).toBe(firstId);
+      expect(BigInt(firstId)).toBeGreaterThan(BigInt(Number.MAX_SAFE_INTEGER));
+      expect((await openStream(page, api, initial.epoch, initial.after)).status).toBe(200);
+      const first = await awaitEvent(page, initial.after);
+      expect(first.id).toBe(firstId);
+      expect(first.data?.id).toBe(firstId);
+      await control("comment", { body: `Real int64 replay ${crypto.randomUUID()}` });
+      const second = await awaitEvent(page, firstId);
+      expect(second.id).toBe((BigInt(firstId) + BigInt(1)).toString());
+      await stopStream(page);
+      expect((await openStream(page, api, initial.epoch, firstId)).status).toBe(200);
+      await expect.poll(async () => (await streamState(page)).frames.filter(frame => frame.name === "opengit.event").map(frame => frame.id)).toEqual([second.id]);
+      const complete = await snapshot(context.request);
+      expect(complete.ids.slice(-2)).toEqual([firstId, second.id]);
+      await stopStream(page);
+    } finally { await context.close(); }
   });
 });

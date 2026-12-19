@@ -1,14 +1,34 @@
 /**
- * [INPUT]: 分块 UTF-8 SSE、公开事件与通知分页边界。
- * [OUTPUT]: 中文跨块解析、int64 字符串精度和通知游标严格递增回归。
+ * [INPUT]: 分块 UTF-8 SSE、公开事件、队列容量与通知分页边界。
+ * [OUTPUT]: 中文跨块解析、int64 精度、队列项数/字节上限与通知游标回归。
  * [POS]: 不依赖真实实例的客户端协议测试，与真实恢复验收分别运行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { EventFrameParser, publicClientEvent } from "../lib/events-client";
 import { notificationCursor, type WorkspaceNotification } from "../lib/notifications";
+import { BoundedEventQueue, MAX_QUEUE_BYTES, MAX_QUEUE_ITEMS } from "../lib/events";
 
 const event = { id: "9007199254740993", repo: "repo-id", actor: "中文用户", action: "comment", number: "1", created: "1" };
+
+test("enforces independent queue item and byte limits and releases capacity", () => {
+  const queue = new BoundedEventQueue<string>();
+  for (let index = 0; index < MAX_QUEUE_ITEMS; index++) expect(queue.push(String(index), 1)).toBe(true);
+  expect(queue.push("excess", 1)).toBe(false);
+  expect(queue.length).toBe(MAX_QUEUE_ITEMS);
+  expect(queue.shift()).toBe("0");
+  expect(queue.push("replacement", 1)).toBe(true);
+  queue.clear();
+  expect(queue.length).toBe(0);
+  expect(queue.sizeBytes).toBe(0);
+  expect(queue.push("whole-byte-budget", MAX_QUEUE_BYTES)).toBe(true);
+  expect(queue.push("one-byte-over", 1)).toBe(false);
+  expect(queue.sizeBytes).toBe(MAX_QUEUE_BYTES);
+  expect(queue.shift()).toBe("whole-byte-budget");
+  expect(queue.push("available-again", 1)).toBe(true);
+  for (const invalid of [-1, 1.5, NaN, Infinity]) expect(queue.push("invalid", invalid)).toBe(false);
+  expect(queue.sizeBytes).toBe(1);
+});
 
 test("preserves split UTF-8, heartbeat, CRLF and event identity", () => {
   const parser = new EventFrameParser();

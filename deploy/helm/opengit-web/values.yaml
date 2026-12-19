@@ -1,6 +1,6 @@
-# [INPUT]: Web image, OpenGit gRPC endpoint, TLS CA and existing Secret/PVC names.
-# [OUTPUT]: Secure single-replica Web BFF defaults.
-# [POS]: Operators provide all credentials and persistent storage explicitly.
+# [INPUT]: Web 镜像、OpenGit gRPC 地址、TLS CA、既有 Secret/PVC 与可选 Ingress。
+# [OUTPUT]: 单副本 Web BFF 与默认关闭的 Ingress 配置。
+# [POS]: 部署方显式提供凭据和存储，Chart 只引用现有 Secret。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 
 replicaCount: 1
@@ -27,6 +27,7 @@ web:
 
 opengit:
   grpcTarget: opengit:50051
+  compatibleVersion: ""
   tls: true
   serverName: ""
   caSecret:
@@ -46,3 +47,13 @@ resources:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: git.example.test
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []

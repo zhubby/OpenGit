@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 路由状态、演示交互、响应式和数据隔离的回归断言。
+ * [OUTPUT]: 路由状态、演示交互、布局稳定后的响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -184,7 +184,7 @@ test("routes fit the viewport and render with reduced motion", async ({ page }) 
     expect((await page.goto(path))?.status(), path).toBe(200);
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator("h1")).toHaveCount(1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: path }).toBe(true);
     expect(await page.evaluate(() => getComputedStyle(document.querySelector("main")!).animationName)).toBe("none");
   }
   await expect(page.getByRole("region", { name: "Source preview" })).toContainText("operations.md");

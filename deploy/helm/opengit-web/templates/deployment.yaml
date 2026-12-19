@@ -1,8 +1,10 @@
-# [INPUT]: Web image, OpenGit TLS configuration, session Secret and PVC.
-# [OUTPUT]: Single-replica non-root Web BFF Deployment.
-# [POS]: Browser-facing HTTP boundary for the private OpenGit service.
+# [INPUT]: Web 镜像、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
+# [OUTPUT]: 单副本非 root Web Deployment，启动/存活和就绪探针相互独立。
+# [POS]: 私有 OpenGit 的浏览器入口，只通过 readiness 判断上游可用性。
 # [PROTOCOL]: Update this header, then check AGENTS.md
-
+{{- if ne (toString .Values.replicaCount) "1" }}
+{{- fail "OpenGit Web supports exactly one replica with its SQLite session store" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -76,6 +78,10 @@ spec:
               value: {{ required "opengit.grpcTarget is required" .Values.opengit.grpcTarget | quote }}
             - name: OPENGIT_GRPC_TLS
               value: {{ .Values.opengit.tls | quote }}
+            {{- with .Values.opengit.compatibleVersion }}
+            - name: OPENGIT_COMPATIBLE_VERSION
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.opengit.serverName }}
             - name: OPENGIT_GRPC_SERVER_NAME
               value: {{ . | quote }}
@@ -87,21 +93,21 @@ spec:
               containerPort: 3000
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/ready
               port: http
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 6
           livenessProbe:
             httpGet:
-              path: /api/health
+              path: /api/live
               port: http
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 6
           startupProbe:
             httpGet:
-              path: /api/health
+              path: /api/live
               port: http
             periodSeconds: 5
             timeoutSeconds: 5

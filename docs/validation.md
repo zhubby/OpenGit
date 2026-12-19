@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 实例进程、Git 和 og 命令、真实 Web API/浏览器验收、多用户授权与通知/SSE 故障恢复、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 实例进程、Git 和 og 命令、真实 Web API/浏览器验收、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -68,7 +68,92 @@ macOS ARM64 上常规进程测试 85 项、单元测试 15 项和 PostgreSQL 17 
 
 最终源码另通过 typecheck、ESLint 和 Web 生产构建。普通 fixture 与客户端协议回归为 78 项通过，102 项 live opt-in 跳过，零失败，用时 19.0 秒。78 项包含 SSE 中文逐字节分块、CRLF/心跳、int64 精度、字段投影与通知游标边界在三个视口的九项协议测试。102 项为四套真实用例在三个视口的常规跳过，真实验收由上述独立入口执行，不能据此将真实测试记为跳过通过。
 
-结论仍限于本地 TLS、SQLite、单 Web 副本和本表场景。reader 允许创建普通 Issue、评论及关闭自己的 Issue，不能修改他人的 Issue 或受限元数据。Issue 创建与状态变更本轮通过真实 API 验证，没有完成浏览器建单 UI。完整 triage/maintain、组织继承、实际 epoch 旋转、真实事件 ID 超过 2^53、慢读队列故障、上游八条共享流全部占满、会话自然到期、长时压力、PostgreSQL Web、生产 Ingress 和集群安装/升级回滚仍未验收。本轮验收未重建镜像，未发布或部署。Context7 本轮返回月度配额耗尽，新增代码依项目既有用法、本地类型和实测核对，未刷新外部库文档。
+结论仍限于本地 TLS、SQLite、单 Web 副本和本表场景。reader 允许创建普通 Issue、评论及关闭自己的 Issue，不能修改他人的 Issue 或受限元数据。Issue 创建与状态变更本轮通过真实 API 验证，没有完成浏览器建单 UI。当时完整 triage/maintain、组织继承、实际 epoch 旋转、真实事件 ID 超过 2^53、慢读队列故障、上游八条共享流全部占满、会话自然到期、长时压力、PostgreSQL Web、生产 Ingress 和集群安装/升级回滚仍未验收。本轮验收未重建镜像，未发布或部署。Context7 本轮返回月度配额耗尽，新增代码依项目既有用法、本地类型和实测核对，未刷新外部库文档。
+
+
+### Web P0.5 真实 epoch 轮换
+
+2026-12-19 在同一本地 TLS、SQLite、单 Web 副本和四身份双仓库环境中，向隔离控制端新增实际 OpenGit epoch 轮换。控制端停止自有 OpenGit 进程，只修改本次临时 `meta.db` 的 `settings.epoch` 并检查恰好更新一行，然后重启。验收检查现有流结束，旧 epoch 历史及 SSE 续读返回 409，重新快照保留原事件 ID 且返回新 epoch，使用新快照恢复 SSE 后能够接收真实新增评论事件。控制操作不会进入产品路由或接触已有实例。
+
+默认入口 `npm run test:integration:local` 先构建 Rust release 二进制与 Web 生产应用，于 14:06:42–14:09:26 UTC 完成四套 35 项验收，全部通过，零 skipped、unexpected、flaky，Playwright 用时 129.6 秒。报告 `web/playwright-report/integration-local-2026-12-19T14-06-42-874Z/summary.json` 回读为基础 9、通知 5、权限 7、SSE 恢复 14 项，`tokensRevoked=4`、`tokenRevoked=true`、`cleanup=true`。
+
+此前一次 `--skip-build` 尝试因 `.next` 生产构建缺失而在执行测试前失败，未被计作通过，四个临时令牌仍全部撤销且临时资源清理完成。该失败报告为 `web/playwright-report/integration-local-2026-12-19T14-05-57-489Z/summary.json`。
+
+随后增强测试，直接以旧 epoch 重新建立 SSE，真实复验发现历史接口已返回 409，但 SSE 会先返回 200 再发送控制帧关闭。报告 `web/playwright-report/integration-local-2026-12-19T14-09-36-572Z/summary.json` 为 34 项通过、1 项失败，该次未记作通过，四令牌撤销与清理均完成。修复在 SSE 开流前执行单条有界 `ListEvents` 核对代次，上游 `OUT_OF_RANGE` 或不同 epoch 直接返回 409 并清除过时游标，开流后发生代次变化仍保留控制帧处理。
+
+修复后重新执行 typecheck、ESLint 与 Web 生产构建，均通过。最终以 `npm run test:integration:local -- --skip-build` 于 14:14:31–14:16:55 UTC 完成四套 35 项复验，全部通过，零 skipped、unexpected、flaky，Playwright 用时 129.9 秒。最终报告为 `web/playwright-report/integration-local-2026-12-19T14-14-31-230Z/summary.json`，四套仍为 9/5/7/14 项，四个临时令牌撤销且清理完成。
+
+该轮尚未验收慢读客户端填满 64 项/256 KiB 队列、OpenGit 八条共享流全部占满、会话自然到期、30 至 60 分钟 soak 或真实超过 2^53 的事件 ID。后续新增的高风险场景证据见下节。
+
+### Web P0.5 上游容量、会话到期与真实 int64 事件
+
+在相同的本地 TLS、SQLite、单 Web 副本环境中，再增加三项真实 SSE 验收，完整入口最低要求由 35 项提高到 38 项。
+
+- 上游容量由 `integration-streams.mjs` 向隔离 OpenGit 发起八条真实 Subscribe。管理员 Stats 回读 `activeStreams=8`，第九条 gRPC 请求以 `RESOURCE_EXHAUSTED` 拒绝。此时 Web Issue 和通知读取仍返回 200，SSE 发出不带事件 ID 的 `live_unavailable` 后关闭。释放八条流后统计归零，使用原确认游标恢复订阅并接收真实新增事件，客户端取消后统计再次归零。
+- 会话到期仅将一次性 Web SQLite 的 reader 会话绝对 deadline 缩短为未来十秒。开流读取该未来值，随后等待真实时间越界，由产品 heartbeat 发出 `session_expired` 并关闭。旧会话及 SSE 再请求均为 401，上游流统计归零。重新交换临时 token 后可恢复真实事件。此项覆盖绝对到期逻辑，没有完成默认 12 小时全周期等待。
+- 大事件 ID 通过停止 runner 自有 OpenGit，将临时 `meta.db` 的 `sqlite_sequence.events` 调到 `9223372036854775700` 后重启，再调用真实评论 RPC 生成 `9223372036854775701` 与 `9223372036854775702`。历史 JSON、SSE `id`、公开 envelope 和已确认重放均逐字保留十进制字符串。确认第一条后重连只重放第二条，历史分页无重复或精度丢失，没有伪造上游响应。
+
+首轮以 `npm run test:integration:local -- --skip-build` 于 14:18:35–14:21:18 UTC 完成 38 项，全部通过，零 skipped、unexpected、flaky，Playwright 用时 149.3 秒。报告 `web/playwright-report/integration-local-2026-12-19T14-18-35-337Z/summary.json` 回读为基础 9、通知 5、权限 7、SSE 17 项，四个临时 token 全部撤销，`cleanup=true`。脚本语法、typecheck、ESLint 与 diff 空白检查通过。
+
+相同源码再次以 `--skip-build` 于 14:24:02–14:26:47 UTC 复验，38 项再次全部通过，零 skipped、unexpected、flaky，Playwright 用时 151.3 秒。最终报告为 `web/playwright-report/integration-local-2026-12-19T14-24-02-254Z/summary.json`，四令牌撤销、清理均完成。最终报告检查未发现原始个人 token 或 PEM 私钥块，自有测试进程已退出。
+
+该轮剩余缺口为真实慢读填满 64 项/256 KiB 队列、30 至 60 分钟 soak、默认 12 小时会话全周期、生产 Ingress、真实集群、PostgreSQL Web、多 Web 副本及升级回滚。队列单元测试和 BFF 两条 admission 限制均不能替代真实慢读边界。所有数据库和进程控制仅操作本轮隔离资源，该轮未提交、推送、发布或部署。后续探针与隔离集群结果见下节。
+
+### Web P0.5 探针与发布检查
+
+`/api/live` 仅检查 Web 进程，供 Kubernetes startup/liveness 使用。`/api/ready` 验证上游配置、32 字节会话密钥、SQLite `quick_check(1)` 和可回滚写事务，再检查真实 OpenGit health 与可选的精确兼容版本。失败只返回固定脱敏 503。就绪检查的 SQLite 锁等待为 250 毫秒，完成后恢复业务连接的 5000 毫秒等待。
+
+独立审查发现冷初始化失败后连接被过早缓存，可能在锁释放后一直缺少会话表。修复为完整初始化成功后才缓存连接，失败关闭临时连接，下一次检查重新初始化。`npm run test:probes` 覆盖缺少上游、无效密钥、缺少密钥、目录代替数据库、损坏数据库、不可读 CA、上游离线、热写锁及冷初始化锁释放恢复九类故障，全部通过。
+
+使用包含此修复的生产构建，于 14:30:59–14:33:46 UTC 再次完成完整真实验收。报告 `web/playwright-report/integration-local-2026-12-19T14-30-59-193Z/summary.json` 为 38 项通过，零 skipped、unexpected、flaky，Playwright 用时 151.5 秒，四个临时令牌撤销且 `cleanup=true`。独立 `probes` 回读确认正常 live/ready、错误兼容版本下 ready503/live200，以及恢复正确配置后 ready200。
+
+本地 typecheck、ESLint、生产构建通过，普通 fixture 与协议回归为 84 项通过、114 项 live opt-in 跳过，零失败，用时 21.6 秒。一次 320px 布局断言在页面稳定前短暂溢出，重复原测试 12 次通过后，将断言改为有界等待布局稳定，完整回归通过，未修改 CSS。
+
+Helm Chart 拒绝非单副本，提供默认关闭的 Ingress 与关闭 NGINX SSE 缓冲的注解。`deploy/verify-opengit-web.sh` 默认仅渲染，live/install 要求显式 context 与 values，install 的 Helm 与 kubectl 使用同一 context，端口转发仅清理自身进程。替身回归、shellcheck、Helm lint/render、actionlint 和差异空白检查通过。Web CI 增加九类探针回归与 Helm 工具回归，标签发布依赖 Web 任务。源码尚未推送，远端 CI 未运行。
+
+Context7 返回月度配额耗尽，本轮新增实现依据现有项目用法、本地类型、生产构建与真实验收核对，未刷新外部库文档。
+
+### Web P0.5 隔离 Kubernetes 真实验收
+
+2026-12-19 14:47:52–14:49:40 UTC，在本轮新建的 kind Kubernetes v1.28.13 集群执行九项真实验收，全部通过。节点为 Linux ARM64，Web 与后端为本地 AMD64 镜像模拟运行。两者使用 TLS、独立 SQLite PVC 和单副本，不能据此推导生产性能或高可用。
+
+当前 `web/Dockerfile` 重建的镜像 ID 为 `sha256:28c7b8d578f16b2d7707dc027a83e623fb358808a4df184bb5d3cae263774402`。后端使用本地已有的 `1.7.0-dev-0c1c651e41ba`，核对该提交到当前 HEAD 的 `src`、`crates`、`proto`、`Cargo.toml` 和 `Cargo.lock` 无差异。镜像只加载到本轮 kind，没有推送镜像仓库。
+
+| 真实检查 | 结果 |
+| --- | --- |
+| Helm 安装、显式 context 的 live verifier、单副本与 PVC Bound | 通过 |
+| 容器实际 UID/GID 1001、根目录写入 EROFS、会话 PVC 写入读回 | 通过 |
+| 浏览器通过 HTTPS 登录真实集群 Web，建立 Secure HttpOnly 会话 | 通过 |
+| 删除并重建 Web Pod，同一 PVC、原会话与事件游标继续可用 | 通过 |
+| 重建后真实评论触发 SSE，浏览器 abort 后上游活跃流归零 | 通过 |
+| 后端缩为零，ready503/live200、Pod Ready=False、就绪端点归零、Web 重启数保持零 | 通过 |
+| 后端与原 PVC 恢复，ready200、原会话200、Web Pod 和重启数不变 | 通过 |
+| Helm 升级为错误兼容版本配置，ready503/live200、会话仍可读 | 通过 |
+| Helm rollback 到原配置，ready200、Cookie/PVC/游标均保留 | 通过 |
+
+最终脱敏报告为 `web/playwright-report/cluster-local-2026-12-19T14-47-52Z/summary.json`，回读 `success=true`、九项 passed、`webTokenRevoked=true`、`cleanup=true`。前三次测试驱动失败单独保留，两个涉及随机端口下 CLI 主机绑定，一个涉及 Protobuf JSON 省略零值，修正驱动后完整重跑，未将失败计作通过。
+
+清理回读确认临时 token 已撤销、自有 kind 集群及节点容器不存在、自有镜像 tag 和私有凭据已删除、全局 kubeconfig 摘要不变，既有集群和容器未改动。浏览器使用回环 HTTPS 代理及 port-forward，gRPC 继续验证临时 CA 与主机名。没有验证生产 Ingress、外部负载均衡、第三方存储、PostgreSQL Web、多副本或跨应用镜像/数据库格式升级回滚。此次 Helm 回滚仅覆盖同一应用镜像下的兼容配置故障。本轮未提交、推送、发布，也未部署到既有环境。
+
+### Web P0.5 真实慢读队列溢出与恢复
+
+新增 `npm run test:integration:p05`，默认构建后先在第三个一次性私有仓库运行传输故障，再运行既有 38 项真实套件。Node HTTP 客户端通过生产认证路由建立真实会话，向回环 BFF 发送 Cookie 和已确认 `Last-Event-ID`，收到响应头即暂停 TCP 响应读取。测试通过真实 gRPC Comment 写入事件，不修改产品 64 项/256 KiB 队列，不插入伪造事件或上游响应。负载阶段仅对自有实例关闭请求限速，以独立覆盖背压故障，完成后重启恢复默认限速再执行四套验收。
+
+首个驱动尝试错误地将 after 放入 SSE query，得到预期的 400。该次失败记录在 `integration-local-2026-12-19T14-54-04-868Z/summary.json`，四令牌撤销且清理完成。修正为协议要求的 `Last-Event-ID` 后，14:55:38–14:58:38 UTC 的报告显示生成 6500 条真实评论后，上游活跃流从 1 降到 0，此时客户端仍暂停读取。恢复读取后得到唯一、不带 ID 的 `resync_required` 并结束，重新订阅 200、取消后活跃流归零，随后 38 项真实测试全通过。
+
+增强为完整重新快照后，于 14:59:17–15:02:19 UTC 复验。最终报告 `web/playwright-report/integration-local-2026-12-19T14-59-17-679Z/summary.json` 回读 `slowConsumer.passed=true`，生成 6500 条评论后触发溢出和释放，33 页历史严格递增、共 6502 条真实事件，与初始 2 条加已确认写入数完全一致。使用新快照末尾游标重新订阅返回 200，收到真实新增评论事件，取消后活跃流再次归零。故障及恢复用时 15.7 秒，随后默认限速下的 38 项真实测试全部通过，零 skipped、unexpected、flaky，四个临时令牌撤销且 `cleanup=true`。
+
+此检查覆盖真实小事件填满队列的项数边界，未用超大公开事件单独触发 256 KiB 字节边界。独立字节上限、项数上限、出队后恢复容量及非法长度由协议回归验证。约 6500 条是本机 TCP 缓冲下观察到的写入数量，不是产品队列大小，也不是吞吐或生产容量结论。慢读通过回环 HTTP 直连 BFF 的受控客户端执行，生产 Cookie 属性未更改，不能替代生产 TLS/Ingress 故障验收。
+
+最终源码再次通过 typecheck、ESLint、生产构建和九类探针回归。新增项数/字节双上限协议用例后，三视口普通回归为 87 项通过、114 项 live opt-in 按预期跳过，零失败，用时 21.7 秒。shellcheck、Helm lint/render、验收工具默认不访问集群、显式 context、Ingress 强制注解，以及正常/失败路径的转发清理均通过，actionlint 和差异空白检查通过。
+
+剩余发布验证包括 30 至 60 分钟 soak、默认 12 小时会话全周期、生产 Ingress、外部存储、PostgreSQL Web、多 Web 副本和跨应用版本升级回滚。多副本当前由 Chart 明确拒绝。
+
+最终审查对游标存储复现同类冷初始化问题。临时数据库被真实写事务锁定时，首个游标签发失败，锁释放后仍报 `no such table: web_event_cursors`。修复 `cursorDatabase()` 为建表和初次清理完整成功后才缓存连接，失败关闭临时连接。新增 `cursor-store.spec.ts` 在三个视口项目中使用独立临时 SQLite 和真实锁，先断言初始化失败，再验证锁释放后签发与确认均恢复，不使用已有数据库。
+
+包含游标修复的最终源码通过 typecheck、ESLint、生产构建、九类探针，以及三视口 90 项普通回归，114 项 live opt-in 跳过、零失败，用时 20.7 秒。随后 `npm run test:integration:p05 -- --skip-build` 于 15:08:57–15:11:58 UTC 完成真实慢读及四套 38 项复验，全部通过，零 skipped、unexpected、flaky。报告 `web/playwright-report/integration-local-2026-12-19T15-08-57-702Z/summary.json` 的慢读结果为 7000 条真实评论、36 页共 7002 条完整事件、控制帧与释放成功、重新快照后新事件接收成功，故障恢复用时 16.3 秒。四个令牌均撤销，临时数据清理完成。6500 与 7000 的差异来自本机 TCP 缓冲及调度，不改变产品 64 项队列阈值。
+
+为使集群证据覆盖游标修复，再次重建当前 Dockerfile，最终镜像 ID 为 `sha256:ee8ff4bfe3b651be08d021d7f97db0356e99c3fdb8b24340256c98e966d0025d`。新建第二个独立 kind 集群，于 15:12:50–15:14:39 UTC 重跑上述九项检查，全部通过。最终报告为 `web/playwright-report/cluster-final-2026-12-19T15-12-50-443Z/summary.json`，`success=true`、`cursorColdInitializationFixIncluded=true`、`webTokenRevoked=true`、`cleanup=true`。本次没有测试驱动失败。清理再次确认自有集群、节点、镜像 tag 和凭据已删除，全局 kubeconfig 摘要不变，五个既有容器继续运行。适用范围仍限 ARM64 kind 节点上的 AMD64 模拟工作负载、单副本 SQLite、回环 HTTPS 和同镜像配置回滚。
 
 ### 单实例负载测试
 
@@ -79,6 +164,7 @@ macOS ARM64 上常规进程测试 85 项、单元测试 15 项和 PostgreSQL 17 
 采用 SQLite 写入排队并保留空闲连接后，按相同规模和原有 5 秒超时复测。服务启动到就绪用时 86.12 毫秒，空闲 300 秒后的 RSS 为 3,960 KiB。600.32 秒内读取 153,108 次、写入 17,012 次，零错误。读、写、全部请求的 P95 分别为 5.87、20.95、9.19 毫秒。重启后逐项核对 27,012 张工单，全部一致。该完整负载构建已包含服务修复，之后补入的未确认写入诊断分支另以短测和故障注入验证。
 
 在另一同配额的 Linux ARM64 容器中，用 Git 2.43.0 推送 1 GiB 随机文件，在一条归档慢读期间克隆并核对 HEAD。服务进程树采样峰值为 324,732 KiB（约 317 MiB）。取消归档后 56.16 毫秒观测到活跃传输数归零。该内存值不含独立客户端。
+
 
 ## 1.6.1
 

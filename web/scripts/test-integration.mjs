@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: 权限、通知与 SSE 故障恢复的真实测试、脱敏报告与清理结果，失败返回非零。
+ * [OUTPUT]: 探针、权限、通知及 SSE 代次/容量/到期/大 ID、可选真实慢读故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
@@ -15,6 +16,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { integrationControl } from "./integration-control.mjs";
+import { integrationStreams } from "./integration-streams.mjs";
+import { slowConsumerAcceptance } from "./integration-slow-consumer.mjs";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.dirname(web);
@@ -33,6 +36,7 @@ const mintedTokens = [];
 const userEnvironments = new Map();
 const tokenFiles = {};
 let control;
+let upstreamStreams;
 const proxyStreams = new Set();
 let interrupted = false;
 
@@ -133,6 +137,7 @@ try {
     ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
+    ...(process.argv.includes("--slow-consumer") ? { OPENGIT_RATE_PER_MINUTE: "0" } : {}),
   };
   let server = daemon(binary("opengit"), [], serverEnvironment);
   logs.push(["opengit.log", server]);
@@ -237,10 +242,48 @@ try {
       instance.child.once("close", () => { clearTimeout(timer); processes.delete(instance.child); resolve(); });
     });
   }
+  const probeResponse = async pathname => {
+    const response = await fetch(`http://127.0.0.1:${backendPort}${pathname}`, { signal: AbortSignal.timeout(8_000) });
+    return { status: response.status, body: await response.json() };
+  };
+  const liveProbe = await probeResponse("/api/live");
+  const readyProbe = await probeResponse("/api/ready");
+  if (liveProbe.status !== 200 || liveProbe.body.data?.live !== true || readyProbe.status !== 200 || readyProbe.body.data?.ready !== true) {
+    throw new Error("The disposable Web live/ready probes did not become healthy.");
+  }
+  await stopDaemon(next);
+  next = daemon(process.execPath, nextArguments, { ...webEnv, OPENGIT_COMPATIBLE_VERSION: "incompatible-acceptance-version" });
+  logs.push(["web-incompatible-version.log", next]);
+  await ready(async () => (await probeResponse("/api/live")).status === 200, next, "Web BFF compatibility failure check");
+  const incompatibleProbe = await probeResponse("/api/ready");
+  if (incompatibleProbe.status !== 503 || incompatibleProbe.body.error?.message !== "Web readiness is unavailable.") {
+    throw new Error("The disposable Web readiness probe accepted an incompatible OpenGit version.");
+  }
+  await stopDaemon(next);
+  next = daemon(process.execPath, nextArguments, webEnv);
+  logs.push(["web-compatible-version.log", next]);
+  await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
+  report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
+  if (process.argv.includes("--slow-consumer")) {
+    const repository = "alice/web-slow-consumer";
+    await og(["repo", "create", "web-slow-consumer", "--description", "Disposable paused SSE transport acceptance"]);
+    await og(["issue", "create", "-R", repository, "--title", "Slow SSE consumer", "--body", "Real bounded transport fault."]);
+    report.slowConsumer = await slowConsumerAcceptance({
+      target: host, caFile: path.join(tls, "ca.crt"), protoFile: path.join(root, "proto", "opengit.proto"),
+      token: (await readFile(tokenFile, "utf8")).trim(), repository, webOrigin: `http://127.0.0.1:${backendPort}`, publicOrigin: origin,
+      onProgress: progress => console.log(`Slow-consumer progress ${JSON.stringify(progress)}`),
+    });
+    delete serverEnvironment.OPENGIT_RATE_PER_MINUTE;
+    await stopDaemon(server);
+    server = daemon(binary("opengit"), [], serverEnvironment);
+    logs.push(["opengit-after-slow-consumer.log", server]);
+    await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "OpenGit with default rate limit after slow-consumer fault");
+  }
   let webRestarts = 0;
   let upstreamRestarts = 0;
+  upstreamStreams = integrationStreams({ target: host, caFile: path.join(tls, "ca.crt"), protoFile: path.join(root, "proto", "opengit.proto"), token: (await readFile(tokenFile, "utf8")).trim(), repository: report.repository });
   control = await integrationControl({
-    og, userEnvironments, repository: report.repository, secondRepository, sessionDatabase: webEnv.WEB_SESSION_DB,
+    og, userEnvironments, repository: report.repository, secondRepository, sessionDatabase: webEnv.WEB_SESSION_DB, upstreamStreams,
     restartWeb: async () => {
       await stopDaemon(next);
       next = daemon(process.execPath, nextArguments, webEnv);
@@ -252,6 +295,32 @@ try {
       server = daemon(binary("opengit"), [], serverEnvironment);
       logs.push([`opengit-restart-${++upstreamRestarts}.log`, server]);
       await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit");
+    },
+    rotateOpenGitEpoch: async () => {
+      await stopDaemon(server);
+      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      try {
+        database.exec("PRAGMA busy_timeout=5000");
+        const changed = database.prepare("UPDATE settings SET value=? WHERE key='epoch'").run(randomBytes(16).toString("hex"));
+        if (changed.changes !== 1) throw new Error("The disposable OpenGit epoch setting was not updated.");
+      } finally { database.close(); }
+      server = daemon(binary("opengit"), [], serverEnvironment);
+      logs.push([`opengit-epoch-rotate-${++upstreamRestarts}.log`, server]);
+      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit after epoch rotation");
+    },
+    advanceEventSequence: async () => {
+      await stopDaemon(server);
+      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      const sequence = "9223372036854775700";
+      try {
+        database.exec("PRAGMA busy_timeout=5000");
+        const changed = database.prepare("UPDATE sqlite_sequence SET seq=CAST(? AS INTEGER) WHERE name='events'").run(sequence);
+        if (changed.changes !== 1) throw new Error("The disposable event sequence was not updated.");
+      } finally { database.close(); }
+      server = daemon(binary("opengit"), [], serverEnvironment);
+      logs.push([`opengit-event-sequence-${++upstreamRestarts}.log`, server]);
+      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit after event sequence advance");
+      return { sequence };
     },
     disconnectStreams: () => { const count = proxyStreams.size; for (const response of proxyStreams) response.destroy(); return count; },
   });
@@ -284,7 +353,7 @@ try {
   const count = suite => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((sum, child) => sum + count(child), 0);
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || report.suites.length !== 4 || report.suites.some(suite => suite.tests === 0) || report.expectedTests < 34) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || report.suites.length !== 4 || report.suites.some(suite => suite.tests === 0) || report.expectedTests < 38) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
 } catch (error) {
   report.status = "failed";
@@ -294,6 +363,7 @@ try {
 } finally {
   try {
     try { await control?.close(); } catch (error) { cleanupFailure(error); }
+    try { await upstreamStreams?.close(); } catch (error) { cleanupFailure(error); }
     report.tokensRevoked = 0;
     for (const minted of mintedTokens) {
       try { await og(["auth", "token", "revoke", minted.id, "--yes"], { env: minted.env, cleanup: true }); report.tokensRevoked++; }

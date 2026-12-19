@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性实例的进程控制、CLI 身份与专用 Web SQLite 路径。
- * [OUTPUT]: 仅回环随机路径上的验收控制服务，支持故障注入与隔离权限变更。
+ * [OUTPUT]: 仅回环随机路径上的验收控制服务，支持断流、代次轮换、容量、会话到期与隔离权限变更。
  * [POS]: 本地真实集成 runner 的测试设施，不进入 Web 产品路由或已有实例。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,7 +8,7 @@ import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-export async function integrationControl({ og, userEnvironments, repository, secondRepository, sessionDatabase, restartWeb, restartOpenGit, disconnectStreams }) {
+export async function integrationControl({ og, userEnvironments, repository, secondRepository, sessionDatabase, restartWeb, restartOpenGit, rotateOpenGitEpoch, advanceEventSequence, upstreamStreams, disconnectStreams }) {
   const prefix = `/${randomBytes(24).toString("hex")}`;
   let tail = Promise.resolve();
   const server = http.createServer((request, response) => {
@@ -35,6 +35,20 @@ export async function integrationControl({ og, userEnvironments, repository, sec
           result = JSON.parse((await og(["issue", "comment", "1", "-R", repo, "--body", input.body, "--json"], { env: userEnvironments.get(input.login ?? "writer") })).output);
         } else if (route === "/restart-web") await restartWeb();
         else if (route === "/restart-opengit") await restartOpenGit();
+        else if (route === "/rotate-epoch") { await rotateOpenGitEpoch(); result = { rotated: true }; }
+        else if (route === "/advance-event-sequence") result = await advanceEventSequence();
+        else if (route === "/saturate-upstream") result = await upstreamStreams.saturate();
+        else if (route === "/release-upstream") result = await upstreamStreams.release();
+        else if (route === "/session-deadline") {
+          const db = new DatabaseSync(sessionDatabase);
+          try {
+            db.exec("PRAGMA busy_timeout=5000");
+            const expiresAt = Date.now() + 10_000;
+            const changed = Number(db.prepare("UPDATE web_sessions SET expires_at=?, idle_expires_at=? WHERE login=?").run(expiresAt, expiresAt, login).changes);
+            if (!changed) throw new Error("No disposable Web session was updated.");
+            result = { changed, expiresAt };
+          } finally { db.close(); }
+        }
         else if (route === "/disconnect-streams") result = { disconnected: disconnectStreams() };
         else if (route === "/stats") result = JSON.parse((await og(["admin", "stats", "--json"])).output);
         else if (route === "/cursor") {

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium。
-[OUTPUT]: 原型入口、基础与扩展验收配置、故障控制和清理约定及能力边界。
+[OUTPUT]: 原型入口、基础与扩展验收配置、探针、SSE 故障、隔离集群验收和清理边界。
 [POS]: 前端开发、原型回归及权限矩阵、通知与 SSE 恢复的真实验收说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -48,10 +48,13 @@ npx playwright install chromium
 npm run typecheck
 npm run lint
 npm run build
+npm run test:probes
 npm test -- --workers=2
 ```
 
 默认测试会使用生产构建，在 `127.0.0.1:3110` 临时启动并关闭服务。每个场景覆盖 1440 × 900 桌面视口以及 390 × 844、320 × 640 两种触控视口，包含跨仓资源、非法路径、重复分支参数、未读计数和减少动态效果等检查。手机项目使用 Chromium 视口模拟。
+
+`/api/live` 只检查 Web 进程，供 startup/liveness 使用。`/api/ready` 检查会话密钥、SQLite 完整性和可回滚写事务，再检查 OpenGit 健康及可选的 `OPENGIT_COMPATIBLE_VERSION`。故障仅返回固定脱敏 503。会话与游标 SQLite 初始化成功后才缓存连接，临时冷启动锁释放后允许下次操作重试。`test:probes` 在独立临时进程中覆盖九类负向和锁恢复场景，真实上游的就绪、版本拒绝与恢复由完整集成入口检查，协议回归另验证游标冷启动锁恢复。
 
 开发服务使用 `.next-dev/`，生产构建使用 `.next/`。已有本地开发服务时，可直接复跑相同用例。
 
@@ -61,20 +64,20 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ## 真实 OpenGit BFF 集成验收
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。真实验收包含以下四套，当前共 34 项。本轮两次完整执行均为 34 项通过、零跳过和零 flaky，证据及首次基础九项历史记录见[本地验收](../docs/validation.md)。全部 P0 和生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。真实验收包含以下四套，当前共 38 项。P0.5 新增实际 OpenGit epoch 轮换、八条上游共享流全满、绝对会话 deadline 到期与接近 int64 上限的真实事件，38 项全通过、零跳过和零 flaky，证据及此前基础九项和扩展 34 项历史记录见[本地验收](../docs/validation.md)。全部 P0 和生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
 | `tests/integration.spec.ts` | 9 | 健康、会话、仓库与事件历史、Issue、子目录、多级分支、中文路径、归档逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
 | `tests/permissions-live.spec.ts` | 7 | 匿名拒绝、reader 浏览与协作、writer 修改他人 Issue、仓库 admin 与实例 admin 分离、outsider 隐藏资源及已有会话撤权 |
 | `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
-| `tests/sse-recovery-live.spec.ts` | 13 | 已确认 ID 重播、Web/OpenGit 重启、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission 和 429 降级恢复 |
+| `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
 
 read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修改他人 Issue 或 labels 等受限元数据返回 403。write 可以修改他人 Issue，仍不具备实例管理员身份。测试临时授予 outsider 仓库 admin，验证其权限只影响该仓库，结束后撤销。本轮矩阵不包含完整 triage、maintain 或组织继承。Issue 创建和状态变更通过真实 API 验收，建单 UI 尚未实现。
 
 通知页面每页读取 50 条，工作区和顶栏的全部未读摘要持续追页。单条已读在上游持久化，刷新页面并通过 API 回读。通知只携带稳定仓库 ID，来源跳转先解析当前可见仓库。轮询按当前页起点重读并替换整页，撤权后即使没有新增事件也移除旧记录。已读接口拒绝缺失、零和畸形 ID，不能触发全部已读。
 
-仓库 layout 共享唯一 SSE provider。断流按最后已确认 ID 自动重连，游标丢失、过期、伪造、超前或跨会话/仓库返回 409 并重新获取历史快照。签发游标上界不替代客户端确认位置。撤权后终止流并清理旧内容，保留其他仓库和会话。遇到 429 时每 30 秒轮询历史，容量释放后恢复 `LIVE`，新事件会刷新 Issue 页面。
+仓库 layout 共享唯一 SSE provider。断流按最后已确认 ID 自动重连，游标丢失、过期、伪造、超前或跨会话/仓库返回 409 并重新获取历史快照。签发游标上界不替代客户端确认位置。SSE 开流前以单条历史查询核对当前代次，实际 epoch 轮换后旧游标返回 409。撤权后终止流并清理旧内容，保留其他仓库和会话。遇到 429 时每 30 秒轮询历史，容量释放后恢复 `LIVE`，新事件会刷新 Issue 页面。
 
 ### 一键创建临时实例
 
@@ -84,9 +87,19 @@ read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修
 npm run test:integration:local
 ```
 
+P0.5 高风险入口在四套验收前额外运行一次真实慢读故障。
+
+```sh
+npm run test:integration:p05
+# 已有当前生产构建时
+npm run test:integration:p05 -- --skip-build
+```
+
+慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整四套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 的 38 项。
+
 入口默认先执行 `cargo build --locked --release --bins` 和 Web 生产构建，再创建独立 SQLite OpenGit、CA/证书及 `alice`、`reader`、`writer`、`outsider` 四种身份。四个个人令牌有效期均为 3600 秒。准备两个私有仓库 `alice/web-p0`、`alice/web-other`，主仓包含两个分支和 Issue #1，并预置 55 条通知。alice 是两仓 owner 和实例管理员，reader 对两仓有 read，writer 仅对主仓有 write，outsider 初始没有仓库权限。
 
-生产 Next.js 通过仅监听回环地址的 HTTPS 反代提供入口，保留 Secure Cookie。gRPC 校验临时 CA 与 `localhost` 主机名，Chromium 仅在本次临时 Web 证书验收中允许未受系统信任的证书。独立 runner 创建随机秘密路径的回环控制服务，仅操作自有进程、临时 Web SQLite 和上述测试仓库，注入断流、进程重启、游标丢失/过期与授权变化。控制服务不进入 Web 产品路由，也不向已有实例开放。
+生产 Next.js 通过仅监听回环地址的 HTTPS 反代提供入口，保留 Secure Cookie。gRPC 校验临时 CA 与 `localhost` 主机名，Chromium 仅在本次临时 Web 证书验收中允许未受系统信任的证书。独立 runner 创建随机秘密路径的回环控制服务，仅操作自有进程、临时 SQLite 和上述测试仓库，注入断流、进程重启、实际 OpenGit epoch 轮换、游标丢失/过期、未来十秒的会话绝对 deadline 与授权变化。八流故障由八条真实 gRPC Subscribe 触发，大 ID 通过停服后调整临时 SQLite 序号、重启并调用真实评论 RPC 生成。控制服务不进入 Web 产品路由，也不向已有实例开放。
 
 已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销四个测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读四套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
 
@@ -123,4 +136,10 @@ npx playwright test tests/integration.spec.ts --project=desktop --workers=1
 
 启用 TLS 时，`OPENGIT_GRPC_SERVER_NAME` 必须匹配证书中的 DNS 名称。使用 IP 作为 target 时仍应单独设置 DNS Server Name。生产环境禁止明文 gRPC。连接已有实例时，测试结束后需撤销临时 token，关闭隔离进程，并删除凭据和测试数据。一键入口自动执行这些步骤。
 
-本轮扩展使用 SQLite 和单 Web 副本，两轮 34 项真实验收均全部通过、零跳过和零 flaky。最终复验、四令牌撤销及清理结果见 `playwright-report/integration-local-2026-12-19T09-22-50-067Z/summary.json`，本地报告不提交 Git。普通 fixture 和协议回归 78 项通过，102 项 live opt-in 按预期跳过。实际 epoch 旋转、真实事件 ID 超过 2^53、慢读客户端、上游八条长流全部占满、session 自然到期、长时压力、多副本、PostgreSQL Web、生产反代和集群部署尚未验收。本轮也未重建部署镜像。测试中的伪造超前大数 ID 拒绝不能替代真实大 ID 的端到端验证。
+本轮扩展使用 SQLite 和单 Web 副本，38 项真实验收全部通过、零跳过和零 flaky，P0.5 慢读项另在运行器中验证。最终复验、四令牌撤销及清理结果见[本地验收](../docs/validation.md)，本地报告不提交 Git。普通 fixture 与协议回归为 90 项通过、114 项 live opt-in 按预期跳过，不能用这些跳过代替真实验收。
+
+P0.5 已重建 Web 部署镜像，并在一次性 kind 集群完成九项真实验收，覆盖运行身份、只读根目录、PVC、浏览器登录、Pod 重建会话/游标恢复、SSE、上游故障摘流与恢复，以及同一应用镜像下的 Helm 配置升级和回滚。集群和临时凭据已清理。节点为 ARM64，工作负载为模拟运行的 AMD64 镜像，仅用于功能验收。生产 Ingress、外部存储、PostgreSQL Web、多副本及跨应用版本升级尚未验收。
+
+实际 epoch 轮换、八条共享流全满和接近 int64 上限的真实事件已验收。暂停 TCP 读取后生成约 6500 至 7000 条真实评论，已触发队列溢出和 `resync_required`，上游流先于客户端恢复读取释放。最终重新快照的 7002 条事件无缺失、重复或乱序，新游标重连与真实新事件通过。该项仅覆盖真实小事件的项数溢出，字节上限单独由协议回归验证。
+
+会话到期使用缩短到未来十秒的临时 deadline，随后等待真实时间到期，未完成默认 12 小时全周期等待。长时压力、生产 Ingress 和跨版本升级等边界仍未验收。本轮未提交、推送、发布或部署到既有环境，远端 CI 未运行。

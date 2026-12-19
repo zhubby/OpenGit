@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 修复说明和升级提示、独立 Protobuf 契约、含归档脚本的双平台离线包、核对版本与提交的镜像、部署模板和校验清单
+# [OUTPUT]: Web 探针故障与 Helm 验收工具回归、双平台离线包、协议、镜像、部署模板和发布校验清单
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -39,6 +39,9 @@ jobs:
       - name: Build Web application
         working-directory: web
         run: npm run build
+      - name: Run Web probe failure regression
+        working-directory: web
+        run: npm run test:probes
       - name: Install Playwright browser
         working-directory: web
         run: npx playwright install --with-deps chromium
@@ -49,14 +52,9 @@ jobs:
         run: docker build --pull=false --provenance=false -f web/Dockerfile -t opengit-web:ci .
       - name: Validate Web Helm chart
         run: |
-          helm lint deploy/helm/opengit-web \
-            --set web.origin=https://git.example.test
-          helm template ci deploy/helm/opengit-web \
-            --set web.origin=https://git.example.test \
-            --set opengit.serverName=opengit.git.svc.cluster.local > /tmp/opengit-web.yaml
-          grep -q 'kind: Deployment' /tmp/opengit-web.yaml
-          grep -q 'kind: Service' /tmp/opengit-web.yaml
-          grep -q 'kind: PersistentVolumeClaim' /tmp/opengit-web.yaml
+          sh -n deploy/verify-opengit-web.sh deploy/test-verify-opengit-web.sh
+          ./deploy/verify-opengit-web.sh --render --output /tmp/opengit-web.yaml
+          ./deploy/test-verify-opengit-web.sh
 
   build:
     name: Linux ${{ matrix.arch }}
@@ -136,7 +134,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [build, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -7,9 +7,9 @@ revision: 5
 ---
 
 <!--
-[INPUT]: OpenGit 当前 gRPC/Protobuf 架构、M1/M2 产品能力、React/Next/shadcn/Tailwind 需求、计划审查、基础验收记录与本轮四身份扩展实现。
+[INPUT]: OpenGit 当前 gRPC/Protobuf 架构、M1/M2 产品能力、前端需求、计划审查、四身份扩展、探针、SSE 故障与隔离集群验收。
 [OUTPUT]: 按现有契约实施的 Web 设计、BFF 权限、分页与下载、通知可见性、仓库 SSE 恢复、页面分期、实施进度和验收缺口。
-[POS]: 前端实施入口。保留 Phase 0 决策与基础九项证据，扩展 34 项两轮均为 34 项全通过、零跳过和零 flaky。
+[POS]: 前端实施入口。保留 Phase 0 决策、基础九项及扩展 34 项历史证据，P0.5 四套 38 项真实验收全通过。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
@@ -40,22 +40,22 @@ revision: 5
 
 ## 当前实施状态
 
-截至 2026-12-19，工作区已具备前端原型、真实 P0 页面纵向链路、独立 Web CI，以及权限矩阵、通知持久化和仓库 SSE 恢复实现。此前本地隔离的 TLS OpenGit、SQLite 和生产 Next.js 已通过基础九项真实 API 与浏览器验收，零跳过，包含评论写入、归档字节比较和 SSE 事件/登出联动。本轮将基础九项、权限七项、通知五项与 SSE 十三项合并为四套 34 项验收，使用四种身份、两个私有仓库及故障注入，两轮均为 34 项全通过、零跳过和零 flaky。下列状态不代表全部 P0 完成。
+截至 2026-12-19，工作区已具备前端原型、真实 P0 页面纵向链路、独立 Web CI，以及权限矩阵、通知持久化和仓库 SSE 恢复实现。此前本地隔离的 TLS OpenGit、SQLite 和生产 Next.js 已通过基础九项真实 API 与浏览器验收，零跳过，包含评论写入、归档字节比较和 SSE 事件/登出联动。此前将基础九项、权限七项、通知五项与 SSE 十三项合并为四套 34 项验收，两轮全部通过。P0.5 新增实际 OpenGit epoch 轮换、八条共享流全满、绝对会话到期与真实 int64 事件后为四套 38 项，使用四种身份、两个私有仓库及故障注入，38 项全通过、零跳过和零 flaky。下列状态不代表全部 P0 完成。
 
 | 范围 | 当前状态 | 证据和边界 |
 |---|---|---|
 | 静态 Web 原型 | 已存在 | `web/` 已提供 Next.js App Router、终端风格页面、P0/P1 信息架构、fixtures、响应式页面和 Playwright 原型回归。页面切换、收藏、通知标记和 Activity 回放在本地可操作，数据来自 fixture，回放由浏览器计时器驱动。该原型不代表真实鉴权、资源写入、归档下载或 gRPC 已接通。 |
 | BFF 安全骨架 | 已实现，真实会话与本地多用户边界已验 | `web/app/api/` 已有 health、CSRF、session、logout、仓库、代码、Issue、通知、偏好和通知已读路由。会话使用 Node SQLite 与 AES-256-GCM，生产环境要求 `WEB_SESSION_KEY` 和 `WEB_SESSION_DB`。没有真实服务连接时明确返回配置错误。既有基础验收已验证临时个人令牌登录、Secure Cookie、CSRF 缺失/跨源拒绝、登出后的私有访问拒绝及重新登录。本轮多用户七项真实测试通过，权限变更对既有会话生效。 |
-| 真实 P0 页面与 gRPC BFF | 本地四套 34 项通过 | 远端模式已经把登录、仓库列表/总览、README、代码树/文件、归档入口、Issue 列表/详情、评论提交、通知和历史活动接到固定 BFF。动态加载 `proto/opengit.proto`，保留固定 RPC allowlist、TLS/CA/SNI、Bearer metadata、int64 字符串、bytes Base64、错误映射和显式 JSON projection。基础九项已有代码浏览、归档字节、评论刷新与 API 回读、幂等和退出证据。Issue 创建和状态变更纳入本轮真实 API 测试，建单 UI 尚未实现。 |
+| 真实 P0 页面与 gRPC BFF | 本地四套 38 项通过 | 远端模式已经把登录、仓库列表/总览、README、代码树/文件、归档入口、Issue 列表/详情、评论提交、通知和历史活动接到固定 BFF。动态加载 `proto/opengit.proto`，保留固定 RPC allowlist、TLS/CA/SNI、Bearer metadata、int64 字符串、bytes Base64、错误映射和显式 JSON projection。基础九项已有代码浏览、归档字节、评论刷新与 API 回读、幂等和退出证据。Issue 创建和状态变更纳入本轮真实 API 测试，建单 UI 尚未实现。 |
 | 多用户权限矩阵 | 本地七项真实测试通过 | `web/tests/permissions-live.spec.ts` 覆盖匿名 401、无权身份的私有资源/SSE/页面 404、read 浏览与普通 Issue 协作、write 修改他人 Issue、临时仓库 admin 与实例 admin 分离，以及已有会话撤权后第二仓访问保留。read 可建普通 Issue、评论和关闭自己的 Issue，不能修改他人 Issue 或 labels 等受限元数据。writer 和临时仓库 admin 的实例 admin 均为 false。完整 triage、maintain 和组织继承尚未覆盖。 |
 | 真实通知 | 本地五项真实测试通过 | `web/lib/notifications.ts` 共用安全映射与 int64 分页校验。通知页按 50 条分页，工作区及顶栏的全部未读摘要持续追页，单条已读上游持久化并刷新/API 回读。来源以稳定仓库 ID 解析可见路径后跳转仓库或 Issue。30 秒与重新可见轮询按当前页起点替换记录，撤权无新增事件也清理。缺失、零和畸形已读 ID 被拒绝，不能触发全部已读。测试见 `web/tests/notifications-live.spec.ts`。 |
-| 仓库 SSE | 本地十三项真实恢复测试通过 | `/events` 和 `/events/history` 接入 `Subscribe`/`ListEvents`，保留脱敏、abort/cancel、有界队列、每会话/账号及全局 admission 和 SQLite 绑定游标。`web/components/repository-events.tsx` 为仓库 layout 唯一 provider，`web/lib/events-client.ts` 解析公开帧。自动从客户端已确认 ID 恢复，签发上界不替代确认。丢失、过期、伪造、超前或跨会话/仓库游标返回 409 并重取快照。测试覆盖 Web/OpenGit 重启、超过 200 条真实事件分页、撤权终止与旧内容清理、保留第二仓会话、abort 释放、429 每 30 秒轮询及恢复 LIVE、新事件刷新 Issue。实际 epoch 旋转、真实大 ID、慢读与上游全满仍未验。 |
-| 本地真实验收入口 | 本地四套 34 项全部通过 | `npm run test:integration:local` 默认构建后创建回环 TLS/HTTPS、SQLite、四身份、两个私有仓库、55 条通知和 3600 秒个人令牌。`web/scripts/integration-control.mjs` 仅为 runner 自有进程和临时 SQLite 提供随机秘密路径控制，不用于已有实例。`test:integration` 运行四套，runner 要求零 skipped、unexpected、flaky，并撤销四令牌、关闭控制与自有进程、删除临时数据。 |
-| Web CI 与部署 | CI 已补齐，部署验收仍有缺口 | `.github/workflows/ci.yml` 独立执行 Node 22、npm ci、typecheck、lint、生产构建、Playwright fixture 回归、容器构建和 Helm lint/template。`web/Dockerfile` 提供非 root standalone 镜像，`deploy/helm/opengit-web` 提供单副本 Deployment、ClusterIP、SQLite PVC、Web session Secret、OpenGit CA、HTTP 探针和 gRPC 配置。本轮未重建部署镜像，真实镜像仓库、生产 Ingress/SSE 反代、集群安装及升级回滚待环境验收。 |
+| 仓库 SSE | 十七项真实恢复测试及独立慢读项通过 | `/events` 和 `/events/history` 接入 `Subscribe`/`ListEvents`，保留脱敏、abort/cancel、有界队列、每会话/账号及全局 admission 和 SQLite 绑定游标。唯一 provider 从客户端已确认 ID 恢复，失效游标返回 409 并重新快照。测试覆盖 Web/OpenGit 重启、真实 epoch 轮换、分页、撤权清理、admission、429 轮询恢复、八条上游流全满、临时绝对到期和近 int64 上限事件重放。独立 `test:integration:p05` 真实暂停 TCP 读取，生成约 6500 条事件触发项数溢出，验证 resync 控制帧、先行释放、33 页完整重新快照及新事件恢复。负载阶段仅对自有实例关闭限速，既有四套恢复默认限速。真实超大事件的字节溢出和长时压力仍未验。 |
+| 本地真实验收入口 | 本地四套 38 项全部通过 | `npm run test:integration:local` 默认构建后创建回环 TLS/HTTPS、SQLite、四身份、两个私有仓库、55 条通知和 3600 秒个人令牌。`web/scripts/integration-control.mjs` 仅为 runner 自有进程和临时 SQLite 提供随机秘密路径控制，不用于已有实例。`test:integration` 运行四套，runner 要求零 skipped、unexpected、flaky，并撤销四令牌、关闭控制与自有进程、删除临时数据。 |
+| Web CI 与部署 | CI 已补齐，隔离集群九项通过 | `.github/workflows/ci.yml` 增加探针故障和 Helm 工具回归，标签发布依赖 Web 任务。`/api/live` 仅判断进程，`/api/ready` 检查会话密钥、SQLite 完整性/可回滚写入、OpenGit 健康及兼容版本。Chart 拒绝非单副本，提供可选 SSE Ingress。当前 Dockerfile 已重建，并在一次性 kind 完成安装、UID1001、只读根目录、PVC、Pod 重建恢复、SSE、上游故障摘流/恢复及同镜像配置升级回滚。生产 Ingress、镜像仓库发布、外部存储及跨应用版本升级仍未验。源码未推送，本轮远端 CI 未运行。 |
 
-完整命令、fixture 和清理约定见 [Web README](../../web/README.md)，最终证据见[本地验收](../validation.md)，最终复验报告为 `web/playwright-report/integration-local-2026-12-19T09-22-50-067Z/summary.json`，四个临时令牌已撤销，清理完成。普通 fixture 与协议回归为 78 项通过，102 项 live opt-in 按预期跳过。README 为已有隔离实例保留基础九项入口，扩展四套由一键临时 runner 执行，不向非临时实例添加故障控制。普通 fixture 回归未配置上游时跳过 live 正常，完整 runner 缺必要身份或控制时必须失败。
+完整命令、fixture 和清理约定见 [Web README](../../web/README.md)，最终证据见[本地验收](../validation.md)。包含游标冷初始化修复的完整报告为 `web/playwright-report/integration-local-2026-12-19T15-08-57-702Z/summary.json`，慢读项与 38 项真实测试全通过，四个临时令牌已撤销且清理完成。普通回归为 90 项通过、114 项 live opt-in 跳过。最终镜像九项集群复验为 `web/playwright-report/cluster-final-2026-12-19T15-12-50-443Z/summary.json`，令牌、自有集群及凭据均已清理。README 为已有隔离实例保留基础九项入口，扩展四套和独立慢读项由临时 runner 执行，不向非临时实例添加故障控制。普通 fixture 回归未配置上游时跳过 live 正常，完整 runner 缺必要身份或控制时必须失败。
 
-本轮尚未验证实际 epoch 旋转、真实事件 ID 超过 2^53、慢读客户端、上游八条长流全部占满、session 自然到期、长时压力、多 Web 副本、PostgreSQL Web 和生产集群部署。伪造超前大数 ID 的拒绝测试不替代真实大 ID 端到端验证。完整角色继承与 Issue 建单 UI 等剩余工作继续按下文门槛推进。
+本轮已验证实际 epoch 轮换、八条上游长流全满、真实近 int64 上限事件、慢读队列项数溢出及恢复。会话验收缩短临时 deadline 后等待真实时间到期，没有执行默认 12 小时全周期。尚未验证长时压力、多 Web 副本、PostgreSQL Web、生产 Ingress 及跨应用版本升级回滚。完整角色继承与 Issue 建单 UI 等剩余工作继续按下文门槛推进。
 
 ## 一、目标架构和部署边界
 

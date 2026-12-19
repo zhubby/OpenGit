@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Opaque session cookie and server-side session records.
- * [OUTPUT]: Encrypted SQLite-backed session lookup and cookie lifecycle helpers.
- * [POS]: Web BFF authentication boundary. The browser never receives the upstream token.
+ * [INPUT]: 不透明会话 Cookie、服务端会话记录和私有存储配置。
+ * [OUTPUT]: 加密 SQLite 会话、Cookie 生命周期和就绪状态所需的密钥/存储检查。
+ * [POS]: Web BFF 认证与就绪边界，浏览器不接收上游令牌。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -25,27 +25,34 @@ type SessionRow = { id_hash: string; login: string; payload: Uint8Array; expires
 let database: DatabaseSync | undefined;
 let developmentKey: Buffer | undefined;
 
-function sessionDatabase(): DatabaseSync {
+function sessionDatabase(busyTimeout = 5000): DatabaseSync {
   if (database) return database;
   if (process.env.NODE_ENV === "production" && !process.env.WEB_SESSION_DB?.trim()) {
     throw new Error("WEB_SESSION_DB is required in production.");
   }
   mkdirSync(dirname(resolve(SESSION_DB_PATH)), { recursive: true });
-  database = new DatabaseSync(SESSION_DB_PATH);
-  database.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
-  database.exec(`CREATE TABLE IF NOT EXISTS web_sessions (
-    id_hash TEXT PRIMARY KEY, login TEXT NOT NULL, payload BLOB NOT NULL, expires_at INTEGER NOT NULL,
-    idle_expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
-  )`);
-  const columns = database.prepare("PRAGMA table_info(web_sessions)").all() as Array<{ name?: string }>;
-  if (!columns.some((column) => column.name === "id_hash") || !columns.some((column) => column.name === "login")) {
-    database.exec("DROP TABLE web_sessions");
-    database.exec(`CREATE TABLE web_sessions (
+  const store = new DatabaseSync(SESSION_DB_PATH);
+  try {
+    store.exec(`PRAGMA busy_timeout = ${busyTimeout}; PRAGMA journal_mode = WAL;`);
+    store.exec(`CREATE TABLE IF NOT EXISTS web_sessions (
       id_hash TEXT PRIMARY KEY, login TEXT NOT NULL, payload BLOB NOT NULL, expires_at INTEGER NOT NULL,
       idle_expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
     )`);
+    const columns = store.prepare("PRAGMA table_info(web_sessions)").all() as Array<{ name?: string }>;
+    if (!columns.some((column) => column.name === "id_hash") || !columns.some((column) => column.name === "login")) {
+      store.exec("DROP TABLE web_sessions");
+      store.exec(`CREATE TABLE web_sessions (
+        id_hash TEXT PRIMARY KEY, login TEXT NOT NULL, payload BLOB NOT NULL, expires_at INTEGER NOT NULL,
+        idle_expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
+      )`);
+    }
+    store.exec("PRAGMA busy_timeout = 5000");
+    database = store;
+    return store;
+  } catch (error) {
+    store.close();
+    throw error;
   }
-  return database;
 }
 
 function configuredKey(): Buffer {
@@ -94,6 +101,25 @@ function decrypt(id: string, login: string, value: Uint8Array): SessionPayload |
 
 function removeExpired(now: number): void {
   sessionDatabase().prepare("DELETE FROM web_sessions WHERE expires_at <= ? OR idle_expires_at <= ?").run(now, now);
+}
+
+export function checkSessionStore(): boolean {
+  let store: DatabaseSync | undefined;
+  try {
+    configuredKey();
+    store = sessionDatabase(250);
+    store.exec("PRAGMA busy_timeout = 250");
+    const row = store.prepare("PRAGMA quick_check(1)").get() as Record<string, unknown> | undefined;
+    if (!row || Object.values(row)[0] !== "ok") return false;
+    // 短事务执行无数据变更的写语句，再回滚，检查写路径并且不改变会话。
+    store.exec("BEGIN IMMEDIATE; UPDATE web_sessions SET last_seen_at=last_seen_at WHERE 0; ROLLBACK;");
+    return true;
+  } catch {
+    try { store?.exec("ROLLBACK"); } catch { /* 没有活动事务。 */ }
+    return false;
+  } finally {
+    try { store?.exec("PRAGMA busy_timeout = 5000"); } catch { /* 检查失败时仍返回脱敏状态。 */ }
+  }
 }
 
 export async function currentSession(): Promise<Session | null> {

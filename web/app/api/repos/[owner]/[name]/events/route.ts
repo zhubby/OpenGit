@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实会话、仓库路径、epoch、Last-Event-ID 和上游订阅状态。
- * [OUTPUT]: 脱敏 SSE、可区分的恢复/撤权控制帧与准确的开流前错误。
+ * [OUTPUT]: 脱敏 SSE、可区分的恢复/撤权控制帧与经上游代次核验的开流前错误。
  * [POS]: 仓库事件边界，按会话、账号和实例限额并在取消时释放资源。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -63,6 +63,24 @@ export async function GET(
     }, validation.value.after);
     if (!cursor.ok) {
       return jsonFailure(request, 409, "CONFLICT", "Event history must be resynchronized.", false, true);
+    }
+    // Subscribe 的错误异步到达，先用有界历史查询核对当前代次，避免旧 epoch 已知失效时先发送 200。
+    try {
+      const current = await openGitClient().listEvents(session.token, {
+        repo: validation.value.repo,
+        after: validation.value.after.toString(10),
+        limit: "1",
+        epoch: validation.value.epoch,
+      }, request.headers.get("x-request-id") ?? undefined);
+      if (current.epoch !== validation.value.epoch) {
+        deleteEventCursorsForRepository(session.id, session.login, repositoryId);
+        return jsonFailure(request, 409, "CONFLICT", "Event history must be resynchronized.", false, true);
+      }
+    } catch (error) {
+      if (error instanceof OpenGitGrpcError && error.code === grpc.status.OUT_OF_RANGE) {
+        deleteEventCursorsForRepository(session.id, session.login, repositoryId);
+      }
+      return upstreamFailure(request, error);
     }
   }
 

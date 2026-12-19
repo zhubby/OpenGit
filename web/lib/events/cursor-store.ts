@@ -1,9 +1,7 @@
 /**
- * [INPUT]: Authenticated Web session identity, repository event epoch and
- * client-confirmed or upstream-issued event IDs.
- * [OUTPUT]: SQLite-backed, session-bound event cursor state with monotonic
- * issued-ID updates and idle expiry.
- * [POS]: Durable SSE recovery boundary for the single Web instance.
+ * [INPUT]: Web 会话身份、仓库事件代次与客户端确认或上游签发的事件 ID。
+ * [OUTPUT]: SQLite 持久化绑定游标、递增签发上界、空闲到期与冷初始化失败后重试。
+ * [POS]: 单 Web 实例的 SSE 持久恢复边界，初始化完整成功后才缓存连接。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -92,20 +90,26 @@ function cursorDatabase(): DatabaseSync {
     throw new Error("WEB_SESSION_DB is required in production.");
   }
   mkdirSync(dirname(resolve(path)), { recursive: true });
-  database = new DatabaseSync(path);
-  database.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
-  database.exec(`CREATE TABLE IF NOT EXISTS web_event_cursors (
-    session_id_hash TEXT NOT NULL,
-    login TEXT NOT NULL,
-    repo_id TEXT NOT NULL,
-    filter_version TEXT NOT NULL,
-    epoch TEXT NOT NULL,
-    max_issued_id TEXT NOT NULL,
-    updated_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL,
-    PRIMARY KEY (session_id_hash, login, repo_id, filter_version, epoch)
-  )`);
-  cleanupExpired(Date.now());
+  const store = new DatabaseSync(path);
+  try {
+    store.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
+    store.exec(`CREATE TABLE IF NOT EXISTS web_event_cursors (
+      session_id_hash TEXT NOT NULL,
+      login TEXT NOT NULL,
+      repo_id TEXT NOT NULL,
+      filter_version TEXT NOT NULL,
+      epoch TEXT NOT NULL,
+      max_issued_id TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      PRIMARY KEY (session_id_hash, login, repo_id, filter_version, epoch)
+    )`);
+    store.prepare("DELETE FROM web_event_cursors WHERE expires_at <= ?").run(Date.now());
+    database = store;
+  } catch (error) {
+    store.close();
+    throw error;
+  }
   cleanupTimer = setInterval(() => {
     try { cleanupExpired(Date.now()); } catch { /* a later request retries cleanup */ }
   }, EVENT_CURSOR_CLEANUP_INTERVAL_MS);

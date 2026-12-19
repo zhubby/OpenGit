@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: Compose 与 Helm 开发镜像选择、两种数据库模式下的首次启动、激活、卷复用、在线备份与定时维护配置。
+[OUTPUT]: Compose 与 Helm 部署、Web 独立探针、兼容版本、SSE Ingress、持久卷与集群回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -155,7 +155,24 @@ kubectl -n git rollout status deployment/opengit-web
 kubectl -n git get deployment/opengit-web service/opengit-web pvc/opengit-web-data
 ```
 
-反向代理必须转发 SSE 响应并关闭缓冲，保留长连接和 `Last-Event-ID`。生产 Web 环境必须设置 `WEB_ORIGIN`、`WEB_SESSION_KEY`、OpenGit TLS CA 和持久化 PVC。`/api/health` 是应用探针，未配置 OpenGit 时返回配置错误，不应把该状态当作真实上游就绪。
+反向代理必须转发 SSE 响应并关闭缓冲，保留长连接和 `Last-Event-ID`。生产 Web 环境必须设置 `WEB_ORIGIN`、`WEB_SESSION_KEY`、OpenGit TLS CA 和持久化 PVC。startup/liveness 使用只检查 Web 进程的 `/api/live`，readiness 使用 `/api/ready` 检查会话密钥、SQLite 完整性和写事务及 OpenGit 上游。上游不可用时 readiness 摘除流量，启动和存活检查保持成功。`opengit.compatibleVersion` 可固定兼容版本，留空时不额外限制版本。不兼容时同样返回脱敏 503。
+
+Chart 默认不创建 Ingress。需要 NGINX Ingress 时显式打开 `ingress.enabled=true`，模板会固定 `proxy-buffering: off` 及 60 秒读取/发送超时。部署方应配置实际域名和 TLS Secret。其他 Ingress 控制器必须提供等价的 SSE 禁缓冲、heartbeat 超时和断流传播设置。
+
+安装前可先执行只读模板检查。脚本不会生成或读取凭据，也不会写 Kubernetes 集群。
+
+```sh
+./deploy/verify-opengit-web.sh --render --output /tmp/opengit-web.yaml
+helm lint deploy/helm/opengit-web --set web.origin=https://git.example.test
+```
+
+在已准备 Secret、values 和集群上下文后，live/install 都要求明确提供 `--context` 和 `--values`，Helm 与 kubectl 使用同一上下文。`--live` 只回读单副本、Service、挂载 PVC、Pod 和探针。`--install` 会执行 `helm upgrade --install`，仅在目标上下文已经核对且获得部署授权后运行。
+
+```sh
+./deploy/verify-opengit-web.sh --live --context isolated-opengit --namespace git --release opengit-web --values production.yaml
+# 明确授权后才执行
+./deploy/verify-opengit-web.sh --install --context isolated-opengit --namespace git --release opengit-web --values production.yaml
+```
 
 Chart 固定单副本。默认申请 1 GiB 的 ReadWriteOnce 卷，按仓库、会话和活动规模调整 `persistence.size`。选择支持本地文件锁、硬链接和原子改名的块存储或本地盘。禁止 NFS 和多写共享卷。卷必须可由 UID/GID 1001 写入。StorageClass 不支持 fsGroup 时，先由存储管理员配置权限。
 

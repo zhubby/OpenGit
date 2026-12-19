@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 Web BFF Route Handler 和默认未配置的 OpenGit upstream。
- * [OUTPUT]: 健康、CSRF、会话和 token exchange 的安全边界断言。
+ * [OUTPUT]: 存活/就绪、健康、CSRF、会话和令牌交换的安全边界断言。
  * [POS]: P0 BFF 负向验收，不替代真实 gRPC 集成测试。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -8,6 +8,22 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("BFF security boundary", () => {
+  test("liveness is independent of the configured upstream", async ({ request }) => {
+    const response = await request.get("/api/live");
+    expect(response.status()).toBe(200);
+    expect((await response.json()).data).toEqual({ live: true });
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  });
+
+  test("readiness reports missing private configuration without exposing details", async ({ request }) => {
+    const response = await request.get("/api/ready");
+    expect(response.status()).toBe(503);
+    const payload = await response.json();
+    expect(payload.error.code).toBe("CONFIG_MISSING");
+    expect(payload.error.message).toBe("Web readiness is unavailable.");
+    expect(response.headers()["retry-after"]).toBeUndefined();
+  });
+
   test("health returns a sanitized configuration failure", async ({ request }) => {
     const response = await request.get("/api/health");
     expect([501, 503]).toContain(response.status());
