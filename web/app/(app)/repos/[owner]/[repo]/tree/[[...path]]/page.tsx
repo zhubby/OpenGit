@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库 owner、repo、可选路径和单个 ref 参数。
- * [OUTPUT]: 保留分支的路径导航、目录或只读源码，未知资源返回 404。
+ * [OUTPUT]: 单次解码路由路径并展示分支、目录或源码，未知资源返回 404。
  * [POS]: 仓库代码浏览路由，与总览共享代码树和源码展示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,7 +76,10 @@ function DirectoryListing({ owner, repo, path, revision, node }: Location & { no
 }
 
 export default async function TreePage({ params, searchParams }: TreePageProps) {
-  const { owner, repo, path = [] } = await params;
+  const { owner, repo, path: encodedPath = [] } = await params;
+  let path: string[];
+  try { path = encodedPath.map(decodeURIComponent); } catch { notFound(); }
+  if (path.some(segment => !segment || segment === "." || segment === ".." || /[/\\\u0000]/.test(segment))) notFound();
   const { ref } = await searchParams;
   if (Array.isArray(ref)) notFound();
   const remote = webDataMode() === "remote";

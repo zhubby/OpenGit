@@ -3,11 +3,11 @@ title: "feat: OpenGit 复古终端 Web 前端与实时 BFF"
 type: feat
 status: in_progress
 date: 2026-12-18
-revision: 3
+revision: 4
 ---
 
 <!--
-[INPUT]: OpenGit 当前 gRPC/Protobuf 架构、M1/M2 产品能力、React/Next/shadcn/Tailwind 前端需求和计划审查结果。
+[INPUT]: OpenGit 当前 gRPC/Protobuf 架构、M1/M2 产品能力、React/Next/shadcn/Tailwind 前端需求、计划审查与本地真实集成验收结果。
 [OUTPUT]: 可按现有后端契约实施的 Web 前端视觉设计、BFF 权限、分页与下载契约、通知可见性、仓库 SSE 恢复、事件脱敏、页面分期和验收门槛。
 [POS]: 前端实施入口。Phase 1 前先完成 Phase 0 的契约和部署决策。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -40,15 +40,17 @@ revision: 3
 
 ## 当前实施状态
 
-截至 2026-12-19，工作区已具备前端原型、真实 P0 页面纵向链路、独立 Web CI 和仓库范围 SSE 的第一版实现。真实 OpenGit 上游浏览器验收、SSE 长流、评论真实写入、归档下载和生产集群部署仍未完成。当前代码与本计划的关系如下。
+截至 2026-12-19，工作区已具备前端原型、真实 P0 页面纵向链路、独立 Web CI 和仓库范围 SSE 的第一版实现。本地隔离的 TLS OpenGit、SQLite 和生产 Next.js 已通过九项真实 API 与浏览器验收，零跳过，包含评论写入、归档字节比较和 SSE 事件/登出联动。reader/outsider 权限矩阵、通知持久化与轮询、SSE 断线恢复/撤权/压力及生产集群部署尚未验收，不能据此判定全部 P0 完成。当前代码与本计划的关系如下。
 
 | 范围 | 当前状态 | 证据和边界 |
 |---|---|---|
 | 静态 Web 原型 | 已存在 | `web/` 已提供 Next.js App Router、终端风格页面、P0/P1 信息架构、fixtures、响应式页面和 Playwright 原型回归。页面切换、收藏、通知标记和 Activity 回放在本地可操作，数据来自 fixture，回放由浏览器计时器驱动。该原型不代表真实鉴权、资源写入、归档下载或 gRPC 已接通。 |
-| BFF 安全骨架 | 已实现，真实上游待验 | `web/app/api/` 已有 health、CSRF、session、logout、仓库、代码、Issue、通知、偏好和通知已读路由。会话使用 Node SQLite 与 AES-256-GCM，生产环境要求 `WEB_SESSION_KEY` 和 `WEB_SESSION_DB`。当前没有真实服务连接时明确返回配置错误，不能把负向验收当成真实登录成功。 |
-| 真实 P0 页面与 gRPC BFF | 页面已接入，真实集成待验 | 远端模式已经把登录、仓库列表/总览、README、代码树/文件、归档入口、Issue 列表/详情、评论提交、通知和历史活动接到固定 BFF。`@grpc/grpc-js` 与 `@grpc/proto-loader` 动态加载 `proto/opengit.proto`，保留固定 RPC allowlist、TLS/CA/SNI、Bearer metadata、int64 字符串、bytes Base64、错误映射和显式 JSON projection。未完成真实 OpenGit 进程、评论写入、归档下载和 SSE 长流现场验收。 |
-| 仓库 SSE | BFF 和单副本持久化游标已实现，真实长流待验 | `/events` 和 `/events/history` 已接入 `Subscribe`/`ListEvents`，包含 Last-Event-ID、epoch 校验、heartbeat、abort/cancel、有界队列、单会话和全局 admission、detail 脱敏、降级控制帧，以及按 session、login、repo、filter version、epoch 绑定的 SQLite 游标。游标有上界校验、过期清理、重启恢复和登出撤销联动。真实上游长流、撤权后的服务端行为和多副本共享存储仍未验收。 |
+| BFF 安全骨架 | 已实现，本地真实会话已验 | `web/app/api/` 已有 health、CSRF、session、logout、仓库、代码、Issue、通知、偏好和通知已读路由。会话使用 Node SQLite 与 AES-256-GCM，生产环境要求 `WEB_SESSION_KEY` 和 `WEB_SESSION_DB`。没有真实服务连接时明确返回配置错误。本地真实验收已验证临时个人令牌登录、Secure Cookie、CSRF 缺失/跨源拒绝、登出后的私有访问拒绝及重新登录，尚未覆盖多用户角色矩阵。 |
+| 真实 P0 页面与 gRPC BFF | 本地纵向链路九项通过 | 远端模式已经把登录、仓库列表/总览、README、代码树/文件、归档入口、Issue 列表/详情、评论提交、通知和历史活动接到固定 BFF。`@grpc/grpc-js` 与 `@grpc/proto-loader` 动态加载 `proto/opengit.proto`，保留固定 RPC allowlist、TLS/CA/SNI、Bearer metadata、int64 字符串、bytes Base64、错误映射和显式 JSON projection。`web/scripts/test-integration.mjs` 自动准备真实 TLS 进程与临时仓库，已验登录、仓库/Issue 浏览、嵌套目录/多级分支/中文文件、归档字节、评论刷新与 API 回读、幂等和退出。通知及 Issue 创建/状态变更尚未完成真实浏览器验收。 |
+| 仓库 SSE | 基本真实事件与登出联动已验 | `/events` 和 `/events/history` 已接入 `Subscribe`/`ListEvents`，包含 Last-Event-ID、epoch 校验、heartbeat、abort/cancel、有界队列、单会话和全局 admission、detail 脱敏、降级控制帧，以及按 session、login、repo、filter version、epoch 绑定的 SQLite 游标。游标有上界校验、过期清理、重启恢复和登出撤销联动。浏览器 fetch 已收到真实评论对应的 `opengit.event`，事件不含 detail，登出使流结束。断线续传、重启恢复、权限撤销、并发/压力和多副本共享存储仍未验收。 |
 | Web CI 与部署 | CI 已补齐，集群发布待验 | `.github/workflows/ci.yml` 独立执行 Node 22、npm ci、typecheck、lint、生产构建、Playwright fixture 回归、容器构建和 Helm lint/template。`web/Dockerfile` 提供非 root standalone 镜像，`deploy/helm/opengit-web` 提供单副本 Deployment、ClusterIP、SQLite PVC、Web session Secret、OpenGit CA、HTTP 探针和 gRPC 配置。真实镜像仓库、Ingress/SSE 反代、集群安装、升级回滚仍待环境验收。 |
+
+完整命令、fixture 和清理约定见 [Web README](../../web/README.md)，本次证据及缺口见[本地验收](../validation.md)。
 
 ## 一、目标架构和部署边界
 

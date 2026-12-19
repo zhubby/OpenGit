@@ -1,121 +1,287 @@
 /**
- * [INPUT]: 运行中的 Next.js BFF、OPENGIT_GRPC_TARGET 与只读测试令牌。
- * [OUTPUT]: 真实 OpenGit upstream 的健康、会话、仓库读取和可选仓库事件 smoke 验收。
- * [POS]: P0 BFF 集成验收，不启动 OpenGit 服务，不执行写操作。
- * [PROTOCOL]: Update this header, then check AGENTS.md
+ * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
+ * [OUTPUT]: 会话、代码、归档、评论幂等、真实 SSE 事件与退出的进程验收。
+ * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
-import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const target = process.env.OPENGIT_GRPC_TARGET?.trim();
-const token = process.env.OPENGIT_TEST_TOKEN?.trim();
+const tokenFile = process.env.OPENGIT_TEST_TOKEN_FILE?.trim();
+const token = tokenFile ? readFileSync(tokenFile, "utf8").trim() : process.env.OPENGIT_TEST_TOKEN?.trim();
 const configuredRepository = process.env.OPENGIT_TEST_REPO?.trim() ?? "";
+const requireLive = process.env.OPENGIT_TEST_REQUIRE_LIVE === "1";
+const allowWrites = process.env.OPENGIT_TEST_ALLOW_WRITES === "1";
+const mainRef = process.env.OPENGIT_TEST_MAIN_REF ?? "main";
+const alternateRef = process.env.OPENGIT_TEST_ALTERNATE_REF ?? "feature/web-p0";
+const issueNumber = process.env.OPENGIT_TEST_ISSUE_NUMBER ?? "1";
 const integrationConfigured = Boolean(target && token);
 
 function repositoryParts(value: string): [string, string] | null {
-  const match = /^([A-Za-z0-9._-]{1,128})\/([A-Za-z0-9._-]{1,128})$/.exec(value);
+  const match = /^([A-Za-z0-9][A-Za-z0-9._-]{0,79})\/([A-Za-z0-9][A-Za-z0-9._-]{0,79})$/.exec(value);
   return match ? [match[1], match[2]] : null;
 }
 
-test.describe("real OpenGit BFF integration", () => {
-  test.skip(
-    !integrationConfigured,
-    "Set OPENGIT_GRPC_TARGET and OPENGIT_TEST_TOKEN to run against a live OpenGit instance.",
-  );
+const parts = repositoryParts(configuredRepository);
+if (requireLive && (!integrationConfigured || !parts || !allowWrites)) {
+  throw new Error("Full live acceptance requires OPENGIT_GRPC_TARGET, OPENGIT_TEST_TOKEN_FILE or OPENGIT_TEST_TOKEN, OPENGIT_TEST_REPO and OPENGIT_TEST_ALLOW_WRITES=1.");
+}
+const repositoryPath = parts ? parts.map(encodeURIComponent).join("/") : "";
+const apiRepository = `/api/repos/${repositoryPath}`;
+const pageRepository = `/repos/${repositoryPath}`;
 
-  test("authenticates and reads the repository page through the BFF", async ({ request }) => {
-    test.skip(test.info().project.name !== "desktop", "The live upstream smoke runs once in the desktop project.");
+async function csrfProof(request: APIRequestContext): Promise<{ "x-csrf-token": string; origin: string }> {
+  const csrf = await request.get("/api/auth/csrf");
+  expect(csrf.status(), await csrf.text()).toBe(200);
+  const body = await csrf.json();
+  expect(body.data.token).toMatch(/^[0-9a-f-]{68}$/);
+  return { "x-csrf-token": body.data.token, origin: new URL(csrf.url()).origin };
+}
+
+async function login(request: APIRequestContext): Promise<{ login: string }> {
+  const response = await request.post("/api/auth/session", { data: { token }, headers: await csrfProof(request) });
+  expect(response.status(), await response.text()).toBe(200);
+  const body = await response.json();
+  expect(body.data.login).toMatch(/^[^\s]{1,256}$/);
+  expect(JSON.stringify(body).includes(token as string)).toBe(false);
+  return body.data;
+}
+
+async function browserLogin(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("Sample personal token")).toHaveCount(0);
+  await page.getByLabel("OpenGit personal token").fill(token as string);
+  await page.getByRole("button", { name: /Open session/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("region", { name: "Recent repositories" })).toBeVisible();
+}
+
+function requireRepository(): void {
+  test.skip(!parts, "Set OPENGIT_TEST_REPO=owner/name to exercise repository-scoped routes.");
+}
+
+function requireWritableFixture(): void {
+  requireRepository();
+  test.skip(!allowWrites, "Set OPENGIT_TEST_ALLOW_WRITES=1 only for a disposable repository with the documented fixture.");
+}
+
+test.describe("real OpenGit BFF integration", () => {
+  test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+  test.skip(!integrationConfigured, "Set a live OpenGit target and temporary personal token to run this suite.");
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== "desktop", "Live acceptance runs once in the desktop project.");
+  });
+
+  test("authenticates and reads repositories through the real BFF", async ({ request }) => {
     const health = await request.get("/api/health");
     expect(health.status(), await health.text()).toBe(200);
-    const healthBody = await health.json();
-    expect(healthBody.data.ready).toBe(true);
-
-    const csrf = await request.get("/api/auth/csrf");
-    expect(csrf.status(), await csrf.text()).toBe(200);
-    const csrfBody = await csrf.json();
-    expect(csrfBody.data.token).toMatch(/^[0-9a-f-]{68}$/);
-
-    const login = await request.post("/api/auth/session", {
-      data: { token },
-      headers: { "x-csrf-token": csrfBody.data.token, origin: new URL(csrf.url()).origin },
-    });
-    expect(login.status(), await login.text()).toBe(200);
-    const loginBody = await login.json();
-    expect(loginBody.data.login).toMatch(/^[^\s]{1,256}$/);
-    expect(JSON.stringify(loginBody)).not.toContain(token);
-
+    expect((await health.json()).data.ready).toBe(true);
+    const identity = await login(request);
     const session = await request.get("/api/session");
     expect(session.status(), await session.text()).toBe(200);
     const sessionBody = await session.json();
-    expect(sessionBody.data.login).toBe(loginBody.data.login);
-    expect(JSON.stringify(sessionBody)).not.toContain(token);
-
+    expect(sessionBody.data.login).toBe(identity.login);
+    expect(JSON.stringify(sessionBody).includes(token as string)).toBe(false);
     const repositories = await request.get("/api/repos?limit=1");
     expect(repositories.status(), await repositories.text()).toBe(200);
-    const repositoriesBody = await repositories.json();
-    expect(Array.isArray(repositoriesBody.data.repositories)).toBe(true);
-    expect(JSON.stringify(repositoriesBody)).not.toContain(token);
-    for (const repository of repositoriesBody.data.repositories) {
+    const body = await repositories.json();
+    expect(Array.isArray(body.data.repositories)).toBe(true);
+    expect(JSON.stringify(body).includes(token as string)).toBe(false);
+    for (const repository of body.data.repositories) {
       expect(repository).not.toHaveProperty("detail");
       expect(repository).not.toHaveProperty("rules");
       expect(repository).not.toHaveProperty("checks");
     }
   });
 
-  test("reads an explicitly selected repository and event history", async ({ request }) => {
-    test.skip(test.info().project.name !== "desktop", "The live upstream smoke runs once in the desktop project.");
-    const parts = repositoryParts(configuredRepository);
-    test.skip(
-      !parts,
-      "Set OPENGIT_TEST_REPO=owner/name to exercise repository-scoped BFF routes.",
-    );
-    const [owner, name] = parts as [string, string];
-
-    const csrf = await request.get("/api/auth/csrf");
-    const csrfBody = await csrf.json();
-    const login = await request.post("/api/auth/session", {
-      data: { token },
-      headers: { "x-csrf-token": csrfBody.data.token, origin: new URL(csrf.url()).origin },
-    });
-    expect(login.status(), await login.text()).toBe(200);
-
-    const repository = await request.get(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+  test("reads the selected repository and redacted event history", async ({ request }) => {
+    requireRepository();
+    await login(request);
+    const repository = await request.get(apiRepository);
     expect(repository.status(), await repository.text()).toBe(200);
-    const repositoryBody = await repository.json();
-    expect(repositoryBody.data.repository.owner).toBe(owner);
-    expect(repositoryBody.data.repository.name).toBe(name);
-
-    const history = await request.get(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history?limit=1`);
+    const body = await repository.json();
+    expect(body.data.repository.owner).toBe(parts![0]);
+    expect(body.data.repository.name).toBe(parts![1]);
+    const history = await request.get(`${apiRepository}/events/history?limit=1`);
     expect(history.status(), await history.text()).toBe(200);
     const historyBody = await history.json();
     expect(Array.isArray(historyBody.data.events)).toBe(true);
-    expect(JSON.stringify(historyBody)).not.toContain(token);
+    expect(historyBody.data.events.length).toBeGreaterThan(0);
+    expect(JSON.stringify(historyBody).includes(token as string)).toBe(false);
     for (const event of historyBody.data.events) expect(event).not.toHaveProperty("detail");
   });
 
-  test("renders the real P0 browser path", async ({ page }) => {
-    test.skip(test.info().project.name !== "desktop", "The live upstream browser smoke runs once in the desktop project.");
-    const parts = repositoryParts(configuredRepository);
-    test.skip(!parts, "Set OPENGIT_TEST_REPO=owner/name to exercise the real P0 browser path.");
-    const [owner, name] = parts as [string, string];
-
-    await page.goto("/login");
-    await page.getByLabel("OpenGit personal token").fill(token as string);
-    await page.getByRole("button", { name: /Open session/ }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await page.goto(`/repos/${owner}/${name}`);
-    await expect(page.getByRole("link", { name: new RegExp(`Open repository ${owner}/${name}`) })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: new RegExp(`${owner}/`) }).first()).toBeVisible();
-
-    await page.getByRole("link", { name: "Code" }).click();
+  test("renders the real P0 repository and issue browser path", async ({ page }) => {
+    requireRepository();
+    await browserLogin(page);
+    await page.goto("/repos");
+    await page.getByRole("link", { name: `Open repository ${configuredRepository}`, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(configuredRepository);
+    await expect(page.getByRole("region", { name: "Repository activity" })).toContainText("HISTORY · OpenGit");
+    await page.getByRole("link", { name: "Code", exact: true }).click();
     await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Archive" })).toHaveAttribute("href", new RegExp(`/api/repos/${owner}/${name}/archive`));
-
-    await page.goto(`/repos/${owner}/${name}/issues`);
-    await expect(page.getByRole("region", { name: "Repository issues" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Archive", exact: true })).toHaveAttribute("href", `${apiRepository}/archive?ref=${encodeURIComponent(mainRef)}`);
+    await page.goto(`${pageRepository}/issues`);
     const issue = page.getByRole("region", { name: "Repository issues" }).getByRole("link").first();
     await issue.click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByLabel("Comment on issue")).toBeVisible();
+  });
+
+  test("navigates nested source paths, a slash branch and a Chinese file", async ({ page }) => {
+    requireWritableFixture();
+    await browserLogin(page);
+    await page.goto(`${pageRepository}/tree`);
+    await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^src directory$/ }).click();
+    await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^example\.txt oid / }).click();
+    await expect(page.getByRole("region", { name: "Source of src/example.txt" })).toContainText("main branch content");
+    await page.getByRole("navigation", { name: "Repository ref" }).getByRole("link", { name: alternateRef, exact: true }).click();
+    await expect(page.getByRole("region", { name: "Source of src/example.txt" })).toContainText("feature branch content");
+    await page.getByRole("navigation", { name: "Code path" }).getByRole("link", { name: "ROOT", exact: true }).click();
+    await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^docs directory$/ }).click();
+    await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^中文说明\.md oid / }).click();
+    const chineseCode = await page.request.get(`${apiRepository}/code?${new URLSearchParams({ action: "file", revision: alternateRef, path: "docs/中文说明.md" })}`);
+    expect(chineseCode.status(), await chineseCode.text()).toBe(200);
+    await expect(page.getByRole("region", { name: "Source of docs/中文说明.md" })).toContainText("真实 OpenGit 中文路径");
+  });
+
+  test("downloads a real tar archive and compares its files with OpenGit code", async ({ page, context }, testInfo) => {
+    requireWritableFixture();
+    await browserLogin(page);
+    await page.goto(`${pageRepository}/tree?ref=${encodeURIComponent(mainRef)}`);
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Archive", exact: true }).click();
+    const download = await downloadPromise;
+    const archivePath = testInfo.outputPath("repository.tar");
+    await download.saveAs(archivePath);
+    expect(await download.failure()).toBeNull();
+    expect(download.suggestedFilename()).toMatch(/\.tar$/);
+    for (const path of ["README.md", "src/example.txt", "docs/中文说明.md"]) {
+      const query = new URLSearchParams({ action: "file", revision: mainRef, path });
+      const code = await context.request.get(`${apiRepository}/code?${query}`);
+      expect(code.status(), await code.text()).toBe(200);
+      const body = await code.json();
+      expect(body.data.truncated).toBe(false);
+      const archived = execFileSync("tar", ["-xOf", archivePath, path]);
+      expect(archived.equals(Buffer.from(body.data.dataBase64, "base64"))).toBe(true);
+    }
+  });
+
+  test("posts a browser comment and reads it back after refresh", async ({ page, context }) => {
+    requireWritableFixture();
+    await browserLogin(page);
+    await page.goto(`${pageRepository}/issues/${issueNumber}`);
+    const body = `Browser live acceptance ${crypto.randomUUID()}`;
+    await page.getByLabel("Comment on issue").fill(body);
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(page.getByText(body, { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Comment on issue")).toHaveValue("");
+    await page.reload();
+    await expect(page.getByText(body, { exact: true })).toBeVisible();
+    const detail = await context.request.get(`${apiRepository}/issues/${issueNumber}`);
+    expect(detail.status(), await detail.text()).toBe(200);
+    const result = await detail.json();
+    expect(result.data.comments.filter((comment: { body: string }) => comment.body === body)).toHaveLength(1);
+  });
+
+  test("deduplicates repeated comments and rejects invalid mutation proofs", async ({ request }) => {
+    requireWritableFixture();
+    await login(request);
+    const url = `${apiRepository}/issues/${issueNumber}/comments`;
+    const body = `Idempotency live acceptance ${crypto.randomUUID()}`;
+    const headers = { ...await csrfProof(request), "idempotency-key": crypto.randomUUID() };
+    const first = await request.post(url, { data: { body }, headers });
+    expect(first.status(), await first.text()).toBe(201);
+    const second = await request.post(url, { data: { body }, headers });
+    expect(second.status(), await second.text()).toBe(201);
+    expect((await second.json()).data.comment.id).toBe((await first.json()).data.comment.id);
+    const noProof = await request.post(url, { data: { body }, headers: { origin: headers.origin, "idempotency-key": crypto.randomUUID() } });
+    expect(noProof.status()).toBe(403);
+    const wrongOrigin = await request.post(url, { data: { body }, headers: { ...headers, origin: "https://other.invalid" } });
+    expect(wrongOrigin.status()).toBe(403);
+    const detail = await request.get(`${apiRepository}/issues/${issueNumber}`);
+    expect(detail.status(), await detail.text()).toBe(200);
+    expect((await detail.json()).data.comments.filter((comment: { body: string }) => comment.body === body)).toHaveLength(1);
+  });
+
+  test("signs out, rejects private requests and signs in again", async ({ page, context }) => {
+    requireRepository();
+    await browserLogin(page);
+    const identity = await (await context.request.get("/api/session")).json();
+    await page.getByLabel(`${identity.data.login} account`, { exact: true }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect((await context.request.get("/api/session")).status()).toBe(401);
+    expect((await context.request.get(apiRepository)).status()).toBe(401);
+    await page.goto(pageRepository);
+    await expect(page).toHaveURL(/\/login$/);
+    await browserLogin(page);
+    const renewed = await context.request.get("/api/session");
+    expect(renewed.status(), await renewed.text()).toBe(200);
+    expect((await renewed.json()).data.login).toBe(identity.data.login);
+  });
+
+  test("streams a real repository event and closes the stream on logout", async ({ page, context }) => {
+    requireWritableFixture();
+    await browserLogin(page);
+    const history = await context.request.get(`${apiRepository}/events/history?limit=200`);
+    expect(history.status(), await history.text()).toBe(200);
+    const snapshot = await history.json();
+    const result = await page.evaluate(async ({ repository, epoch, after, number }) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12_000);
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      try {
+        const csrf = (await (await fetch("/api/auth/csrf")).json()).data.token;
+        const stream = fetch(`${repository}/events?epoch=${encodeURIComponent(epoch)}`, {
+          headers: { "Last-Event-ID": after }, signal: controller.signal,
+        });
+        const comment = await fetch(`${repository}/issues/${number}/comments`, {
+          method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": crypto.randomUUID() },
+          body: JSON.stringify({ body: `SSE live acceptance ${crypto.randomUUID()}` }),
+        });
+        if (comment.status !== 201) throw new Error(`SSE event injection failed with HTTP ${comment.status}.`);
+        const response = await stream;
+        if (response.status !== 200 || !response.body) throw new Error(`SSE failed with HTTP ${response.status}.`);
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let pending = "";
+        let event: Record<string, string> | undefined;
+        while (!event) {
+          const chunk = await reader.read();
+          if (chunk.done) throw new Error("SSE ended before the injected comment event.");
+          pending += decoder.decode(chunk.value, { stream: true });
+          let boundary;
+          while ((boundary = pending.indexOf("\n\n")) >= 0) {
+            const frame = pending.slice(0, boundary);
+            pending = pending.slice(boundary + 2);
+            if (!frame.startsWith("event: opengit.event\n")) continue;
+            const data = frame.split("\n").find(line => line.startsWith("data: "))?.slice(6);
+            const candidate = data ? JSON.parse(data) : undefined;
+            if (candidate?.action === "comment" && candidate.number === number) event = candidate;
+          }
+        }
+        const freshCsrf = (await (await fetch("/api/auth/csrf")).json()).data.token;
+        const logout = await fetch("/api/auth/logout", { method: "POST", headers: { "x-csrf-token": freshCsrf } });
+        let ended = false;
+        while (!ended) ended = (await reader.read()).done;
+        return { event, contentType: response.headers.get("content-type"), logout: logout.status, ended };
+      } finally {
+        clearTimeout(timeout);
+        controller.abort();
+        await reader?.cancel().catch(() => {});
+      }
+    }, { repository: apiRepository, epoch: snapshot.meta.epoch, after: snapshot.meta.nextAfter ?? "0", number: issueNumber });
+    expect(result.contentType).toContain("text/event-stream");
+    expect(result.event.action).toBe("comment");
+    expect(result.event).not.toHaveProperty("detail");
+    expect(BigInt(result.event.id)).toBeGreaterThan(BigInt(snapshot.meta.nextAfter ?? "0"));
+    expect(result.logout).toBe(204);
+    expect(result.ended).toBe(true);
+    expect((await context.request.get("/api/session")).status()).toBe(401);
   });
 });

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: User-supplied personal token and CSRF bootstrap state.
- * [OUTPUT]: Real BFF session exchange with a clearly separated demo mode.
- * [POS]: Login interaction boundary.
+ * [INPUT]: 用户输入的个人令牌、表单提交和 CSRF 预检结果。
+ * [OUTPUT]: 真实 BFF 会话交换与提交后清空的令牌输入，保留演示入口。
+ * [POS]: 登录交互边界，提交按钮显式触发表单事件。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
@@ -31,6 +31,7 @@ export function LoginForm({ remote }: { remote: boolean }) {
       });
       const body = await response.json() as { error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message || "The token was rejected.");
+      setToken("");
       window.location.assign("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to open a session.");
@@ -61,6 +62,6 @@ export function LoginForm({ remote }: { remote: boolean }) {
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <p className="text-xs leading-5 text-muted-foreground">The token is exchanged server-side and is never returned to the browser.</p>
-    <Button disabled={pending} className="h-11 w-full text-sm">{pending ? <><LoaderCircle className="animate-spin" aria-hidden />Opening session…</> : <>Open session <ArrowRight aria-hidden /></>}</Button>
+    <Button type="submit" disabled={pending} className="h-11 w-full text-sm">{pending ? <><LoaderCircle className="animate-spin" aria-hidden />Opening session…</> : <>Open session <ArrowRight aria-hidden /></>}</Button>
   </form>;
 }

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 实例进程、Git 和 og 命令、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 实例进程、Git 和 og 命令、真实 Web API/浏览器验收、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,6 +16,32 @@ macOS ARM64 上常规进程测试 85 项、单元测试 15 项和 PostgreSQL 17 
 - 离线包解压校验 42 个文件和 112 个本地链接。独立协议重编译与描述符一致，共 161 个 RPC，1.3.0 至 1.6.1 既有声明保持不变。SQLite 和 PostgreSQL 从 1.6.0 经 1.6.1 升级到开发版格式 12，三个客户端能读取原评论，单仓预演、替换、其他仓库写入保留、编号防重用与 GC 通过。合并队列退避在服务重启后保留，取消和成功合并会清理退避记录。
 - Linux ARM64 本地容器验证无 Git 的非特权启动、SIGTERM、停服核验和 Compose 双库激活、备份、重建与 TLS。PostgreSQL 16 镜像使用 AMD64 模拟。通过 actionlint、Compose 配置、Helm 严格检查和模板渲染，未连接真实集群。
 - promtool 校验文本，实际 OpenTelemetry Collector 连续两次接收 OTLP 指标。restic 0.20.0 本地目录与回环 S3 恢复均通过，核对错误口令、实例隔离、保留预演、模拟部分上传、全库读取和重启后查询。rclone 尝试移除非空前缀时记录了目录非空提示，归档列表与完整性校验均符合预期。未接入外部 S3 或生产采集系统。
+
+### Web 真实 P0 纵向链路
+
+2026-12-19 在 macOS ARM64 执行 `cd web && npm run test:integration:local`，默认入口先通过 `cargo build --locked --release --bins` 与 Next.js 15.5.31 生产构建，再启动回环 TLS OpenGit、独立 SQLite、生产 Web 与 HTTPS 反代。gRPC 校验临时 CA 和 `localhost` 主机名，生产 Cookie 保留 Secure 属性。Chromium 仅对本次临时 Web 证书启用测试证书豁免，没有关闭 gRPC 证书验证。
+
+入口使用独立 `OPENGIT_CONFIG_DIR` 激活一次性 `alice`，签发有效期一小时的个人令牌，创建 `alice/web-p0`、`main`/`feature/web-p0` 和 Issue #1。测试文件包含嵌套源码与 `docs/中文说明.md`，不读取已有登录配置、不接触已有实例或用户仓库。
+
+| 真实验收 | 结果 |
+| --- | --- |
+| 健康、令牌换取会话、仓库列表、响应无令牌 | 通过 |
+| 仓库详情、非空事件历史与 detail 脱敏 | 通过 |
+| 浏览器登录、仓库/代码导航、Issue 列表/详情 | 通过 |
+| 子目录、源码、带斜杠分支切换、中文文件 | 通过 |
+| 浏览器下载 tar，三个文件与 BFF ReadCode 字节逐一相同 | 通过 |
+| 浏览器评论、刷新后保留、API 回读唯一结果 | 通过 |
+| 同键评论幂等、缺少 CSRF 与跨源写入返回 403 | 通过 |
+| 浏览器退出、私有接口 401、私有页面转登录、重新登录 | 通过 |
+| 浏览器 fetch 收到真实评论的 `opengit.event`、无 detail、登出后流结束 | 通过 |
+
+九项通过，零跳过、零失败、零 flaky。最后一次完整入口运行于 08:25:56–08:26:20 UTC，Playwright 用时约 3.9 秒。本地脱敏证据位于 `web/playwright-report/integration-local-2026-12-19T08-25-56-168Z/`，该目录不提交 Git。回读 `summary.json` 的 `expected=9`、`skipped=0`、`unexpected=0`、`tokenRevoked=true` 和 `cleanup=true`，并核对临时进程、目录与原始令牌产物无残留。
+
+验收定位并修复三项真实问题。构建期预渲染将 fixture 固化，现将工作区和登录页设为动态路由。登录按钮未提交表单，现显式设置 `type="submit"` 并在交换成功后清空令牌输入。中文路径未解码便传入 gRPC，现对路径段单次解码并拒绝非法分隔符、空段与点路径。九项真实用例均覆盖修复后的路径。
+
+另行执行 Web typecheck、ESLint 和 fixture 全回归。fixture 为 69 项通过、27 项 live opt-in 跳过，后者是九项真实套件在三个视口的常规跳过，真实验收已由上述独立入口全部执行。
+
+本次结论只适用于本地单用户、SQLite、单 Web 副本、基本 SSE 与上述 P0 路径。reader/outsider 权限矩阵、通知持久化与轮询、Issue 创建/状态变更、SSE 断线恢复/撤权/压力、PostgreSQL Web 集成、生产 Ingress 和真实集群安装/升级回滚均未验收。本轮未重建容器镜像，未发布或部署。准备方法与已有隔离实例配置见 [Web README](../web/README.md)。
 
 ### 单实例负载测试
 

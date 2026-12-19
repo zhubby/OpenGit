@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 演示账户或 OpenGit 个人令牌与首次访问入口。
  * [OUTPUT]: 演示工作区入口或真实会话交换表单与 og 指引链接。
- * [POS]: 登录页面，远端模式通过 BFF 建立会话。
+ * [POS]: 读取运行时数据源的动态登录页面，远端模式通过 BFF 建立会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { Brand } from "@/components/pixels";
 import { webDataMode } from "@/lib/opengit/data-source";
 
 export const metadata = { title: "OpenGit session" };
+export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   return (
