@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、访问方式、验收证据和清理边界。
+[OUTPUT]: 本工作区的默认部署入口、账号密码升级、访问方式、验收证据和清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -70,17 +70,36 @@ git clone ssh://git@macbook-pro.civet-beta.ts.net:30222/owner/repository.git
 
 本轮升级前的 PostgreSQL 自定义格式备份、应用卷归档、旧 Helm values/manifest 和旧 TLS Secret 保存在本机私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-19-53e19d5/`，权限仅当前用户可读。数据库备份已通过 `pg_restore --list`，应用归档已核对目录。该目录属于集群恢复资料，不属于待删除的本机测试数据。
 
+账号密码升级前另保存 PostgreSQL、应用卷、两份发布 values/manifest、原令牌 ID 和卷身份基线，目录为 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-19-174001-b4beab9/`。先做在线副本，再将后端缩至零副本，通过同节点只读辅助 Pod 取得停止写入后的 `stopped-upgrade.pgdump` 与 `stopped-app.tar.gz`。已核对归档目录、数据库目录和 SHA-256，辅助 Pod 已删除。本轮没有在独立实例完成整库还原演练。恢复旧格式 12 服务必须配对使用该次停写备份，不能直接对已迁移的格式 13 执行 Helm 回滚。
+
 升级保留了应用卷的 `postgres.id` 和 SSH 主机密钥。为 Tailscale gRPC/Git TLS 访问重新签发服务证书，保留原 CA 并添加 `macbook-pro.civet-beta.ts.net` SAN。证书有效期一年，轮换时应更新 Secret 并重启后端。需要恢复时先核对数据库格式兼容性与应用卷配对关系，再采用[数据库指南](database.md)和[运维指南](operations.md)中的恢复流程。不可把 Helm 回滚等同于数据恢复。
 
 ## 验收与限制
 
-本轮使用已通过 CI 的源码提交 `53e19d52575ecb25544747f8e15d615d692069aa`。后端直接采用该次 CI 的 Linux AMD64 镜像，核对镜像 revision。Web 从同一提交构建。两者均推送到集群镜像仓库并按摘要部署。
+首次切换使用已通过 CI 的源码提交 `53e19d52575ecb25544747f8e15d615d692069aa`。后端直接采用该次 CI 的 Linux AMD64 镜像，核对镜像 revision。Web 从同一提交构建。两者均推送到集群镜像仓库并按摘要部署。当前账号密码版本见下节。
 
 通过实际 Tailscale 地址运行的基础 P0 Playwright 验收共 9 项，全部通过且零跳过，覆盖登录、仓库和代码、中文路径、分支、归档、评论、幂等、退出和真实 SSE。另行验证 Web Pod 重建后保留登录和已签发 SSE 游标、UID 1001、只读根目录和 PVC 可写。后端受控重建后约 7.7 秒恢复 Web 就绪，原会话与 SSE 游标保留。这是单次恢复采样，期间允许短暂 502/503。Git HTTPS 与 SSH 均通过真实鉴权克隆，SSH 主机指纹保持不变。
 
 这些结果不代表四身份 38 项高风险故障套件已经在常驻集群重跑。全局事件代次、容量耗尽等破坏性场景保留在隔离验收环境，常驻集群仅做受控重建和临时仓库验收。详细脱敏记录位于 `web/playwright-report/cluster-default-53e19d5/`。
 
 当前后端、数据库和 Web 各一个副本，使用节点本地盘。没有跨节点存储冗余、自动异地备份或高可用承诺。访问仍依赖本机、Docker 代理与 Tailscale 在线。本轮未验证另一台 Tailnet 设备的实际访问，也未运行长时间压力测试。Context7 文档刷新因配额不可用，本轮依据项目配置、CLI 帮助和实际集群回读实施。
+
+## 账号密码版本部署
+
+2026-12-20 将源码 `b4beab9ddb69f2cbc9a03bab1af54c2ffe78af7a` 部署到同一命名空间。[本次 CI](https://github.com/zhubby/OpenGit/actions/runs/50518616086) 的 Web、Linux AMD64 和 ARM64 均成功。后端采用其中通过数据库回归、离线包和容器冒烟的 AMD64 镜像，Web 从该提交的干净 Git 归档构建。运行中 Pod 的 `imageID` 与下列摘要一致。
+
+| 组件 | 仓库与固定摘要 |
+|---|---|
+| OpenGit | `10.169.1.237:32345/opengit/opengit@sha256:552cb050e48d17d76112e629c1e193acf00a596ad715ea71cfbc917c49ac8c34` |
+| Web | `10.169.1.237:32345/opengit/opengit-web@sha256:944118696fed1f34561a2432d0cbbfc80c01a15ddbdd21a844d788f08f6cf094` |
+
+后端 Helm revision 为 4，Web 为 3。数据库格式从 12 自动迁移至 13，新增 `opengit` 初始管理员。原 `admin` 及其两枚令牌保持，应用卷 `postgres.id` 和 SSH 主机密钥摘要不变。原有三个 PVC、数据库 Pod、NodePort、Secret 和本机入口均保留，升级前签发的 Web 会话在两个服务更新后仍可访问私有 API。镜像仍标为 `1.7.0-dev`，Chart 的 appVersion 是历史默认值，核对实际版本须使用镜像 revision、imageID 和数据库格式。
+
+通过实际 Tailscale HTTPS 地址完成七组认证检查，覆盖 `opengit/opengit` 浏览器登录及 admin 权限、Secure/HttpOnly Cookie、320 像素注册、普通角色、退出及大小写归一化重登、改密撤销另一会话、重复注册、CSRF 和旧 Token 兼容。基础 P0 Playwright 九项再次全部通过，零跳过、零失败、零 flaky，用时约 15 秒，包含真实代码、中文路径、分支、归档字节、评论幂等和 SSE。探针与发布完成后均健康，三个常驻 Pod 零重启。
+
+初始密码按用户要求保留为 `opengit`，没有强制首次换密，请使用 `/account/security` 立即更换。验收普通账号 `accept-5cccebc0-0ec` 已禁用且所有令牌已撤销，当前没有删除用户的产品接口，其禁用记录和密码摘要保留。临时仓库 `admin/auth-delivery-20261219175059` 已软删除，遵守七天回收期。只撤销本次验收签发的令牌，原令牌 ID 完整保留。脱敏结果分别位于 `web/playwright-report/cluster-auth-b4beab9/summary.json` 与 `web/playwright-report/cluster-p0-b4beab9/summary.json`，不提交测试产物。
+
+本次没有在常驻集群重跑全局 epoch、容量故障和长时压力，也没有重新验证另一台 Tailnet 设备。Context7 本轮仍返回月度配额耗尽，部署依项目已有命令和实际回读核对。
 
 ## 本机清理结果
 

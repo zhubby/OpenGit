@@ -7,6 +7,15 @@
 
 # OpenGit 验收记录
 
+## 账号密码集群交付
+
+2026-12-20 提交并推送 `b4beab9ddb69f2cbc9a03bab1af54c2ffe78af7a`，其 [CI](https://github.com/zhubby/OpenGit/actions/runs/50518616086) 的 Web、Linux AMD64 和 ARM64 全部通过。默认集群 `codehub-release/opengit` 已更新同一提交的后端和 Web 固定摘要，格式 12 → 13。先做停写一致性备份，保留原 PostgreSQL、三个 PVC、Secret、两枚原管理员令牌、SSH 主机密钥、卷身份与升级前 Web 会话。详细镜像与恢复边界见[集群指南](cluster.md)。
+
+- 真实 Tailscale 入口的七组认证验收全部通过，覆盖默认管理员、普通注册、320 像素布局、退出重登、双会话改密撤权、CSRF 和旧 Token，证据为 `web/playwright-report/cluster-auth-b4beab9/summary.json`。
+- 基础 P0 九项全部通过，零 skipped、unexpected 和 flaky，用时 14.95 秒，证据为 `web/playwright-report/cluster-p0-b4beab9/summary.json`。未在常驻集群运行高风险全局故障或长时压力。
+- 验收账号已禁用、全部测试令牌撤销、临时仓库软删除并保留七天，原 Token ID 不变。默认管理员密码按要求保持 `opengit`，未强制换密。没有删除用户的产品接口，临时账号的禁用记录和密码摘要仍存在。
+- 修复离线包遗漏的认证和集群文档，校验全部文件摘要与 120 个相对链接，零缺失。该次本地链接检查借用 macOS release 二进制，不计作 Linux 验收，两个 Linux 原生包以本次 CI 为准。
+
 ## 账号密码与初始管理员验证
 
 2026-12-20 在 macOS ARM64 验证格式 13 的账号密码实现。后端使用 ring PBKDF2-HMAC-SHA256、独立随机盐和 600000 次迭代，功能与边界见[认证说明](auth.md)。本轮未修改常驻集群、管理员 Token 或原数据，也未提交或推送。
