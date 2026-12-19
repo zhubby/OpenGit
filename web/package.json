@@ -10,7 +10,7 @@
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
-    "test:integration": "playwright test tests/integration.spec.ts --project=desktop --workers=1",
+    "test:integration": "playwright test tests/integration.spec.ts tests/permissions-live.spec.ts tests/notifications-live.spec.ts tests/sse-recovery-live.spec.ts --project=desktop --workers=1",
     "test:integration:local": "node scripts/test-integration.mjs"
   },
   "dependencies": {

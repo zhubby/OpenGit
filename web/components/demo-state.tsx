@@ -1,18 +1,23 @@
 /**
- * [INPUT]: 演示通知、仓库路径和单条操作。
- * [OUTPUT]: 仅当前页面生命周期内共享的已读、收藏和关注状态。
- * [POS]: 原型交互层，刷新后恢复初始数据。
+ * [INPUT]: 初始通知、数据源模式和跨页面的单条操作。
+ * [OUTPUT]: 演示本地状态或真实通知轮询、持久化已读与共享未读摘要。
+ * [POS]: 工作区状态层，真实模式不把通知写入浏览器持久存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { notifications as fixtureNotifications, type Notification } from "@/lib/fixtures";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { notifications as fixtureNotifications } from "@/lib/fixtures";
+import { notificationCursor, notificationFromRemote, type RemoteNotice, type WorkspaceNotification } from "@/lib/notifications";
 
 type DemoState = {
-  notifications: Notification[];
+  remote: boolean;
+  notifications: WorkspaceNotification[];
   unread: string[];
-  markRead: (id: string) => void;
+  revision: number;
+  markRead: (id: string) => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  removeNotification: (id: string) => void;
   starred: string[];
   toggleStar: (repo: string) => void;
   watched: string[];
@@ -29,14 +34,73 @@ function useRepoPreference() {
   return [items, toggle] as const;
 }
 
-export function DemoProvider({ children, initialNotifications = fixtureNotifications }: { children: ReactNode; initialNotifications?: Notification[] }) {
-  const [unread, setUnread] = useState(() => initialNotifications.filter(n => n.unread).map(n => n.id));
+export async function notificationPage(after = "0", unread = false, signal?: AbortSignal): Promise<{ items: WorkspaceNotification[]; nextAfter?: string }> {
+  const response = await fetch(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: String(unread) })}`, { cache: "no-store", signal });
+  if (response.status === 401) { window.location.assign("/login"); throw new Error("Your session has ended."); }
+  if (!response.ok) throw new Error("Notifications could not be refreshed.");
+  const result = await response.json() as { data: { notifications: RemoteNotice[] }; meta?: { nextAfter?: string } };
+  return { items: result.data.notifications.map(notificationFromRemote), nextAfter: result.meta?.nextAfter };
+}
+
+export function DemoProvider({ children, initialNotifications = fixtureNotifications, remote = false }: { children: ReactNode; initialNotifications?: WorkspaceNotification[]; remote?: boolean }) {
+  const [notifications, setNotifications] = useState(initialNotifications);
+  const [revision, setRevision] = useState(0);
+  const sequence = useRef(0);
+  const mounted = useRef(true);
   const [starred, toggleStar] = useRepoPreference();
   const [watched, toggleWatch] = useRepoPreference();
-  function markRead(id: string) {
-    setUnread(ids => ids.filter(item => item !== id));
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; sequence.current += 1; };
+  }, []);
+  const refreshNotifications = useCallback(async () => {
+    if (!remote) return;
+    const ticket = ++sequence.current;
+    const items: WorkspaceNotification[] = [];
+    let after = "0";
+    while (mounted.current && ticket === sequence.current) {
+      const page = await notificationPage(after, true);
+      if (!mounted.current || ticket !== sequence.current) return;
+      items.push(...page.items);
+      const next = notificationCursor(page.items, after, page.nextAfter);
+      if (next === null) break;
+      after = next;
+    }
+    if (mounted.current && ticket === sequence.current) setNotifications(items);
+  }, [remote]);
+
+  useEffect(() => {
+    if (!remote) return;
+    let disposed = false;
+    const refresh = () => { if (!disposed && document.visibilityState === "visible") void refreshNotifications().catch(() => {}); };
+    const timer = setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { disposed = true; sequence.current += 1; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [remote, refreshNotifications]);
+
+  async function markRead(id: string) {
+    if (remote) {
+      const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
+      const proof = await csrf.json() as { data?: { token?: string } };
+      if (!csrf.ok || !proof.data?.token) throw new Error("Unable to start a secure request.");
+      const response = await fetch("/api/notifications/read", {
+        method: "POST", headers: { "content-type": "application/json", "x-csrf-token": proof.data.token }, body: JSON.stringify({ id }),
+      });
+      if (!response.ok) throw new Error("Notification could not be marked as read.");
+    }
+    if (!mounted.current) return;
+    sequence.current += 1;
+    setNotifications(items => remote ? items.filter(item => item.id !== id) : items.map(item => item.id === id ? { ...item, unread: false } : item));
+    setRevision(value => value + 1);
+    if (remote) void refreshNotifications().catch(() => {});
   }
-  return <DemoContext.Provider value={{ notifications: initialNotifications, unread, markRead, starred, toggleStar, watched, toggleWatch }}>
+  function removeNotification(id: string) {
+    sequence.current += 1;
+    setNotifications(items => items.filter(item => item.id !== id));
+    setRevision(value => value + 1);
+  }
+  const unread = notifications.filter(item => item.unread).map(item => item.id);
+  return <DemoContext.Provider value={{ remote, notifications, unread, revision, markRead, refreshNotifications, removeNotification, starred, toggleStar, watched, toggleWatch }}>
     {children}
   </DemoContext.Provider>;
 }

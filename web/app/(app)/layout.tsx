@@ -18,5 +18,5 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const session = remote ? await currentSession() : null;
   if (remote && !session) redirect("/login");
   const notifications = await readNotifications();
-  return <DemoProvider initialNotifications={notifications}><TerminalFrame releases={releaseLinks} account={remote && session ? { login: session.login, display: session.display, demo: false } : { login: "alice", display: "Demo account", demo: true }}>{children}</TerminalFrame></DemoProvider>;
+  return <DemoProvider key={session?.login ?? "demo"} remote={remote} initialNotifications={notifications}><TerminalFrame releases={releaseLinks} account={remote && session ? { login: session.login, display: session.display, demo: false } : { login: "alice", display: "Demo account", demo: true }}>{children}</TerminalFrame></DemoProvider>;
 }

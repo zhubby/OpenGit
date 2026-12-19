@@ -1,24 +1,92 @@
 /**
- * [INPUT]: 演示通知列表和跨页共享的未读 ID。
- * [OUTPUT]: 首页未读摘要、收件箱切换、单条已读和来源跳转。
- * [POS]: 工作区与通知页面共用，未调用服务端写操作。
+ * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
+ * [OUTPUT]: 真实通知轮询、单条已读、仓库解析跳转，演示模式保留本地操作。
+ * [POS]: 工作区与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { PixelIcon } from "./pixel-icons";
 import { ArrowRight, Check, CheckCheck } from "lucide-react";
-import { notifications as fixtureNotifications, type Notification } from "@/lib/fixtures";
-import { useDemo } from "./demo-state";
+import { notifications as fixtureNotifications } from "@/lib/fixtures";
+import type { WorkspaceNotification } from "@/lib/notifications";
+import { notificationPage, useDemo } from "./demo-state";
 import { Button } from "./ui/button";
 
-export function NotificationList({ compact = false, items = fixtureNotifications }: { compact?: boolean; items?: Notification[] }) {
-  const { notifications, unread, markRead } = useDemo();
-  const sourceItems = items === fixtureNotifications ? notifications : items;
+export function NotificationList({ compact = false, items = fixtureNotifications }: { compact?: boolean; items?: WorkspaceNotification[] }) {
+  const router = useRouter();
+  const { remote, notifications, unread, revision, markRead, refreshNotifications, removeNotification } = useDemo();
   const [onlyUnread, setOnlyUnread] = useState(compact);
-  const visibleItems = sourceItems.filter(item => !onlyUnread || unread.includes(item.id));
+  const [after, setAfter] = useState("0");
+  const [previous, setPrevious] = useState<string[]>([]);
+  const [page, setPage] = useState<{ items: WorkspaceNotification[]; nextAfter?: string }>({ items: [] });
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const sequence = useRef(0);
+
+  useEffect(() => {
+    if (!remote || compact) return;
+    let controller: AbortController | undefined;
+    let disposed = false;
+    async function refresh() {
+      if (disposed || document.visibilityState !== "visible") return;
+      controller?.abort();
+      controller = new AbortController();
+      const ticket = ++sequence.current;
+      try {
+        const result = await notificationPage(after, onlyUnread, controller.signal);
+        if (!disposed && ticket === sequence.current) { setPage(result); setError(""); }
+      } catch (cause) {
+        if (!disposed && ticket === sequence.current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Notifications could not be refreshed.");
+      }
+    }
+    setPage({ items: [] });
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30_000);
+    const visible = () => void refresh();
+    document.addEventListener("visibilitychange", visible);
+    return () => { disposed = true; sequence.current += 1; controller?.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
+  }, [remote, compact, after, onlyUnread, revision]);
+
+  const sourceItems = remote && !compact ? page.items : items === fixtureNotifications ? notifications : items;
+  const visibleItems = sourceItems.filter(item => !onlyUnread || (remote ? item.unread : unread.includes(item.id)));
+
+  async function read(item: WorkspaceNotification) {
+    setError("");
+    try { await markRead(item.id); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Notification could not be marked as read."); }
+  }
+
+  async function open(event: MouseEvent<HTMLAnchorElement>, item: WorkspaceNotification) {
+    if (!remote) { void markRead(item.id); return; }
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const lookup = await fetch(`/api/repository-lookup/${encodeURIComponent(item.repositoryId ?? "")}`, { cache: "no-store" });
+      if ([403, 404].includes(lookup.status)) {
+        removeNotification(item.id);
+        setPage(current => ({ ...current, items: current.items.filter(candidate => candidate.id !== item.id) }));
+        await refreshNotifications();
+        return;
+      }
+      if (!lookup.ok) throw new Error("Notification source is unavailable.");
+      const source = await lookup.json() as { data: { owner: string; name: string } };
+      const repository = `/repos/${encodeURIComponent(source.data.owner)}/${encodeURIComponent(source.data.name)}`;
+      let destination = repository;
+      if (item.number && item.number !== "0") {
+        const issue = await fetch(`/api${repository}/issues/${encodeURIComponent(item.number)}`, { cache: "no-store" });
+        if (issue.ok) destination = `${repository}/issues/${encodeURIComponent(item.number)}`;
+      }
+      await markRead(item.id);
+      router.push(destination);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Notification source is unavailable."); }
+    finally { setPending(false); }
+  }
 
   return <section className="panel" aria-label={compact ? "Unread notifications" : "Inbox"}>
     <div className="panel-heading">
@@ -31,25 +99,30 @@ export function NotificationList({ compact = false, items = fixtureNotifications
           {["All", "Unread"].map(label => <Button key={label} size="sm"
             aria-pressed={onlyUnread === (label === "Unread")}
             variant={onlyUnread === (label === "Unread") ? "default" : "ghost"}
-            onClick={() => setOnlyUnread(label === "Unread")}>{label}</Button>)}
+            onClick={() => { setOnlyUnread(label === "Unread"); setAfter("0"); setPrevious([]); }}>{label}</Button>)}
         </div>}
     </div>
+    {error && <p role="alert" className="p-4 text-sm text-destructive">{error}</p>}
     {!visibleItems.length && <p role="status" className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><CheckCheck size={16} aria-hidden />All caught up.</p>}
     {visibleItems.map(item => {
-      const isUnread = unread.includes(item.id);
-      return <div key={item.id} className="flex items-center gap-2 border-b border-border px-4 last:border-b-0 hover:bg-muted sm:px-5">
-        <Link href={item.href} onClick={() => markRead(item.id)} className="flex min-w-0 flex-1 gap-3 py-4 text-[13px] leading-5 hover:text-primary">
+      const isUnread = remote ? item.unread : unread.includes(item.id);
+      return <div key={item.id} data-notification-id={item.id} className="flex items-center gap-2 border-b border-border px-4 last:border-b-0 hover:bg-muted sm:px-5">
+        <Link href={item.href} onClick={event => void open(event, item)} aria-disabled={pending || undefined} className="flex min-w-0 flex-1 gap-3 py-4 text-[13px] leading-5 hover:text-primary">
           <span className={isUnread ? "mt-1.5 size-2 shrink-0 bg-[var(--amber)]" : "mt-1.5 size-2 shrink-0 border border-border"} aria-hidden />
           <span><span className={!isUnread ? "text-muted-foreground" : ""}>{item.text}</span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {item.href.split("/").slice(2, 4).join("/")} · {item.time}
+              {item.repositoryId ? "Repository event" : item.href.split("/").slice(2, 4).join("/")} · {item.time}
               {!compact && (isUnread ? " · Unread" : " · Read")}
             </span>
           </span>
         </Link>
         {isUnread && <Button size="icon" variant="ghost" title="Mark as read"
-          aria-label={"Mark as read: " + item.text} onClick={() => markRead(item.id)}><Check aria-hidden /></Button>}
+          aria-label={"Mark as read: " + item.text} onClick={() => void read(item)}><Check aria-hidden /></Button>}
       </div>;
     })}
+    {remote && !compact && <nav aria-label="Notification pages" className="flex justify-between gap-3 p-4">
+      <Button variant="ghost" disabled={!previous.length} onClick={() => { setAfter(previous[previous.length - 1]); setPrevious(values => values.slice(0, -1)); }}>Previous notifications</Button>
+      <Button variant="ghost" disabled={page.items.length < 50 || !page.nextAfter} onClick={() => { if (page.nextAfter) { setPrevious(values => [...values, after]); setAfter(page.nextAfter); } }}>Next notifications</Button>
+    </nav>}
   </section>;
 }

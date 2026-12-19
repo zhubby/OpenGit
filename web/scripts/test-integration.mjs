@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、OpenSSL 和 Playwright Chromium。
- * [OUTPUT]: 隔离 TLS OpenGit 的真实 P0 测试、脱敏报告与自动清理结果，清理失败返回非零。
+ * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
+ * [OUTPUT]: 权限、通知与 SSE 故障恢复的真实测试、脱敏报告与清理结果，失败返回非零。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -14,6 +14,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { integrationControl } from "./integration-control.mjs";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.dirname(web);
@@ -28,13 +29,17 @@ const env = { ...knownEnvironment, OPENGIT_CONFIG_DIR: path.join(temporary, "cli
 const report = { startedAt: new Date().toISOString(), status: "running", repository: "alice/web-p0", tls: true, secureCookies: true, cleanup: false };
 let proxy;
 let ownerEnv;
-let minted;
+const mintedTokens = [];
+const userEnvironments = new Map();
+const tokenFiles = {};
+let control;
+const proxyStreams = new Set();
 let interrupted = false;
 
 function redact(value) {
   let text = String(value);
   for (const secret of secrets) if (secret) text = text.replaceAll(secret, "[REDACTED]");
-  return text.replaceAll(temporary, "[temporary]");
+  return text.replaceAll(/og_[0-9a-f]{64}/g, "[REDACTED]").replaceAll(temporary, "[temporary]");
 }
 
 function cleanupFailure(error) {
@@ -124,11 +129,12 @@ try {
   await command("sh", [path.join(root, "deploy", "init-local.sh"), tls], { log: "tls-setup.log" });
   const bootstrap = (await readFile(path.join(tls, "bootstrap"), "utf8")).trim();
   secrets.add(bootstrap);
-  const server = daemon(binary("opengit"), [], {
+  const serverEnvironment = {
     ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
-    OPENGIT_LISTEN: "127.0.0.1:0", OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
+    OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
-  });
+  };
+  let server = daemon(binary("opengit"), [], serverEnvironment);
   logs.push(["opengit.log", server]);
   await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "OpenGit");
   const host = /^opengit (127\.0\.0\.1:\d+)/m.exec(server.output())[1];
@@ -137,9 +143,28 @@ try {
   const ownerSession = JSON.parse(await readFile(path.join(temporary, "cli", "session.json"), "utf8"));
   secrets.add(ownerSession.token);
   const tokenFile = path.join(temporary, "web.token");
-  minted = await jsonOg(["auth", "token", "create", "web-p0-acceptance", "--role", "5", "--ttl", "3600", "--output", tokenFile]);
-  const token = (await readFile(tokenFile, "utf8")).trim();
-  secrets.add(token);
+  const minted = await jsonOg(["auth", "token", "create", "web-p0-acceptance", "--role", "5", "--ttl", "3600", "--output", tokenFile]);
+  mintedTokens.push({ id: minted.id, env: ownerEnv });
+  tokenFiles.alice = tokenFile;
+  userEnvironments.set("alice", ownerEnv);
+  secrets.add((await readFile(tokenFile, "utf8")).trim());
+
+  for (const login of ["reader", "writer", "outsider"]) {
+    const invitationFile = path.join(temporary, `${login}.invite`);
+    await og(["auth", "invite", login, "--output", invitationFile]);
+    const invitation = (await readFile(invitationFile, "utf8")).trim();
+    secrets.add(invitation);
+    const userEnv = { ...ownerEnv, OPENGIT_CONFIG_DIR: path.join(temporary, `cli-${login}`) };
+    await og(["auth", "accept-invite", login], { env: userEnv, input: invitation });
+    const credential = JSON.parse(await readFile(path.join(userEnv.OPENGIT_CONFIG_DIR, "session.json"), "utf8"));
+    secrets.add(credential.token);
+    userEnvironments.set(login, userEnv);
+    const output = path.join(temporary, `${login}.token`);
+    const issued = await jsonOg(["auth", "token", "create", "web-extended-acceptance", "--role", "5", "--ttl", "3600", "--output", output], { env: userEnv });
+    secrets.add((await readFile(output, "utf8")).trim());
+    mintedTokens.push({ id: issued.id, env: userEnv });
+    tokenFiles[login] = output;
+  }
 
   await og(["repo", "create", "web-p0", "--description", "Disposable real Web acceptance repository"]);
   const fixtures = {
@@ -161,13 +186,29 @@ try {
   const feature = await jsonOg(["commit", "create", "-R", report.repository, "--branch", "feature/web-p0", "--expected", main.oid, "--message", "Prepare alternate branch", "--put", `src/example.txt=${featureFile}`]);
   const issue = await jsonOg(["issue", "create", "-R", report.repository, "--title", "Live P0 acceptance", "--body", "Real OpenGit Issue fixture for browser acceptance."]);
   report.fixtures = { mainOid: main.oid, featureOid: feature.oid, issue: String(issue.number), paths: Object.keys(fixtures) };
+  const secondRepository = "alice/web-other";
+  await og(["repo", "create", "web-other", "--description", "Unaffected permission control repository"]);
+  await og(["commit", "create", "-R", secondRepository, "--branch", "main", "--expected", "", "--message", "Prepare second repository", ...mappings]);
+  await og(["issue", "create", "-R", secondRepository, "--title", "Other repository issue", "--body", "Independent permission boundary."]);
+  await og(["repo", "grant", "reader", "-R", report.repository, "--role", "read"]);
+  await og(["repo", "grant", "writer", "-R", report.repository, "--role", "write"]);
+  await og(["repo", "grant", "reader", "-R", secondRepository, "--role", "read"]);
+  await og(["api", "SetPreference", "--input", "-"], { env: userEnvironments.get("reader"), input: JSON.stringify({ repo: report.repository, watch: true }) });
+  for (let index = 1; index <= 55; index++) await og(["issue", "comment", "1", "-R", report.repository, "--body", `Notification fixture ${index}`], { env: userEnvironments.get("writer") });
+  report.fixtures = { ...report.fixtures, secondRepository, identities: ["alice", "reader", "writer", "outsider"], notificationCount: 55 };
+
 
   const backendPort = await port();
   const key = randomBytes(32).toString("base64");
   secrets.add(key);
   proxy = https.createServer({ cert: await readFile(path.join(tls, "tls.crt")), key: await readFile(path.join(tls, "tls.key")) }, (request, response) => {
+    const stream = request.url?.includes("/events?") || request.url?.endsWith("/events");
+    if (stream) { proxyStreams.add(response); response.on("close", () => proxyStreams.delete(response)); }
     const upstream = http.request({ hostname: "127.0.0.1", port: backendPort, path: request.url, method: request.method, headers: { ...request.headers, "x-forwarded-proto": "https" } }, incoming => {
       response.writeHead(incoming.statusCode ?? 502, incoming.headers);
+      incoming.on("aborted", () => response.destroy());
+      incoming.on("error", () => response.destroy());
+      incoming.on("close", () => { if (!incoming.complete) response.destroy(); });
       incoming.pipe(response);
     });
     upstream.on("error", () => { if (!response.headersSent) response.writeHead(502); response.end(); });
@@ -184,15 +225,46 @@ try {
     WEB_SESSION_KEY: key, WEB_SESSION_DB: path.join(temporary, "session.sqlite"), WEB_ORIGIN: origin,
     OPENGIT_WEB_API_ORIGIN: `http://127.0.0.1:${backendPort}`,
   };
-  const next = daemon(process.execPath, [path.join(web, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", String(backendPort)], webEnv);
+  const nextArguments = [path.join(web, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", String(backendPort)];
+  let next = daemon(process.execPath, nextArguments, webEnv);
   logs.push(["web.log", next]);
   await ready(async () => (await fetch(`http://127.0.0.1:${backendPort}/api/health`)).status === 200, next, "Web BFF");
+  async function stopDaemon(instance) {
+    stop(instance.child);
+    await new Promise(resolve => {
+      if (instance.child.exitCode !== null || instance.child.signalCode !== null) return resolve();
+      const timer = setTimeout(() => { stop(instance.child, "SIGKILL"); }, 3_000);
+      instance.child.once("close", () => { clearTimeout(timer); processes.delete(instance.child); resolve(); });
+    });
+  }
+  let webRestarts = 0;
+  let upstreamRestarts = 0;
+  control = await integrationControl({
+    og, userEnvironments, repository: report.repository, secondRepository, sessionDatabase: webEnv.WEB_SESSION_DB,
+    restartWeb: async () => {
+      await stopDaemon(next);
+      next = daemon(process.execPath, nextArguments, webEnv);
+      logs.push([`web-restart-${++webRestarts}.log`, next]);
+      await ready(async () => (await fetch(`http://127.0.0.1:${backendPort}/api/health`)).status === 200, next, "Restarted Web BFF");
+    },
+    restartOpenGit: async () => {
+      await stopDaemon(server);
+      server = daemon(binary("opengit"), [], serverEnvironment);
+      logs.push([`opengit-restart-${++upstreamRestarts}.log`, server]);
+      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit");
+    },
+    disconnectStreams: () => { const count = proxyStreams.size; for (const response of proxyStreams) response.destroy(); return count; },
+  });
+  secrets.add(control.url);
   console.log("Running live API and browser acceptance against the disposable repository.");
   const result = await command("npm", ["run", "test:integration", "--", "--reporter=list,json", "--output", path.join(temporary, "test-results")], {
-    cwd: web, timeout: 300_000, allowFailure: true, log: "playwright.log",
+    cwd: web, timeout: 600_000, allowFailure: true, log: "playwright.log",
     env: {
       ...webEnv, NODE_EXTRA_CA_CERTS: path.join(tls, "ca.crt"), OPENGIT_TEST_URL: origin,
-      OPENGIT_TEST_TOKEN: token, OPENGIT_TEST_REPO: report.repository,
+      OPENGIT_TEST_TOKEN_FILE: tokenFile, OPENGIT_TEST_REPO: report.repository,
+      OPENGIT_TEST_READER_TOKEN_FILE: tokenFiles.reader, OPENGIT_TEST_WRITER_TOKEN_FILE: tokenFiles.writer,
+      OPENGIT_TEST_OUTSIDER_TOKEN_FILE: tokenFiles.outsider, OPENGIT_TEST_SECOND_REPO: secondRepository,
+      OPENGIT_TEST_REQUIRE_EXTENDED: "1", OPENGIT_TEST_CONTROL_URL: control.url,
       OPENGIT_TEST_ALLOW_WRITES: "1", OPENGIT_TEST_REQUIRE_LIVE: "1", OPENGIT_TEST_HTTPS: "true",
       OPENGIT_TEST_ALTERNATE_REF: "feature/web-p0",
       PLAYWRIGHT_JSON_OUTPUT_FILE: path.join(temporary, "playwright.json"),
@@ -209,7 +281,10 @@ try {
   const results = JSON.parse(await readFile(path.join(temporary, "playwright.json"), "utf8"));
   await writeFile(path.join(reportDirectory, "playwright.json"), redact(JSON.stringify(results, null, 2)));
   report.tests = results.stats;
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== 9) throw new Error("All nine live integration tests must pass with zero skipped, unexpected or flaky tests.");
+  const count = suite => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((sum, child) => sum + count(child), 0);
+  report.expectedTests = count(results);
+  report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || report.suites.length !== 4 || report.suites.some(suite => suite.tests === 0) || report.expectedTests < 34) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
 } catch (error) {
   report.status = "failed";
@@ -218,10 +293,13 @@ try {
   process.exitCode = 1;
 } finally {
   try {
-    if (ownerEnv && minted?.id) {
-      try { await og(["auth", "token", "revoke", minted.id, "--yes"], { cleanup: true }); report.tokenRevoked = true; }
-      catch (error) { report.tokenRevoked = false; cleanupFailure(error); }
+    try { await control?.close(); } catch (error) { cleanupFailure(error); }
+    report.tokensRevoked = 0;
+    for (const minted of mintedTokens) {
+      try { await og(["auth", "token", "revoke", minted.id, "--yes"], { env: minted.env, cleanup: true }); report.tokensRevoked++; }
+      catch (error) { cleanupFailure(error); }
     }
+    report.tokenRevoked = report.tokensRevoked === mintedTokens.length;
     for (const child of processes) stop(child);
     await Promise.all([...processes].map(child => new Promise(resolve => {
       if (child.exitCode !== null || child.signalCode !== null) return resolve();

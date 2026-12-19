@@ -1,14 +1,15 @@
 /**
- * [INPUT]: Web data-source environment variables, current session Cookie and BFF JSON responses.
- * [OUTPUT]: A server-side boundary that switches between fixtures and same-origin BFF data.
- * [POS]: Server Components and the real OpenGit P0 page integration seam.
+ * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和通知分页元数据。
+ * [OUTPUT]: 演示样例或真实资源，未读摘要追完安全分页后再交给页面。
+ * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { cookies } from "next/headers";
-import { repos as fixtureRepos, type Event, type Issue, type Repo, type Notification } from "@/lib/fixtures";
+import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
+import { notificationCursor, notificationFromRemote, type RemoteNotice, type WorkspaceNotification } from "@/lib/notifications";
 
 export type WebDataMode = "fixtures" | "remote";
 export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; archived?: boolean; internal?: boolean; topics?: string[] };
@@ -92,10 +93,19 @@ export async function readIssues(repo: string): Promise<Issue[]> {
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
 }
-export async function readNotifications(): Promise<Notification[]> {
+export async function readNotifications(): Promise<WorkspaceNotification[]> {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).notifications;
-  const page = await bffJson<{ notifications: Array<{ event: { id: string; repo: string; number: string; actor: string; action: string; created: string }; read: boolean }> }>("/api/notifications?limit=50");
-  return page.notifications.map(({ event, read }) => ({ id: event.id, text: `${event.actor} ${event.action}`, time: new Date(Number(event.created) * 1000).toISOString(), unread: !read, href: `/repository-lookup/${encodeURIComponent(event.repo)}` }));
+  const notifications: WorkspaceNotification[] = [];
+  let after = "0";
+  while (true) {
+    const response = await bffJson<{ notifications: RemoteNotice[] }>(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: "true" })}`);
+    const items = response.notifications.map(notificationFromRemote);
+    notifications.push(...items);
+    // BFF 的后续游标等于最后返回的通知 ID，严格检查顺序再续读。
+    const next = notificationCursor(items, after, items.at(-1)?.id);
+    if (next === null) return notifications;
+    after = next;
+  }
 }
 export async function readEvents(repo?: string): Promise<Event[]> {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).events.filter((event) => !repo || event.repo === repo);

@@ -12,9 +12,9 @@
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [deploy.md](deploy.md) 说明 Docker Compose 和 Helm 的密钥、持久卷和验证流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
-- [validation.md](validation.md) 记录本地部署、真实 Web 集成和应用的验证环境、结果和未覆盖条件。
+- [validation.md](validation.md) 记录本地部署、真实 Web 基础与扩展验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
-- [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订和验收条件。
+- [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景。
 - [database.md](database.md) 说明两种存储模式、升级链、备份和切换。
 - [discovery.md](discovery.md) 说明跨仓搜索、保存查询、版本比较、发布说明与来源证明。

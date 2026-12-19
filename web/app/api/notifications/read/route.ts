@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Authenticated notification id and CSRF proof.
- * [OUTPUT]: Empty response after marking one notification as read.
- * [POS]: Explicit notification mutation boundary.
+ * [INPUT]: 真实会话、正数十进制通知 ID 和 CSRF 证明。
+ * [OUTPUT]: 单条通知持久化已读后的空响应，拒绝等于零的任意写法。
+ * [POS]: 通知写入边界，禁止触发上游全部已读语义。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -29,8 +29,9 @@ export async function POST(request: Request) {
   if (keys.length !== 1 || keys[0] !== "id") {
     return jsonFailure(request, 400, "BAD_REQUEST", "Only a notification id is accepted.");
   }
-  const id = positiveInt((body as { id?: unknown }).id as string | null);
-  if (!id) return jsonFailure(request, 400, "BAD_REQUEST", "A positive notification id is required.");
+  const rawId = (body as { id?: unknown }).id;
+  const id = typeof rawId === "string" ? positiveInt(rawId) : null;
+  if (!id || BigInt(id) <= BigInt(0)) return jsonFailure(request, 400, "BAD_REQUEST", "A positive notification id is required.");
 
   try {
     await requestClient(request).markRead(

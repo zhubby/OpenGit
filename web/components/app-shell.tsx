@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 仓库、活动记录和本地收藏状态。
- * [OUTPUT]: 可导航的仓库列表和活动时间线，单仓可手动回放示例事件。
- * [POS]: 工作区及仓库总览的通用内容，不建立网络订阅。
+ * [INPUT]: 仓库、历史或实时共享活动、本地收藏状态。
+ * [OUTPUT]: 可导航仓库列表和实时活动，fixture单仓保留手动示例回放。
+ * [POS]: 工作区及仓库总览通用内容，复用布局的唯一订阅。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -13,9 +13,12 @@ import { ArrowUpRight, GitBranch, LockKeyhole, Play, Square, Star, Users } from 
 import { events as fixtureEvents, type Event, type Repo } from "@/lib/fixtures";
 import { Avatar } from "./pixels";
 import { useDemo } from "./demo-state";
+import { useRepositoryEvents } from "./repository-events";
 
 export function ActivityStream({ repo, items = fixtureEvents, history = false }: { repo?: string; items?: Event[]; history?: boolean }) {
-  const visibleEvents = items.filter(event => !repo || event.repo === repo);
+  const live = useRepositoryEvents();
+  const liveEvents: Event[] | undefined = live && live.repo === repo ? live.events.map(event => ({ ...event, repo: live.repo, number: event.number === "0" ? undefined : event.number, created: new Date(Number(event.created) * 1000).toISOString() })) : undefined;
+  const visibleEvents = (liveEvents ?? items).filter(event => !repo || event.repo === repo);
   const [pending, setPending] = useState<number | null>(null);
   const replaying = pending !== null;
   useEffect(() => {
@@ -29,7 +32,7 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
       <h2 className="section-label"><PixelIcon name="feed" />Activity</h2>
       <div className="flex items-center gap-3">
         <span role="status" className="text-[11px] text-muted-foreground">
-          {history ? "HISTORY · OpenGit" : repo ? "SSE · DEMO" : "POLL 30s · DEMO"}
+          {history ? `HISTORY · OpenGit${live ? ` · ${live.status}` : ""}` : repo ? "SSE · DEMO" : "POLL 30s · DEMO"}
           {replaying && ` ${visibleEvents.length - pending}/${visibleEvents.length}`}
         </span>
         {repo && !history && visibleEvents.length > 1 && (
@@ -44,7 +47,7 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
     <ol className="flex flex-col px-4 sm:px-5">
       {/* 保留待播放行的高度，窄屏滚到底部时回放不会改变页面高度。 */}
       {visibleEvents.map((event, index) => (
-        <li key={event.id} className={`border-b border-border last:border-b-0 ${
+        <li key={event.id} data-event-id={event.id} className={`border-b border-border last:border-b-0 ${
           index < (pending ?? 0) ? "invisible order-last" : index === pending ? "event-arrival" : ""
         }`}>
           <Link href={"/repos/" + event.repo + (event.number ? "/issues/" + event.number : "/tree" + (event.branch ? "?ref=" + encodeURIComponent(event.branch) : ""))}

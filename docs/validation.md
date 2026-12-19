@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 实例进程、Git 和 og 命令、真实 Web API/浏览器验收、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 实例进程、Git 和 og 命令、真实 Web API/浏览器验收、多用户授权与通知/SSE 故障恢复、协作历史、在线备份、单仓恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,7 +17,7 @@ macOS ARM64 上常规进程测试 85 项、单元测试 15 项和 PostgreSQL 17 
 - Linux ARM64 本地容器验证无 Git 的非特权启动、SIGTERM、停服核验和 Compose 双库激活、备份、重建与 TLS。PostgreSQL 16 镜像使用 AMD64 模拟。通过 actionlint、Compose 配置、Helm 严格检查和模板渲染，未连接真实集群。
 - promtool 校验文本，实际 OpenTelemetry Collector 连续两次接收 OTLP 指标。restic 0.20.0 本地目录与回环 S3 恢复均通过，核对错误口令、实例隔离、保留预演、模拟部分上传、全库读取和重启后查询。rclone 尝试移除非空前缀时记录了目录非空提示，归档列表与完整性校验均符合预期。未接入外部 S3 或生产采集系统。
 
-### Web 真实 P0 纵向链路
+### Web 真实 P0 纵向链路（首次九项）
 
 2026-12-19 在 macOS ARM64 执行 `cd web && npm run test:integration:local`，默认入口先通过 `cargo build --locked --release --bins` 与 Next.js 15.5.31 生产构建，再启动回环 TLS OpenGit、独立 SQLite、生产 Web 与 HTTPS 反代。gRPC 校验临时 CA 和 `localhost` 主机名，生产 Cookie 保留 Secure 属性。Chromium 仅对本次临时 Web 证书启用测试证书豁免，没有关闭 gRPC 证书验证。
 
@@ -41,7 +41,34 @@ macOS ARM64 上常规进程测试 85 项、单元测试 15 项和 PostgreSQL 17 
 
 另行执行 Web typecheck、ESLint 和 fixture 全回归。fixture 为 69 项通过、27 项 live opt-in 跳过，后者是九项真实套件在三个视口的常规跳过，真实验收已由上述独立入口全部执行。
 
-本次结论只适用于本地单用户、SQLite、单 Web 副本、基本 SSE 与上述 P0 路径。reader/outsider 权限矩阵、通知持久化与轮询、Issue 创建/状态变更、SSE 断线恢复/撤权/压力、PostgreSQL Web 集成、生产 Ingress 和真实集群安装/升级回滚均未验收。本轮未重建容器镜像，未发布或部署。准备方法与已有隔离实例配置见 [Web README](../web/README.md)。
+首次九项结论只适用于本地单用户、SQLite、单 Web 副本、基本 SSE 与上述 P0 路径。当时 reader/outsider 权限矩阵、通知持久化与轮询、Issue 创建/状态变更、SSE 断线恢复/撤权/压力、PostgreSQL Web 集成、生产 Ingress 和真实集群安装/升级回滚均未验收。本轮未重建容器镜像，未发布或部署。准备方法与已有隔离实例配置见 [Web README](../web/README.md)。
+
+### Web 权限、通知与 SSE 恢复
+
+2026-12-19 在同一 macOS ARM64 环境继续执行真实扩展验收。`npm run test:integration:local` 先通过 Rust release 与 Web 生产构建，再准备四个一次性身份、两个私有仓库、双分支与中文源码、Issue #1，以及 writer 评论产生的 55 条 reader 关注通知。alice 为实例管理员和仓库 owner，reader 对两个仓库有 read，writer 只对主仓有 write，outsider 初始无权。四个验收 token 均为一小时有效的完整个人令牌，账号实际权限仍由 OpenGit 检查。
+
+故障注入入口仅监听回环地址并使用随机秘密路径，限制身份和仓库为本次 fixture。授权和评论均通过真实 `og` 执行，游标删除和过期仅修改专用 Web SQLite，重启只作用本次启动的进程。没有在产品 API 增加测试控制入口，没有读取已有登录或修改用户实例。
+
+| 套件 | 项数 | 本轮已验收范围 |
+| --- | --- | --- |
+| 基本真实 P0 | 9 | 登录退出、代码与归档字节、浏览器评论、幂等与 CSRF、基本 SSE |
+| 权限矩阵 | 7 | 匿名 401、无权私有资源 404、已知资源操作不足 403、reader 协作边界、writer 状态变更、仓库 admin 与实例 admin 分离、既有会话撤权和第二仓隔离 |
+| 通知 | 5 | 超过 50 条分页、安全摘要、真实 30 秒轮询、可见性刷新、单条已读与刷新持久化、来源跳转、撤权移除、读完前 50 条后完整未读摘要 |
+| SSE 恢复 | 13 | 确认游标重放、Web/OpenGit 重启、超过 200 条分页、跨会话/账号/仓库及伪造游标拒绝、丢失/过期游标重新快照、撤权终止、单布局订阅与 Issue 自动刷新、自动重连和 409 恢复、容量降级轮询与恢复、限额与 abort 释放 |
+
+完整入口于 09:18:38–09:21:13 UTC 完成，34 项全部通过，零 skipped、unexpected、flaky，Playwright 用时 122.6 秒。脱敏报告保存在 `web/playwright-report/integration-local-2026-12-19T09-18-38-483Z/`，其中 `summary.json` 记载四个 suite 的 9/5/7/13 项、`tokensRevoked=4`、`tokenRevoked=true` 和 `cleanup=true`。这轮包含默认构建。最终代码重新通过 Web 生产构建后，再以 `npm run test:integration:local -- --skip-build` 于 09:22:50–09:25:04 UTC 复验，34 项再次全部通过，Playwright 用时 122.3 秒。最终报告为 `web/playwright-report/integration-local-2026-12-19T09-22-50-067Z/summary.json`，同样零 skipped、unexpected、flaky，四令牌撤销且清理完成。
+
+本轮发现并修复了以下问题。
+
+- 归档原先可先响应 HTTP 200，再因异步权限错误断流。现在先核对仓库可见性并等待首块或明确 gRPC 错误，再返回下载。无权仓库和缺失分支真实返回 404，重复 ref 返回 400。首块等待也会响应浏览器取消，超时映射 504，后续传输使用背压。
+- 通知 ID 的 `00` 写法原先可能被解析为上游的全部已读。现在只接受大于零的字符串 ID，真实测试确认 0、00、000、数字、缺失和未知字段均被拒绝且未读不改变。
+- 共享通知计数原先只统计全部通知的前 50 条，可能漏掉后续页。首屏与轮询现在读取完整未读分页并校验 int64 游标严格递增。收件箱继续按原页起点和过滤条件刷新。
+- 仓库页面现在由布局中的唯一 provider 消费真实 SSE，记录客户端已处理 ID，保存最近 200 条去重事件，断流退避重试，409 清空旧缓存并重新快照，429 降级为 30 秒历史轮询，权限撤销后清空仓库内容并停止订阅。异常响应取消底层流，页面重新可见仍遵守 Retry-After。
+- 临时 HTTPS 反代现在传播上游断流，避免 Web 重启后浏览器旧流悬挂。权限测试按每次 CSRF 初始化后的 Cookie 获取新证明，继续严格检查真实权限错误。
+
+最终源码另通过 typecheck、ESLint 和 Web 生产构建。普通 fixture 与客户端协议回归为 78 项通过，102 项 live opt-in 跳过，零失败，用时 19.0 秒。78 项包含 SSE 中文逐字节分块、CRLF/心跳、int64 精度、字段投影与通知游标边界在三个视口的九项协议测试。102 项为四套真实用例在三个视口的常规跳过，真实验收由上述独立入口执行，不能据此将真实测试记为跳过通过。
+
+结论仍限于本地 TLS、SQLite、单 Web 副本和本表场景。reader 允许创建普通 Issue、评论及关闭自己的 Issue，不能修改他人的 Issue 或受限元数据。Issue 创建与状态变更本轮通过真实 API 验证，没有完成浏览器建单 UI。完整 triage/maintain、组织继承、实际 epoch 旋转、真实事件 ID 超过 2^53、慢读队列故障、上游八条共享流全部占满、会话自然到期、长时压力、PostgreSQL Web、生产 Ingress 和集群安装/升级回滚仍未验收。本轮验收未重建镜像，未发布或部署。Context7 本轮返回月度配额耗尽，新增代码依项目既有用法、本地类型和实测核对，未刷新外部库文档。
 
 ### 单实例负载测试
 
