@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 路由状态、演示交互、布局稳定后的响应式和数据隔离回归断言。
+ * [OUTPUT]: 路由状态、顶部通知铃铛、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -148,14 +148,33 @@ test("code navigation preserves path and changes content with revision", async (
   await expect(page.getByRole("button", { name: "Archive" })).toBeDisabled();
 });
 
-test("marking one notification leaves the other unread until opened", async ({ page }) => {
+test("top-right notification bell opens the inbox and tracks unread state", async ({ page }) => {
   await page.goto("/");
   const summary = page.getByRole("region", { name: "Workspace summary" });
+  const header = page.getByRole("banner");
+  const bell = header.getByRole("link", { name: /^Notifications(?: \d+)?$/ });
+  await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /Notifications/ })).toHaveCount(0);
+  await expect(bell).toHaveAttribute("href", "/notifications");
+  await expect(bell).toHaveAccessibleName("Notifications 2");
+  await expect(bell).toHaveAttribute("title", "2 unread notifications");
+  await expect(bell.locator("svg")).toBeVisible();
+  const brandBounds = await header.getByRole("link", { name: "OpenGit home" }).boundingBox();
+  const bellBounds = await bell.boundingBox();
+  const accountBounds = await header.getByLabel("alice account").boundingBox();
+  expect(brandBounds && bellBounds && accountBounds).toBeTruthy();
+  expect(bellBounds!.width).toBeGreaterThanOrEqual(44);
+  expect(bellBounds!.height).toBeGreaterThanOrEqual(44);
+  expect(bellBounds!.x).toBeGreaterThan(brandBounds!.x + brandBounds!.width);
+  expect(bellBounds!.x + bellBounds!.width).toBeLessThanOrEqual(accountBounds!.x);
+  expect(Math.abs(bellBounds!.y + bellBounds!.height / 2 - brandBounds!.y - brandBounds!.height / 2)).toBeLessThan(3);
   await expect(summary).toContainText("2 unread");
   await page.getByRole("button", { name: /Mark as read: jules/ }).click();
   await expect(summary).toContainText("1 unread");
-  await page.getByRole("link", { name: "View inbox" }).click();
+  await expect(bell).toHaveAccessibleName("Notifications 1");
+  await bell.focus();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/notifications");
+  await expect(bell).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Unread" }).click();
   const inbox = page.getByRole("region", { name: "Inbox" });
   await expect(inbox.getByRole("link")).toHaveCount(1);
@@ -164,6 +183,9 @@ test("marking one notification leaves the other unread until opened", async ({ p
   await page.getByRole("link", { name: "Workspace", exact: true }).click();
   await expect(page).toHaveURL("/");
   await expect(summary).toContainText("0 unread");
+  await expect(bell).toHaveAccessibleName("Notifications");
+  await expect(bell).not.toHaveAttribute("aria-current");
+  await expect(bell.locator("span")).toHaveCount(0);
   await expect(page.getByText("All caught up.")).toBeVisible();
 });
 

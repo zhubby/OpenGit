@@ -4,6 +4,7 @@
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
 - [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密和激活指引，`(app)` 提供工作区、仓库、代码、Issue 和通知页面。
 - [components/workspace-banner.tsx](components/workspace-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
+- [components/terminal.tsx](components/terminal.tsx) 提供工作区顶栏、主导航与账户菜单，通知入口位于顶部右侧铃铛，显示共享未读计数并链接收件箱。
 - [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌入口保留。
 - [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，`app/api/auth/` 提供显式登录、注册和改密 BFF。
 - [tests/auth-live.spec.ts](tests/auth-live.spec.ts) 通过临时真实 TLS 实例验证默认管理员、普通注册、改密撤权与 CSRF。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 通知分页、定时与可见性轮询、单条已读持久化、来源跳转和撤权清理验收。
+ * [OUTPUT]: 顶部铃铛未读摘要、通知分页、轮询、单条已读持久化、来源跳转和撤权清理验收。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -148,7 +148,10 @@ test.describe("real OpenGit notifications", () => {
     const summary = page.getByRole("region", { name: "Workspace summary" });
     const compact = page.getByRole("region", { name: "Unread notifications" });
     await expect(summary).toContainText(`${remaining.length} unread`);
-    await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: `Notifications ${remaining.length}`, exact: true })).toBeVisible();
+    const bell = page.getByRole("banner").getByRole("link", { name: `Notifications ${remaining.length}`, exact: true });
+    await expect(bell).toBeVisible();
+    await expect(bell).toHaveAttribute("href", "/notifications");
+    await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /Notifications/ })).toHaveCount(0);
     await expect(compact.getByRole("status")).toHaveText(String(remaining.length));
     await expect(compact.locator("[data-notification-id]")).toHaveCount(remaining.length);
     expect(await compact.locator("[data-notification-id]").evaluateAll(elements => elements.map(element => element.getAttribute("data-notification-id")))).toEqual(remaining.map(notice => notice.event.id));
@@ -159,6 +162,7 @@ test.describe("real OpenGit notifications", () => {
     await expect(compact.locator("[data-notification-id]")).toHaveCount(remaining.length);
     await page.reload();
     await expect(summary).toContainText(`${remaining.length} unread`);
+    await expect(bell).toBeVisible();
     await expect(compact.getByRole("status")).toHaveText(String(remaining.length));
     expect((await notices(page.request, "limit=200&unread=true")).map(notice => notice.event.id)).toEqual(remaining.map(notice => notice.event.id));
   });

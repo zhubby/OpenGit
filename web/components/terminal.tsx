@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 页面内容、当前路由和演示账户的通知状态。
- * [OUTPUT]: 像素主导航、跨资源搜索、账户安全入口、正文区域与终端状态栏。
+ * [INPUT]: 页面内容、当前路由、账户和共享未读通知状态。
+ * [OUTPUT]: 像素主导航、顶部右侧通知铃铛、跨资源搜索、账户安全入口与终端状态栏。
  * [POS]: Web 所有工作区页面共用的外壳与标题。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
-import { ChevronDown, Terminal } from "lucide-react";
+import { Bell, ChevronDown, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ReleaseLink } from "@/lib/releases";
 import { CommandBar } from "./command-bar";
@@ -21,7 +21,6 @@ import { LogoutButton } from "./logout-button";
 const primaryLinks = [
   { label: "Workspace", short: "Home", href: "/", icon: "home" },
   { label: "Repositories", short: "Repos", href: "/repos", icon: "repo" },
-  { label: "Notifications", short: "Inbox", href: "/notifications", icon: "inbox" },
   { label: "Organizations", short: "Orgs", href: "/orgs", icon: "org" },
   { label: "Admin", short: "Admin", href: "/admin/health", icon: "server" },
 ] as const;
@@ -29,6 +28,7 @@ const primaryLinks = [
 export function TerminalFrame({ children, releases, account = { login: "alice", display: "Demo account", demo: true } }: { children: ReactNode; releases: ReleaseLink[]; account?: { login: string; display: string; demo: boolean } }) {
   const path = usePathname();
   const { unread } = useDemo();
+  const notificationsActive = path === "/notifications" || path.startsWith("/notifications/");
   return (
     <div className="crt-grid flex min-h-screen flex-col">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">Skip to content</a>
@@ -40,13 +40,10 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
               const active = path === href || (href !== "/" && path.startsWith(href + "/")) || (icon === "server" && path === "/admin/audit");
               return (
                 <Link key={href} href={href} aria-current={active ? "page" : undefined}
-                  aria-label={label + (icon === "inbox" && unread.length ? " " + unread.length : "")}
+                  aria-label={label}
                   className="flex h-14 flex-col items-center justify-center gap-1 sm:flex-row sm:h-11 border-b-2 border-transparent text-[11px] text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary sm:gap-2 sm:text-[13px] xl:h-[72px]">
                   <PixelIcon name={icon} active={active} />
-                  <span className="inline-flex items-center gap-1"><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
-                  {href === "/notifications" && unread.length > 0 && (
-                    <span className="bg-[#2b4129] px-1.5 text-[11px] font-semibold text-primary">{unread.length}</span>
-                  )}</span>
+                  <span><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>
                 </Link>
               );
             })}
@@ -54,8 +51,15 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
           <div className="order-2 flex w-full min-w-0 md:order-none md:ml-auto md:w-auto md:max-w-md md:flex-1 xl:order-2 xl:max-w-[320px]">
             <CommandBar key={path} releases={releases} />
           </div>
-          <div className="order-1 flex items-center gap-4 xl:order-3">
-            <PxlBadge tone={account.demo ? "gold" : "green"}>{account.demo ? "DEMO" : "LIVE"}</PxlBadge>
+          <div className="order-1 flex shrink-0 items-center gap-2 sm:gap-4 xl:order-3">
+            <span className="hidden sm:inline-flex"><PxlBadge tone={account.demo ? "gold" : "green"}>{account.demo ? "DEMO" : "LIVE"}</PxlBadge></span>
+            <Link href="/notifications" aria-label={unread.length ? `Notifications ${unread.length}` : "Notifications"}
+              aria-current={notificationsActive ? "page" : undefined}
+              title={unread.length ? `${unread.length} unread notification${unread.length === 1 ? "" : "s"}` : "Notifications"}
+              className="relative inline-flex size-11 shrink-0 items-center justify-center border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary">
+              <Bell size={20} aria-hidden />
+              {unread.length > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">{unread.length > 99 ? "99+" : unread.length}</span>}
+            </Link>
             <details key={path} className="group relative" onKeyDown={e => {
               if (e.key === "Escape") {
                 e.currentTarget.open = false;
