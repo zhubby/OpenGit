@@ -86,8 +86,8 @@ export function RepoRow({ repo }: { repo: Repo }) {
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><i className="size-2" style={{backgroundColor: color}}/>{repo.language === "Unknown" ? t("unknown_language") : repo.language}</span>
         <span className="flex items-center gap-1"><GitBranch size={13} aria-hidden />{repo.branch}</span>
-        <span className="flex items-center gap-1"><Star size={13} className={saved ? "text-[var(--amber)]" : ""} fill={saved ? "currentColor" : "none"} aria-hidden />{repo.stars + Number(saved)}</span>
-        <span><DisplayTime value={repo.updated} /></span>
+        <span className="flex items-center gap-1"><Star size={13} className={saved ? "text-[var(--amber)]" : ""} fill={saved ? "currentColor" : "none"} aria-hidden />{repo.stars === null ? "—" : repo.stars + Number(saved)}</span>
+        <span>{repo.updated ? <DisplayTime value={repo.updated} /> : t("unknown_time")}</span>
       </div>
     </div>
     <ArrowUpRight size={18} className="text-muted-foreground group-hover:text-primary" aria-hidden />

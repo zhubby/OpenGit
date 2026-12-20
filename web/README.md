@@ -1,11 +1,11 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium。
-[OUTPUT]: 账号密码、管理员真实健康与审计、原型入口、扩展验收、探针、SSE 故障和清理边界。
-[POS]: 前端开发、原型回归及权限矩阵、通知与 SSE 恢复的真实验收说明。
+[OUTPUT]: 账号密码、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# OpenGit Web 原型
+# OpenGit Web
 
 独立的 React 19、Next.js App Router、shadcn/ui 和 Tailwind CSS 4 应用。界面支持简体中文和英语，默认跟随浏览器语言。使用本地 Fusion Pixel 12px 比例字库显示界面，同系列等宽字库显示代码，字体异步下载，系统字体先展示。保留点阵背景和像素插图。开启系统的减少动态效果选项后，会关闭启动动画、事件高亮过渡和扫描线。
 
@@ -36,6 +36,16 @@ npm run test:fonts
 remote 模式下 Admin 和 Audit log 入口仅向实例管理员显示。页面与 BFF 每次通过当前用户令牌重新核验管理员权限，读取真实 Stats、GetMonitoring 和 Audit，普通用户直接访问页面返回 404，管理接口返回 403。真实页面无角色演示开关，审计原始详情不返回浏览器。授权、分页和统计口径见[管理员访问](../docs/auth.md#web-管理员访问)。
 
 集群发布后可用 `node scripts/test-admin-cluster.mjs` 验证现有 HTTPS 入口，需显式设置 `OPENGIT_TEST_URL`、0600 的 `OPENGIT_TEST_TOKEN_FILE` 和私有集群 CLI。可设置 `OPENGIT_ADMIN_STORAGE_STATE` 回读部署前会话，`OPENGIT_ADMIN_REPORT_DIR` 指定脱敏报告目录。该入口会创建并最终禁用一个临时普通账号，原账号不变，调用者负责撤销自己的临时管理员令牌。
+
+## 真实协作工作流
+
+remote 模式已接入个人或有权限组织建仓、基础设置、Issue 全流程、MR/Review、组织团队及仓库访问策略，以及 Release 列表、详情和附件下载。仓库和 Issue 列表持续追页，未知星标和评论数量显示“—”。工作区跨仓请求限制并发，保留全部可见数据。
+
+MR 支持同仓及私有 Fork、快照 diff、版本历史、精确提交评审、行内回复与解决、可信检查和合并预览。合并需确认当前源与目标提交，保护规则由后端复核。Release 发布和上传继续使用 CLI，本批没有新增 Web 发布或上传界面。
+
+新增兼容 `ListCommentPage`，默认 50、最多 200 条，并将 protobuf 响应限制在 3 MiB。首屏读取最早与最新的有界页面，中间缺口显示“加载更多”，SSE 刷新保留草稿与已加载评论。Issue 时间线达到 200 条时明确提示可能不完整。附件下载上限为 1 GiB，传输检查长度与 SHA-256，校验完成后才交付末块。
+
+部署后可运行 `scripts/test-workflows-cluster.mjs`。需要显式 HTTPS `OPENGIT_TEST_URL`、0600 临时管理员 `OPENGIT_TEST_TOKEN_FILE`、受信 `OPENGIT_GRPC_TARGET`、`OPENGIT_GRPC_CA_FILE`，以及按需配置 `OPENGIT_GRPC_SERVER_NAME`、`OPENGIT_PROTO_FILE`、`OPENGIT_ADMIN_CLI`。可传 `OPENGIT_ADMIN_STORAGE_STATE` 检查升级前会话，`OPENGIT_WORKFLOWS_REPORT_DIR` 指定报告。只操作自建临时普通账号、组织和仓库，结束后撤销令牌、禁用账号、删除组织并软删除仓库。软删数据遵循产品保留期，调用者负责撤销临时管理员令牌。
 
 ## 本地启动
 
@@ -90,7 +100,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ## 真实 OpenGit BFF 集成验收
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。真实验收包含以下七套，共 57 项，新增六项账号语言偏好验收，保留原 51 项权限与数据测试。此前账号密码 43 项和四套 38 项记录保留，证据见[验收记录](../docs/validation.md)。全部 P0 和生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口包含十二套，至少 94 项，覆盖账号、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
@@ -101,8 +111,13 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 | `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
 | `tests/preferences-live.spec.ts` | 6 | 本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
+| `tests/repositories-live.spec.ts` | 6 | 个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
+| `tests/issues-live.spec.ts` | 8 | 新建编辑、状态与受限元数据、多人指派、冲突保稿、未知结果幂等重试和 201 条讨论分页及 SSE |
+| `tests/mr-live.spec.ts` | 12 | 同仓与私有 Fork、版本 diff、评审与保护、可信检查、讨论分页及超 4 MiB 历史、浏览器确认合并 |
+| `tests/access-live.spec.ts` | 7 | 组织、成员团队、继承循环、默认角色、triage/maintain、引用规则与已有会话撤权 |
+| `tests/releases-live.spec.ts` | 4 | 真实列表详情、草稿可见性、中文小屏及附件字节与摘要 |
 
-read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修改他人 Issue 或 labels 等受限元数据返回 403。write 可以修改他人 Issue，仍不具备实例管理员身份。测试临时授予 outsider 仓库 admin，验证其权限只影响该仓库，结束后撤销。本轮矩阵不包含完整 triage、maintain 或组织继承。Issue 创建和状态变更通过真实 API 验收，建单 UI 尚未实现。
+read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修改他人 Issue 或 labels 等受限元数据返回 403。write 可以修改他人 Issue，仍不具备实例管理员身份。测试临时授予 outsider 仓库 admin，验证其权限只影响该仓库，结束后撤销。新增矩阵覆盖 triage、maintain、组织默认角色与团队继承。Issue 提供真实新建、编辑、状态、标签、里程碑和多人指派界面。
 
 通知页面每页读取 50 条，工作区和顶栏的全部未读摘要持续追页。单条已读在上游持久化，刷新页面并通过 API 回读。通知只携带稳定仓库 ID，来源跳转先解析当前可见仓库。轮询按当前页起点重读并替换整页，撤权后即使没有新增事件也移除旧记录。已读接口拒绝缺失、零和畸形 ID，不能触发全部已读。
 
@@ -116,7 +131,7 @@ read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修
 npm run test:integration:local
 ```
 
-P0.5 高风险入口在七套验收前额外运行一次真实慢读故障。
+P0.5 高风险入口在十二套验收前额外运行一次真实慢读故障。
 
 ```sh
 npm run test:integration:p05
@@ -124,15 +139,15 @@ npm run test:integration:p05
 npm run test:integration:p05 -- --skip-build
 ```
 
-慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整七套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 的 51 项。
+慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整十二套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 项数。
 
 入口默认先执行 `cargo build --locked --release --bins` 和 Web 生产构建，再创建独立 SQLite OpenGit、CA/证书及 `alice`、`reader`、`writer`、`outsider` 四种身份。四个个人令牌有效期均为 3600 秒。准备两个私有仓库 `alice/web-p0`、`alice/web-other`，主仓包含两个分支和 Issue #1，并预置 55 条通知。alice 是两仓 owner 和实例管理员，reader 对两仓有 read，writer 仅对主仓有 write，outsider 初始没有仓库权限。
 
 生产 Next.js 通过仅监听回环地址的 HTTPS 反代提供入口，保留 Secure Cookie。gRPC 校验临时 CA 与 `localhost` 主机名，Chromium 仅在本次临时 Web 证书验收中允许未受系统信任的证书。独立 runner 创建随机秘密路径的回环控制服务，仅操作自有进程、临时 SQLite 和上述测试仓库，注入断流、进程重启、实际 OpenGit epoch 轮换、游标丢失/过期、未来十秒的会话绝对 deadline 与授权变化。八流故障由八条真实 gRPC Subscribe 触发，大 ID 通过停服后调整临时 SQLite 序号、重启并调用真实评论 RPC 生成。控制服务不进入 Web 产品路由，也不向已有实例开放。
 
-已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销四个测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读六套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
+已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销四个测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读十二套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
 
-`npm run test:integration` 现在运行全部六套。完整入口会设置 `OPENGIT_TEST_REQUIRE_EXTENDED=1`，缺少必要身份、第二仓库、写入许可、临时密码账号许可或 runner 私有控制入口时直接失败。不要用仅运行基础用例或跳过扩展用例的结果声明完整验收。
+`npm run test:integration` 运行全部十二套。完整入口会设置 `OPENGIT_TEST_REQUIRE_EXTENDED=1`，缺少必要身份、第二仓库、写入许可、临时密码账号许可或 runner 私有控制入口时直接失败。不要用仅运行基础用例或跳过扩展用例的结果声明完整验收。
 
 ### 连接已有隔离实例运行基础九项
 
@@ -151,7 +166,7 @@ OPENGIT_TEST_REQUIRE_LIVE=1 \
 npx playwright test tests/integration.spec.ts --project=desktop --workers=1
 ```
 
-基础写入验收只针对可丢弃的临时仓库。用 `og` 和标准 Git 准备以下数据，再设置 `OPENGIT_TEST_ALLOW_WRITES=1`。这条路径不创建故障控制服务，不用于扩展恢复验收。完整七套请使用上方一键入口，不向已有非临时实例添加控制入口。
+基础写入验收只针对可丢弃的临时仓库。用 `og` 和标准 Git 准备以下数据，再设置 `OPENGIT_TEST_ALLOW_WRITES=1`。这条路径不创建故障控制服务，不用于扩展恢复验收。完整十二套请使用上方一键入口，不向已有非临时实例添加控制入口。
 
 | Fixture | 内容 |
 | --- | --- |
@@ -165,10 +180,12 @@ npx playwright test tests/integration.spec.ts --project=desktop --workers=1
 
 启用 TLS 时，`OPENGIT_GRPC_SERVER_NAME` 必须匹配证书中的 DNS 名称。使用 IP 作为 target 时仍应单独设置 DNS Server Name。生产环境禁止明文 gRPC。连接已有实例时，测试结束后需撤销临时 token，关闭隔离进程，并删除凭据和测试数据。一键入口自动执行这些步骤。
 
-最新完整验收使用 SQLite 和单 Web 副本，51 项真实验收全部通过、零跳过和零 flaky，P0.5 慢读项另在运行器中验证。最终复验、四令牌撤销及清理结果见[本地验收](../docs/validation.md)，本地报告不提交 Git。普通 fixture 与协议回归为 96 项通过、153 项 live opt-in 按预期跳过，不能用这些跳过代替真实验收。
+### 此前阶段验收与未覆盖边界
 
-P0.5 已重建 Web 部署镜像，并在一次性 kind 集群完成九项真实验收，覆盖运行身份、只读根目录、PVC、浏览器登录、Pod 重建会话/游标恢复、SSE、上游故障摘流与恢复，以及同一应用镜像下的 Helm 配置升级和回滚。集群和临时凭据已清理。节点为 ARM64，工作负载为模拟运行的 AMD64 镜像，仅用于功能验收。生产 Ingress、外部存储、PostgreSQL Web、多副本及跨应用版本升级尚未验收。
+此前阶段使用 SQLite 和单 Web 副本，51 项真实验收全部通过、零跳过和零 flaky，P0.5 慢读项另在运行器中验证。该阶段复验、四令牌撤销及清理结果见[本地验收](../docs/validation.md)，本地报告不提交 Git。该阶段普通 fixture 与协议回归为 96 项通过、153 项 live opt-in 按预期跳过，不能用这些跳过代替真实验收。
+
+此前 P0.5 阶段重建 Web 部署镜像，并在一次性 kind 集群完成九项真实验收，覆盖运行身份、只读根目录、PVC、浏览器登录、Pod 重建会话/游标恢复、SSE、上游故障摘流与恢复，以及同一应用镜像下的 Helm 配置升级和回滚。集群和临时凭据已清理。节点为 ARM64，工作负载为模拟运行的 AMD64 镜像，仅用于功能验收。该次 kind 验收未覆盖生产 Ingress、外部存储、PostgreSQL Web、多副本或跨应用版本升级，不能替代常驻集群对应版本的结果。
 
 实际 epoch 轮换、八条共享流全满和接近 int64 上限的真实事件已验收。暂停 TCP 读取后生成约 6500 至 7000 条真实评论，已触发队列溢出和 `resync_required`，上游流先于客户端恢复读取释放。最终重新快照的 7002 条事件无缺失、重复或乱序，新游标重连与真实新事件通过。该项仅覆盖真实小事件的项数溢出，字节上限单独由协议回归验证。
 
-会话到期使用缩短到未来十秒的临时 deadline，随后等待真实时间到期，未完成默认 12 小时全周期等待。长时压力、生产 Ingress 和跨版本升级等边界仍未验收。本轮未提交、推送、发布或部署到既有环境，远端 CI 未运行。
+会话到期使用缩短到未来十秒的临时 deadline，随后等待真实时间到期，未完成默认 12 小时全周期等待。长时压力、生产 Ingress 等边界仍未验收。以上历史结果不代表本批新增协作工作流已通过远端 CI 或完成集群升级，对应版本的最终结果见[验收记录](../docs/validation.md)和[集群指南](../docs/cluster.md)。

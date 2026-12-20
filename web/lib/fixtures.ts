@@ -4,9 +4,9 @@
  * [POS]: 不与服务端共享的静态数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export type Repo = { owner: string; name: string; description: string; branch: string; stars: number; updated: string; language: string; visibility: "PRIVATE" | "INTERNAL" };
+export type Repo = { owner: string; name: string; description: string; branch: string; stars: number | null; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "INTERNAL" };
 export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; count?: number; created: string; tone?: "green" | "amber" | "blue" };
-export type Issue = { repo: string; number: number; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number; kind?: "issue" | "mr" };
+export type Issue = { repo: string; number: number | string; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number | null; kind?: "issue" | "mr" };
 export type Notification = { id: string; text: string; time: string; unread: boolean; href: string; activity?: Pick<Event, "actor" | "action" | "number" | "branch" | "count"> };
 
 export const repos: Repo[] = [

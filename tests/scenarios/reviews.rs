@@ -1,9 +1,261 @@
-// [INPUT]: 真实服务和 og 进程、私有仓库中的多个 MR 版本、评审与行内回复
-// [OUTPUT]: 按提交归组、行内讨论状态、字节预算与超大版本续读、令牌作用域与撤权断言
+// [INPUT]: 真实服务和 og 进程、私有仓库中的 Issue 评论、多个 MR 版本与行内回复
+// [OUTPUT]: 评论数量及字节分页、最新快照、版本历史续读、令牌作用域与逐页撤权断言
 // [POS]: 在隔离目录和回环服务中对比 gRPC、终端与 JSON 结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
+
+#[tokio::test]
+async fn paged_discussions() {
+    use prost::Message;
+    const BUDGET: usize = 3 * 1024 * 1024;
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let alice = activate(&mut c).await;
+    let bob = invite(&mut c, &alice).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "discussions".into(),
+            ..Default::default()
+        }
+    )
+    .id;
+    let grant = |role| Grant {
+        repo: repo.clone(),
+        login: "bob".into(),
+        role,
+        ..Default::default()
+    };
+    call!(c, &alice, set_collaborator, grant(1));
+    let issue = call!(
+        c,
+        &alice,
+        create_issue,
+        NewItem {
+            repo: repo.clone(),
+            title: "Paged Issue discussion".into(),
+            ..Default::default()
+        }
+    );
+    let query = |number, after, limit| DiscussionQuery {
+        repo: repo.clone(),
+        number,
+        after,
+        limit,
+        latest: false,
+    };
+    let mut expected = Vec::new();
+    for index in 1..=201 {
+        expected.push(call!(
+            c,
+            &alice,
+            comment,
+            Discussion {
+                repo: repo.clone(),
+                number: issue.number,
+                body: format!("Issue comment {index}"),
+                ..Default::default()
+            }
+        ));
+    }
+    let read = call!(
+        c,
+        &bob,
+        mint_token,
+        TokenSpec {
+            repo: repo.clone(),
+            role: 1,
+            scopes: vec!["issues:read".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    let first = call!(c, &read, list_comment_page, query(issue.number, 0, 0));
+    assert_eq!(first.comments, expected[..50]);
+    assert_eq!(first.next, expected[49].id);
+    assert!(first.more && first.encoded_len() <= BUDGET);
+    let rest = call!(
+        c,
+        &read,
+        list_comment_page,
+        query(issue.number, first.next, 200)
+    );
+    assert_eq!(rest.comments, expected[50..]);
+    assert_eq!(rest.next, expected[200].id);
+    assert!(!rest.more);
+    let maximum = call!(c, &read, list_comment_page, query(issue.number, 0, 200));
+    assert_eq!(maximum.comments, expected[..200]);
+    assert!(maximum.more);
+    let tail = call!(
+        c,
+        &read,
+        list_comment_page,
+        DiscussionQuery {
+            latest: true,
+            ..query(issue.number, 0, 0)
+        }
+    );
+    assert_eq!(tail.comments, expected[151..]);
+    assert_eq!(tail.next, rest.next);
+    assert!(!tail.more);
+    let empty = call!(
+        c,
+        &read,
+        list_comment_page,
+        query(issue.number, rest.next, 50)
+    );
+    assert!(empty.comments.is_empty() && !empty.more);
+    assert_eq!(empty.next, rest.next);
+    assert_eq!(
+        call!(
+            c,
+            &read,
+            list_comments,
+            ItemKey {
+                repo: repo.clone(),
+                number: issue.number,
+            }
+        )
+        .comments,
+        expected
+    );
+    for invalid in [
+        query(issue.number, -1, 50),
+        query(issue.number, 0, -1),
+        query(issue.number, 0, 201),
+        DiscussionQuery {
+            latest: true,
+            ..query(issue.number, first.next, 50)
+        },
+    ] {
+        assert_eq!(
+            c.list_comment_page(req(&read, invalid))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::InvalidArgument
+        );
+    }
+    let base = call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.clone(),
+            branch: "main".into(),
+            path: "file".into(),
+            message: "Initial content".into(),
+            content: b"initial\n".to_vec(),
+            ..Default::default()
+        }
+    )
+    .oid;
+    call!(
+        c,
+        &alice,
+        change_ref,
+        RefChange {
+            repo: repo.clone(),
+            name: "refs/heads/topic".into(),
+            target: base.clone(),
+            ..Default::default()
+        }
+    );
+    let change = |expected: &str, content: &[u8]| FileChange {
+        repo: repo.clone(),
+        branch: "topic".into(),
+        path: "file".into(),
+        message: "Update content".into(),
+        content: content.into(),
+        expected: expected.into(),
+        ..Default::default()
+    };
+    let head = call!(c, &alice, commit_file, change(&base, b"changed\n")).oid;
+    let mr = call!(
+        c,
+        &alice,
+        create_merge_request,
+        NewItem {
+            repo: repo.clone(),
+            title: "Large MR discussion".into(),
+            head: "topic".into(),
+            base: "main".into(),
+            ..Default::default()
+        }
+    );
+    let mut large = Vec::new();
+    for index in 1..=70 {
+        large.push(call!(
+            c,
+            &alice,
+            comment,
+            Discussion {
+                repo: repo.clone(),
+                number: mr.number,
+                body: format!("{index} {}", "x".repeat(60_000)),
+                path: "file".into(),
+                line: 1,
+                oid: head.clone(),
+                ..Default::default()
+            }
+        ));
+    }
+    let first_large = call!(c, &read, list_comment_page, query(mr.number, 0, 200));
+    assert!(first_large.comments.len() > 1 && first_large.comments.len() < 70);
+    assert!(first_large.more && first_large.encoded_len() <= BUDGET);
+    let last_large = call!(
+        c,
+        &read,
+        list_comment_page,
+        query(mr.number, first_large.next, 200)
+    );
+    assert!(!last_large.more && last_large.encoded_len() <= BUDGET);
+    assert_eq!(
+        [
+            first_large.comments.as_slice(),
+            last_large.comments.as_slice()
+        ]
+        .concat(),
+        large
+    );
+    let latest = call!(
+        c,
+        &read,
+        list_comment_page,
+        DiscussionQuery {
+            latest: true,
+            ..query(mr.number, 0, 200)
+        }
+    );
+    assert!(!latest.more && latest.encoded_len() <= BUDGET);
+    assert!(latest.comments.len() > 1 && latest.comments.len() < 70);
+    assert_eq!(latest.comments, large[70 - latest.comments.len()..]);
+    assert_eq!(latest.next, large.last().unwrap().id);
+    call!(c, &alice, commit_file, change(&head, b"advanced\n"));
+    let outdated = call!(c, &read, list_comment_page, query(mr.number, 0, 1));
+    assert_eq!(outdated.comments[0].id, large[0].id);
+    assert!(outdated.comments[0].outdated);
+    call!(c, &alice, set_collaborator, grant(0));
+    for revoked in [
+        query(issue.number, first.next, 50),
+        query(mr.number, first_large.next, 50),
+        DiscussionQuery {
+            latest: true,
+            ..query(mr.number, 0, 50)
+        },
+    ] {
+        assert_eq!(
+            c.list_comment_page(req(&read, revoked))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::NotFound
+        );
+    }
+}
 
 #[tokio::test]
 async fn versioned_review_history() {

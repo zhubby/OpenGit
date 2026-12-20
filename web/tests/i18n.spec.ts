@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { i18nRoutes } from "./helpers/i18n-routes";
+import { i18nRoutes, liveOnlyRoutes } from "./helpers/i18n-routes";
 
 const fixture = !process.env.OPENGIT_TEST_URL;
 function translated(locale: string, domain: string, key: string, values: Record<string, string> = {}) {
@@ -55,7 +55,7 @@ test("the bilingual route manifest covers every current page", () => {
       return entry.isDirectory() ? pages(name) : entry.name === "page.tsx" ? [name] : [];
     });
   }
-  expect(i18nRoutes.map(([source]) => source).sort()).toEqual(pages("").sort());
+  expect([...i18nRoutes, ...liveOnlyRoutes].map(([source]) => source).sort()).toEqual(pages("").sort());
 });
 
 for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`, () => {
@@ -93,6 +93,11 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       await expect(page.getByRole("navigation", { name: locale === "en" ? "Primary navigation" : "主导航" })).toBeVisible();
     }
     expect(errors, route).toEqual([]);
+  });
+
+  for (const [, route] of liveOnlyRoutes) test(`protects live write route ${route} in fixture mode`, async ({ page }) => {
+    expect((await page.goto(route))?.status()).toBe(404);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
   });
 
   test("keeps user issue bodies and source code in their original language", async ({ page }) => {

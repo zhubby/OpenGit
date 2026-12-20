@@ -379,6 +379,7 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
+    "repositories-live.spec.ts": 6, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 4,
     "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
     "preferences-live.spec.ts": 6,
@@ -387,7 +388,7 @@ try {
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 57) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 94) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
 } catch (error) {
   report.status = "failed";

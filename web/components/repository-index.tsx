@@ -25,7 +25,7 @@ export function RepositoryIndex({ repos }: { repos: Repo[] }) {
     return (!savedOnly || starred.includes(key)) && [key, repo.language, repo.description].join(" ").toLowerCase().includes(filter.trim().toLowerCase());
   });
   if (sort === "name") visible.sort((a, b) => a.name.localeCompare(b.name));
-  if (sort === "stars") visible.sort((a, b) => b.stars - a.stars);
+  if (sort === "stars") visible.sort((a, b) => (b.stars ?? -1) - (a.stars ?? -1));
 
   return <>
     <div className="mb-5 flex flex-wrap gap-3">
@@ -34,7 +34,7 @@ export function RepositoryIndex({ repos }: { repos: Repo[] }) {
         <input type="search" aria-label={t("filter_repositories")} value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("owner_name_or_language")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none" />
       </label>
       <Button variant={savedOnly ? "default" : "outline"} aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}><Star aria-hidden /> {t("starred")}</Button>
-      <select aria-label={t("sort_repositories")} className="panel px-3 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">{t("recently_updated")}</option><option value="name">{t("name_a_z")}</option><option value="stars">{t("most_stars")}</option></select>
+      <select aria-label={t("sort_repositories")} className="panel px-3 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">{t(repos.some(repo => repo.stars === null) ? "repository_order" : "recently_updated")}</option><option value="name">{t("name_a_z")}</option>{repos.every(repo => repo.stars !== null) && <option value="stars">{t("most_stars")}</option>}</select>
     </div>
     <section className="panel" aria-label={t("repository_results")}>
       <p role="status" className="panel-heading text-xs text-muted-foreground">{t("repository_count", {count: visible.length, total: repos.length})}</p>

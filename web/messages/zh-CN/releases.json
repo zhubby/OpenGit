@@ -24,5 +24,11 @@
   "files_count": "{count} 个文件",
   "build_archive": "构建归档",
   "stable_artifacts_and_development_snapshots_with_verifiable_asset_sum": "提供可验证资产摘要的稳定产物和开发快照。",
-  "detail_title": "{tag} · 发布"
+  "detail_title": "{tag} · 发布",
+  "live_release": "OpenGit 发布",
+  "draft": "草稿",
+  "verified_asset_summaries": "资产校验摘要",
+  "full_digest_description": "以下展示完整 SHA-256 摘要，下载响应也包含相同摘要。",
+  "download_verified": "下载在交付最后一块数据前校验长度与 SHA-256。损坏或中断的流会失败。Web 支持下载最大 1 GiB 的附件。",
+  "publishing_cli": "发布版本和上传附件继续通过 og 完成。"
 }

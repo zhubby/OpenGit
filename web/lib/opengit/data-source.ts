@@ -1,21 +1,23 @@
 /**
- * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和通知分页元数据。
- * [OUTPUT]: 演示样例或真实资源，未读摘要追完安全分页后再交给页面。
+ * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
+ * [OUTPUT]: 演示样例或真实资源，列表追完递增分页，缺少的统计明确留空。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type WorkspaceNotification } from "@/lib/notifications";
 
 export type WebDataMode = "fixtures" | "remote";
-export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; archived?: boolean; internal?: boolean; topics?: string[] };
+export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; internal?: boolean; topics?: string[] };
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
+type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
-export type RemoteIssueDetail = { item: RemoteIssue; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
+export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
 export type RemoteCode = { dataBase64: string; truncated: boolean; oid: string };
 
 export class WebDataSourceError extends Error {
@@ -33,7 +35,7 @@ function apiOrigin(): URL {
   return origin;
 }
 
-async function bffJson<T>(path: string): Promise<T> {
+async function bffEnvelope<T>(path: string): Promise<Envelope<T>> {
   const url = new URL(path, apiOrigin());
   const store = await cookies();
   const sessionName = process.env.NODE_ENV === "production" ? "__Host-opengit_session" : "opengit_session";
@@ -46,16 +48,36 @@ async function bffJson<T>(path: string): Promise<T> {
   if (!response.ok) throw new WebDataSourceError(`BFF request failed with HTTP ${response.status}.`, response.status);
   const payload: unknown = await response.json();
   if (!payload || typeof payload !== "object" || !("data" in payload)) throw new WebDataSourceError("BFF returned an invalid JSON envelope.", 502);
-  return (payload as { data: T }).data;
+  return payload as Envelope<T>;
+}
+
+async function bffJson<T>(path: string): Promise<T> { return (await bffEnvelope<T>(path)).data; }
+
+async function readAll<T>(path: string, field: string, pageSize = 200): Promise<T[]> {
+  const result: T[] = [];
+  let after = "0";
+  for (;;) {
+    const separator = path.includes("?") ? "&" : "?";
+    const page = await bffEnvelope<Record<string, T[]>>(`${path}${separator}limit=${pageSize}&after=${after}`);
+    const items = page.data[field];
+    if (!Array.isArray(items)) throw new WebDataSourceError("BFF returned an invalid page.", 502);
+    result.push(...items);
+    if (items.length < pageSize) return result;
+    const next = page.meta?.nextAfter;
+    if (!next || !/^[1-9][0-9]*$/.test(next) || BigInt(next) > BigInt("9223372036854775807") || BigInt(next) <= BigInt(after)) {
+      throw new WebDataSourceError("BFF returned an invalid cursor.", 502);
+    }
+    after = next;
+  }
 }
 
 function mapRepository(repository: RemoteRepository): Repo {
-  return { owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", stars: 0, updated: "recently", language: "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
+  return { owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars: null, updated: "", language: "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
 }
 
 function mapIssue(item: RemoteIssue): Issue {
-  const number = Number(item.number);
-  return { repo: item.repo ?? "", number: Number.isSafeInteger(number) ? number : 0, kind: item.kind === "mr" ? "mr" : "issue", title: item.title ?? "", state: String(item.state ?? "OPEN").toUpperCase() as Issue["state"], author: item.author ?? "", updated: item.updated ?? "", labels: item.labels ?? [], comments: 0 };
+  if (!/^[1-9][0-9]*$/.test(item.number) || BigInt(item.number) > BigInt("9223372036854775807")) throw new WebDataSourceError("Invalid issue number.", 502);
+  return { repo: item.repo ?? "", number: item.number, kind: item.kind === "mr" ? "mr" : "issue", title: item.title ?? "", state: String(item.state ?? "OPEN").toUpperCase() as Issue["state"], author: item.author ?? "", updated: item.updated ?? "", labels: item.labels ?? [], comments: null };
 }
 
 function decodeBase64(value: string): Uint8Array {
@@ -75,10 +97,22 @@ function parseTree(code: RemoteCode): TreeDirectory {
   return { kind: "directory", entries };
 }
 
-export async function readRepositories(): Promise<Repo[]> {
+export const readRepositories = cache(async (): Promise<Repo[]> => {
   if (webDataMode() === "fixtures") return fixtureRepos;
-  const page = await bffJson<RemoteRepositoryPage>("/api/repos?limit=200");
-  return page.repositories.map(mapRepository);
+  return (await readAll<RemoteRepository>("/api/repos", "repositories")).map(mapRepository);
+});
+
+/** 限制单次服务端渲染的跨仓请求并发，保持完整结果和原始顺序。 */
+export async function readAcrossRepositories<T>(repositories: Repo[], read: (repo: Repo) => Promise<T>): Promise<T[]> {
+  const result = new Array<T>(repositories.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, repositories.length) }, async () => {
+    while (next < repositories.length) {
+      const index = next++;
+      result[index] = await read(repositories[index]);
+    }
+  }));
+  return result;
 }
 export async function readRepository(owner: string, name: string): Promise<Repo | undefined> {
   if (webDataMode() === "fixtures") return fixtureRepos.find((item) => item.owner === owner && item.name === name);
@@ -87,8 +121,8 @@ export async function readRepository(owner: string, name: string): Promise<Repo 
 export async function readIssues(repo: string): Promise<Issue[]> {
   if (webDataMode() === "fixtures") return fixtureIssuesForRepo(repo);
   const [owner, name] = repo.split("/");
-  const page = await bffJson<{ items: RemoteIssue[] }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues?limit=200`);
-  return page.items.filter((item) => item.kind !== "mr").map((item) => mapIssue({ ...item, repo }));
+  const items = await readAll<RemoteIssue>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues`, "items", 50);
+  return items.filter((item) => item.kind !== "mr").map((item) => mapIssue({ ...item, repo }));
 }
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);

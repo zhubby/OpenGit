@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已匹配仓库、当前路由和本地演示偏好。
- * [OUTPUT]: 当前语言的仓库标题、窄屏字体切换稳定的操作栏、六个分区导航与 Issue 数。
+ * [OUTPUT]: 当前语言的仓库标题、窄屏字体切换稳定的操作栏、分区导航、基础设置与完整 Issue 数。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,6 +35,7 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
     { label: t("releases"), href: base + "/releases", icon: "tag" },
     { label: t("access"), href: base + "/access", icon: "access" },
   ];
+  if (Number(repo.role) >= 4) links.push({ label: t("settings"), href: base + "/settings", icon: "access" });
   async function copyAddress() {
     const address = window.location.origin + base;
     try {
@@ -64,7 +65,7 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
         </Button>
         <Button variant="outline" aria-pressed={saved} onClick={() => toggleStar(name)}>
           <Star className="text-[var(--amber)]" fill={saved ? "currentColor" : "none"} aria-hidden />
-          {saved ? t("starred") : t("star")} {repo.stars + Number(saved)}
+          {saved ? t("starred") : t("star")} {repo.stars === null ? "" : repo.stars + Number(saved)}
         </Button>
       </div>
     </div>

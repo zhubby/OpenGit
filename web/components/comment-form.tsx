@@ -8,7 +8,7 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -22,16 +22,21 @@ const failureCode: Record<string, CommentFailureKind> = {
   CSRF_REQUIRED: "unable_to_start_a_secure_request", UPSTREAM_UNAVAILABLE: "comment_unavailable",
 };
 
-export function CommentForm({ owner, repo, number }: { owner: string; repo: string; number: string }) {
+export function CommentForm({ owner, repo, number, onComment }: { owner: string; repo: string; number: string; onComment?: (comment: { id: string; author: string; body: string; created?: string }) => void }) {
   const t = useTranslations("issues");
   const router = useRouter();
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const attempt = useRef<{ body: string; key: string } | null>(null);
+  const busy = useRef(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!body.trim()) return;
+    if (!body.trim() || busy.current) return;
+    busy.current = true;
+    const text = body.trim();
+    if (attempt.current?.body !== text) attempt.current = { body: text, key: crypto.randomUUID() };
     setPending(true);
     setError("");
     try {
@@ -41,7 +46,7 @@ export function CommentForm({ owner, repo, number }: { owner: string; repo: stri
       if (!csrf.ok || !token) throw new CommentFailure("unable_to_start_a_secure_request");
       const response = await fetch(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${encodeURIComponent(number)}/comments`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-csrf-token": token, "idempotency-key": crypto.randomUUID() },
+        headers: { "content-type": "application/json", "x-csrf-token": token, "idempotency-key": attempt.current!.key },
         body: JSON.stringify({ body: body.trim() }),
       });
       if (!response.ok) {
@@ -49,12 +54,15 @@ export function CommentForm({ owner, repo, number }: { owner: string; repo: stri
         const code = payload?.error?.code ?? "";
         throw new CommentFailure(Object.hasOwn(failureCode, code) ? failureCode[code] : "comment_failed");
       }
+      const payload = await response.json();
+      if (payload.data?.comment) onComment?.(payload.data.comment);
+      attempt.current = null;
       setBody("");
       router.refresh();
     } catch (cause) {
       setError(t(cause instanceof CommentFailure ? cause.kind : "comment_failed"));
     } finally {
-      setPending(false);
+      setPending(false); busy.current = false;
     }
   }
 

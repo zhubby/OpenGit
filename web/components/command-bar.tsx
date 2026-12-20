@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库、Issue、MR、版本和页面索引、搜索短语和键盘操作。
  * [OUTPUT]: 当前语言的可通过链接或回车打开的搜索结果。
- * [POS]: 工作区顶栏，原型仅在本地过滤。
+ * [POS]: 工作区顶栏，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -12,24 +12,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Archive, BookMarked, CircleDot, GitMerge, Search, X, Users, ShieldCheck } from "lucide-react";
-import { repos } from "@/lib/fixtures";
+import { repos, type Repo } from "@/lib/fixtures";
 import { issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
 import type { ReleaseLink } from "@/lib/releases";
 
-export function CommandBar({ releases }: { releases: ReleaseLink[] }) {
+export function CommandBar({ releases, remoteRepos, admin = true }: { releases: ReleaseLink[]; remoteRepos?: Repo[]; admin?: boolean }) {
   const t = useTranslations("workspace");
-  const entries = repos.flatMap(repo => {
+  const entries = (remoteRepos ?? repos).flatMap(repo => {
     const name = repo.owner + "/" + repo.name;
     const href = "/repos/" + name;
     return [
       { href, label: name, detail: repo.language, icon: BookMarked, tags: repo.description },
-      ...issuesForRepo(name).map(issue => ({
+      ...(remoteRepos ? [] : issuesForRepo(name)).map(issue => ({
         href: href + "/issues/" + issue.number,
         label: "#" + issue.number + " " + issue.title,
         detail: name, icon: CircleDot, tags: issue.labels.join(" "),
       })),
-      ...mergeRequestsForRepo(name).map(item => ({
+      ...(remoteRepos ? [] : mergeRequestsForRepo(name)).map(item => ({
         href: href + "/pulls/" + item.number,
         label: "!" + item.number + " " + item.title,
         detail: name + " · " + t("merge_request"), icon: GitMerge, tags: item.source + " " + item.target,
@@ -42,8 +42,8 @@ export function CommandBar({ releases }: { releases: ReleaseLink[] }) {
     ...entries,
     ...releases.map(item => ({ ...item, icon: Archive, tags: "release" })),
     { href: "/orgs", label: t("organizations"), detail: t("directory"), icon: Users, tags: "teams members" },
-    { href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
-    { href: "/admin/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" },
+    ...(admin ? [{ href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
+    { href: "/admin/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" }] : []),
   ];
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();

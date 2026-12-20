@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 组织名称、组织成员和团队继承样例。
- * [OUTPUT]: 当前语言的当前语言的成员、团队和默认角色的只读管理原型。
- * [POS]: P1 组织权限页面，未知组织返回 404。
+ * [INPUT]: 组织名称、当前会话和真实成员及团队继承关系。
+ * [OUTPUT]: 双语成员、团队和默认角色管理，演示模式保留只读原型。
+ * [POS]: 组织权限页面，非成员与未知组织返回 404。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -9,6 +9,10 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ArrowLeft, Building2 } from "lucide-react";
 import { notFound } from "next/navigation";
+import { LiveOrganization } from "@/components/access/organization-detail";
+import { webDataMode } from "@/lib/opengit/data-source";
+import { accessPage } from "@/lib/access/server";
+import { organization as remoteOrganization } from "@/lib/access/data";
 import { MemberDirectory } from "@/components/directory/member-directory";
 import { getMembers, getOrganization, getTeams } from "@/lib/directory";
 
@@ -21,6 +25,10 @@ export async function generateMetadata({ params }: { params: Promise<{ org: stri
 export default async function OrganizationMembersPage({ params }: { params: Promise<{ org: string }> }) {
   const t = await getTranslations("directory");
   const { org } = await params;
+  if (webDataMode() === "remote") {
+    const detail = await accessPage(token => remoteOrganization(token, org));
+    return <><Link href="/orgs" className="terminal-link">{t("all_organizations")}</Link><div className="my-5"><h1 className="break-all text-2xl font-semibold">{org}</h1><p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{detail.organization.description}</p></div><LiveOrganization detail={detail} /></>;
+  }
   const organization = getOrganization(org);
   const members = getMembers(org);
   const teams = getTeams(org);

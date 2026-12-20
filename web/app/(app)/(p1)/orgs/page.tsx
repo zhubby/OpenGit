@@ -1,16 +1,19 @@
 /**
- * [INPUT]: 当前演示身份可见的组织目录。
- * [OUTPUT]: 当前语言的组织列表、默认角色和成员/仓库摘要。
- * [POS]: P1 组织权限入口，仅展示本地样例。
+ * [INPUT]: 当前身份、配置数据源与真实组织或独立演示目录。
+ * [OUTPUT]: 当前语言的组织列表和真实创建入口，演示保留原型摘要。
+ * [POS]: 组织权限入口，远端模式固定 RPC，不回退演示数据。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
-import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ArrowUpRight, Building2, ShieldCheck, UsersRound } from "lucide-react";
 import { SectionTitle } from "@/components/terminal";
+import { LiveOrganizations } from "@/components/access/organizations";
+import { webDataMode } from "@/lib/opengit/data-source";
+import { accessPage } from "@/lib/access/server";
+import { organizations as remoteOrganizations } from "@/lib/access/data";
 import { organizations, roleNames } from "@/lib/directory";
 
 export async function generateMetadata() {
@@ -18,8 +21,9 @@ export async function generateMetadata() {
   return { title: t("organizations") };
 }
 
-export default function OrganizationsPage() {
-  const t = useTranslations("directory");
+export default async function OrganizationsPage() {
+  const t = await getTranslations("directory");
+  if (webDataMode() === "remote") return <><SectionTitle kicker={t("live_directory")} title={t("organizations")} detail={t("directory_description")} /><LiveOrganizations organizations={await accessPage(remoteOrganizations)} /></>;
   return <>
     <SectionTitle kicker={t("directory_kicker")} title={t("organizations")} detail={t("directory_description")} />
     <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck size={15} className="text-primary" aria-hidden />{t("full_session_read_only_demo")}</div>

@@ -1,5 +1,5 @@
 // [INPUT]: 工作项评论、评审决定、合并请求快照与排队记录
-// [OUTPUT]: 行内讨论、版本评审和含版本内续读游标的历史分页消息、合并队列与失败退避状态
+// [OUTPUT]: 行内讨论、版本评审和含版本内续读游标的历史分页、按编号和字节预算分页的评论消息、合并队列与失败退避状态
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和原有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -23,6 +23,12 @@ message Discussion {
   optional bool resolve = 14;
 }
 message Discussions { repeated Discussion comments = 1; }
+// 独立于旧 ListComments，after 为上页最后返回的评论 ID，0 从头读取。
+// limit 默认 50、最多 200，响应同时受约 3 MiB 的编码预算限制。
+// latest=true 时 after 必须为 0，选择最新一页后按 ID 升序返回，more=false。
+// 可与首屏组合展示新评论，但首屏的 next/more 必须保留以续读中间缺口。
+message DiscussionQuery { string repo = 1; int64 number = 2; int64 after = 3; int64 limit = 4; bool latest = 5; }
+message DiscussionPage { repeated Discussion comments = 1; int64 next = 2; bool more = 3; }
 // verdict 为 approve、changes 或 comment。
 message Decision {
   string repo = 1;

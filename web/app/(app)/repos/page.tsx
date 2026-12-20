@@ -7,11 +7,13 @@
 import { getTranslations } from "next-intl/server";
 import { SectionTitle } from "@/components/terminal";
 import { RepositoryIndex } from "@/components/repository-index";
-import { readRepositories } from "@/lib/opengit/data-source";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { readRepositories, webDataMode } from "@/lib/opengit/data-source";
 
 export async function generateMetadata() { return { title: (await getTranslations("repository"))("repositories") }; }
 
 export default async function RepositoriesPage() {
   const t = await getTranslations("repository");
-  return <><SectionTitle kicker={t("workspace_kicker")} title={t("repositories")} /><RepositoryIndex repos={await readRepositories()} /></>;
+  return <><SectionTitle kicker={t("workspace_kicker")} title={t("repositories")} />{webDataMode() === "remote" && <div className="mb-4"><Button asChild><Link href="/repos/new">{t("create_repository")}</Link></Button></div>}<RepositoryIndex repos={await readRepositories()} /></>;
 }

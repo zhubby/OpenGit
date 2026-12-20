@@ -1624,6 +1624,7 @@ dependencies = [
  "opengit-proto",
  "opengit-remote",
  "opengit-ssh",
+ "prost",
  "rusqlite",
  "serde_json",
  "tar",

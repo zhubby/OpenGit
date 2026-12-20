@@ -15,5 +15,5 @@ export default async function IssuesPage({ params }: { params: Promise<{ owner: 
   const t = await getTranslations("issues");
   const { owner, repo } = await params;
   const issues = await readIssues(`${owner}/${repo}`);
-  return <><div className="mb-5 flex items-center justify-between gap-3"><h1 className="font-pixel text-4xl font-semibold">{t("issues")}</h1><span className="text-xs text-muted-foreground">{process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "OpenGit" : t("read_only_demo")}</span></div><IssueBrowser issues={issues} /></>;
+  return <><div className="mb-5 flex items-center justify-between gap-3"><h1 className="font-pixel text-4xl font-semibold">{t("issues")}</h1><span className="text-xs text-muted-foreground">{process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "OpenGit" : t("read_only_demo")}</span></div><IssueBrowser issues={issues} newIssueHref={process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? `/repos/${owner}/${repo}/issues/new` : undefined} /></>;
 }

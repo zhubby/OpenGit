@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Browser, t
 import { awaitEvent, openStream, stopStream, streamState } from "./helpers/sse-live";
 
 const extended = process.env.OPENGIT_TEST_REQUIRE_EXTENDED === "1";
+const issueNumber = process.env.OPENGIT_TEST_ISSUE_NUMBER ?? "1";
 const repository = process.env.OPENGIT_TEST_REPO ?? "alice/web-p0";
 const secondRepository = process.env.OPENGIT_TEST_SECOND_REPO ?? "alice/web-other";
 const api = `/api/repos/${repository.split("/").map(encodeURIComponent).join("/")}`;
@@ -231,7 +232,7 @@ test.describe("real SSE recovery", () => {
       await page.getByRole("link", { name: "Code", exact: true }).click();
       await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
       await page.getByRole("navigation", { name: "Repository navigation" }).getByRole("link", { name: /^Issues/ }).click();
-      await page.getByRole("region", { name: "Repository issues" }).getByRole("link").first().click();
+      await page.getByRole("region", { name: "Repository issues" }).locator(`a[href="/repos/${repository}/issues/${issueNumber}"]`).click();
       await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit");
       expect(connections).toBe(started);
       const comment = `Automatic Issue refresh ${crypto.randomUUID()}`;

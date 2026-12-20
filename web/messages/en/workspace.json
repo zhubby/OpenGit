@@ -107,5 +107,6 @@
   "event_wiki_updated": "updated a wiki page",
   "event_wiki_deleted": "deleted a wiki page",
   "event_wiki_restored": "restored a wiki page",
-  "repository_live_status": "Repository live status"
+  "repository_live_status": "Repository live status",
+  "unknown_time": "Update time unavailable"
 }

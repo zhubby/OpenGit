@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait、本人偏好、账号密码与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、评论分页、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -207,6 +207,7 @@ relations::list_relations(ItemKey) -> IssueRelations;
 issues::list_items(Filter) -> Items;
 issues::comment(Discussion) -> Discussion [repo];
 issues::list_comments(ItemKey) -> Discussions;
+discussion_pages::list_comment_page(DiscussionQuery) -> DiscussionPage;
 issues::timeline(ItemKey) -> Events;
 merge::create_merge_request(NewItem) -> Item;
 merge::review(Decision) -> Decision [repo];

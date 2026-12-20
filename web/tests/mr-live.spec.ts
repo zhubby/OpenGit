@@ -1,0 +1,196 @@
+/**
+ * [INPUT]: 临时 TLS runner 的四种身份、真实 BFF 与一次性独立仓库。
+ * [OUTPUT]: MR 创建、快照、评审、保护合并、讨论和跨 Fork 的非跳过验收。
+ * [POS]: 只修改 runner 自建临时数据，不接受常驻实例的默认写入。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import * as grpc from "@grpc/grpc-js";
+import { loadSync } from "@grpc/proto-loader";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+const enabled = process.env.OPENGIT_TEST_REQUIRE_EXTENDED === "1" && process.env.OPENGIT_TEST_ALLOW_WRITES === "1";
+const names = { owner: "OPENGIT_TEST_TOKEN_FILE", reader: "OPENGIT_TEST_READER_TOKEN_FILE", writer: "OPENGIT_TEST_WRITER_TOKEN_FILE", outsider: "OPENGIT_TEST_OUTSIDER_TOKEN_FILE" };
+const tokens = Object.fromEntries(Object.entries(names).map(([actor, key]) => [actor, process.env[key] ? readFileSync(process.env[key]!, "utf8").trim() : ""])) as Record<keyof typeof names, string>;
+type Value = Record<string, unknown>;
+let client: grpc.Client & Record<string, unknown>;
+function rpc(method: string, input: Value, token = tokens.owner): Promise<Value> {
+  if (!client) {
+    const path = resolve(process.env.OPENGIT_PROTO_FILE || "../proto/opengit.proto");
+    const loaded = grpc.loadPackageDefinition(loadSync(path, { includeDirs: [dirname(path)], longs: String, defaults: true, oneofs: true }));
+    const namespace = (loaded.opengit as Record<string, unknown>).v1 as Record<string, unknown>;
+    const Constructor = namespace.OpenGit as new (target: string, credentials: grpc.ChannelCredentials, options: grpc.ChannelOptions) => typeof client;
+    client = new Constructor(process.env.OPENGIT_GRPC_TARGET!, grpc.credentials.createSsl(readFileSync(process.env.OPENGIT_GRPC_CA_FILE!)), { "grpc.ssl_target_name_override": process.env.OPENGIT_GRPC_SERVER_NAME || "localhost" });
+  }
+  const metadata = new grpc.Metadata(); metadata.set("authorization", `Bearer ${token}`);
+  return new Promise((resolve, reject) => (client[method] as (input: Value, metadata: grpc.Metadata, options: grpc.CallOptions, callback: (error: Error | null, result: Value) => void) => void).call(client, input, metadata, { deadline: new Date(Date.now() + 10_000) }, (error, result) => error ? reject(error) : resolve(result)));
+}
+async function proof(request: APIRequestContext) { const response = await request.get("/api/auth/csrf"); expect(response.status()).toBe(200); return { origin: new URL(response.url()).origin, "x-csrf-token": (await response.json()).data.token }; }
+async function login(request: APIRequestContext, actor: keyof typeof names = "owner") { const response = await request.post("/api/auth/session", { headers: await proof(request), data: { token: tokens[actor] } }); expect(response.status()).toBe(200); }
+async function write(request: APIRequestContext, url: string, data: unknown, method = "POST", extra = {}) { return request.fetch(url, { method, data, headers: { ...await proof(request), ...extra } }); }
+async function fixture() {
+  const name = `mr-${randomUUID().slice(0, 12)}`; const repo = `alice/${name}`;
+  await rpc("CreateRepository", { name, readme: true });
+  const code = await rpc("ReadCode", { repo, action: "refs" }); const refs = Buffer.from(code.data as Uint8Array).toString("utf8"); const main = refs.split("\n").find(line => line.startsWith("refs/heads/main "))!.split(/\s+/)[1];
+  await rpc("ChangeRef", { repo, name: "refs/heads/feature/mr", target: main, expected: "" });
+  const feature = await rpc("CommitFile", { repo, branch: "feature/mr", path: "review.txt", content: Buffer.from("MR source content\n"), message: "MR fixture", expected: main });
+  for (const [login, role] of [["reader", "1"], ["writer", "3"]]) await rpc("SetCollaborator", { repo, login, role });
+  return { repo, main, head: String(feature.oid), path: `/api/repos/${repo}/pulls`, page: `/repos/${repo}/pulls` };
+}
+async function create(request: APIRequestContext, f: Awaited<ReturnType<typeof fixture>>, extra = {}) { const response = await write(request, f.path, { title: "Real review acceptance", body: "真实评审内容", head: "feature/mr", base: "main", ...extra }); expect(response.status(), await response.text()).toBe(201); return (await response.json()).data.item as { number: string; version: string; title: string }; }
+async function detail(request: APIRequestContext, path: string) { const response = await request.get(path); expect(response.status(), await response.text()).toBe(200); return (await response.json()).data; }
+
+test.describe("real merge request and review", () => {
+  test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+  test.skip(!enabled, "MR writes require the disposable TLS runner.");
+  test.afterAll(() => client?.close());
+
+  test("creates and paginates MR separately from Issue with safe projections", async ({ request }) => {
+    const f = await fixture(); await login(request); const one = await create(request, f); const two = await create(request, f, { title: "Second real MR" });
+    const first = await request.get(`${f.path}?limit=1`); expect(first.status()).toBe(200); const a = await first.json(); expect(a.data.items.map((item: Value) => item.number)).toEqual([one.number]);
+    const next = await detail(request, `${f.path}?limit=1&after=${a.meta.nextAfter}`); expect(next.items[0].number).toBe(two.number);
+    for (const item of a.data.items) { expect(typeof item.number).toBe("string"); expect(item).not.toHaveProperty("repo"); }
+    expect((await request.get(`${f.path}?limit=0`)).status()).toBe(400); expect((await request.get(`${f.path}?after=0&after=1`)).status()).toBe(400);
+  });
+
+  test("rejects missing CSRF, wrong kind, stale version and unauthorized writers", async ({ request, playwright }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    expect((await request.post(f.path, { data: {} })).status()).toBe(403);
+    const original = await detail(request, path); const patch = await write(request, path, { version: mr.version, title: "Changed title" }, "PATCH"); expect(patch.status()).toBe(200);
+    expect((await write(request, path, { version: mr.version, body: "Stale write" }, "PATCH")).status()).toBe(409);
+    const issue = await rpc("CreateIssue", { repo: f.repo, title: "Not an MR", body: "kind boundary" }); expect((await request.get(`${f.path}/${issue.number}`)).status()).toBe(404);
+    const outsider = await playwright.request.newContext({ baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true });
+    try { await login(outsider, "outsider"); expect((await outsider.get(path)).status()).toBe(404); expect((await write(outsider, f.path, { title: "x", body: "", head: "feature/mr", base: "main" })).status()).toBe(404); } finally { await outsider.dispose(); }
+    await login(request, "reader"); expect((await write(request, f.path, { title: "x", body: "", head: "feature/mr", base: "main" })).status()).toBe(403);
+    expect(original.status.head).toBe(f.head);
+  });
+
+  test("renders a browser create, diff, discussion and confirmed merge workflow", async ({ page }) => {
+    const f = await fixture(); await login(page.request); await page.goto(f.page); await page.getByRole("button", { name: "New MR", exact: true }).click();
+    await page.getByLabel("Title", { exact: true }).fill("Browser MR acceptance"); await page.getByLabel("Source branch", { exact: true }).fill("feature/mr"); await page.getByLabel("Description", { exact: true }).fill("Browser description"); await page.getByRole("button", { name: "Create merge request", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Browser MR acceptance"); await expect(page.getByRole("region", { name: "Diff for version 1", exact: true })).toContainText("MR source content");
+    await page.getByLabel("Comment on merge request", { exact: true }).fill("Browser discussion kept after reload"); const commentResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/comments")); await page.getByRole("button", { name: "Post comment", exact: true }).click(); expect((await commentResponse).status()).toBe(201); await expect(page.getByLabel("Comment on merge request", { exact: true })).toHaveValue(""); await expect(page.getByRole("region", { name: "Discussion", exact: true }).getByText("Browser discussion kept after reload", { exact: true })).toBeVisible(); const confirmedComment = await detail(page.request, `${f.path}/${page.url().split("/").at(-1)}`); expect(confirmedComment.comments.some((comment: Value) => comment.body === "Browser discussion kept after reload")).toBe(true); await page.reload(); await expect(page.getByText("Browser discussion kept after reload", { exact: true })).toBeVisible();
+    const merge = page.getByRole("button", { name: "Merge request", exact: true }); await expect(merge).toBeDisabled(); await page.getByLabel("I confirm merging the displayed source and target commits.", { exact: true }).check(); await expect(merge).toBeEnabled();
+    const mergedResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/merge")); await merge.click(); expect((await mergedResponse).status()).toBe(200);
+    await expect(page.locator("h1")).toContainText("Browser MR acceptance"); await expect(page.getByRole("main").getByText(/^alice · feature\/mr → main · MERGED\s*$/)).toBeVisible();
+    const merged = await detail(page.request, `${f.path}/${page.url().split("/").at(-1)}`); expect(merged.item.state).toBe("merged"); expect(merged.item.mergedOid).toMatch(/^[0-9a-f]{40}$/);
+    const code = await rpc("ReadCode", { repo: f.repo, action: "file", revision: "main", path: "review.txt" }); expect(Buffer.from(code.data as Uint8Array).toString()).toBe("MR source content\n");
+  });
+
+  test("binds reviews to exact heads and invalidates approval after source advancement", async ({ request }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    await rpc("SetRules", { repo: f.repo, requireMr: true, approvals: "1" });
+    await login(request, "writer"); const approved = await write(request, `${path}/reviews`, { head: f.head, verdict: "approve", body: "Exact snapshot approved" }); expect(approved.status()).toBe(201);
+    await login(request); expect((await detail(request, path)).status.approvals).toBe("1");
+    const commit = await rpc("CommitFile", { repo: f.repo, branch: "feature/mr", path: "next.txt", content: Buffer.from("New source\n"), message: "Advance source", expected: f.head });
+    await login(request, "writer"); expect((await write(request, `${path}/reviews`, { head: f.head, verdict: "approve", body: "Stale approval" })).status()).toBe(409);
+    await login(request); const current = await detail(request, path); expect(current.status.head).toBe(commit.oid); expect(current.status.approvals).toBe("0"); expect(current.status.reasons).toContain("approval required");
+    expect((await write(request, `${path}/merge`, { head: f.head, base: f.main, method: "merge" })).status()).toBe(409);
+    expect((await write(request, `${path}/merge`, { head: current.status.head, base: current.status.base, method: "merge" })).status()).toBe(412);
+  });
+
+  test("rejects old target confirmation and reads immutable snapshot diffs and history pages", async ({ request }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    const current = await detail(request, path);
+    await rpc("CommitFile", { repo: f.repo, branch: "main", path: "target.txt", content: Buffer.from("Target advanced\n"), message: "Advance target", expected: f.main });
+    expect((await write(request, `${path}/merge`, { head: current.status.head, base: current.status.base, method: "merge" })).status()).toBe(409);
+    const history = await detail(request, `${path}/history?limit=1`); expect(history.versions).toHaveLength(1); expect(history.next).not.toBe("0");
+    const older = await detail(request, `${path}/history?limit=1&before=${history.next}`); expect(older.versions[0].snapshot.version).toBe("1");
+    const diff = await detail(request, `${path}/diff?version=1`); expect(diff.diff).toContain("MR source content"); expect(diff.diff).not.toContain("Target advanced"); expect((await request.get(`${path}/diff?version=999999`)).status()).toBe(404);
+  });
+
+  test("deduplicates inline comments, follows replies and resolves threads", async ({ request }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    const data = { body: "Inline discussion", path: "review.txt", line: "1", oid: f.head }; const headers = { "idempotency-key": randomUUID() };
+    const first = await write(request, `${path}/comments`, data, "POST", headers); expect(first.status()).toBe(201); const comment = (await first.json()).data.comment;
+    const again = await write(request, `${path}/comments`, data, "POST", headers); expect((await again.json()).data.comment.id).toBe(comment.id);
+    await login(request, "reader"); const reply = await write(request, `${path}/comments`, { body: "Reader reply", replyTo: comment.id }, "POST", { "idempotency-key": randomUUID() }); expect(reply.status()).toBe(201);
+    expect((await write(request, `${path}/comments`, { id: comment.id, body: comment.body, resolve: true }, "POST", { "idempotency-key": randomUUID() })).status()).toBe(403);
+    await login(request); const resolved = await write(request, `${path}/comments`, { id: comment.id, body: comment.body, resolve: true }, "POST", { "idempotency-key": randomUUID() }); expect(resolved.status()).toBe(200);
+    const result = await detail(request, path); expect(result.comments.filter((value: Value) => value.body === data.body)).toHaveLength(1); expect(result.comments.find((value: Value) => value.id === comment.id).resolved).toBe(true); expect(result.history.versions[0].comments).toHaveLength(2);
+  });
+
+  test("enforces reviewer identity, draft state and current merge permissions", async ({ request }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f, { draft: true }); const path = `${f.path}/${mr.number}`;
+    expect((await write(request, `${path}/reviews`, { head: f.head, verdict: "approve", body: "Author approval" })).status()).toBe(412);
+    expect((await write(request, path, { version: mr.version, draft: false }, "PATCH")).status()).toBe(200);
+    expect((await write(request, `${path}/reviews`, { head: f.head, verdict: "approve", body: "Author approval" })).status()).toBe(403);
+    await login(request, "reader"); expect((await write(request, `${path}/reviews`, { head: f.head, verdict: "comment", body: "Reader formal review" })).status()).toBe(403);
+    await login(request, "writer"); expect((await write(request, `${path}/reviews`, { head: f.head, verdict: "changes", body: "Please change" })).status()).toBe(201);
+    await login(request); const current = await detail(request, path); expect(current.status.reasons).toContain("changes requested");
+    await login(request, "writer"); expect((await write(request, `${path}/merge`, { head: current.status.head, base: current.status.base, method: "merge" })).status()).toBe(403);
+  });
+
+  test("shows required check results and permits merge only after trusted success", async ({ request }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    const service = await rpc("MintToken", { repo: f.repo, name: "mr-check", role: "1", service: true, ttl: "600" });
+    await rpc("SetRules", { repo: f.repo, requireMr: true, checks: [`${service.id}/build`] });
+    expect((await detail(request, path)).status.reasons.length).toBeGreaterThan(0);
+    await rpc("ReportCheck", { repo: f.repo, oid: f.head, name: "build", run: "1", status: "failure" }, String(service.token));
+    let current = await detail(request, path); expect(current.checks[0].status).toBe("failure");
+    expect((await write(request, `${path}/merge`, { head: current.status.head, base: current.status.base, method: "merge" })).status()).toBe(412);
+    await rpc("ReportCheck", { repo: f.repo, oid: f.head, name: "build", run: "2", status: "success" }, String(service.token));
+    current = await detail(request, path); expect(current.status.reasons).toEqual([]); expect(current.checks[0].status).toBe("success");
+    await rpc("SetRefRule", { repo: f.repo, pattern: "refs/heads/main", mergeChecks: [`${service.id}/merge-build`] });
+    expect((await detail(request, path)).status.reasons).toContain("merge preview required");
+    const previewResponse = await write(request, `${path}/preview`, { head: current.status.head, base: current.status.base }); expect(previewResponse.status()).toBe(200); const preview = (await previewResponse.json()).data;
+    await rpc("ReportCheck", { repo: f.repo, oid: preview.oid, name: "merge-build", run: "1", status: "success" }, String(service.token));
+    const checkedPreview = await write(request, `${path}/preview`, { head: current.status.head, base: current.status.base }); expect((await checkedPreview.json()).data.checks[0].status).toBe("success");
+    const merged = await write(request, `${path}/merge`, { head: current.status.head, base: current.status.base, method: "merge" }); expect(merged.status()).toBe(200); const result = (await merged.json()).data.item; expect(result.state).toBe("merged"); expect(result.mergedOid).toBe(preview.oid);
+    await rpc("RevokeToken", { id: service.id });
+  });
+
+  test("creates private fork MR and allows only its author to publish updates", async ({ request }) => {
+    const f = await fixture(); const forkName = `fork-${randomUUID().slice(0, 10)}`; const fork = `writer/${forkName}`;
+    await rpc("ForkRepository", { repo: f.repo, name: forkName }, tokens.writer);
+    const branch = await rpc("ReadCode", { repo: fork, action: "refs" }, tokens.writer); const refs = Buffer.from(branch.data as Uint8Array).toString(); const main = refs.split("\n").find(line => line.startsWith("refs/heads/main "))!.split(/\s+/)[1];
+    const commit = await rpc("CommitFile", { repo: fork, branch: "main", path: "private.txt", content: Buffer.from("Private fork content\n"), message: "Private contribution", expected: main }, tokens.writer);
+    await login(request, "writer"); const mr = await create(request, f, { source: fork, head: "main", title: "Private fork contribution" }); const path = `${f.path}/${mr.number}`;
+    const next = await rpc("CommitFile", { repo: fork, branch: "main", path: "private.txt", content: Buffer.from("Updated fork content\n"), message: "Advance private fork", expected: commit.oid }, tokens.writer);
+    await login(request); const old = await detail(request, path); expect(old.status.head).toBe(commit.oid);
+    expect((await write(request, `${path}/refresh`, { version: old.snapshots[0].version, head: next.oid })).status()).toBe(403);
+    await login(request, "writer"); expect((await write(request, `${path}/refresh`, { version: old.snapshots[0].version, head: next.oid })).status()).toBe(200);
+    const updated = await detail(request, path); expect(updated.status.head).toBe(next.oid); expect((await detail(request, `${path}/diff?version=${updated.snapshots[0].version}`)).diff).toContain("Updated fork content");
+  });
+
+  test("paginates 201 discussions without gaps and reauthorizes continuation", async ({ page, request, playwright }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    for (let index = 1; index <= 201; index++) await rpc("Comment", { repo: f.repo, number: mr.number, body: `Paged discussion ${index}` });
+    const first = await detail(request, path); expect(first.comments).toHaveLength(50); expect(first.commentsMore).toBe(true); expect(first.commentsNext).toBe(first.comments.at(-1).id);
+    const ids = first.comments.map((comment: Value) => String(comment.id)); let after = first.commentsNext; let more = first.commentsMore;
+    while (more) { const page = await detail(request, `${path}/comments?after=${after}&limit=50`); for (const comment of page.comments) { expect(BigInt(comment.id)).toBeGreaterThan(BigInt(after)); ids.push(comment.id); } after = page.next; more = page.more; }
+    expect(ids).toHaveLength(201); expect(new Set(ids).size).toBe(201);
+    const reader = await playwright.request.newContext({ baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true });
+    try { await login(reader, "reader"); expect((await reader.get(`${path}/comments?limit=1`)).status()).toBe(200); await rpc("SetCollaborator", { repo: f.repo, login: "reader", role: "0" }); expect((await reader.get(`${path}/comments?after=${first.commentsNext}`)).status()).toBe(404); } finally { await reader.dispose(); }
+    expect((await request.get(`${path}/comments?after=-1`)).status()).toBe(400); expect((await request.get(`${path}/comments?limit=201`)).status()).toBe(400); expect((await request.get(`${path}/comments?after=0&after=1`)).status()).toBe(400);
+    await login(page.request); await page.goto(`${f.page}/${mr.number}`); await expect(page.getByText("Paged discussion 201", { exact: true })).toBeVisible(); await expect(page.getByText("Paged discussion 100", { exact: true })).toHaveCount(0);
+    for (let index = 0; index < 3; index++) { await page.getByRole("button", { name: "Load more comments", exact: true }).click(); await expect(page.getByText(`Paged discussion ${100 + index * 50}`, { exact: true })).toBeVisible(); }
+    await expect(page.getByText("Paged discussion 201", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "Load more comments", exact: true })).toHaveCount(0);
+  });
+
+  test("continues byte-bounded comments and version-internal history above four MiB", async ({ request }) => {
+    const f = await fixture(); await login(request); const mr = await create(request, f); const path = `${f.path}/${mr.number}`;
+    for (let index = 1; index <= 70; index++) await rpc("Comment", { repo: f.repo, number: mr.number, body: `${index} ${"x".repeat(60_000)}`, path: "review.txt", line: "1", oid: f.head });
+    const first = await detail(request, `${path}/comments?limit=200`); expect(first.comments.length).toBeGreaterThan(1); expect(first.comments.length).toBeLessThan(70); expect(first.more).toBe(true);
+    const next = await detail(request, `${path}/comments?limit=200&after=${first.next}`); expect(next.more).toBe(false); expect(first.comments.length + next.comments.length).toBe(70); expect(BigInt(next.comments[0].id)).toBeGreaterThan(BigInt(first.next));
+    const history = await detail(request, `${path}/history?limit=1`); expect(history.nextCursor).not.toBe("");
+    const continuation = await detail(request, `${path}/history?limit=1&cursor=${encodeURIComponent(history.nextCursor)}`); expect(continuation.nextCursor).toBe(""); expect(history.versions[0].comments.length + continuation.versions[0].comments.length).toBe(70); expect(continuation.versions[0].snapshot.version).toBe(history.versions[0].snapshot.version);
+    const aggregate = await detail(request, path); expect(aggregate.comments).toHaveLength(50); expect(aggregate.commentsMore).toBe(true); expect(aggregate.history.nextCursor).not.toBe("");
+  });
+
+  test("keeps browser draft on stale edit and supports Chinese mobile review pages", async ({ page }) => {
+    const f = await fixture(); await login(page.request); const mr = await create(page.request, f); const path = `${f.path}/${mr.number}`;
+    await page.goto(`${f.page}/${mr.number}`); await page.getByRole("button", { name: "Edit", exact: true }).click(); await page.getByLabel("Title", { exact: true }).fill("Preserved stale browser draft");
+    expect((await write(page.request, path, { version: mr.version, title: "Concurrent update" }, "PATCH")).status()).toBe(200);
+    await page.getByRole("button", { name: "Save changes", exact: true }).click(); await expect(page.getByRole("main").getByRole("alert")).toContainText("version has changed"); await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Preserved stale browser draft");
+    const original = (await (await page.request.get("/api/account/preferences")).json()).data.language;
+    try {
+      const headers = await proof(page.request); expect((await page.request.patch("/api/account/preferences", { headers, data: { language: "zh-CN" } })).status()).toBe(200);
+      await page.setViewportSize({ width: 320, height: 640 }); await page.reload(); await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN"); await expect(page.getByRole("heading", { name: "讨论", exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    } finally {
+      expect((await page.request.patch("/api/account/preferences", { headers: await proof(page.request), data: { language: original } })).status()).toBe(200);
+    }
+  });
+});

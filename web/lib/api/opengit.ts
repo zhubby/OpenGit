@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Route requests, validated path/query values and gRPC responses.
- * [OUTPUT]: Shared session access, projections and stable upstream failures.
- * [POS]: Explicit BFF helpers. No arbitrary RPC or upstream detail escapes.
+ * [INPUT]: 路由请求、已验证的路径与查询及真实 gRPC 响应。
+ * [OUTPUT]: 共享会话、版本与权限投影及脱敏上游错误。
+ * [POS]: 显式 BFF 边界，不暴露任意 RPC 或上游明细。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -94,6 +94,7 @@ export function projectRepository(repository: RpcValue) {
     id: String(repository.id ?? ""), owner: String(repository.owner ?? ""), name: String(repository.name ?? ""),
     description: String(repository.description ?? ""), branch: String(repository.branch ?? ""),
     role: String(repository.role ?? "0"), archived: Boolean(repository.archived), internal: Boolean(repository.internal),
+    version: String(repository.version ?? "0"),
     topics: Array.isArray(repository.topics) ? repository.topics.map(String) : [],
   };
 }
@@ -103,6 +104,7 @@ export function projectItem(item: RpcValue) {
     repo: String(item.repo ?? ""), number: String(item.number ?? "0"), kind: String(item.kind ?? ""),
     title: String(item.title ?? ""), body: String(item.body ?? ""), author: String(item.author ?? ""),
     state: String(item.state ?? ""), labels: Array.isArray(item.labels) ? item.labels.map(String) : [],
+    assignees: Array.isArray(item.assignees) ? item.assignees.map(String) : item.assignee ? [String(item.assignee)] : [],
     assignee: String(item.assignee ?? ""), milestone: String(item.milestone ?? ""), version: String(item.version ?? "0"),
     created: String(item.created ?? "0"), updated: String(item.updated ?? "0"),
   };

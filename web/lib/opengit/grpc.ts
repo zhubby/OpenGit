@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含账号密码、管理员统计审计及资源读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含账号密码、管理员统计审计、仓库、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -123,6 +123,40 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
 }
 
 export type ReadonlyOpenGitClient = {
+  createRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  createOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
+  listOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
+  setMember(token: string, input: Message, requestId?: string): Promise<Message>;
+  listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
+  setTeamMember(token: string, input: Message, requestId?: string): Promise<Message>;
+  setTeamParent(token: string, input: Message, requestId?: string): Promise<Message>;
+  setOrgDefault(token: string, input: Message, requestId?: string): Promise<Message>;
+  getOrgPolicy(token: string, input: Message, requestId?: string): Promise<Message>;
+  setCollaborator(token: string, input: Message, requestId?: string): Promise<Message>;
+  listCollaborators(token: string, input: Message, requestId?: string): Promise<Message>;
+  setRules(token: string, input: Message, requestId?: string): Promise<Message>;
+  setRefRule(token: string, input: Message, requestId?: string): Promise<Message>;
+  getRefPolicy(token: string, input: Message, requestId?: string): Promise<Message>;
+  listRefRules(token: string, input: Message, requestId?: string): Promise<Message>;
+  setAssignees(token: string, input: Message, requestId?: string): Promise<Message>;
+  listMetadata(token: string, input: Message, requestId?: string): Promise<Message>;
+  createMergeRequest(token: string, input: Message, requestId?: string): Promise<Message>;
+  crossMerge(token: string, input: Message, requestId?: string): Promise<Message>;
+  refreshCrossMerge(token: string, input: Message, requestId?: string): Promise<Message>;
+  review(token: string, input: Message, requestId?: string): Promise<Message>;
+  listReviews(token: string, input: Message, requestId?: string): Promise<Message>;
+  listReviewHistory(token: string, input: Message, requestId?: string): Promise<Message>;
+  listMergeVersions(token: string, input: Message, requestId?: string): Promise<Message>;
+  listChecks(token: string, input: Message, requestId?: string): Promise<Message>;
+  mergeStatus(token: string, input: Message, requestId?: string): Promise<Message>;
+  merge(token: string, input: Message, requestId?: string): Promise<Message>;
+  mergeWith(token: string, input: Message, requestId?: string): Promise<Message>;
+  mergePreview(token: string, input: Message, requestId?: string): Promise<Message>;
+  listReleases(token: string, input: Message, requestId?: string): Promise<Message>;
+  getRelease(token: string, input: Message, requestId?: string): Promise<Message>;
+  listAssets(token: string, input: Message, requestId?: string): Promise<Message>;
+  download(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
   passwordLogin(input: Message, requestId?: string): Promise<Message>;
   register(input: Message, requestId?: string): Promise<Message>;
   changePassword(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -144,6 +178,7 @@ export type ReadonlyOpenGitClient = {
   updateItem(token: string, input: Message, requestId?: string): Promise<Message>;
   comment(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
   getItem(token: string, input: Message, requestId?: string): Promise<Message>;
+  listCommentPage(token: string, input: Message, requestId?: string): Promise<Message>;
   listComments(token: string, input: Message, requestId?: string): Promise<Message>;
   timeline(token: string, input: Message, requestId?: string): Promise<Message>;
   listNotifications(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -158,6 +193,44 @@ export function openGitClient(): ReadonlyOpenGitClient {
   if (!config) throw new OpenGitConfigError("OpenGit upstream is not configured.");
   const client = clientFor(config);
   return {
+    createRepository: (token, input, requestId) => unary(client, "createRepository", input, token, requestId),
+    updateRepository: (token, input, requestId) => unary(client, "updateRepository", input, token, requestId),
+    createOrganization: (token, input, requestId) => unary(client, "createOrganization", input, token, requestId),
+    listOrganizations: (token, input, requestId) => unary(client, "listOrganizations", input, token, requestId),
+    setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
+    listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
+    setTeamMember: (token, input, requestId) => unary(client, "setTeamMember", input, token, requestId),
+    setTeamParent: (token, input, requestId) => unary(client, "setTeamParent", input, token, requestId),
+    setOrgDefault: (token, input, requestId) => unary(client, "setOrgDefault", input, token, requestId),
+    getOrgPolicy: (token, input, requestId) => unary(client, "getOrgPolicy", input, token, requestId),
+    setCollaborator: (token, input, requestId) => unary(client, "setCollaborator", input, token, requestId),
+    listCollaborators: (token, input, requestId) => unary(client, "listCollaborators", input, token, requestId),
+    setRules: (token, input, requestId) => unary(client, "setRules", input, token, requestId),
+    setRefRule: (token, input, requestId) => unary(client, "setRefRule", input, token, requestId),
+    getRefPolicy: (token, input, requestId) => unary(client, "getRefPolicy", input, token, requestId),
+    listRefRules: (token, input, requestId) => unary(client, "listRefRules", input, token, requestId),
+    setAssignees: (token, input, requestId) => unary(client, "setAssignees", input, token, requestId),
+    listMetadata: (token, input, requestId) => unary(client, "listMetadata", input, token, requestId),
+    createMergeRequest: (token, input, requestId) => unary(client, "createMergeRequest", input, token, requestId),
+    crossMerge: (token, input, requestId) => unary(client, "crossMerge", input, token, requestId),
+    refreshCrossMerge: (token, input, requestId) => unary(client, "refreshCrossMerge", input, token, requestId),
+    review: (token, input, requestId) => unary(client, "review", input, token, requestId),
+    listReviews: (token, input, requestId) => unary(client, "listReviews", input, token, requestId),
+    listReviewHistory: (token, input, requestId) => unary(client, "listReviewHistory", input, token, requestId),
+    listMergeVersions: (token, input, requestId) => unary(client, "listMergeVersions", input, token, requestId),
+    listChecks: (token, input, requestId) => unary(client, "listChecks", input, token, requestId),
+    mergeStatus: (token, input, requestId) => unary(client, "mergeStatus", input, token, requestId),
+    merge: (token, input, requestId) => unary(client, "merge", input, token, requestId),
+    mergeWith: (token, input, requestId) => unary(client, "mergeWith", input, token, requestId),
+    mergePreview: (token, input, requestId) => unary(client, "mergePreview", input, token, requestId),
+    listReleases: (token, input, requestId) => unary(client, "listReleases", input, token, requestId),
+    getRelease: (token, input, requestId) => unary(client, "getRelease", input, token, requestId),
+    listAssets: (token, input, requestId) => unary(client, "listAssets", input, token, requestId),
+    download: (token, input, requestId) => {
+      const call = client.Download as unknown as ServerStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method download is unavailable.");
+      return call.call(client, input, metadata(token, requestId));
+    },
     passwordLogin: (input, requestId) => unary(client, "passwordLogin", input, undefined, requestId),
     register: (input, requestId) => unary(client, "register", input, undefined, requestId),
     changePassword: (token, input, requestId) => unary(client, "changePassword", input, token, requestId),
@@ -179,6 +252,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     updateItem: (token, input, requestId) => unary(client, "updateItem", input, token, requestId),
     comment: (token, input, requestId, idempotencyKey) => unary(client, "comment", input, token, requestId, idempotencyKey),
     getItem: (token, input, requestId) => unary(client, "getItem", input, token, requestId),
+    listCommentPage: (token, input, requestId) => unary(client, "listCommentPage", input, token, requestId),
     listComments: (token, input, requestId) => unary(client, "listComments", input, token, requestId),
     timeline: (token, input, requestId) => unary(client, "timeline", input, token, requestId),
     listNotifications: (token, input, requestId) => unary(client, "listNotifications", input, token, requestId),

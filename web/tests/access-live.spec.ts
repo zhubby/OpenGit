@@ -1,0 +1,144 @@
+/**
+ * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
+ * [OUTPUT]: 组织、团队继承、分诊/维护角色、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+import { readFileSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext } from "@playwright/test";
+type Actor = "owner" | "reader" | "writer" | "outsider";
+const tokenNames = { owner: "OPENGIT_TEST_TOKEN", reader: "OPENGIT_TEST_READER_TOKEN", writer: "OPENGIT_TEST_WRITER_TOKEN", outsider: "OPENGIT_TEST_OUTSIDER_TOKEN" };
+const tokens = Object.fromEntries(Object.entries(tokenNames).map(([actor, name]) => { const file = process.env[`${name}_FILE`]; return [actor, file ? readFileSync(file, "utf8").trim() : process.env[name]]; })) as Record<Actor, string | undefined>;
+const baseURL = process.env.OPENGIT_TEST_URL;
+const configured = Boolean(baseURL && process.env.OPENGIT_GRPC_TARGET && Object.values(tokens).every(Boolean) && process.env.OPENGIT_TEST_ALLOW_WRITES === "1");
+if (process.env.OPENGIT_TEST_REQUIRE_EXTENDED === "1" && !configured) throw new Error("Access acceptance requires the four disposable identities and explicit write authorization.");
+const unique = () => `web-access-${crypto.randomUUID().replaceAll("-", "").slice(0, 18)}`;
+async function csrf(request: APIRequestContext) {
+  const response = await request.get("/api/auth/csrf"); expect(response.status()).toBe(200);
+  return { "x-csrf-token": (await response.json()).data.token as string, origin: new URL(response.url()).origin };
+}
+async function mutate(request: APIRequestContext, path: string, input: unknown, method: "POST" | "PATCH" | "PUT" = "PATCH") { return request.fetch(path, { method, headers: await csrf(request), data: input }); }
+async function actor(browser: Browser, who: Actor): Promise<BrowserContext> {
+  const context = await browser.newContext({ baseURL, locale: "en", ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+  const response = await mutate(context.request, "/api/auth/session", { token: tokens[who] }, "POST"); expect(response.status()).toBe(200); return context;
+}
+async function org(request: APIRequestContext) {
+  const name = unique(); const response = await mutate(request, "/api/orgs", { name, description: "Disposable access acceptance" }, "POST"); expect(response.status()).toBe(201); return name;
+}
+async function repository(request: APIRequestContext, owner: string) {
+  const response = await mutate(request, "/api/repos", { owner, name: "repository", description: "Disposable role boundary", branch: "main", internal: false, readme: true }, "POST"); expect(response.status()).toBe(201); return `${owner}/repository`;
+}
+async function member(request: APIRequestContext, organization: string, login: string, role = "member") { const response = await mutate(request, `/api/orgs/${organization}/members`, { login, role }); expect(response.status()).toBe(204); }
+async function access(request: APIRequestContext, repo: string, expectedRole: string) { const response = await request.get(`/api/repos/${repo}/access`); expect(response.status()).toBe(200); const value = (await response.json()).data; expect(value.role).toBe(expectedRole); return value; }
+const basicRule = { pattern: "refs/heads/main", requireMr: true, approvals: "0", checks: [], resolveThreads: false, denyForce: true, denyDelete: true, pushAllow: [], mergeAllow: [], upToDate: false, signed: false, codeowners: false, mergeChecks: [] };
+
+test.describe("real OpenGit organization and access management", () => {
+  test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+  test.skip(!configured, "Requires the disposable real upstream and four identities.");
+  test.beforeEach(() => test.skip(test.info().project.name !== "desktop", "Permission mutations run once in the desktop project."));
+
+  test("creates an organization through the UI and persists its real member list", async ({ browser }) => {
+    const owner = await actor(browser, "owner");
+    try {
+      const page = await owner.newPage(); await page.goto("/orgs"); const name = unique();
+      const form = page.getByRole("form", { name: "Create organization" }); await form.getByLabel("Organization name").fill(name); await form.getByLabel("Description").fill("UI created organization"); await form.getByRole("button", { name: "Create organization" }).click();
+      await expect(page).toHaveURL(`/orgs/${name}/members`); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
+      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(members.getByRole("status")).toContainText("Changes saved");
+      await page.reload(); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("reader");
+      const response = await owner.request.get(`/api/orgs/${name}`); expect((await response.json()).data.members).toEqual(expect.arrayContaining([expect.objectContaining({ login: "reader", role: "member", team: "" })]));
+    } finally { await owner.close(); }
+  });
+
+  test("enforces organization membership and protects the last owner", async ({ browser }) => {
+    const owner = await actor(browser, "owner"); const outsider = await actor(browser, "outsider");
+    try {
+      const name = await org(owner.request);
+      expect((await outsider.request.get(`/api/orgs/${name}`)).status()).toBe(404);
+      expect((await mutate(outsider.request, `/api/orgs/${name}/members`, { login: "outsider", role: "owner" })).status()).toBe(403);
+      expect((await mutate(owner.request, `/api/orgs/${name}/members`, { login: "alice", role: "member" })).status()).toBe(412);
+      const current = (await (await owner.request.get(`/api/orgs/${name}`)).json()).data; expect(current.members).toEqual([expect.objectContaining({ login: "alice", role: "owner" })]);
+      const page = await outsider.newPage(); expect((await page.goto(`/orgs/${name}/members`))?.status()).toBe(404); await expect(page.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+    } finally { await owner.close(); await outsider.close(); }
+  });
+
+  test("applies triage and maintain roles through default and direct grants", async ({ browser }) => {
+    const owner = await actor(browser, "owner"); const reader = await actor(browser, "reader");
+    try {
+      const name = await org(owner.request); await member(owner.request, name, "reader"); const repo = await repository(owner.request, name);
+      expect((await mutate(owner.request, `/api/orgs/${name}/policy`, { role: "2" })).status()).toBe(204);
+      expect((await access(reader.request, repo, "2")).sources).toContain("org/default");
+      expect((await mutate(reader.request, `/api/orgs/${name}/policy`, { role: "5" })).status()).toBe(403);
+      const memberPage = await reader.newPage(); await memberPage.goto(`/orgs/${name}/members`); await expect(memberPage.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+      const issueResponse = await owner.request.post(`/api/repos/${repo}/issues`, { headers: { ...await csrf(owner.request), "idempotency-key": crypto.randomUUID() }, data: { title: "Triage another author's issue", body: "Temporary role boundary" } }); expect(issueResponse.status()).toBe(201);
+      const issue = (await issueResponse.json()).data.item;
+      const updated = await mutate(reader.request, `/api/repos/${repo}/issues/${issue.number}`, { version: issue.version, state: "closed" }); expect(updated.status()).toBe(200);
+      expect((await mutate(reader.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "1" })).status()).toBe(403);
+      expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "reader", role: "4" })).status()).toBe(204);
+      await access(reader.request, repo, "4"); const original = (await (await reader.request.get(`/api/repos/${repo}`)).json()).data.repository;
+      expect((await mutate(reader.request, `/api/repos/${repo}`, { version: original.version, description: "Maintainer updated description" })).status()).toBe(200);
+      expect((await mutate(reader.request, `/api/repos/${repo}/access/rules`, basicRule, "PUT")).status()).toBe(403);
+      expect((await mutate(owner.request, `/api/orgs/${name}/members`, { login: "reader", role: "remove" })).status()).toBe(204);
+      expect((await reader.request.get(`/api/repos/${repo}/access`)).status()).toBe(404);
+    } finally { await owner.close(); await reader.close(); }
+  });
+
+  test("inherits team grants transitively and revokes an existing session", async ({ browser }) => {
+    const owner = await actor(browser, "owner"); const reader = await actor(browser, "reader");
+    try {
+      const name = await org(owner.request); await member(owner.request, name, "reader"); const repo = await repository(owner.request, name);
+      for (const [login, team] of [["alice", "ancestor"], ["alice", "parent"], ["reader", "child"]]) expect((await mutate(owner.request, `/api/orgs/${name}/teams`, { login, team, role: "member" })).status()).toBe(204);
+      expect((await mutate(owner.request, `/api/orgs/${name}/teams`, { parent: "parent", child: "child", remove: false }, "PUT")).status()).toBe(204);
+      expect((await mutate(owner.request, `/api/orgs/${name}/teams`, { parent: "ancestor", child: "parent", remove: false }, "PUT")).status()).toBe(204);
+      expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { team: "ancestor", role: "4" })).status()).toBe(204);
+      expect((await access(reader.request, repo, "4")).sources).toContain("team/ancestor");
+      expect((await mutate(owner.request, `/api/orgs/${name}/teams`, { parent: "child", child: "parent", remove: false }, "PUT")).status()).toBe(400);
+      expect((await mutate(owner.request, `/api/orgs/${name}/teams`, { parent: "parent", child: "child", remove: true }, "PUT")).status()).toBe(204);
+      expect((await reader.request.get(`/api/repos/${repo}/access`)).status()).toBe(404);
+      const current = (await (await owner.request.get(`/api/orgs/${name}`)).json()).data; expect(current.parents).toEqual([expect.objectContaining({ parent: "ancestor", child: "parent" })]);
+    } finally { await owner.close(); await reader.close(); }
+  });
+
+  test("edits collaborators and reference rules through the browser", async ({ browser }) => {
+    const owner = await actor(browser, "owner");
+    try {
+      const name = await org(owner.request); const repo = await repository(owner.request, name); const page = await owner.newPage(); await page.goto(`/repos/${repo}/access`);
+      const grants = page.getByRole("form", { name: "Manage collaborators" }); await grants.getByLabel("Username").fill("reader"); await grants.getByRole("combobox", { name: "Role", exact: true }).selectOption("2"); await grants.getByRole("button", { name: "Save changes" }).click(); await expect(grants.getByRole("status")).toContainText("Changes saved");
+      await expect(page.getByRole("region", { name: "Repository collaborators" })).toContainText("reader");
+      await page.getByRole("button", { name: "Add rule" }).click(); const rule = page.getByRole("form", { name: "Reference rule refs/heads/main" }); await rule.getByLabel("Deny force push", { exact: true }).check(); await rule.getByLabel("Deny deletion", { exact: true }).check(); await rule.getByRole("button", { name: "Save changes" }).click();
+      await expect.poll(async () => (await (await owner.request.get(`/api/repos/${repo}/access`)).json()).data.rules.length).toBe(1);
+      const policy = page.getByRole("form", { name: "Effective reference policy" }); await policy.getByRole("button", { name: "Query policy" }).click(); await expect(policy).toContainText("Force push denied · Yes");
+      const response = await owner.request.get(`/api/repos/${repo}/access?ref=refs%2Fheads%2Fmain`); expect((await response.json()).data.policy).toMatchObject({ denyForce: true, denyDelete: true });
+    } finally { await owner.close(); }
+  });
+
+  test("preserves drafts on rejected writes and renders access in both languages at small widths", async ({ browser }) => {
+    test.setTimeout(90_000);
+    const owner = await actor(browser, "owner");
+    const originalLanguage = (await (await owner.request.get("/api/account/preferences")).json()).data.language;
+    try {
+      const name = await org(owner.request); const page = await owner.newPage(); await page.goto(`/orgs/${name}/members`); const form = page.getByRole("form", { name: "Manage organization members", exact: true }); await form.getByLabel("Username").fill("alice"); await form.getByRole("combobox", { name: "Role", exact: true }).selectOption("member"); await form.getByRole("button", { name: "Save changes" }).click(); await expect(form.getByRole("alert")).toBeVisible(); await expect(form.getByLabel("Username")).toHaveValue("alice");
+      const repo = await repository(owner.request, name);
+      for (const language of ["en", "zh-CN"]) {
+        expect((await mutate(owner.request, "/api/account/preferences", { language })).status()).toBe(200);
+        for (const width of [1440, 390, 320]) { await page.setViewportSize({ width, height: 900 }); await page.goto(`/orgs/${name}/members`); await expect(page.getByRole("heading", { name, exact: true })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.goto(`/repos/${repo}/access`); await expect(page.getByRole("region", { name: language === "en" ? "Your effective access" : "你的有效访问权限" })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); }
+      }
+    } finally {
+      try { expect((await mutate(owner.request, "/api/account/preferences", { language: originalLanguage })).status()).toBe(200); }
+      finally { await owner.close(); }
+    }
+  });
+
+  test("rejects CSRF, extra fields, duplicate queries and unsupported idempotency keys", async ({ browser, request }) => {
+    expect((await request.get("/api/orgs")).status()).toBe(401); const owner = await actor(browser, "owner");
+    try {
+      const name = await org(owner.request); const repo = await repository(owner.request, name);
+      expect((await owner.request.patch(`/api/orgs/${name}/policy`, { data: { role: "1" } })).status()).toBe(403);
+      expect((await mutate(owner.request, `/api/orgs/${name}/policy`, { role: "5", org: "other" })).status()).toBe(400);
+      expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "reader", team: "dev", role: "5" })).status()).toBe(400);
+      expect((await owner.request.get(`/api/repos/${repo}/access?ref=refs/heads/main&ref=refs/heads/main`)).status()).toBe(400);
+      expect((await owner.request.get(`/api/orgs/${name}?unknown=1`)).status()).toBe(400);
+      expect((await owner.request.patch(`/api/orgs/${name}/policy`, { headers: { ...await csrf(owner.request), "idempotency-key": "unsupported" }, data: { role: "1" } })).status()).toBe(400);
+      const response = await mutate(owner.request, `/api/repos/${repo}/access/rules`, { ...basicRule, approvals: "101" }, "PUT"); expect(response.status()).toBe(400); const body = JSON.stringify(await response.json()); for (const token of Object.values(tokens)) if (token) expect(body).not.toContain(token);
+    } finally { await owner.close(); }
+  });
+});

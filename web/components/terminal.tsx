@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
 import { Bell, ChevronDown, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
 import { CommandBar } from "./command-bar";
 import { useDemo } from "./demo-state";
@@ -26,7 +27,7 @@ const primaryLinks = [
   { label: "admin", short: "admin", href: "/admin/health", icon: "server" },
 ] as const;
 
-export function TerminalFrame({ children, releases, account = { login: "alice", display: "Demo account", demo: true, admin: true } }: { children: ReactNode; releases: ReleaseLink[]; account?: { login: string; display: string; demo: boolean; admin: boolean } }) {
+export function TerminalFrame({ children, releases, searchRepos, account = { login: "alice", display: "Demo account", demo: true, admin: true } }: { children: ReactNode; releases: ReleaseLink[]; searchRepos?: Repo[]; account?: { login: string; display: string; demo: boolean; admin: boolean } }) {
   const t = useTranslations("common");
   const path = usePathname();
   const { unread } = useDemo();
@@ -52,7 +53,7 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
             })}
           </nav>
           <div className="order-2 flex w-full min-w-0 md:order-none md:ml-auto md:w-auto md:max-w-md md:flex-1 xl:order-2 xl:max-w-[320px]">
-            <CommandBar key={path} releases={releases} />
+            <CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} />
           </div>
           <div className="order-1 flex shrink-0 items-center gap-2 sm:gap-4 xl:order-3">
             <span className="hidden sm:inline-flex"><PxlBadge tone={account.demo ? "gold" : "green"}>{t(account.demo ? "demo" : "live")}</PxlBadge></span>

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 按仓库和类型筛选后的 Issue 数据。
+ * [INPUT]: 按仓库和类型筛选后的 Issue 数据与真实新建入口。
  * [OUTPUT]: 当前语言的状态过滤、计数、空列表和可跳转的完整标题。
- * [POS]: Issue 列表交互边界，原型禁用服务端写操作。
+ * [POS]: Issue 列表交互边界，演示模式禁用写操作，真实模式链接建单页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -16,7 +16,7 @@ import { Button } from "./ui/button";
 
 const filters = ["Open", "Closed", "All"] as const;
 
-export function IssueBrowser({ issues }: { issues: Issue[] }) {
+export function IssueBrowser({ issues, newIssueHref }: { issues: Issue[]; newIssueHref?: string }) {
   const t = useTranslations("issues");
   const [filter, setFilter] = useState<(typeof filters)[number]>("Open");
   const visible = issues.filter(item => filter === "All" || item.state === filter.toUpperCase());
@@ -34,8 +34,8 @@ export function IssueBrowser({ issues }: { issues: Issue[] }) {
             </Button>
           ))}
         </div>
-        <Button className="hidden sm:flex" size="sm" variant="outline" disabled title={t("unavailable_in_the_read_only_demo")}>
-          <Plus aria-hidden />{t("new_issue")}
+        <Button className={newIssueHref ? "" : "hidden sm:flex"} size="sm" variant="outline" disabled={!newIssueHref} asChild={Boolean(newIssueHref)} title={newIssueHref ? undefined : t("unavailable_in_the_read_only_demo")}>
+          {newIssueHref ? <Link href={newIssueHref}><Plus aria-hidden />{t("new_issue")}</Link> : <><Plus aria-hidden />{t("new_issue")}</>}
         </Button>
       </div>
       <p role="status" className={visible.length ? "sr-only" : "p-6 text-sm text-muted-foreground"}>

@@ -17,7 +17,7 @@
 - [validation.md](validation.md) 记录账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
-- [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
+- [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[真实协作工作流交付计划](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)和[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
 - [database.md](database.md) 说明两种存储模式、升级链、备份和切换。
 - [discovery.md](discovery.md) 说明跨仓搜索、保存查询、版本比较、发布说明与来源证明。
 - [forum.md](forum.md) 说明讨论分类、主题、回复、采纳与关闭。
@@ -28,7 +28,7 @@
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明事件过滤、签名与单条重投。
 
-- [reviews.md](reviews.md) 说明版本快照、审批、行内回复分页和超大版本续读。
+- [reviews.md](reviews.md) 说明版本快照、审批、行内回复分页、超大版本续读和 Web 有界评论页。
 
 - [upkeep.md](upkeep.md) 说明维护计划、按仓巡检、自动回收和监控口径。
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。

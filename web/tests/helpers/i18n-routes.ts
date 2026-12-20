@@ -27,3 +27,9 @@ export const i18nRoutes = [
   ["(auth)/account/preferences/page.tsx", "/account/preferences"],
   ["(auth)/account/security/page.tsx", "/account/security"],
 ] as const;
+// 写入页面在 fixture 模式拒绝访问，由真实 TLS 双语验收验证交互。
+export const liveOnlyRoutes = [
+  ["(app)/repos/new/page.tsx", "/repos/new"],
+  ["(app)/repos/[owner]/[repo]/settings/page.tsx", "/repos/alice/demo/settings"],
+  ["(app)/repos/[owner]/[repo]/issues/new/page.tsx", "/repos/alice/demo/issues/new"],
+] as const;

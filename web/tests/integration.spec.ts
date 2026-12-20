@@ -126,7 +126,7 @@ test.describe("real OpenGit BFF integration", () => {
     await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Archive", exact: true })).toHaveAttribute("href", `${apiRepository}/archive?ref=${encodeURIComponent(mainRef)}`);
     await page.goto(`${pageRepository}/issues`);
-    const issue = page.getByRole("region", { name: "Repository issues" }).getByRole("link").first();
+    const issue = page.getByRole("region", { name: "Repository issues" }).locator(`a[href="${pageRepository}/issues/${issueNumber}"]`);
     await issue.click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByLabel("Comment on issue")).toBeVisible();
@@ -185,7 +185,7 @@ test.describe("real OpenGit BFF integration", () => {
     const detail = await context.request.get(`${apiRepository}/issues/${issueNumber}`);
     expect(detail.status(), await detail.text()).toBe(200);
     const result = await detail.json();
-    expect(result.data.comments.filter((comment: { body: string }) => comment.body === body)).toHaveLength(1);
+    expect([...new Map([...result.data.comments, ...(result.data.recentComments ?? [])].map((comment: { id: string; body: string }) => [comment.id, comment] as const)).values()].filter((comment: { body: string }) => comment.body === body)).toHaveLength(1);
   });
 
   test("deduplicates repeated comments and rejects invalid mutation proofs", async ({ request }) => {
@@ -205,7 +205,8 @@ test.describe("real OpenGit BFF integration", () => {
     expect(wrongOrigin.status()).toBe(403);
     const detail = await request.get(`${apiRepository}/issues/${issueNumber}`);
     expect(detail.status(), await detail.text()).toBe(200);
-    expect((await detail.json()).data.comments.filter((comment: { body: string }) => comment.body === body)).toHaveLength(1);
+    const detailData = (await detail.json()).data;
+    expect([...new Map([...detailData.comments, ...(detailData.recentComments ?? [])].map((comment: { id: string; body: string }) => [comment.id, comment] as const)).values()].filter((comment) => comment.body === body)).toHaveLength(1);
   });
 
   test("signs out, rejects private requests and signs in again", async ({ page, context }) => {

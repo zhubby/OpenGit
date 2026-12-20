@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 目标仓库、MR 编号、版本上界、版本内续读游标和每页版本数。
-[OUTPUT]: 回看源提交、目标提交、评审决定与行内讨论的操作步骤。
+[INPUT]: 目标仓库、MR 编号、版本或评论续读游标和每页数量。
+[OUTPUT]: 回看源与目标提交、评审决定、行内讨论及 Web 有界评论分页的操作步骤。
 [POS]: 与合并准入和代码差异命令配合使用，沿用目标仓库的工作项读取权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -37,3 +37,9 @@ og mr status 12 -R acme/demo
 3. 没有 `next_cursor` 且 `next` 为 0 时，遍历结束。
 
 游标仅适用于原仓库、原 MR。新增快照不会改变正在续读的版本。每次请求重新检查可见性并读取当前内容，翻页期间若有人补充评审或编辑评论，可从该版本开头重新读取。单条记录超过预算时独占一页，含快照的消息仍须满足 4 MiB 的 gRPC 上限。未传 `cursor` 的旧客户端仍按完整版本读取，遇到超出预算的版本会收到 `ResourceExhausted`。
+
+## Web 讨论分页
+
+Web 的 Issue 和 MR 使用兼容新增的 `ListCommentPage`，旧 `ListComments` 保留。`DiscussionQuery` 指定 `repo`、`number`、`after` 和 `limit`，默认 50 条、最大 200 条，响应编码预算为 3 MiB。`DiscussionPage` 返回 `comments`、`next` 和 `more`。每页重新检查当前仓库读取权限，撤权后不能续读。
+
+普通页按评论 ID 升序，从 `after` 之后读取。`latest=true` 时 `after` 必须为零，读取最新有界页并按升序返回，此模式的 `more=false` 表示没有更新记录。Web 把首批和最新页合并展示，保留首批游标继续加载中间缺口，界面明确提示尚未加载的部分。ID、编号和版本以十进制字符串传到浏览器，避免大整数精度丢失。SSE 的初始历史追赶和实时事件都会使 Issue 快照收敛，保留未提交草稿及已加载评论。

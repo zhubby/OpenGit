@@ -44,6 +44,15 @@ async function visibleRefresh(page: Page) {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 }
 
+async function allNotices(request: APIRequestContext, unread = false): Promise<Notice[]> {
+  const output: Notice[] = []; let after = "0";
+  for (;;) {
+    const page = await notices(request, `limit=200&after=${after}${unread ? "&unread=true" : ""}`);
+    output.push(...page); if (page.length < 200) return output;
+    const next = page.at(-1)!.event.id; expect(BigInt(next)).toBeGreaterThan(BigInt(after)); after = next;
+  }
+}
+
 test.describe("real OpenGit notifications", () => {
   test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   test.skip(!enabled, "Set extended live fixture credentials and control URL.");
@@ -60,7 +69,8 @@ test.describe("real OpenGit notifications", () => {
     expect(initial.data.notifications).toHaveLength(50);
     const next = await notices(request, `after=${initial.meta.nextAfter}&limit=50`);
     expect(next.length).toBeGreaterThan(0);
-    expect(next.length).toBeLessThan(50);
+    expect(next.length).toBeLessThanOrEqual(50);
+    const all = await allNotices(request); expect(all.length).toBeGreaterThan(50); expect(new Set(all.map(item => item.event.id)).size).toBe(all.length);
     const combined: Notice[] = [...initial.data.notifications, ...next];
     for (let index = 1; index < combined.length; index += 1) expect(BigInt(combined[index].event.id) > BigInt(combined[index - 1].event.id)).toBe(true);
     for (const notice of combined) {
@@ -84,10 +94,15 @@ test.describe("real OpenGit notifications", () => {
     await show(page);
     const inbox = page.getByRole("region", { name: "Inbox" });
     await expect(inbox.locator("[data-notification-id]")).toHaveCount(50);
-    await inbox.getByRole("button", { name: "Next notifications", exact: true }).click();
-    await expect(inbox.locator("[data-notification-id]")).not.toHaveCount(0);
+    let total = (await allNotices(page.request)).length;
+    while (total % 50 === 0 || total % 50 >= 48) { await control(page.request, "comment", { body: `Prepare unfinished page ${crypto.randomUUID()}` }); total++; }
+    for (let index = 0; index < Math.floor(total / 50); index++) {
+      const response = page.waitForResponse(value => value.url().includes("/api/notifications?") && !value.url().includes("unread=true"));
+      await inbox.getByRole("button", { name: "Next notifications", exact: true }).click(); await response;
+      await expect(inbox.locator("[data-notification-id]")).toHaveCount(index === Math.floor(total / 50) - 1 ? total % 50 : 50);
+    }
     await expect(inbox.getByRole("button", { name: "Next notifications", exact: true })).toBeDisabled();
-    const before = await inbox.locator("[data-notification-id]").count();
+    const before = total % 50;
     await control(page.request, "comment", { body: `Notification timer ${crypto.randomUUID()}` });
     await expect(inbox.locator("[data-notification-id]")).toHaveCount(before + 1, { timeout: 38_000 });
     await control(page.request, "comment", { body: `Notification visibility ${crypto.randomUUID()}` });
@@ -140,7 +155,7 @@ test.describe("real OpenGit notifications", () => {
       const response = await page.request.post("/api/notifications/read", { headers: await proof(page.request), data: { id: notice.event.id } });
       expect(response.status()).toBe(204);
     }
-    const remaining = await notices(page.request, "limit=200&unread=true");
+    const remaining = await allNotices(page.request, true);
     expect(remaining.length).toBeGreaterThan(0);
     const firstPageIds = new Set(firstPage.map(notice => notice.event.id));
     for (const notice of remaining) expect(firstPageIds.has(notice.event.id)).toBe(false);
@@ -164,6 +179,6 @@ test.describe("real OpenGit notifications", () => {
     await expect(summary).toContainText(`${remaining.length} unread`);
     await expect(bell).toBeVisible();
     await expect(compact.getByRole("status")).toHaveText(String(remaining.length));
-    expect((await notices(page.request, "limit=200&unread=true")).map(notice => notice.event.id)).toEqual(remaining.map(notice => notice.event.id));
+    expect((await allNotices(page.request, true)).map(notice => notice.event.id)).toEqual(remaining.map(notice => notice.event.id));
   });
 });

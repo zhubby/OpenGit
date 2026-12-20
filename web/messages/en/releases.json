@@ -24,5 +24,11 @@
   "files_count": "{count} files",
   "build_archive": "BUILD ARCHIVE",
   "stable_artifacts_and_development_snapshots_with_verifiable_asset_sum": "Stable artifacts and development snapshots with verifiable asset summaries.",
-  "detail_title": "{tag} · Release"
+  "detail_title": "{tag} · Release",
+  "live_release": "OpenGit release",
+  "draft": "DRAFT",
+  "verified_asset_summaries": "asset checksums",
+  "full_digest_description": "Full SHA-256 digests are shown below and returned with each download.",
+  "download_verified": "Downloads validate size and SHA-256 before the final bytes are delivered. Invalid or interrupted streams fail. Web downloads support assets up to 1 GiB.",
+  "publishing_cli": "Release publishing and asset upload remain available through og."
 }

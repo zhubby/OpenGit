@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已鉴权仓库路径、真实历史页、SSE 字节流和页面可见性。
- * [OUTPUT]: 当前语言的共享实时状态、最近 200 条去重活动与确认游标恢复。
- * [POS]: 仓库 layout 唯一客户端订阅，断流重连、快照恢复和容量降级轮询。
+ * [OUTPUT]: 共享实时状态、最近 200 条去重活动与确认游标恢复，初始追赶后刷新 Issue 快照。
+ * [POS]: 仓库 layout 唯一订阅，初始历史与 SSR 间隙收敛、断流恢复和容量降级轮询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -67,6 +67,11 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
       if (state === "ACCESS REVOKED") router.refresh();
       else router.replace("/login");
     };
+    const refreshIssue = () => {
+      if (currentPath.current.includes("/issues") && !refreshTimer) {
+        refreshTimer = setTimeout(() => { refreshTimer = undefined; if (active()) router.refresh(); }, 200);
+      }
+    };
     const accept = (values: unknown[], live: boolean) => {
       let changed = false;
       for (const value of values) {
@@ -79,9 +84,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
       }
       if (!changed) return;
       setEvents(recent);
-      if (live && currentPath.current.includes("/issues") && !refreshTimer) {
-        refreshTimer = setTimeout(() => { refreshTimer = undefined; if (active()) router.refresh(); }, 200);
-      }
+      if (live) refreshIssue();
     };
     const failure = async (response: Response) => {
       const body = await response.json().catch(() => ({}));
@@ -89,6 +92,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
       throw new EventResponseError(response.status, body.error?.resyncRequired === true, Number.isFinite(retryAfter) ? retryAfter * 1000 : 0);
     };
     const history = async (live: boolean) => {
+      const before = confirmed;
       while (active()) {
         const query = new URLSearchParams({ limit: "200", ...(epoch ? { epoch, after: confirmed } : {}) });
         const response = await fetch(`${api}/events/history?${query}`, { cache: "no-store", signal: lifetime.signal });
@@ -101,7 +105,12 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
         if (body.data.events.length < 200) break;
         await pause(0);
       }
-      if (active()) setReady(true);
+      if (active()) {
+        setReady(true);
+        // SSR 读取后、订阅建立前的新事件可能已被历史确认，订阅不会再重放。
+        // 完整追赶结束后仅安排一次刷新，让 Issue 正文和评论快照收敛。
+        if (!live && confirmed !== before) refreshIssue();
+      }
     };
     let failures = 0;
     let fallback = false;

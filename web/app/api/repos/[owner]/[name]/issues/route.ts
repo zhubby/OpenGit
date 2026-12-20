@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Authenticated repository issue list query.
- * [OUTPUT]: Issue-only item projections and decimal pagination.
- * [POS]: ListItems BFF route.
+ * [INPUT]: 已认证仓库查询、严格分页与有界的建单 JSON。
+ * [OUTPUT]: Issue 专用投影、十进制游标与幂等建单结果。
+ * [POS]: 固定 ListItems/CreateIssue BFF 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
@@ -15,7 +15,7 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
   const session = await requireSession(request); if (!isSession(session)) return session;
   const { owner, name } = await context.params; const repo = repoName(owner, name); if (!repo) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository path.");
   const key = request.headers.get("idempotency-key"); if (!key || !/^[\x20-\x7e]{1,128}$/.test(key)) return jsonFailure(request, 400, "BAD_REQUEST", "A valid idempotency key is required.");
-  let body: unknown; try { body = await readJsonBody(request); } catch (error) { if (error instanceof RequestBodyTooLargeError) return jsonFailure(request, 413, "BAD_REQUEST", error.message); return jsonFailure(request, 400, "BAD_REQUEST", "The request body must be JSON."); }
+  let body: unknown; try { body = await readJsonBody(request, 73728); } catch (error) { if (error instanceof RequestBodyTooLargeError) return jsonFailure(request, 413, "BAD_REQUEST", error.message); return jsonFailure(request, 400, "BAD_REQUEST", "The request body must be JSON."); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue body.");
   const value = body as Record<string, unknown>; const allowed = new Set(["title", "body", "labels", "milestone", "assignees"]);
   if (Object.keys(value).some((field) => !allowed.has(field)) || typeof value.title !== "string" || !value.title.trim() || typeof value.body !== "string" || (value.labels !== undefined && (!Array.isArray(value.labels) || value.labels.some((item) => typeof item !== "string"))) || (value.assignees !== undefined && (!Array.isArray(value.assignees) || value.assignees.some((item) => typeof item !== "string"))) || (value.milestone !== undefined && typeof value.milestone !== "string")) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue body.");

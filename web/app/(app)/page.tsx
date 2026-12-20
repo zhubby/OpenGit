@@ -12,7 +12,7 @@ import { ArrowRight, MessageSquare } from "lucide-react";
 import { ActivityStream, RepoRow } from "@/components/app-shell";
 import { NotificationList } from "@/components/notification-list";
 import { WorkspaceBanner } from "@/components/workspace-banner";
-import { readEvents, readIssues, readRepositories, webDataMode } from "@/lib/opengit/data-source";
+import { readAcrossRepositories, readEvents, readIssues, readRepositories, webDataMode } from "@/lib/opengit/data-source";
 import { currentSession } from "@/lib/auth/session";
 
 export async function generateMetadata() { return { title: (await getTranslations("common"))("workspace") }; }
@@ -24,9 +24,9 @@ export default async function HomePage() {
   const account = remote ? await currentSession() : null;
   const open = !remote
     ? (await import("@/lib/fixtures")).issues.filter(issue => issue.kind !== "mr" && issue.state === "OPEN")
-    : (await Promise.all(repos.map(repo => readIssues(`${repo.owner}/${repo.name}`)))).flat().filter(issue => issue.state === "OPEN");
+    : (await readAcrossRepositories(repos, repo => readIssues(`${repo.owner}/${repo.name}`))).flat().filter(issue => issue.state === "OPEN");
   const activities = remote
-    ? (await Promise.all(repos.map(repo => readEvents(`${repo.owner}/${repo.name}`)))).flat().sort((a, b) => b.created.localeCompare(a.created))
+    ? (await readAcrossRepositories(repos, repo => readEvents(`${repo.owner}/${repo.name}`))).flat().sort((a, b) => b.created.localeCompare(a.created))
     : await readEvents();
 
   const openIssues = open;
@@ -53,7 +53,7 @@ export default async function HomePage() {
             <span className="min-w-0 flex-1">{issue.title}
               <span className="mt-1 block text-xs text-muted-foreground">{issue.repo} · {issue.author} · <DisplayTime value={issue.updated} /></span>
             </span>
-            <span className="flex items-center gap-1 text-xs text-muted-foreground"><MessageSquare size={14} aria-hidden />{issue.comments}</span>
+            <span className="flex items-center gap-1 text-xs text-muted-foreground"><MessageSquare size={14} aria-hidden />{issue.comments ?? "—"}</span>
           </Link>)}
         </section>
       </div>

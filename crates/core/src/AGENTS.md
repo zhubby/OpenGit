@@ -20,6 +20,7 @@
 - code.rs 提供代码读取与归档。文件提交先检查分支保护。
 - discovery.rs 基于内存三字节索引提供实时复核权限的跨仓代码搜索、版本比较、发布说明与来源证明。
 - issues.rs 管理工作项、多人指派、评论和检索。
+- discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。
 - relations.rs 维护 Issue 子任务、依赖与跨仓关联，按两端权限过滤。
 - review_history.rs 按版本和记录游标分批读取评审与行内回复。
 - merge.rs 管理入队与出队，在合并前复核评审和必需检查的签发人权限。

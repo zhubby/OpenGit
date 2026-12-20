@@ -107,5 +107,6 @@
   "event_wiki_updated": "更新了 Wiki 页面",
   "event_wiki_deleted": "删除了 Wiki 页面",
   "event_wiki_restored": "恢复了 Wiki 页面",
-  "repository_live_status": "仓库实时状态"
+  "repository_live_status": "仓库实时状态",
+  "unknown_time": "更新时间未知"
 }
