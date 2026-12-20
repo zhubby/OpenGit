@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权集群入口、英语浏览器、0600 临时管理员令牌、CLI 与可选升级前会话。
- * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图及临时普通账号禁用回读。
+ * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图、审计翻页完成确认及临时普通账号禁用回读。
  * [POS]: 常驻环境的非破坏性验收，不修改既有用户权限、仓库或全局事件状态。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -96,8 +96,10 @@ try {
       await expect(region).toBeVisible();
       const ids = await region.locator("article").evaluateAll(rows => rows.map(row => row.getAttribute("data-event-id")));
       await page.getByRole("link", { name: "Next audit page", exact: true }).click();
-      const next = await region.locator("article").evaluateAll(rows => rows.map(row => row.getAttribute("data-event-id")));
-      assert(next.length && !next.some(id => ids.includes(id)));
+      await expect.poll(async () => {
+        const next = await region.locator("article").evaluateAll(rows => rows.map(row => row.getAttribute("data-event-id")));
+        return next.length > 0 && !next.some(id => ids.includes(id));
+      }).toBe(true);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(reportDir, `audit-${width}.png`), fullPage: true });
     } finally { await page.close(); }

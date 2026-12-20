@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 新建普通账号的仓库、Issue、MR、组织权限、Release 双语验收及可回读清理报告。
+ * [OUTPUT]: 新建普通账号的仓库、Issue、MR、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,6 +84,7 @@ try {
       await page.getByText("Edit issue", { exact: true }).click(); const editor = page.getByRole("form", { name: "Edit issue", exact: true }); await editor.getByLabel("Title", { exact: true }).fill("集群真实 Issue 工作流已编辑"); await editor.getByRole("button", { name: "Save changes", exact: true }).click(); await expect(page.locator("h1")).toContainText("已编辑");
       await page.getByText("Edit assignees", { exact: true }).click(); const assignments = page.getByRole("form", { name: "Edit assignees", exact: true }); await assignments.getByLabel("Assignees, separated by commas", { exact: true }).fill(reviewer.login); await assignments.getByRole("button", { name: "Save changes", exact: true }).click();
       await expect.poll(async () => (await json(await owner.primary.request.get(`/api/repos/${repo}/issues/${issueNumber}`))).data.item.assignees).toEqual([reviewer.login]);
+      await expect(page.getByText(reviewer.login, { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Close issue", exact: true }).click(); await expect(page.getByRole("button", { name: "Reopen issue", exact: true })).toBeVisible(); await page.getByRole("button", { name: "Reopen issue", exact: true }).click(); await expect(page.getByRole("button", { name: "Close issue", exact: true })).toBeVisible();
     } finally { await page.close(); }
   });
