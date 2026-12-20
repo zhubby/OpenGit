@@ -1,10 +1,10 @@
-# [INPUT]: 3f1f866 通知铃铛 Web 镜像、集群内 TLS gRPC、已有会话密钥和 CA Secret。
+# [INPUT]: 270633f 真实 Admin 授权、健康与审计 Web 镜像、集群内 TLS gRPC、已有会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web、持久会话 PVC、NodePort 30821 和 Tailscale HTTPS origin。
 # [POS]: 本工作区默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "bell-3f1f8660c931@sha256:1d320b0beee9543413912d43f3b155cbe01b4f1b4133de83fd9fc518b0d1a858"
+  tag: "admin-270633f5ca8c@sha256:ac4b83da3cb0616e679d4271acfbfe777b77e07a6302a7c9d09609cc7337dd27"
 service:
   type: NodePort
   nodePort: 30821

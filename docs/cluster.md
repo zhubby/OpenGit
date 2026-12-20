@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、账号密码与通知铃铛升级、访问方式、验收证据和清理边界。
+[OUTPUT]: 本工作区的默认部署入口、账号密码、通知铃铛与真实 Admin 升级、访问方式、验收证据和清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -110,6 +110,22 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 通过实际 Tailscale HTTPS 地址完成七组验收，包含升级前管理员会话保留，1440、390、320 像素下铃铛位置、44 像素点击区域、键盘进入收件箱，真实通知单条已读及刷新持久化，打开来源后角标清零，新通知经可见性刷新更新角标。结果见 `web/playwright-report/cluster-bell-3f1f866/summary.json` 和同目录 `runtime.json`，三种视口截图仅保存为本地验收产物。完整本地 fixture 回归为 90 项通过，129 项 live opt-in 按预期跳过，线上七组单独执行且全部通过。本次没有重跑完整 43 项高风险套件或长时压力。
 
 升级前的 Web values/manifest 和资源身份基线保存在 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-19-224019-bell/`。本次不修改数据格式，无需回退数据库，失败时可用同目录旧 Web values 恢复先前镜像，保留会话卷和密钥。验收临时普通账号 `bell-17cf9687-aa8` 已禁用，其令牌全部撤销，禁用账号记录保留。临时仓库 `admin/bell-17cf9687-aa8` 已软删除，遵守七天回收期。所有验收 Web 会话已退出，原管理员凭据保持。
+
+## Admin 权限与真实数据部署
+
+2026-12-20 将 Web 管理功能提交 `9fd96066c8881541f70930abd20c406a55f27717` 及小屏布局修正 `270633f5ca8c4bc39e78a98150e0e8d1a1ceb3ae` 部署到同一命名空间。两个提交的 Web CI 均通过，其中[功能提交 CI](https://github.com/zhubby/OpenGit/actions/runs/50556610918) 的 Linux AMD64、ARM64 与 Web 全部成功。修正提交的完整 CI 状态以[当前运行](https://github.com/zhubby/OpenGit/actions/runs/50557249637)回读为准。
+
+当前 Web 固定镜像为 `10.169.1.237:32345/opengit/opengit-web:admin-270633f5ca8c@sha256:ac4b83da3cb0616e679d4271acfbfe777b77e07a6302a7c9d09609cc7337dd27`，从修正提交的干净 Git 归档构建 Linux AMD64，OCI revision 与源码一致。Web Helm revision 为 6，Pod 的 imageID 与摘要一致，live/ready 健康且零重启。后端仍为 `b4beab9`，数据库格式保持 13。后端和数据库 Pod、三个 PVC 的 UID 与卷名、Service 地址端口、四个运行时 Secret 的 UID/版本均保持。Helm 自身的发布历史 Secret 随升级更新。
+
+真实模式的 Admin 与 Audit log 按实时实例管理员权限显示，健康页读取 Stats/GetMonitoring，审计读取 Audit 的白名单投影。页面和 BFF 逐次检查身份，普通用户及仓库 admin 不能访问实例管理数据。管理链接整页加载以重新检查权限，审计省略原始 detail，所有计数和游标保留十进制字符串精度。范围与接口见[认证说明](auth.md#web-管理员访问)。
+
+最终本地 51 项真实验收全部通过、零跳过、零失败、零 flaky，包含旧管理员页面撤权后点击审计入口被拒绝。常规三视口回归 96 项通过，153 项 live opt-in 不计作真实验收，九类探针和 Helm 安全回归也通过。最终报告位于 `web/playwright-report/integration-local-2026-12-20T00-04-40-682Z/summary.json`。
+
+通过实际 Tailscale HTTPS 入口完成七组 Admin 集群验收，覆盖匿名拒绝、升级前管理员会话保留、健康与 CLI 实际统计比对、真实审计白名单和游标、1440/390/320px 的管理菜单及翻页、普通注册账号的菜单隐藏和直接 API/页面拒绝。线上最终报告为 `web/playwright-report/cluster-admin-270633f/summary.json`，资源基线在同目录 `runtime.json`，截图仅作为本地验收产物。
+
+两次线上验收各创建一个临时普通账号，`admin-accept-094bfd00-3da` 与 `admin-accept-09a709a4-498`。测试账号均通过产品接口禁用并撤销其令牌，账号记录保留。两枚临时管理员令牌已撤销，原管理员令牌 ID 全部保留，测试 Web 会话已退出，私有 Cookie 文件、令牌文件和构建目录已删除。未创建新仓库，也未修改既有账号权限。
+
+升级前旧 Web values/manifest、资源身份与令牌元数据基线位于私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-20-admin-235254/`。本次无后端或数据库格式变更，必要时用该目录旧 Web values 恢复原镜像，保留会话 PVC 和密钥。默认集群没有进行管理员撤权、事件代次轮换或容量耗尽等全局故障注入，也未重做跨设备和长时压力验收。
 
 ## 本机清理结果
 
