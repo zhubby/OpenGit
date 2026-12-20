@@ -76,3 +76,14 @@
 格式 13 追加 `passwords` 表，便携备份同时保存密码摘要、盐、参数与一次性初始化标记。密码凭据属于敏感数据，应保护整库备份。单仓恢复不回滚身份和密码。整库恢复优先给有效的原有管理员签发恢复 Token，只有初始管理员可用时才选择它。
 
 后端真实进程用例位于源码的 `tests/scenarios/passwords.rs`，双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。测试实例均为临时资源，实际集群部署验收单独记录。
+
+
+## 个人语言偏好
+
+Web 首批支持简体中文和英语，匿名或账号设置为 `auto` 时根据请求 `Accept-Language` 选择。账号菜单的“个人设置 / Personal settings”可保存 `zh-CN`、`en` 或 `auto`。显式偏好跨会话与设备保持，其他设备或标签页在下次导航或刷新时生效。
+
+本人 gRPC `GetUserPreferences(Empty)` 与 `UpdateUserPreferences(UserPreferences)` 仅接收 `language`，身份来自当前认证上下文，不接收账号名。普通完整用户令牌与管理员均可修改自己的偏好，仓库受限、服务和 scope 受限令牌拒绝访问。不在公开 Profile 或用户列表暴露私人设置。
+
+BFF `GET/PATCH /api/account/preferences` 要求有效会话，PATCH 继续要求同源及 CSRF，只接受单个合法 `language` 字段，JSON 上限为 512 字节。响应含 `language` 与本请求 `resolvedLanguage`，沿用 private/no-store envelope。读取失败时设置页不显示可保存表单，保存失败保留草稿供重试。
+
+格式 14 追加 `user_preferences` 表。整库快照包含偏好，跨 SQLite/PostgreSQL 恢复保持，单仓恢复不覆盖账号设置。升级应先验证配套备份，再部署后端与 Web，旧格式二进制不能直接用于格式 14 数据库。

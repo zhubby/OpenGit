@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和含密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
 // [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -15,6 +15,7 @@ use std::{fs, path::Path};
 const TABLES: &[(&str, &str)] = &[
     ("settings", "key,value"),
     ("principals", "name,kind,display,admin,disabled"),
+    ("user_preferences", "login,language"),
     ("passwords", "login,salt,digest,rounds,updated"),
     ("saved_searches", "login,name,body,version,updated"),
     ("invitations", "login,digest,expires"),

@@ -11,13 +11,13 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "test:probes": "node scripts/test-probes.mjs",
-    "test:integration": "playwright test tests/auth-live.spec.ts tests/admin-live.spec.ts tests/integration.spec.ts tests/permissions-live.spec.ts tests/notifications-live.spec.ts tests/sse-recovery-live.spec.ts --project=desktop --workers=1",
+    "test:integration": "playwright test tests/auth-live.spec.ts tests/admin-live.spec.ts tests/integration.spec.ts tests/permissions-live.spec.ts tests/notifications-live.spec.ts tests/sse-recovery-live.spec.ts tests/preferences-live.spec.ts --project=desktop --workers=1",
     "test:integration:local": "node scripts/test-integration.mjs",
-    "test:integration:p05": "node scripts/test-integration.mjs --slow-consumer"
+    "test:integration:p05": "node scripts/test-integration.mjs --slow-consumer",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test:fonts": "playwright test --config=playwright.fonts.config.ts"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "5.3.2",
-    "@fontsource/pixelify-sans": "5.3.1",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "@pxlkit/core": "1.4.0",
@@ -30,12 +30,14 @@
     "clsx": "2.1.1",
     "lucide-react": "^0.468.0",
     "next": "^15.5.0",
+    "next-intl": "4.17.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
+    "@formatjs/icu-messageformat-parser": "3.5.23",
     "@playwright/test": "1.65.0",
     "@tailwindcss/postcss": "^4.0.0",
     "eslint": "9.39.5",
@@ -43,5 +45,10 @@
     "postcss": "^8.4.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
   }
 }

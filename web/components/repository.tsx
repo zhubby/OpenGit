@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 已匹配仓库、当前路由和本地演示偏好。
- * [OUTPUT]: 仓库标题、收藏、关注、地址复制、六个分区导航与开放 Issue 数。
+ * [OUTPUT]: 当前语言的仓库标题、收藏、关注、地址复制、六个分区导航与开放 Issue 数。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
@@ -17,6 +18,7 @@ import { useDemo } from "./demo-state";
 import { Button } from "./ui/button";
 
 export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCount?: number; children: React.ReactNode }) {
+  const t = useTranslations("repository");
   const path = usePathname();
   const { starred, toggleStar, watched, toggleWatch } = useDemo();
   const [copyStatus, setCopyStatus] = useState("");
@@ -26,18 +28,18 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
   const watching = watched.includes(name);
   const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
   const links: { label: string; href: string; icon: Glyph; count?: number }[] = [
-    { label: "Overview", href: base, icon: "repo" },
-    { label: "Code", href: base + "/tree", icon: "code" },
-    { label: "Issues", href: base + "/issues", icon: "issue", count },
-    { label: "MRs", href: base + "/pulls", icon: "merge" },
-    { label: "Releases", href: base + "/releases", icon: "tag" },
-    { label: "Access", href: base + "/access", icon: "access" },
+    { label: t("overview"), href: base, icon: "repo" },
+    { label: t("code"), href: base + "/tree", icon: "code" },
+    { label: t("issues"), href: base + "/issues", icon: "issue", count },
+    { label: t("mrs"), href: base + "/pulls", icon: "merge" },
+    { label: t("releases"), href: base + "/releases", icon: "tag" },
+    { label: t("access"), href: base + "/access", icon: "access" },
   ];
   async function copyAddress() {
     const address = window.location.origin + base;
     try {
       await navigator.clipboard.writeText(address);
-      setCopyStatus("Address copied");
+      setCopyStatus(t("address_copied"));
     } catch {
       setCopyStatus(address);
     }
@@ -46,7 +48,7 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
   return <>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <Link href="/repos" className="terminal-link">← All repositories</Link>
+        <Link href="/repos" className="terminal-link">{t("all_repositories")}</Link>
         <Heading className="mt-2 flex items-center gap-3 text-xl font-semibold sm:text-2xl">
           <BookMarked className="text-primary" aria-hidden />
           <Link href={base} className="break-all hover:text-primary">
@@ -55,19 +57,19 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
         </Heading>
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:[&_button]:px-2">
-        <Button variant="outline" onClick={copyAddress}><Copy aria-hidden /> Copy link</Button>
+        <Button variant="outline" onClick={copyAddress}><Copy aria-hidden /> {t("copy_link")}</Button>
         <Button variant="outline" aria-pressed={watching} onClick={() => toggleWatch(name)}>
           <Bell className={watching ? "text-primary" : ""} aria-hidden />
-          {watching ? "Watching" : "Watch"}
+          {watching ? t("watching") : t("watch")}
         </Button>
         <Button variant="outline" aria-pressed={saved} onClick={() => toggleStar(name)}>
           <Star className="text-[var(--amber)]" fill={saved ? "currentColor" : "none"} aria-hidden />
-          {saved ? "Starred" : "Star"} {repo.stars + Number(saved)}
+          {saved ? t("starred") : t("star")} {repo.stars + Number(saved)}
         </Button>
       </div>
     </div>
     <p role="status" className="mb-3 break-all text-xs text-primary empty:hidden">{copyStatus}</p>
-    <nav aria-label="Repository navigation" className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
+    <nav aria-label={t("repository_navigation")} className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
       {links.map(({ label, href, icon, count }) => {
         const active = path === href || (href !== base && path.startsWith(href + "/"));
         return <Link key={href} href={href} aria-current={active ? "page" : undefined}

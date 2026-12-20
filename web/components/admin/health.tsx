@@ -5,61 +5,64 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
+import { useLocale, useTranslations } from "next-intl";
 import { Activity, ArrowRight, Database, Gauge, RefreshCw, Server, ShieldCheck } from "lucide-react";
 import type { AdminHealth } from "@/lib/admin/types";
 import { adminBytes, adminCount, adminLatency, adminUptime } from "./format";
 
 export function LiveAdminHealth({ health }: { health: AdminHealth }) {
-  const compatibility = health.compatible === null ? "Not configured" : health.compatible ? "Compatible" : "Version mismatch";
+  const t = useTranslations("admin");
+  const locale = useLocale();
+  const compatibility = health.compatible === null ? t("not_configured") : health.compatible ? t("compatible") : t("version_mismatch");
   const metrics = [
-    ["Requests", adminCount(health.requests), "since process start"],
-    ["Errors", adminCount(health.errors), "since process start"],
-    ["Active streams", adminCount(health.activeStreams), "of 8 shared upstream slots"],
-    ["Free storage", adminBytes(health.freeBytes), `${adminCount(health.freeBytes)} bytes available`],
+    [t("requests"), adminCount(health.requests, locale), t("since_process_start")],
+    [t("errors"), adminCount(health.errors, locale), t("since_process_start")],
+    [t("active_streams"), adminCount(health.activeStreams, locale), t("of_8_shared_upstream_slots")],
+    [t("free_storage"), adminBytes(health.freeBytes, locale), t("bytesAvailable", { count: adminCount(health.freeBytes, locale) })],
   ];
   return <>
     <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />ADMIN / CONTROL PLANE</p>
-        <h1 className="font-pixel text-4xl font-semibold sm:text-5xl">Health</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Live OpenGit instance statistics and runtime telemetry. Reload to collect a new sample.</p>
+        <p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_control_plane")}</p>
+        <h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("health")}</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{t("live_opengit_instance_statistics_and_runtime_telemetry_reload_to_collect_a_new_s")}</p>
       </div>
-      <span className="border border-primary px-2 py-1 text-xs text-primary">ADMIN SESSION · LIVE</span>
+      <span className="border border-primary px-2 py-1 text-xs text-primary">{t("admin_session_live")}</span>
     </div>
-    <section className="panel flex flex-wrap items-center gap-3 p-4" aria-label="Control plane health">
+    <section className="panel flex flex-wrap items-center gap-3 p-4" aria-label={t("control_plane_health")}>
       <span className="grid size-9 place-items-center border border-primary text-primary"><Server size={17} aria-hidden /></span>
       <div className="min-w-[160px] flex-1">
-        <p className="text-sm font-semibold">{health.ready ? "Control plane ready" : "Control plane unavailable"}</p>
-        <p className="mt-1 break-words text-xs text-muted-foreground">v{health.version} · {health.database} · schema {health.schemaVersion}</p>
+        <p className="text-sm font-semibold">{health.ready ? t("control_plane_ready") : t("control_plane_unavailable")}</p>
+        <p className="mt-1 break-words text-xs text-muted-foreground">{t("versionSchema", { version: health.version, database: health.database, schema: health.schemaVersion })}</p>
       </div>
-      <span role="status" className={`border px-2 py-1 text-xs ${health.ready ? "border-primary text-primary" : "border-[var(--red)] text-[var(--red)]"}`}>{health.ready ? "READY" : "UNAVAILABLE"}</span>
-      <a href="/admin/health" aria-label="Refresh health data" className="terminal-link inline-flex min-h-11 items-center gap-2 text-xs"><RefreshCw size={14} aria-hidden />Refresh</a>
+      <span role="status" className={`border px-2 py-1 text-xs ${health.ready ? "border-primary text-primary" : "border-[var(--red)] text-[var(--red)]"}`}>{health.ready ? t("ready") : t("unavailable")}</span>
+      <a href="/admin/health" aria-label={t("refresh_health_data")} className="terminal-link inline-flex min-h-11 items-center gap-2 text-xs"><RefreshCw size={14} aria-hidden />{t("refresh")}</a>
     </section>
-    <section aria-label="Instance metrics" className="my-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label={t("instance_metrics")} className="my-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {metrics.map(([label, value, hint]) => <div key={label} className="panel min-w-0 p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-3 break-words font-pixel text-2xl text-foreground">{value}</p><p className="mt-1 break-words text-xs text-muted-foreground">{hint}</p></div>)}
     </section>
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <section className="panel min-w-0" aria-label="Runtime telemetry">
-        <header className="panel-heading flex-wrap gap-3"><h2 className="section-label"><Activity aria-hidden />Runtime telemetry</h2><span className="break-words text-xs text-muted-foreground">SAMPLED · {health.sampledAt ?? "Not provided by upstream"}</span></header>
+      <section className="panel min-w-0" aria-label={t("runtime_telemetry")}>
+        <header className="panel-heading flex-wrap gap-3"><h2 className="section-label"><Activity aria-hidden />{t("runtime_telemetry")}</h2><span className="break-words text-xs text-muted-foreground">{t("sampled", { time: health.sampledAt ?? t("not_provided_by_upstream") })}</span></header>
         <dl className="grid gap-5 p-5 text-sm sm:grid-cols-2">
           {[
-            ["Uptime", adminUptime(health.uptimeSeconds)],
-            ["P95 latency", adminLatency(health.p95LatencyMicros)],
-            ["Users", adminCount(health.users)],
-            ["Repositories", adminCount(health.repositories)],
-            ["Events", adminCount(health.events)],
-            ["Stored data", adminBytes(health.storedBytes)],
-            ["Database", health.database],
-            ["Compatibility", compatibility],
+            [t("uptime"), adminUptime(health.uptimeSeconds, locale)],
+            [t("p95_latency"), adminLatency(health.p95LatencyMicros)],
+            [t("users"), adminCount(health.users, locale)],
+            [t("repositories"), adminCount(health.repositories, locale)],
+            [t("events"), adminCount(health.events, locale)],
+            [t("stored_data"), adminBytes(health.storedBytes, locale)],
+            [t("database"), health.database],
+            [t("compatibility"), compatibility],
           ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-semibold">{value}</dd></div>)}
         </dl>
-        <p className="border-t border-border px-5 py-4 text-xs leading-6 text-muted-foreground">Request and error counters cover the current process lifetime. P95 uses the server&apos;s recent latency sample. Statistics and telemetry are collected by separate authorized RPC calls.</p>
+        <p className="border-t border-border px-5 py-4 text-xs leading-6 text-muted-foreground">{t("request_and_error_counters_cover_the_current_process_lifetime_p95_uses_the_serve")}</p>
       </section>
       <aside className="panel min-w-0 p-5">
-        <p className="flex items-center gap-2 text-sm font-semibold"><Gauge size={17} className="text-primary" aria-hidden />Admin tools</p>
-        <p className="mt-3 text-xs leading-6 text-muted-foreground">Instance administrator permission is checked for every management request. Token values, internal paths and maintenance details are omitted.</p>
-        <a className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/admin/audit">Open audit log <ArrowRight size={14} aria-hidden /></a>
-        <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Database size={14} aria-hidden />Schema {health.schemaVersion}</p>
+        <p className="flex items-center gap-2 text-sm font-semibold"><Gauge size={17} className="text-primary" aria-hidden />{t("admin_tools")}</p>
+        <p className="mt-3 text-xs leading-6 text-muted-foreground">{t("instance_administrator_permission_is_checked_for_every_management_request_token_")}</p>
+        <a className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/admin/audit">{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></a>
+        <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Database size={14} aria-hidden />{t("schema", { version: health.schemaVersion })}</p>
       </aside>
     </div>
   </>;

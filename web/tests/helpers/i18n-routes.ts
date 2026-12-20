@@ -1,0 +1,29 @@
+/**
+ * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数。
+ * [OUTPUT]: 双语及三视口冒烟的显式路由覆盖清单。
+ * [POS]: 新增页面时由覆盖测试要求同步登记。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+export const i18nRoutes = [
+  ["(app)/page.tsx", "/"],
+  ["(app)/repos/page.tsx", "/repos"],
+  ["(app)/repos/[owner]/[repo]/page.tsx", "/repos/alice/demo"],
+  ["(app)/repos/[owner]/[repo]/tree/[[...path]]/page.tsx", "/repos/alice/demo/tree/crates/core/src/activity.rs"],
+  ["(app)/repos/[owner]/[repo]/issues/page.tsx", "/repos/alice/demo/issues"],
+  ["(app)/repos/[owner]/[repo]/issues/[number]/page.tsx", "/repos/alice/demo/issues/42"],
+  ["(app)/repos/[owner]/[repo]/(p1)/pulls/page.tsx", "/repos/alice/demo/pulls"],
+  ["(app)/repos/[owner]/[repo]/(p1)/pulls/[number]/page.tsx", "/repos/alice/demo/pulls/43"],
+  ["(app)/repos/[owner]/[repo]/(p1)/releases/page.tsx", "/repos/alice/demo/releases"],
+  ["(app)/repos/[owner]/[repo]/(p1)/releases/[tag]/page.tsx", "/repos/alice/demo/releases/djEuNy4wLWRldg"],
+  ["(app)/repos/[owner]/[repo]/(p1)/access/page.tsx", "/repos/alice/demo/access"],
+  ["(app)/notifications/page.tsx", "/notifications"],
+  ["(app)/(p1)/orgs/page.tsx", "/orgs"],
+  ["(app)/(p1)/orgs/[org]/members/page.tsx", "/orgs/infra/members"],
+  ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
+  ["(app)/(p1)/admin/audit/page.tsx", "/admin/audit"],
+  ["(auth)/login/page.tsx", "/login"],
+  ["(auth)/register/page.tsx", "/register"],
+  ["(auth)/activate/page.tsx", "/activate"],
+  ["(auth)/account/preferences/page.tsx", "/account/preferences"],
+  ["(auth)/account/security/page.tsx", "/account/security"],
+] as const;

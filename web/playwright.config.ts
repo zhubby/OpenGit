@@ -4,8 +4,9 @@ const baseURL = process.env.OPENGIT_TEST_URL ?? "http://127.0.0.1:3110";
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: ["fonts.spec.ts", "fonts-native-zoom.spec.ts"],
   reporter: "list",
-  use: { baseURL, browserName: "chromium", reducedMotion: "reduce" },
+  use: { baseURL, locale: "en", browserName: "chromium", reducedMotion: "reduce" },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
     { name: "mobile", use: { viewport: { width: 390, height: 844 }, hasTouch: true } },

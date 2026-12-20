@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: 账号密码、探针、Admin 实例授权、仓库权限、通知及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: 账号密码、探针、Admin 实例授权、仓库权限、通知、语言偏好及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -288,13 +288,13 @@ try {
       await stopDaemon(next);
       next = daemon(process.execPath, nextArguments, webEnv);
       logs.push([`web-restart-${++webRestarts}.log`, next]);
-      await ready(async () => (await fetch(`http://127.0.0.1:${backendPort}/api/health`)).status === 200, next, "Restarted Web BFF");
+      await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Restarted Web BFF");
     },
     restartOpenGit: async () => {
       await stopDaemon(server);
       server = daemon(binary("opengit"), [], serverEnvironment);
       logs.push([`opengit-restart-${++upstreamRestarts}.log`, server]);
-      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit");
+      await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit with ready gRPC channel");
     },
     rotateOpenGitEpoch: async () => {
       await stopDaemon(server);
@@ -306,7 +306,7 @@ try {
       } finally { database.close(); }
       server = daemon(binary("opengit"), [], serverEnvironment);
       logs.push([`opengit-epoch-rotate-${++upstreamRestarts}.log`, server]);
-      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit after epoch rotation");
+      await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit after epoch rotation with ready gRPC channel");
     },
     advanceEventSequence: async () => {
       await stopDaemon(server);
@@ -319,8 +319,19 @@ try {
       } finally { database.close(); }
       server = daemon(binary("opengit"), [], serverEnvironment);
       logs.push([`opengit-event-sequence-${++upstreamRestarts}.log`, server]);
-      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit after event sequence advance");
+      await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit after event sequence advance with ready gRPC channel");
       return { sequence };
+    },
+    setPreferencesAvailable: async available => {
+      // 仅重命名本 runner 自有 SQLite 表，保留真实账号数据并在 finally 中恢复。
+      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      try {
+        database.exec("PRAGMA busy_timeout=5000");
+        const present = database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_preferences'").get();
+        if (available && !present) database.exec("ALTER TABLE acceptance_unavailable_preferences RENAME TO user_preferences");
+        if (!available && present) database.exec("ALTER TABLE user_preferences RENAME TO acceptance_unavailable_preferences");
+      } finally { database.close(); }
+      return { available };
     },
     setSeedAdmin: async admin => {
       // 仅修改 runner 自建临时库，保留现有 Web 会话以检查管理员撤权。
@@ -333,7 +344,7 @@ try {
       } finally { database.close(); }
       server = daemon(binary("opengit"), [], serverEnvironment);
       logs.push([`opengit-seed-admin-${++upstreamRestarts}.log`, server]);
-      await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "Restarted OpenGit after seed administrator change");
+      await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit after seed administrator change with ready gRPC channel");
       return { admin };
     },
     disconnectStreams: () => { const count = proxyStreams.size; for (const response of proxyStreams) response.destroy(); return count; },
@@ -367,7 +378,16 @@ try {
   const count = suite => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((sum, child) => sum + count(child), 0);
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || report.suites.length !== 6 || report.suites.some(suite => suite.tests === 0) || report.expectedTests < 51) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  const minimumBySuite = {
+    "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
+    "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
+    "preferences-live.spec.ts": 6,
+  };
+  const expectedSuites = Object.keys(minimumBySuite).sort();
+  const actualSuites = report.suites.map(suite => suite.file).sort();
+  const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
+    && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 57) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
 } catch (error) {
   report.status = "failed";

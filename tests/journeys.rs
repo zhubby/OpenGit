@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端账号密码与身份、密钥轮换、镜像导出、Webhook、代码、Issue 关联、跨仓项目、知识协作、历史导入、并发事务、合并队列、在线备份、指标导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
+// [OUTPUT]: 端到端本人语言偏好、账号密码与身份、密钥轮换、镜像导出、Webhook、代码、Issue 关联、跨仓项目、知识协作、历史导入、并发事务、合并队列、在线备份、指标导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -614,3 +614,6 @@ mod metrics;
 mod restore_repo;
 #[path = "scenarios/upkeep.rs"]
 mod upkeep;
+
+#[path = "scenarios/user_preferences.rs"]
+mod user_preferences;

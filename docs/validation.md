@@ -7,6 +7,23 @@
 
 # OpenGit 验收记录
 
+## Web 中英双语、本人偏好与异步字体
+
+2026-12-20 实现请求级 `en`/`zh-CN`，默认按浏览器协商，本人设置支持 auto/en/zh-CN。格式 14 追加语言表，整库与双向跨引擎快照包含偏好，单仓恢复保持当前设置。公开资料不暴露偏好。两个只接受当前身份的 RPC 和 BFF 维持认证、受限令牌、同源及 CSRF 边界。
+
+本地验证已完成以下检查。
+
+- `cargo test --workspace --locked` 全部通过，journeys 98 通过、1 项既有忽略，其余进程、原生 Git、CLI 和文档测试通过。`cargo fmt --all -- --check` 与全工作区 all-targets/all-features Clippy 无告警，当前 release binaries 构建成功。
+- `packaging/check-postgres.sh` 79 项全部通过，覆盖本人权限、格式升级与失败重试、整库、单仓和 SQLite/PostgreSQL 双向恢复。使用临时 PostgreSQL 17，结束清理自身数据。
+- Web 类型、Lint、生产构建、574 条 ICU 消息与 11 个领域同键/参数检查通过。检查器反例和语言解析通过，具体 q=0 排除、未支持脚本和繁体回落有回归。PostCSS 同主版本覆盖到 8.5.35 后 `npm audit` 为零告警，Linux Node 22 干净安装通过。
+- 普通浏览器回归 267 项通过，171 项真实 opt-in 在 fixture 模式按预期跳过。21 个页面的中英文、metadata、首屏/hydration、用户原文、320/390/1440px 布局均覆盖。单独真实 TLS runner 七套 57 项全部通过，零跳过、零 unexpected、零 flaky，报告位于 `web/playwright-report/integration-local-2026-12-20T01-17-39-993Z/summary.json`。包含原 51 项、六项新偏好、真实故障保留草稿与重试、双上下文账号隔离和 Web 重启。四枚临时令牌全部撤销，一次性目录与服务已清理。
+- 字体独立 26 项全部通过，覆盖 Chromium/Firefox/WebKit、390px DPR2、320px，延迟/失败可操作、真实 UI/mono 字体加载、95 个 ASCII 半宽、中文/全角双宽、制表符与原文选区。另以临时 Chromium 扩展验证原生 100/125/150/200% zoom，实际 DPR 为 1/1.25/1.5/2、CSS 视口宽为 1440/1152/960/720，页面无额外横向溢出，源码区域可横滚。
+- Chromium 代表路由 CLS 为 0.00121，DPR2 为 0，320px 为 0.00080，均低于 0.1。Firefox/WebKit 不提供本测试使用的 layout-shift 观察能力，因此没有其 CLS 通过结论。三引擎布局缩放、截图和交互均通过，Firefox/WebKit 原生页面 zoom 及系统剪贴板写入未验。
+- 固定 Fusion Pixel 2026.11.10 和 Python 3.11.18/fonttools 4.51.0/Brotli 1.0.9，三次完整生成及不同 PYTHONHASHSEED 摘要一致。42 个摘要命名 WOFF2 保留 UI 38213、mono 37939 个源字符，UI 总计 849180 bytes、mono 842996 bytes。普通构建不生成或联网下载字体，实际按内容请求的字节记录在字体测试附件。
+- AMD64 Web 镜像构建成功，以 UID/GID 1001、只读根目录启动，实际 HTTP 检查中英文初始 HTML 与 UI/mono 字体 SHA-256 通过。九类探针、Helm 渲染、验收脚本安全回归及 actionlint 通过。
+
+新增 CI 使用独立字体配置，并新增复用已测 AMD64 离线包的完整真实 TLS job，发布依赖该 job。CI 和常驻集群的最终状态另行回读记录，不以本地通过代替。此次没有重跑真实慢读暂停 TCP 专项或长时间压力，已有故障证据仍独立保留。Context7 本轮返回月度配额耗尽，依项目现有 API、已安装依赖与实际构建测试验证。
+
 ## Admin 权限与真实数据验证
 
 2026-12-20 补齐实例管理员的菜单、页面和只读 BFF 门禁。真实健康数据来自 Stats 与 GetMonitoring，动作审计来自 Audit。固定白名单投影省略原始详情，计数和游标保留整数精度，撤权后的既有 Web 会话由实时 Profile 和后端逐次授权拒绝。

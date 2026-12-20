@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 初始通知、数据源模式和跨页面的单条操作。
- * [OUTPUT]: 演示本地状态或真实通知轮询、持久化已读与共享未读摘要。
+ * [OUTPUT]: 演示状态或真实通知轮询、持久化已读与共享摘要，错误为受控种类。
  * [POS]: 工作区状态层，真实模式不把通知写入浏览器持久存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,10 +34,15 @@ function useRepoPreference() {
   return [items, toggle] as const;
 }
 
+export type NotificationFailureKind = "session_ended" | "notifications_could_not_be_refreshed" | "notification_could_not_be_marked_as_read" | "unable_to_start_a_secure_request";
+export class NotificationFailure extends Error {
+  constructor(readonly kind: NotificationFailureKind) { super(kind); }
+}
+
 export async function notificationPage(after = "0", unread = false, signal?: AbortSignal): Promise<{ items: WorkspaceNotification[]; nextAfter?: string }> {
   const response = await fetch(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: String(unread) })}`, { cache: "no-store", signal });
-  if (response.status === 401) { window.location.assign("/login"); throw new Error("Your session has ended."); }
-  if (!response.ok) throw new Error("Notifications could not be refreshed.");
+  if (response.status === 401) { window.location.assign("/login"); throw new NotificationFailure("session_ended"); }
+  if (!response.ok) throw new NotificationFailure("notifications_could_not_be_refreshed");
   const result = await response.json() as { data: { notifications: RemoteNotice[] }; meta?: { nextAfter?: string } };
   return { items: result.data.notifications.map(notificationFromRemote), nextAfter: result.meta?.nextAfter };
 }
@@ -82,11 +87,11 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
     if (remote) {
       const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
       const proof = await csrf.json() as { data?: { token?: string } };
-      if (!csrf.ok || !proof.data?.token) throw new Error("Unable to start a secure request.");
+      if (!csrf.ok || !proof.data?.token) throw new NotificationFailure("unable_to_start_a_secure_request");
       const response = await fetch("/api/notifications/read", {
         method: "POST", headers: { "content-type": "application/json", "x-csrf-token": proof.data.token }, body: JSON.stringify({ id }),
       });
-      if (!response.ok) throw new Error("Notification could not be marked as read.");
+      if (!response.ok) throw new NotificationFailure("notification_could_not_be_marked_as_read");
     }
     if (!mounted.current) return;
     sequence.current += 1;

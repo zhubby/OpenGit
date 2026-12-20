@@ -34,7 +34,7 @@ async function proof(request: APIRequestContext) {
   return { "x-csrf-token": (await response.json()).data.token as string, origin: new URL(response.url()).origin };
 }
 async function session(browser: Browser, value = readerToken): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+  const context = await browser.newContext({ locale: "en", baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   const response = await context.request.post("/api/auth/session", { data: { token: value }, headers: await proof(context.request) });
   expect(response.status()).toBe(200);
   const page = await context.newPage();

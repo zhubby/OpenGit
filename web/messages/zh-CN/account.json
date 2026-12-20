@@ -1,0 +1,19 @@
+{
+  "preferences": "个人设置",
+  "language": "语言",
+  "auto": "跟随浏览器",
+  "save": "保存设置",
+  "saving": "正在保存…",
+  "saved": "语言设置已保存。",
+  "help": "选择界面语言。跟随浏览器将使用每台设备的语言偏好。",
+  "signedIn": "当前账号为 {login}。",
+  "security": "账户安全",
+  "securityHelp": "当前账号为 {login}。分享远程访问前请修改初始管理员密码。",
+  "back": "返回工作空间 →",
+  "readFailure": "无法加载语言设置，请重试。",
+  "saveFailure": "无法保存语言设置，已保留你的选择。",
+  "demo": "演示设置仅保存在当前浏览器。登录后可将偏好保存到账号。",
+  "resolved": "当前界面语言 · {language}",
+  "retry": "重试",
+  "secureError": "无法发起安全请求。"
+}

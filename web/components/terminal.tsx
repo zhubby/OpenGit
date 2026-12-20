@@ -7,6 +7,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
 import { Bell, ChevronDown, Terminal } from "lucide-react";
@@ -19,32 +20,33 @@ import { PxlBadge } from "./pxlkit";
 import { LogoutButton } from "./logout-button";
 
 const primaryLinks = [
-  { label: "Workspace", short: "Home", href: "/", icon: "home" },
-  { label: "Repositories", short: "Repos", href: "/repos", icon: "repo" },
-  { label: "Organizations", short: "Orgs", href: "/orgs", icon: "org" },
-  { label: "Admin", short: "Admin", href: "/admin/health", icon: "server" },
+  { label: "workspace", short: "home", href: "/", icon: "home" },
+  { label: "repositories", short: "repos", href: "/repos", icon: "repo" },
+  { label: "organizations", short: "orgs", href: "/orgs", icon: "org" },
+  { label: "admin", short: "admin", href: "/admin/health", icon: "server" },
 ] as const;
 
 export function TerminalFrame({ children, releases, account = { login: "alice", display: "Demo account", demo: true, admin: true } }: { children: ReactNode; releases: ReleaseLink[]; account?: { login: string; display: string; demo: boolean; admin: boolean } }) {
+  const t = useTranslations("common");
   const path = usePathname();
   const { unread } = useDemo();
   const notificationsActive = path === "/notifications" || path.startsWith("/notifications/");
   return (
     <div className="crt-grid flex min-h-screen flex-col">
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">Skip to content</a>
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">{t("skip")}</a>
       <header className="border-b border-border bg-[#0d1412]">
         <div className="frame flex flex-wrap items-center justify-between gap-x-5 gap-y-3 pt-3 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
           <Brand />
-          <nav aria-label="Primary navigation" className="order-3 flex w-full justify-between gap-1 xl:order-none xl:w-auto xl:gap-5">
+          <nav aria-label={t("navigation")} className="order-3 flex w-full justify-between gap-1 xl:order-none xl:w-auto xl:gap-5">
             {primaryLinks.filter(({ icon }) => icon !== "server" || account.admin).map(({ label, short, href, icon }) => {
               const active = path === href || (href !== "/" && path.startsWith(href + "/")) || (icon === "server" && path === "/admin/audit");
               const NavigationLink = icon === "server" ? "a" : Link;
               return (
                 <NavigationLink key={href} href={href} aria-current={active ? "page" : undefined}
-                  aria-label={label}
+                  aria-label={t(label)}
                   className="flex h-14 flex-col items-center justify-center gap-1 sm:flex-row sm:h-11 border-b-2 border-transparent text-[11px] text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary sm:gap-2 sm:text-[13px] xl:h-[72px]">
                   <PixelIcon name={icon} active={active} />
-                  <span><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>
+                  <span><span className="sm:hidden">{t(short)}</span><span className="hidden sm:inline">{t(label)}</span></span>
                 </NavigationLink>
               );
             })}
@@ -53,10 +55,10 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
             <CommandBar key={path} releases={releases} />
           </div>
           <div className="order-1 flex shrink-0 items-center gap-2 sm:gap-4 xl:order-3">
-            <span className="hidden sm:inline-flex"><PxlBadge tone={account.demo ? "gold" : "green"}>{account.demo ? "DEMO" : "LIVE"}</PxlBadge></span>
-            <Link href="/notifications" aria-label={unread.length ? `Notifications ${unread.length}` : "Notifications"}
+            <span className="hidden sm:inline-flex"><PxlBadge tone={account.demo ? "gold" : "green"}>{t(account.demo ? "demo" : "live")}</PxlBadge></span>
+            <Link href="/notifications" aria-label={unread.length ? t("notificationsCount", { count: unread.length }) : t("notifications")}
               aria-current={notificationsActive ? "page" : undefined}
-              title={unread.length ? `${unread.length} unread notification${unread.length === 1 ? "" : "s"}` : "Notifications"}
+              title={unread.length ? t("unread", { count: unread.length }) : t("notifications")}
               className="relative inline-flex size-11 shrink-0 items-center justify-center border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary">
               <Bell size={20} aria-hidden />
               {unread.length > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">{unread.length > 99 ? "99+" : unread.length}</span>}
@@ -67,13 +69,14 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
                 e.currentTarget.querySelector("summary")?.focus();
               }
             }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-              <summary aria-label={`${account.login} account`} className="flex cursor-pointer list-none items-center gap-2 text-sm">
+              <summary aria-label={t("account", { login: account.login })} className="flex cursor-pointer list-none items-center gap-2 text-sm">
                 <Avatar name={account.login} /><ChevronDown size={15} className="text-muted-foreground group-open:rotate-180" aria-hidden />
               </summary>
               <div className="panel absolute right-0 z-40 mt-2 w-48 p-2 text-[13px] shadow-2xl">
-                <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.display}</p>
-                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">Login preview</Link><Link className="block p-2 hover:bg-muted" href="/activate">Activate with og</Link></> : <><Link className="block p-2 hover:bg-muted" href="/account/security">Account security</Link><LogoutButton /></>}
-                {account.admin && <a className="block p-2 hover:bg-muted" href="/admin/audit">Audit log</a>}
+                <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.demo ? t("demoAccount") : account.display}</p>
+                <Link className="block p-2 hover:bg-muted" href="/account/preferences">{t("preferences")}</Link>
+                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">{t("loginPreview")}</Link><Link className="block p-2 hover:bg-muted" href="/activate">{t("activate")}</Link></> : <><Link className="block p-2 hover:bg-muted" href="/account/security">{t("security")}</Link><LogoutButton /></>}
+                {account.admin && <a className="block p-2 hover:bg-muted" href="/admin/audit">{t("audit")}</a>}
               </div>
             </details>
           </div>
@@ -83,8 +86,8 @@ export function TerminalFrame({ children, releases, account = { login: "alice", 
       <footer className="border-t border-border bg-background">
         <div className="frame flex flex-wrap items-center justify-between gap-3 py-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-2"><Terminal size={16} className="text-primary" aria-hidden />OpenGit 1.7.0-dev</span>
-          <a href="https://github.com/joangeldelarosa/pxlkit" className="hover:text-primary">UI by PxlKit ↗</a>
-          <Link href="/login" className="hover:text-primary">Local demo · Login ↗</Link>
+          <a href="https://github.com/joangeldelarosa/pxlkit" className="hover:text-primary">{t("uiCredit")}</a>
+          <Link href="/login" className="hover:text-primary">{t("demoLogin")}</Link>
         </div>
       </footer>
     </div>

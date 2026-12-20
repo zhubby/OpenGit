@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性实例的进程控制、CLI 身份与专用 Web SQLite 路径。
- * [OUTPUT]: 仅回环随机路径上的验收控制服务，支持断流、代次轮换、容量、会话到期与实例/仓库权限变更。
+ * [OUTPUT]: 仅回环随机路径上的验收控制服务，支持断流、代次轮换、容量、会话到期与实例/仓库权限及语言表故障。
  * [POS]: 本地真实集成 runner 的测试设施，不进入 Web 产品路由或已有实例。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,7 +8,7 @@ import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-export async function integrationControl({ og, userEnvironments, repository, secondRepository, sessionDatabase, restartWeb, restartOpenGit, rotateOpenGitEpoch, advanceEventSequence, setSeedAdmin, upstreamStreams, disconnectStreams }) {
+export async function integrationControl({ og, userEnvironments, repository, secondRepository, sessionDatabase, restartWeb, restartOpenGit, rotateOpenGitEpoch, advanceEventSequence, setSeedAdmin, setPreferencesAvailable, upstreamStreams, disconnectStreams }) {
   const prefix = `/${randomBytes(24).toString("hex")}`;
   let tail = Promise.resolve();
   const server = http.createServer((request, response) => {
@@ -35,6 +35,10 @@ export async function integrationControl({ og, userEnvironments, repository, sec
           result = JSON.parse((await og(["issue", "comment", "1", "-R", repo, "--body", input.body, "--json"], { env: userEnvironments.get(input.login ?? "writer") })).output);
         } else if (route === "/restart-web") await restartWeb();
         else if (route === "/restart-opengit") await restartOpenGit();
+        else if (route === "/preferences-availability") {
+          if (typeof input.available !== "boolean" || typeof setPreferencesAvailable !== "function") throw new Error("Invalid disposable preference availability.");
+          result = await setPreferencesAvailable(input.available);
+        }
         else if (route === "/rotate-epoch") { await rotateOpenGitEpoch(); result = { rotated: true }; }
         else if (route === "/advance-event-sequence") result = await advanceEventSequence();
         else if (route === "/saturate-upstream") result = await upstreamStreams.saturate();

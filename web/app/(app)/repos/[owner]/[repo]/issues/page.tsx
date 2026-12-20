@@ -1,14 +1,19 @@
 /**
- * [INPUT]: Repository path parameters and configured Web data source.
- * [OUTPUT]: Issue-only repository list.
- * [POS]: P0 Issue list route.
+ * [INPUT]: 仓库路径与配置的 Web 数据源。
+ * [OUTPUT]: 当前语言的仓库 Issue 列表与状态筛选。
+ * [POS]: P0 Issue 列表路由。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
+import { getTranslations } from "next-intl/server";
 import { IssueBrowser } from "@/components/issue-browser";
 import { readIssues } from "@/lib/opengit/data-source";
-export const metadata = { title: "Issues" };
+export async function generateMetadata() {
+  const t = await getTranslations("issues");
+  return { title: t("issues") };
+}
 export default async function IssuesPage({ params }: { params: Promise<{ owner: string; repo: string }> }) {
+  const t = await getTranslations("issues");
   const { owner, repo } = await params;
   const issues = await readIssues(`${owner}/${repo}`);
-  return <><div className="mb-5 flex items-center justify-between gap-3"><h1 className="font-pixel text-4xl font-semibold">Issues</h1><span className="text-xs text-muted-foreground">{process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "OpenGit" : "Read-only demo"}</span></div><IssueBrowser issues={issues} /></>;
+  return <><div className="mb-5 flex items-center justify-between gap-3"><h1 className="font-pixel text-4xl font-semibold">{t("issues")}</h1><span className="text-xs text-muted-foreground">{process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "OpenGit" : t("read_only_demo")}</span></div><IssueBrowser issues={issues} /></>;
 }

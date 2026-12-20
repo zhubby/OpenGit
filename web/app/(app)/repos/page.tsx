@@ -1,13 +1,17 @@
 /**
- * [INPUT]: 当前可见仓库、关键字、排序和本地收藏。
- * [OUTPUT]: 支持即时筛选、排序和空状态的仓库列表。
- * [POS]: 仓库索引页面。
+ * [INPUT]: 配置的数据源与当前账号可见的仓库。
+ * [OUTPUT]: 当前语言的仓库索引页面。
+ * [POS]: P0 仓库列表路由。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { getTranslations } from "next-intl/server";
 import { SectionTitle } from "@/components/terminal";
 import { RepositoryIndex } from "@/components/repository-index";
 import { readRepositories } from "@/lib/opengit/data-source";
 
+export async function generateMetadata() { return { title: (await getTranslations("repository"))("repositories") }; }
+
 export default async function RepositoriesPage() {
-  return <><SectionTitle kicker="ALICE / WORKSPACE" title="Repositories" /><RepositoryIndex repos={await readRepositories()} /></>;
+  const t = await getTranslations("repository");
+  return <><SectionTitle kicker={t("workspace_kicker")} title={t("repositories")} /><RepositoryIndex repos={await readRepositories()} /></>;
 }

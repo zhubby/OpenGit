@@ -1,0 +1,137 @@
+/**
+ * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、演示偏好、原文和三视口布局回归。
+ * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { i18nRoutes } from "./helpers/i18n-routes";
+
+const fixture = !process.env.OPENGIT_TEST_URL;
+function translated(locale: string, domain: string, key: string, values: Record<string, string> = {}) {
+  const messages = JSON.parse(readFileSync(path.join(process.cwd(), "messages", locale, `${domain}.json`), "utf8")) as Record<string, string>;
+  return messages[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
+}
+const routeHeadings: Record<string, [string, string]> = {
+  "/": ["workspace", "welcome_back"], "/repos": ["repository", "repositories"],
+  "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
+  "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
+  "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"],
+  "/orgs/infra/members": ["directory", "members"], "/admin/health": ["directory", "health"],
+  "/admin/audit": ["admin", "audit_log"], "/login": ["auth", "openTitle"],
+  "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
+  "/account/preferences": ["account", "preferences"], "/account/security": ["auth", "openTitle"],
+};
+function expectedTitle(locale: string, route: string): string {
+  const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
+    "/": ["common", "workspace"], "/repos": ["repository", "repositories"],
+    "/repos/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
+    "/repos/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
+    "/repos/alice/demo/issues": ["issues", "issues"],
+    "/repos/alice/demo/issues/42": ["issues", "detail_title", { number: "42" }],
+    "/repos/alice/demo/pulls": ["reviews", "merge_requests_title"],
+    "/repos/alice/demo/pulls/43": ["reviews", "detail_title", { number: "43" }],
+    "/repos/alice/demo/releases": ["releases", "releases"],
+    "/repos/alice/demo/releases/djEuNy4wLWRldg": ["releases", "detail_title", { tag: "v1.7.0-dev" }],
+    "/repos/alice/demo/access": ["directory", "access_title", { name: "alice/demo" }],
+    "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"],
+    "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
+    "/admin/health": ["admin", "health"], "/admin/audit": ["admin", "audit_log"],
+    "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
+    "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "preferences"],
+    "/account/security": ["auth", "loginTitle"],
+  };
+  const [domain, key, values] = keyByRoute[route];
+  return `${translated(locale, domain, key, values)} · OpenGit`;
+}
+const hydrationError = /hydration|didn.t match|server rendered|MISSING_MESSAGE|INVALID_MESSAGE|ENVIRONMENT_FALLBACK/i;
+
+test("the bilingual route manifest covers every current page", () => {
+  function pages(directory: string): string[] {
+    return readdirSync(path.join(process.cwd(), "app", directory), { withFileTypes: true }).flatMap(entry => {
+      const name = path.posix.join(directory, entry.name);
+      return entry.isDirectory() ? pages(name) : entry.name === "page.tsx" ? [name] : [];
+    });
+  }
+  expect(i18nRoutes.map(([source]) => source).sort()).toEqual(pages("").sort());
+});
+
+for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`, () => {
+  test.use({ locale });
+  test.skip(!fixture, "Fixture routing is verified independently of the real TLS runner.");
+
+  test("serves the translated initial HTML and metadata without JavaScript", async ({ request }) => {
+    const response = await request.get("/login", { headers: { "accept-language": locale } });
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toContain(`<html lang="${locale}"`);
+    expect(html).toContain(locale === "en" ? "Open a session" : "登录 OpenGit");
+    expect(html).toMatch(locale === "en" ? /<title>OpenGit session · OpenGit<\/title>/ : /<title>OpenGit 登录 · OpenGit<\/title>/);
+  });
+
+  for (const [, route] of i18nRoutes) test(`renders ${route} without hydration errors or horizontal overflow`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (message.type() === "error" && hydrationError.test(message.text())) errors.push(message.text()); });
+    expect((await page.goto(route))?.status(), route).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("h1")).toBeVisible();
+    if (route in routeHeadings) {
+      const [domain, key] = routeHeadings[route];
+      await expect(page.locator("h1")).toContainText(translated(locale, domain, key));
+    } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
+    else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
+    else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Terminal signals");
+    else await expect(page.locator("h1")).toContainText("demo");
+    await expect(page).toHaveTitle(expectedTitle(locale, route));
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: route }).toBe(true);
+    if (route.startsWith("/account/") && route.endsWith("security")) await expect(page).toHaveURL(/\/login$/);
+    if (!route.startsWith("/account/") && !["/login", "/activate", "/register"].includes(route)) {
+      await expect(page.getByRole("navigation", { name: locale === "en" ? "Primary navigation" : "主导航" })).toBeVisible();
+    }
+    expect(errors, route).toEqual([]);
+  });
+
+  test("keeps user issue bodies and source code in their original language", async ({ page }) => {
+    await page.goto("/repos/alice/demo/issues/42");
+    await expect(page.locator("h1")).toContainText("SSE reconnect");
+    await expect(page.getByText("When the browser reconnects after a proxy timeout, the cursor can point past the last confirmed event.", { exact: false })).toBeVisible();
+    await page.goto("/repos/alice/demo/tree/crates/core/src/activity.rs");
+    await expect(page.locator("pre")).toContainText("last_id: u64");
+    await expect(page.locator("pre")).toContainText("open_repo_stream");
+  });
+
+  test("localizes missing-resource state without rewriting the route", async ({ page }) => {
+    expect((await page.goto("/missing-i18n-resource?ref=main#original"))?.status()).toBe(404);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.getByRole("heading", { name: locale === "en" ? "Resource unavailable" : "资源不可用" })).toBeVisible();
+    expect(new URL(page.url()).search + new URL(page.url()).hash).toBe("?ref=main#original");
+  });
+});
+
+test.describe("demo language settings", () => {
+  test.use({ locale: "en" });
+  test.skip(!fixture, "Demo cookie has no authority in the real account setting.");
+  test("persists a browser-only choice, preserves the current URL and restores auto", async ({ page, context }) => {
+    await page.goto("/account/preferences?from=demo#language");
+    await expect(page.getByRole("heading", { name: "Personal settings" })).toBeVisible();
+    await expect(page.getByText(/Demo settings apply to this browser only/)).toBeVisible();
+    await page.getByLabel("Language", { exact: true }).selectOption("zh-CN");
+    await page.getByRole("button", { name: "Save settings", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await expect(page.getByRole("heading", { name: "个人设置" })).toBeVisible();
+    expect(new URL(page.url()).search + new URL(page.url()).hash).toBe("?from=demo#language");
+    const cookie = (await context.cookies()).find(value => value.name === "opengit_demo_language");
+    expect(cookie?.value).toBe("zh-CN");
+    expect(cookie?.sameSite).toBe("Lax");
+    await page.reload();
+    await expect(page.getByLabel("语言", { exact: true })).toHaveValue("zh-CN");
+    await page.getByLabel("语言", { exact: true }).selectOption("auto");
+    await page.getByRole("button", { name: "保存设置", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByLabel("Language", { exact: true })).toHaveValue("auto");
+  });
+});

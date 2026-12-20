@@ -5,17 +5,19 @@
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { Brand } from "@/components/pixels";
 import { PasswordForm } from "@/components/password-form";
 import { webDataMode } from "@/lib/opengit/data-source";
-export const metadata = { title: "Create an OpenGit account" };
+export async function generateMetadata() { return { title: (await getTranslations("auth"))("createTitle") }; }
 export const dynamic = "force-dynamic";
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  const t = await getTranslations("auth");
   return <main className="crt-grid grid min-h-screen place-items-center px-4 py-10">
     <section className="panel w-full min-w-0 max-w-[460px] space-y-6 p-6 sm:p-9">
-      <Brand /><h1 className="font-pixel text-3xl font-semibold">Create an account</h1>
-      {webDataMode() === "remote" ? <PasswordForm mode="register" /> : <p className="text-sm text-muted-foreground">Registration requires a configured OpenGit service. This preview uses sample data.</p>}
-      <p className="text-center text-xs text-muted-foreground">Already registered? <Link href="/login" className="terminal-link">Sign in →</Link></p>
+      <Brand /><h1 className="font-pixel text-3xl font-semibold">{t("createHeading")}</h1>
+      {webDataMode() === "remote" ? <PasswordForm mode="register" /> : <p className="text-sm text-muted-foreground">{t("registrationPreview")}</p>}
+      <p className="text-center text-xs text-muted-foreground">{t("registered")} <Link href="/login" className="terminal-link">{t("signInLink")}</Link></p>
     </section>
   </main>;
 }

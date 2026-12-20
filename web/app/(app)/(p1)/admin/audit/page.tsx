@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 数据源模式、管理员会话、真实动作审计与事件游标。
- * [OUTPUT]: 授权后的真实审计分页或独立 fixture 过滤预览。
+ * [OUTPUT]: 当前语言的真实审计分页或独立 fixture 过滤预览。
  * [POS]: Admin 审计页面，每次远端请求在服务端复核权限和游标。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { AuditTable, AdminRoleSwitch } from "@/components/directory/admin-panels";
 import { auditEvents } from "@/lib/directory";
@@ -15,7 +16,7 @@ import { readAdminAuditPage } from "@/lib/admin/server";
 import { strictNonNegativeInt } from "@/lib/api/opengit";
 import { webDataMode } from "@/lib/opengit/data-source";
 
-export const metadata = { title: "Admin audit" };
+export async function generateMetadata() { return { title: (await getTranslations("admin"))("audit_log") }; }
 
 export default async function AdminAuditPage({ searchParams }: { searchParams: Promise<{ after?: string | string[] }> }) {
   if (webDataMode() === "remote") {
@@ -24,9 +25,10 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
     if (cursor === null) notFound();
     return <LiveAdminAudit audit={await readAdminAuditPage(cursor)} after={cursor} />;
   }
+  const t = await getTranslations("admin");
   return <>
-    <Link href="/admin/health" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />Control plane health</Link>
-    <div className="my-5 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />ADMIN / SECURITY</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">Audit log</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Review access decisions and policy changes without exposing credentials or internal event detail.</p></div><span className="border border-[var(--amber)] px-2 py-1 text-xs text-[var(--amber)]">CURSOR · a-1842</span></div>
+    <Link href="/admin/health" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("control_plane_health")}</Link>
+    <div className="my-5 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_security")}</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("audit_log")}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{t("fixture_audit_description")}</p></div><span className="border border-[var(--amber)] px-2 py-1 text-xs text-[var(--amber)]">{t("fixture_cursor", {id: "a-1842"})}</span></div>
     <div className="mb-6"><AdminRoleSwitch /></div>
     <AuditTable events={auditEvents} />
   </>;

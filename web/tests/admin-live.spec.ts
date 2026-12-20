@@ -58,7 +58,7 @@ async function seedLogin(request: APIRequestContext) {
 }
 
 async function asToken(browser: Browser, token: string, action: (context: BrowserContext) => Promise<void>) {
-  const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+  const context = await browser.newContext({ locale: "en", baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   try { await login(context.request, token); await action(context); }
   finally { await context.close(); }
 }
@@ -222,7 +222,7 @@ test.describe("real Admin authorization and data", () => {
   });
 
   test("rechecks existing administrator sessions after instance privilege revocation and recovery", async ({ browser }) => {
-    const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true });
+    const context = await browser.newContext({ locale: "en", baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true });
     try {
       await seedLogin(context.request);
       expect((await context.request.get("/api/admin/health")).status()).toBe(200);

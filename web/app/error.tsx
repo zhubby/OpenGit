@@ -6,11 +6,13 @@
  */
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
 export default function RouteError({ reset }: { reset: () => void }) {
+  const t = useTranslations("common");
   return <div className="mx-auto max-w-lg px-5 py-24 text-center">
-    <h1 role="alert" className="mb-5 text-xl text-destructive">Could not load this view.</h1>
-    <Button onClick={reset}>Try again</Button>
+    <h1 role="alert" className="mb-5 text-xl text-destructive">{t("viewFailure")}</h1>
+    <Button onClick={reset}>{t("retry")}</Button>
   </div>;
 }

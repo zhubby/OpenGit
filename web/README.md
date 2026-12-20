@@ -7,13 +7,29 @@
 
 # OpenGit Web 原型
 
-独立的 React 19、Next.js App Router、shadcn/ui 和 Tailwind CSS 4 应用。页面采用英文，使用本地 Pixelify Sans 标题、IBM Plex Mono 正文、点阵背景和像素插图。开启系统的减少动态效果选项后，会关闭启动动画、事件高亮过渡和扫描线。
+独立的 React 19、Next.js App Router、shadcn/ui 和 Tailwind CSS 4 应用。界面支持简体中文和英语，默认跟随浏览器语言。使用本地 Fusion Pixel 12px 比例字库显示界面，同系列等宽字库显示代码，字体异步下载，系统字体先展示。保留点阵背景和像素插图。开启系统的减少动态效果选项后，会关闭启动动画、事件高亮过渡和扫描线。
 
 [工作区桌面版](preview/workspace-desktop.png) · [仓库总览](preview/repository-desktop.png) · [源码预览](preview/code-desktop.png) · [工作区手机版](preview/workspace-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
 
 ## 账号密码入口
 
 远端模式的 `/login` 支持账号密码与个人 Token 登录，`/register` 创建普通用户，账户菜单的 Account security 进入 `/account/security` 改密。首次启动新增 `opengit/opengit` 初始管理员，已有同名身份保持原权限与凭据。默认密码公开，首次使用后应立即更换，当前不强制首次修改。接口、安全边界和旧 Token 账号限制见[登录与注册](../docs/auth.md)。
+
+## 语言与字体
+
+账户菜单的“个人设置 / Personal settings”进入 `/account/preferences`。真实账号可保存 `auto`、`zh-CN` 或 `en`，选择写入 OpenGit 本人偏好并跨会话保存。`auto` 在每次请求跟随浏览器，显式语言在不同设备登录时保持。其他标签页或设备在下一次导航或刷新时生效。演示模式使用明确标识的浏览器 Cookie，不代表真实账号保存。
+
+首屏语言由服务端决定，HTML、metadata 和客户端共享同一词典与 UTC 时间设置。用户正文、代码、名称、标签和 API/SSE 机器字段保持原文。偏好读取失败时普通页面按浏览器降级，个人设置页显示重试且不覆盖已存值。
+
+字体为固定 Fusion Pixel `2026.11.10` 的简体比例版与等宽版，OFL、来源和 SHA-256 见 `public/fonts/fusion-pixel/manifest.json`。所有受支持 Unicode 码点按不重叠范围分片，浏览器按内容请求，不预加载字体。字体失败时继续使用系统回退，缺字与 emoji 允许系统回退，任意 emoji 不保证固定字格。代码使用原生 12px，保留制表符、原文复制和区域横向滚动。
+
+```sh
+npm run check:i18n
+npx playwright install chromium firefox webkit
+npm run test:fonts
+```
+
+多引擎字体专项使用独立配置，覆盖延迟、失败、真实选字、等宽测量、复制、DPR 2、布局缩放与 Chromium 原生页面缩放。Firefox/WebKit 原生 zoom 和系统剪贴板写入未验。字体生成仅在维护资产时运行 `python3 scripts/build-fonts.py`，先安装 `scripts/build-fonts-requirements.txt` 中固定工具。普通构建使用已提交资产，不下载上游字体。
 
 ## 管理员健康与审计
 
@@ -74,7 +90,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ## 真实 OpenGit BFF 集成验收
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。真实验收包含以下六套，共 51 项，新增 Admin 的八项权限与数据验收。此前账号密码 43 项和四套 38 项记录保留，证据见[验收记录](../docs/validation.md)。全部 P0 和生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。真实验收包含以下七套，共 57 项，新增六项账号语言偏好验收，保留原 51 项权限与数据测试。此前账号密码 43 项和四套 38 项记录保留，证据见[验收记录](../docs/validation.md)。全部 P0 和生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
@@ -83,6 +99,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 | `tests/integration.spec.ts` | 9 | 健康、会话、仓库与事件历史、Issue、子目录、多级分支、中文路径、归档逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
 | `tests/permissions-live.spec.ts` | 7 | 匿名拒绝、reader 浏览与协作、writer 修改他人 Issue、仓库 admin 与实例 admin 分离、outsider 隐藏资源及已有会话撤权 |
 | `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
+| `tests/preferences-live.spec.ts` | 6 | 本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
 
 read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修改他人 Issue 或 labels 等受限元数据返回 403。write 可以修改他人 Issue，仍不具备实例管理员身份。测试临时授予 outsider 仓库 admin，验证其权限只影响该仓库，结束后撤销。本轮矩阵不包含完整 triage、maintain 或组织继承。Issue 创建和状态变更通过真实 API 验收，建单 UI 尚未实现。
@@ -99,7 +116,7 @@ read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修
 npm run test:integration:local
 ```
 
-P0.5 高风险入口在六套验收前额外运行一次真实慢读故障。
+P0.5 高风险入口在七套验收前额外运行一次真实慢读故障。
 
 ```sh
 npm run test:integration:p05
@@ -107,7 +124,7 @@ npm run test:integration:p05
 npm run test:integration:p05 -- --skip-build
 ```
 
-慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整六套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 的 51 项。
+慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整七套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 的 51 项。
 
 入口默认先执行 `cargo build --locked --release --bins` 和 Web 生产构建，再创建独立 SQLite OpenGit、CA/证书及 `alice`、`reader`、`writer`、`outsider` 四种身份。四个个人令牌有效期均为 3600 秒。准备两个私有仓库 `alice/web-p0`、`alice/web-other`，主仓包含两个分支和 Issue #1，并预置 55 条通知。alice 是两仓 owner 和实例管理员，reader 对两仓有 read，writer 仅对主仓有 write，outsider 初始没有仓库权限。
 
@@ -134,7 +151,7 @@ OPENGIT_TEST_REQUIRE_LIVE=1 \
 npx playwright test tests/integration.spec.ts --project=desktop --workers=1
 ```
 
-基础写入验收只针对可丢弃的临时仓库。用 `og` 和标准 Git 准备以下数据，再设置 `OPENGIT_TEST_ALLOW_WRITES=1`。这条路径不创建故障控制服务，不用于扩展恢复验收。完整六套请使用上方一键入口，不向已有非临时实例添加控制入口。
+基础写入验收只针对可丢弃的临时仓库。用 `og` 和标准 Git 准备以下数据，再设置 `OPENGIT_TEST_ALLOW_WRITES=1`。这条路径不创建故障控制服务，不用于扩展恢复验收。完整七套请使用上方一键入口，不向已有非临时实例添加控制入口。
 
 | Fixture | 内容 |
 | --- | --- |

@@ -93,7 +93,7 @@ test.describe("real password authentication", () => {
   test("changes a password through the browser and revokes the other session", async ({ page, browser }) => {
     const login = user(); const password = secret(); const replacement = secret();
     expect((await post(page.request, "register", { login, password })).status()).toBe(201);
-    const other = await browser.newContext({ baseURL: test.info().project.use.baseURL as string, ignoreHTTPSErrors: true });
+    const other = await browser.newContext({ locale: "en", baseURL: test.info().project.use.baseURL as string, ignoreHTTPSErrors: true });
     try {
       expect((await post(other.request, "login", { login, password })).status()).toBe(200);
       await page.goto("/account/security");

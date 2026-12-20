@@ -5,13 +5,14 @@
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
+import { getTranslations } from "next-intl/server";
 import { AdminHealthView } from "@/components/directory/admin-health";
 import { healthSnapshot } from "@/lib/directory";
 import { LiveAdminHealth } from "@/components/admin/health";
 import { readAdminHealthPage } from "@/lib/admin/server";
 import { webDataMode } from "@/lib/opengit/data-source";
 
-export const metadata = { title: "Admin health" };
+export async function generateMetadata() { return { title: (await getTranslations("admin"))("health") }; }
 
 export default async function AdminHealthPage() {
   if (webDataMode() === "remote") return <LiveAdminHealth health={await readAdminHealthPage()} />;

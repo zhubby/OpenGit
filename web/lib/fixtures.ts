@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 纯演示仓库、活动、工作项和通知。
- * [OUTPUT]: 可在本地筛选的原型样例，含用于隔离验证的 MR。
+ * [OUTPUT]: 可筛选的样例和结构化系统活动，展示层按当前语言翻译。
  * [POS]: 不与服务端共享的静态数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export type Repo = { owner: string; name: string; description: string; branch: string; stars: number; updated: string; language: string; visibility: "PRIVATE" | "INTERNAL" };
-export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; created: string; tone?: "green" | "amber" | "blue" };
+export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; count?: number; created: string; tone?: "green" | "amber" | "blue" };
 export type Issue = { repo: string; number: number; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number; kind?: "issue" | "mr" };
-export type Notification = { id: string; text: string; time: string; unread: boolean; href: string };
+export type Notification = { id: string; text: string; time: string; unread: boolean; href: string; activity?: Pick<Event, "actor" | "action" | "number" | "branch" | "count"> };
 
 export const repos: Repo[] = [
   { owner: "alice", name: "demo", description: "A small code host that feels like home.", branch: "main", stars: 12, updated: "2 min ago", language: "Rust", visibility: "PRIVATE" },
@@ -16,10 +16,10 @@ export const repos: Repo[] = [
 ];
 
 export const events: Event[] = [
-  { id: "1842", actor: "mika", action: "opened Issue #42", repo: "alice/demo", number: "42", created: "2 min ago", tone: "green" },
-  { id: "1841", actor: "alice", action: "pushed 3 commits to main", repo: "alice/demo", created: "18 min ago", tone: "blue" },
-  { id: "1840", actor: "jules", action: "commented on Issue #39", repo: "alice/demo", number: "39", created: "41 min ago", tone: "amber" },
-  { id: "1839", actor: "mika", action: "created branch fix/stream-retry", branch: "fix/stream-retry", repo: "alice/demo", created: "1 hr ago", tone: "green" },
+  { id: "1842", actor: "mika", action: "fixture.issue.opened", repo: "alice/demo", number: "42", created: "2 min ago", tone: "green" },
+  { id: "1841", actor: "alice", action: "fixture.commits.pushed", branch: "main", count: 3, repo: "alice/demo", created: "18 min ago", tone: "blue" },
+  { id: "1840", actor: "jules", action: "fixture.issue.commented", repo: "alice/demo", number: "39", created: "41 min ago", tone: "amber" },
+  { id: "1839", actor: "mika", action: "fixture.branch.created", branch: "fix/stream-retry", repo: "alice/demo", created: "1 hr ago", tone: "green" },
 ];
 
 export const issues: Issue[] = [
@@ -33,6 +33,6 @@ export const issues: Issue[] = [
 // 按事件 ID 升序，收件箱优先显示较早的未读通知。
 export const notifications: Notification[] = [
   { id: "n-1811", text: "You were added as a reviewer on a change", time: "yesterday", unread: false, href: "/repos/alice/demo" },
-  { id: "n-1840", text: "jules commented on Issue #39", time: "41 min ago", unread: true, href: "/repos/alice/demo/issues/39" },
-  { id: "n-1842", text: "mika opened Issue #42", time: "2 min ago", unread: true, href: "/repos/alice/demo/issues/42" },
+  { id: "n-1840", text: "jules commented on Issue #39", activity: { actor: "jules", action: "fixture.issue.commented", number: "39" }, time: "41 min ago", unread: true, href: "/repos/alice/demo/issues/39" },
+  { id: "n-1842", text: "mika opened Issue #42", activity: { actor: "mika", action: "fixture.issue.opened", number: "42" }, time: "2 min ago", unread: true, href: "/repos/alice/demo/issues/42" },
 ];

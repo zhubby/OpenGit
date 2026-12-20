@@ -1,11 +1,13 @@
 /**
  * [INPUT]: 按仓库和类型筛选后的 Issue 数据。
- * [OUTPUT]: 状态过滤、计数、空列表和可跳转的完整标题。
+ * [OUTPUT]: 当前语言的状态过滤、计数、空列表和可跳转的完整标题。
  * [POS]: Issue 列表交互边界，原型禁用服务端写操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { useTranslations } from "next-intl";
+import { DisplayTime } from "@/components/localized-data";
 import Link from "next/link";
 import { useState } from "react";
 import { CircleCheck, CircleDot, MessageSquare, Plus } from "lucide-react";
@@ -15,46 +17,47 @@ import { Button } from "./ui/button";
 const filters = ["Open", "Closed", "All"] as const;
 
 export function IssueBrowser({ issues }: { issues: Issue[] }) {
+  const t = useTranslations("issues");
   const [filter, setFilter] = useState<(typeof filters)[number]>("Open");
   const visible = issues.filter(item => filter === "All" || item.state === filter.toUpperCase());
   const open = issues.filter(item => item.state === "OPEN").length;
   const counts = { Open: open, Closed: issues.length - open, All: issues.length };
 
   return (
-    <section className="panel" aria-label="Repository issues">
+    <section className="panel" aria-label={t("repository_issues")}>
       <div className="panel-heading">
-        <div className="flex gap-1" role="group" aria-label="Filter issues by state">
+        <div className="flex gap-1" role="group" aria-label={t("filter_issues_by_state")}>
           {filters.map(item => (
             <Button key={item} size="sm" variant={filter === item ? "default" : "ghost"}
               aria-pressed={filter === item} onClick={() => setFilter(item)}>
-              {item} {counts[item]}
+              {t(item)} {counts[item]}
             </Button>
           ))}
         </div>
-        <Button className="hidden sm:flex" size="sm" variant="outline" disabled title="Unavailable in the read-only demo">
-          <Plus aria-hidden />New issue
+        <Button className="hidden sm:flex" size="sm" variant="outline" disabled title={t("unavailable_in_the_read_only_demo")}>
+          <Plus aria-hidden />{t("new_issue")}
         </Button>
       </div>
       <p role="status" className={visible.length ? "sr-only" : "p-6 text-sm text-muted-foreground"}>
-        {visible.length ? visible.length + " results" : "No matching issues."}
+        {visible.length ? t("results", {count: visible.length}) : t("no_matching_issues")}
       </p>
       {visible.map(issue => {
         const StateIcon = issue.state === "OPEN" ? CircleDot : CircleCheck;
         return (
           <Link key={issue.number} href={"/repos/" + issue.repo + "/issues/" + issue.number}
             className="group flex items-start gap-3 border-b border-border px-4 py-5 last:border-b-0 hover:bg-muted sm:px-5">
-            <StateIcon size={17} aria-label={issue.state} className={issue.state === "OPEN" ? "mt-0.5 text-primary" : "mt-0.5 text-muted-foreground"} />
+            <StateIcon size={17} aria-label={t(issue.state)} className={issue.state === "OPEN" ? "mt-0.5 text-primary" : "mt-0.5 text-muted-foreground"} />
             <span className="min-w-0 flex-1">
               <span className="block text-sm leading-5 font-semibold group-hover:text-primary">
                 <span className="mr-2 font-normal text-muted-foreground">#{issue.number}</span>{issue.title}
               </span>
               <span className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>{issue.author} · {issue.updated}</span>
+                <span>{issue.author} · <DisplayTime value={issue.updated} /></span>
                 {issue.labels.map(label => <span key={label} className="border border-border px-1.5 py-0.5 text-[var(--green-dim)]">{label}</span>)}
               </span>
             </span>
             <span className="flex items-center gap-1 pt-1 text-xs text-muted-foreground">
-              <MessageSquare size={14} aria-hidden />{issue.comments}<span className="sr-only"> comments</span>
+              <MessageSquare size={14} aria-hidden />{issue.comments}<span className="sr-only"> {t("comments")}</span>
             </span>
           </Link>
         );

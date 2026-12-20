@@ -131,6 +131,8 @@ export type ReadonlyOpenGitClient = {
   getMonitoring(token: string, requestId?: string): Promise<Message>;
   audit(token: string, input: Message, requestId?: string): Promise<Message>;
   profile(token: string, requestId?: string): Promise<Message>;
+  getUserPreferences(token: string, requestId?: string): Promise<Message>;
+  updateUserPreferences(token: string, input: Message, requestId?: string): Promise<Message>;
   listTokens(token: string, requestId?: string): Promise<Message>;
   listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -164,6 +166,8 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getMonitoring: (token, requestId) => unary(client, "getMonitoring", {}, token, requestId),
     audit: (token, input, requestId) => unary(client, "audit", input, token, requestId),
     profile: (token, requestId) => unary(client, "profile", {}, token, requestId),
+    getUserPreferences: (token, requestId) => unary(client, "getUserPreferences", {}, token, requestId),
+    updateUserPreferences: (token, input, requestId) => unary(client, "updateUserPreferences", input, token, requestId),
     listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),
     listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
     getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),

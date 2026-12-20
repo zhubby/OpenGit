@@ -1,0 +1,19 @@
+{
+  "preferences": "Personal settings",
+  "language": "Language",
+  "auto": "Follow browser",
+  "save": "Save settings",
+  "saving": "Saving…",
+  "saved": "Language preference saved.",
+  "help": "Choose your interface language. Follow browser uses the language preferences of each device.",
+  "signedIn": "Signed in as {login}.",
+  "security": "Account security",
+  "securityHelp": "Signed in as {login}. Change the initial administrator password before sharing remote access.",
+  "back": "Back to workspace →",
+  "readFailure": "Language settings could not be loaded. Please try again.",
+  "saveFailure": "Language settings could not be saved. Your selection has been kept.",
+  "demo": "Demo settings apply to this browser only. Sign in to save preferences to your account.",
+  "resolved": "Current interface language · {language}",
+  "retry": "Try again",
+  "secureError": "Unable to start a secure request."
+}

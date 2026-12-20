@@ -1,11 +1,13 @@
 /**
  * [INPUT]: 仓库、历史或实时共享活动、本地收藏状态。
- * [OUTPUT]: 可导航仓库列表和实时活动，fixture单仓保留手动示例回放。
+ * [OUTPUT]: 当前语言的可导航仓库列表和实时活动，fixture单仓保留手动示例回放。
  * [POS]: 工作区及仓库总览通用内容，复用布局的唯一订阅。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { useTranslations } from "next-intl";
+import { DisplayTime, EventAction } from "@/components/localized-data";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PixelIcon } from "./pixel-icons";
@@ -16,6 +18,7 @@ import { useDemo } from "./demo-state";
 import { useRepositoryEvents } from "./repository-events";
 
 export function ActivityStream({ repo, items = fixtureEvents, history = false }: { repo?: string; items?: Event[]; history?: boolean }) {
+  const t = useTranslations("workspace");
   const live = useRepositoryEvents();
   const liveEvents: Event[] | undefined = live && live.repo === repo ? live.events.map(event => ({ ...event, repo: live.repo, number: event.number === "0" ? undefined : event.number, created: new Date(Number(event.created) * 1000).toISOString() })) : undefined;
   const visibleEvents = (liveEvents ?? items).filter(event => !repo || event.repo === repo);
@@ -27,19 +30,19 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
     return () => window.clearTimeout(timer);
   }, [pending]);
 
-  return <section className="panel" aria-label={repo ? "Repository activity" : "Recent activity"}>
+  return <section className="panel" aria-label={repo ? t("repository_activity") : t("recent_activity")}>
     <div className="panel-heading">
-      <h2 className="section-label"><PixelIcon name="feed" />Activity</h2>
+      <h2 className="section-label"><PixelIcon name="feed" />{t("activity")}</h2>
       <div className="flex items-center gap-3">
         <span role="status" className="text-[11px] text-muted-foreground">
-          {history ? `HISTORY · OpenGit${live ? ` · ${live.status}` : ""}` : repo ? "SSE · DEMO" : "POLL 30s · DEMO"}
+          {history ? `${t("history")} · OpenGit${live ? ` · ${t("stream_status", {status: live.status.replaceAll(" ", "_")})}` : ""}` : repo ? t("sse_demo") : t("poll_30s_demo")}
           {replaying && ` ${visibleEvents.length - pending}/${visibleEvents.length}`}
         </span>
         {repo && !history && visibleEvents.length > 1 && (
           <button type="button" onClick={() => setPending(replaying ? null : visibleEvents.length - 1)}
             className="terminal-link -my-2 flex min-h-9 items-center gap-1"
-            aria-label={replaying ? "Stop replay" : "Replay sample events"}>
-            {replaying ? <><Square size={12} aria-hidden />Stop</> : <><Play size={12} aria-hidden />Replay</>}
+            aria-label={replaying ? t("stop_replay") : t("replay_sample_events")}>
+            {replaying ? <><Square size={12} aria-hidden />{t("stop")}</> : <><Play size={12} aria-hidden />{t("replay")}</>}
           </button>
         )}
       </div>
@@ -54,36 +57,37 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
             className="group flex items-start gap-3 py-4 text-[13px] leading-5">
             <Avatar name={event.actor} />
             <span className="min-w-0">
-              <span className="group-hover:text-primary"><strong>{event.actor}</strong> {event.action}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">{event.repo} · {event.created}</span>
+              <span className="group-hover:text-primary"><strong>{event.actor}</strong> <EventAction action={event.action} number={event.number} branch={event.branch} count={event.count} /></span>
+              <span className="mt-1 block text-xs text-muted-foreground">{event.repo} · <DisplayTime value={event.created} /></span>
             </span>
           </Link>
         </li>
       ))}
     </ol>
-    {!visibleEvents.length && <p className="p-5 text-sm text-muted-foreground">No recent activity.</p>}
+    {!visibleEvents.length && <p className="p-5 text-sm text-muted-foreground">{t("no_recent_activity")}</p>}
   </section>;
 }
 
 export function RepoRow({ repo }: { repo: Repo }) {
+  const t = useTranslations("workspace");
   const { starred } = useDemo();
   const name = repo.owner + "/" + repo.name;
   const saved = starred.includes(name);
   const color = repo.language === "Rust" ? "var(--amber)" : repo.language === "TypeScript" ? "var(--blue)" : "var(--green)";
   const Privacy = repo.visibility === "PRIVATE" ? LockKeyhole : Users;
-  return <Link href={"/repos/" + name} aria-label={"Open repository " + name}
+  return <Link href={"/repos/" + name} aria-label={t("open_repository", {name})}
     className="group flex items-center justify-between gap-2 border-b border-border px-4 py-4 last:border-b-0 hover:bg-muted sm:px-5">
     <div className="min-w-0">
       <div className="flex items-center gap-2 text-[15px] font-semibold text-primary">
         <span className="break-all"><span className="font-normal text-muted-foreground">{repo.owner}/</span>{repo.name}</span>
-        <Privacy size={13} className="text-muted-foreground" aria-label={repo.visibility} />
+        <Privacy size={13} className="text-muted-foreground" aria-label={t(repo.visibility === "PRIVATE" ? "private" : "internal")} />
       </div>
       <p className="mt-1 text-[13px] leading-5">{repo.description}</p>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><i className="size-2" style={{backgroundColor: color}}/>{repo.language}</span>
+        <span className="flex items-center gap-1.5"><i className="size-2" style={{backgroundColor: color}}/>{repo.language === "Unknown" ? t("unknown_language") : repo.language}</span>
         <span className="flex items-center gap-1"><GitBranch size={13} aria-hidden />{repo.branch}</span>
         <span className="flex items-center gap-1"><Star size={13} className={saved ? "text-[var(--amber)]" : ""} fill={saved ? "currentColor" : "none"} aria-hidden />{repo.stars + Number(saved)}</span>
-        <span>{repo.updated}</span>
+        <span><DisplayTime value={repo.updated} /></span>
       </div>
     </div>
     <ArrowUpRight size={18} className="text-muted-foreground group-hover:text-primary" aria-hidden />

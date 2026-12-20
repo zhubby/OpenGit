@@ -1,27 +1,29 @@
 /**
  * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数。
- * [OUTPUT]: 按真实账号显示的终端欢迎栏和像素风景。
+ * [OUTPUT]: 当前语言的按真实账号显示的终端欢迎栏和像素风景。
  * [POS]: 首页摘要，插图不承载业务信息。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useDemo } from "./demo-state";
 
 export function WorkspaceBanner({ repoCount, issueCount, login = "alice", display = "Alice" }: { repoCount: number; issueCount: number; login?: string; display?: string }) {
+  const t = useTranslations("workspace");
   const { unread } = useDemo();
   const stats = [
-    { label: "repos", count: repoCount, href: "/repos" },
-    { label: "open issues", count: issueCount, href: "#issues" },
-    { label: "unread", count: unread.length, href: "/notifications" },
+    { label: t("repos"), count: repoCount, href: "/repos" },
+    { label: t("open_issues"), count: issueCount, href: "#issues" },
+    { label: t("unread"), count: unread.length, href: "/notifications" },
   ];
   return (
-    <section className="workspace-banner panel relative mb-6 isolate overflow-hidden" aria-label="Workspace summary">
+    <section className="workspace-banner panel relative mb-6 isolate overflow-hidden" aria-label={t("workspace_summary")}>
       <div className="relative z-10 px-5 py-6 sm:px-8 sm:py-8">
         <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~/workspace</span> $</p>
         <h1 className="my-3 font-pixel text-[clamp(1.95rem,4.2vw,3.6rem)] leading-[1.08] font-semibold tracking-tight">
-          Welcome back, <span className="break-all text-primary">{display}</span><span aria-hidden className="text-primary">_</span>
+          {t("welcome_back")} <span className="break-all text-primary">{display}</span><span aria-hidden className="text-primary">_</span>
         </h1>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:gap-x-5 sm:text-sm">
           {stats.map(({ href, count, label }) => (

@@ -5,16 +5,16 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { Metadata } from "next";
-import "@fontsource/ibm-plex-mono/latin-400.css";
-import "@fontsource/ibm-plex-mono/latin-600.css";
-import "@fontsource/pixelify-sans/latin-600.css";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
 import "./globals.css";
 import { PxlKitProvider } from "@/components/pxlkit";
 
-export const metadata: Metadata = {
-  title: { default: "Workspace · OpenGit", template: "%s · OpenGit" },
-  description: "Explore the OpenGit workspace with local demo data.",
-};
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body className="crt-scanlines"><PxlKitProvider>{children}</PxlKitProvider></body></html>;
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("common");
+  return { title: { default: `${t("workspace")} · OpenGit`, template: "%s · OpenGit" }, description: "OpenGit" };
+}
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getLocale();
+  return <html lang={locale}><body className="crt-scanlines"><NextIntlClientProvider><PxlKitProvider>{children}</PxlKitProvider></NextIntlClientProvider></body></html>;
 }

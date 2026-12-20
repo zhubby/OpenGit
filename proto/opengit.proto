@@ -1,5 +1,5 @@
-// [INPUT]: 账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的管理、检索、项目、知识协作、评审历史、合并队列、历史导入、发布来源及运维接口
+// [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
+// [OUTPUT]: opengit.v1 的本人偏好、管理、检索、项目、知识协作、评审历史、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -25,6 +25,9 @@ service OpenGit {
   rpc Invite(Login) returns (Credential);
   rpc AcceptInvite(Signup) returns (Credential);
   rpc Profile(User) returns (User);
+  // 仅完整个人身份可读写本人设置，不接受其他账号标识。
+  rpc GetUserPreferences(Empty) returns (UserPreferences);
+  rpc UpdateUserPreferences(UserPreferences) returns (UserPreferences);
   rpc ListUsers(Page) returns (Users);
   rpc SetDisabled(User) returns (Empty);
   rpc MintToken(TokenSpec) returns (Credential);
@@ -258,6 +261,8 @@ message User {
   bool disabled = 3;
   bool admin = 4;
 }
+// language 为 auto、zh-CN 或 en；auto 跟随当前浏览器，不保存推导结果。
+message UserPreferences { string language = 1; }
 message Users { repeated User users = 1; }
 message Org { string name = 1; string description = 2; }
 message Orgs { repeated Org organizations = 1; }

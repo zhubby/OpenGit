@@ -1,5 +1,5 @@
-// [INPUT]: PostgreSQL 或 SQLite、裸仓库与含项目、知识协作与导入的 Protobuf
-// [OUTPUT]: 应用、账号密码、合并队列、在线备份与监控、整库与单仓维护入口、OPENGIT_* 配置和 Git 会话
+// [INPUT]: PostgreSQL 或 SQLite、裸仓库与含本人偏好和项目、知识协作与导入的 Protobuf
+// [OUTPUT]: 应用、本人语言偏好、账号密码、合并队列、在线备份与监控、整库与单仓维护入口、OPENGIT_* 配置和 Git 会话
 // [POS]: 各协议共享同一实例和写入锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -43,6 +43,7 @@ mod store;
 mod teams;
 mod transport;
 mod upkeep;
+mod user_preferences;
 mod wiki;
 
 pub use maintenance::offline;
