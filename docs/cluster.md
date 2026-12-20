@@ -179,6 +179,14 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 本批第 4、5 项未实施。Release Web 已支持创建、编辑、发布和附件上传，附件上限 1 GiB，执行流式长度与 SHA-256 校验。Issue 时间线当前最多读最早 200 条并提示缺口，发布数量较大时的首屏性能未压测。常驻集群未注入全局 epoch、容量耗尽或慢读故障，完整隔离环境承担这些高风险测试。本轮没有另一台实体 Tailnet 设备、长时压力或多副本 HA 的验收证据。
 
+## Release Web 发布与附件上传部署
+
+2026-12-20 在真实 Tailscale HTTPS 入口完成 Release 写入验收。源码提交 `c5ae647170259b382bc05f7a3335b5aae2bd2a60`，部署清单提交 `d5de3f79694401a076edf0fc2018eac481629548`。Web 镜像为 `10.169.1.237:32345/opengit/opengit-web:release-c5ae647@sha256:b5c2e0d5ef24a0c786c2bc8659c71a84714d4b142efc3376fd983b613f21bcff`，Helm Web revision 9，后端 revision 7。Web Pod Ready、重启 0，PVC、Service、会话 Secret 和数据库保持原身份，`/api/live`、`/api/ready` 与入口 `https://macbook-pro.civet-beta.ts.net:9451` 均通过。
+
+真实入口脚本创建唯一临时普通账号和私有仓库，先用真实 gRPC 生成草稿，再通过浏览器 BFF 创建第二个草稿、使用中文文件名 `集群浏览器 artifact.bin` 流式上传 49,152 字节，回读 `a7d5dff33a239b6e74de4b0881c783974e7f46b5953357f58c2568445391cfcf`，发布后通过 BFF 下载并逐字节核对。草稿发布前可见性和发布后详情均通过，临时仓库从可见列表移除，账号通过管理员 CLI 禁用且令牌撤销，回读 `disabled=true`、`active_streams=0`。脱敏报告为 `web/playwright-report/cluster-release-c5ae647/summary.json`。
+
+本次验证覆盖单 Web 副本、PostgreSQL、真实 HTTPS/Tailscale、Release 创建编辑发布、中文附件名、流式上传、摘要和下载。未覆盖多副本 HA、长时压力、外部 Ingress、跨设备 Tailnet 和 1 GiB 极限文件的实体网络传输。
+
 ## 本机清理结果
 
 旧本机 `opengit-opengit-1` 容器和专用 `opengit_data` 卷已删除。删除前只读核对其数据库仅有一个测试账号和令牌，仓库、Issue、评论均为零。`deploy/secrets/`、两个 `odyssey-live.*` 目录、旧 BFF Playwright 数据、测试构建临时目录及 33 个 OpenGit/Odyssey 本机镜像标签均已删除，当前交付的临时令牌、克隆和数据库副本也已移除。其他项目容器和数据保持不变，OpenGit 本机仅保留访问代理及集群客户端/恢复资料。Docker 构建缓存和共享基础层未执行全局清理。

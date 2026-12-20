@@ -332,3 +332,11 @@ Rust release 全工作区 117 项通过，标准负载测试 1 项 opt-in 保持
 本次没有新增第 4、5 项能力，也未在常驻集群注入全局故障、进行长期压力或另一台实体 Tailnet 设备验收。本轮恢复资料仅为已核目录和摘要的在线副本，未做停写配对快照或独立恢复演练。
 
 集群验收脚本等待修正提交 `4724578` 的[后续完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50587808026) 再次全部成功，94 项真实 TLS 零跳过、零 unexpected、零 flaky，cleanup=true、四枚令牌撤销。报告已下载回读至 `web/playwright-report/ci-workflows-4724578/`。产品与镜像输入没有改变，部署配置和结果文档另行提交。
+
+## 2026-12-20 Release Web 写入与常驻集群验收
+
+本地 P0.5 runner 以临时 TLS 实例完成 95 项真实测试，零 skipped、unexpected、flaky，包含 Release 浏览器创建、中文附件流式上传、发布和下载。常驻集群部署后，真实 Tailscale HTTPS 入口再次通过同一路径，报告 `web/playwright-report/cluster-release-c5ae647/summary.json` 为 passed。Web revision 9 使用固定镜像摘要，后端 revision 7，格式 14，Web、后端和 PostgreSQL Pod 均 Ready 且重启为 0，`/api/ready` 返回 ready=true、OpenGit 检查通过。
+
+集群验收使用自建临时普通账号和私有仓库。BFF 创建草稿并上传中文文件名附件 49,152 字节，服务端流式校验长度和 SHA-256，发布后下载响应逐字节相同。完成后仓库从可见列表移除，账号由管理员 CLI 禁用，令牌撤销，active streams 回读为 0。既有 PVC、Secret、数据库、账号和原仓库未修改。
+
+该次真实入口证据仍限单 Web 副本和单一实体网络路径，未验证 1 GiB 极限传输、多副本 HA、长时压力、外部 Ingress、跨设备 Tailnet 或 PostgreSQL 故障恢复。
