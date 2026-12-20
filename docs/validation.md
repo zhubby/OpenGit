@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 双语与字体平台回归、真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 真实协作与权限、双语与字体平台回归、真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -320,3 +320,15 @@ macOS ARM64 本地十二套真实 TLS 验收最终 94 项全部通过，零跳�
 Rust release 全工作区 117 项通过，标准负载测试 1 项 opt-in 保持 ignored，此项不属于 94 项真实 TLS 套件。新增评论分页真实进程测试在 SQLite 和独立 PostgreSQL 17.11 各通过一次，PostgreSQL CI 已接入同一用例。Rust 格式、严格 Clippy、Web 类型、Lint、786 条双语词典和生产构建通过。fixture 回归 321 项通过、282 项真实 opt-in 按预期跳过，多引擎字体 26 项、九类探针故障及部署验收脚本安全回归通过。
 
 本段为本地证据，CI 与常驻集群部署结果单独追加。Issue 时间线首批 200 条满页会提示可能不完整，Release Web 下载上限 1 GiB。Release 列表当前依赖无分页上游接口，首屏附件查询随发布数量增长，大规模发布首屏性能未做压力验收。实体设备、跨 Tailnet 设备和长时压力不在本次自动化结论内。
+
+## 2026-12-20 协作工作流 CI 与默认集群验收
+
+[650f48d 完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50586059148) 的 Web、Linux AMD64/ARM64、PostgreSQL 和十二套真实 TLS 均成功。下载回读真实报告为 94 passed、0 skipped、0 unexpected、0 flaky、cleanup=true，四枚令牌撤销。AMD64 PostgreSQL 日志确认 80 项通过，包含新增评论分页场景。通知测试修复初始化竞态后，本地完整 94 项亦再次通过，报告为 `web/playwright-report/integration-local-2026-12-20T05-23-22-648Z/summary.json`。
+
+默认集群已部署 ed07b44 固定 AMD64 镜像，后端 revision 6、Web revision 8、数据库格式 14。650f48d 仅修改测试和目录地图，产品输入相同。Tailscale 实际入口完成 13 组协作、中英双语三视口、6 组 Admin 及原 9 项 P0，最终报告均 passed 且 cleanup=true。集群脚本另修复 Issue 指派后页面快照尚未更新就继续状态写入，以及审计翻页立即读取旧页的测试时序，修正后的相应用例已在线复验。详细提交、镜像、报告路径及恢复边界见[集群记录](cluster.md#真实协作工作流部署)。
+
+部署后 64 项原数据与资源检查全部通过，47 表 97 行原记录、格式与 epoch、应用和 SSH 身份、三个卷、五个 Service、六个运行时 Secret 及数据库 Pod 保持。九个临时普通账号禁用且令牌清零、四个临时仓库软删、一个空组织删除。临时管理员令牌撤销并实际拒绝，原管理员令牌 ID 精确保留，私有 token/Cookie 文件已删除。禁用与软删记录按产品保留期留存。
+
+本次没有新增第 4、5 项能力，没有 Web Release 发布或上传，也未在常驻集群注入全局故障、进行长期压力或另一台实体 Tailnet 设备验收。本轮恢复资料仅为已核目录和摘要的在线副本，未做停写配对快照或独立恢复演练。
+
+集群验收脚本等待修正提交 `4724578` 的[后续完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50587808026) 再次全部成功，94 项真实 TLS 零跳过、零 unexpected、零 flaky，cleanup=true、四枚令牌撤销。报告已下载回读至 `web/playwright-report/ci-workflows-4724578/`。产品与镜像输入没有改变，部署配置和结果文档另行提交。

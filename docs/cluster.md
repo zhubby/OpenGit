@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、账号密码、双语字体、通知铃铛与真实 Admin 升级、访问方式、验收证据和清理边界。
+[OUTPUT]: 本工作区的默认部署入口、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -150,6 +150,34 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 两个语言验收账号与一个 Admin 验收账号均已禁用，令牌由产品接口撤销，其禁用记录保留。临时仓库 `admin/i18n-p0-1797732043186-6d1ddf9d` 已软删除并回读，遵守七天回收期。临时管理员令牌已撤销且实际调用被拒绝，原两枚令牌精确保留，私有临时 token/Cookie 文件已删除。没有修改既有账号的语言、权限或原仓库。自有临时测试服务、构建归档、字体下载缓存和本机镜像标签已移除，未运行全局 Docker 清理，集群镜像及私有恢复备份保留。
 
 本轮没有在常驻集群注入全局事件代次、容量耗尽、真实暂停 TCP 慢读或长时压力，也没有另一台实体 Tailnet 设备访问证据。Firefox/WebKit 原生 zoom、它们的 CLS 指标及系统剪贴板写入仍未验，三引擎布局缩放、原文 DOM 选区及 Chromium 原生 zoom 已单独验证。fixture 部分相对时间保留受控字符串输入，展示层已双语化，真实事件保持原始时间戳。
+
+## 真实协作工作流部署
+
+2026-12-20 将本批第 1、2、3 项部署到同一集群。功能提交为 `686ed28ec4c771e1166c878d7cb5d4e4260f1d9d`，CI Git helper 修正为 `ed07b44dbb73bca35ebee6e6fd2710a162fc59a7`，通知测试初始化时序修正为 `650f48da278bb735302fbd853311f9d2e5135cd7`。[完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50586059148) 的 Web、Linux AMD64、ARM64 和十二套 94 项真实 TLS 验收全部成功，零跳过、零 unexpected、零 flaky。首次 CI 发现通知测试在客户端监听器初始化前触发可见性事件，已增加真实输入交互确认并完成本地及 CI 全套复验。
+
+后端采用 ed07b44 的 AMD64 CI 镜像，Web 从该提交的干净 Git 归档构建，两者均核对 OCI revision。650f48d 仅修改测试与目录地图，产品构建输入保持一致，因此沿用这两个固定镜像。
+
+| 组件 | 固定镜像 |
+|---|---|
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.0-dev-workflows-ed07b44dbb73@sha256:5d035181dfe33a2ac37055074aee0f9bcaeba0269a303f427fcce2691253fad6` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:workflows-ed07b44dbb73@sha256:b3c5f3b6bf8b81b6db0d2ee6bb2051e93a729a8cccabff24aa299947a2efbee4` |
+
+先更新后端，再更新 Web。后端 Helm revision 6，Web revision 8，数据库发布仍为 revision 1、格式 14，无数据库迁移。三个 Pod Ready、零重启，实际 imageID 与固定摘要一致，Web live/ready、TLS gRPC 与 Tailscale 入口健康。
+
+本次实际 HTTPS 入口完成以下检查。
+
+- 13 组协作检查通过，包含升级前管理员会话保留、普通账号 Admin 拒绝、浏览器建仓及 README、Issue 创建编辑指派关闭重开、MR diff 与独立评审者批准和确认合并、组织成员及团队继承、最后 owner 保护、发布附件逐字节和 SHA-256 下载。Issue、MR、仓库权限、组织与 Release 五类页面均通过 en/zh-CN × 1440/390/320px 检查，共 30 张截图。
+- 6 组独立 Admin 检查通过，包含匿名及普通账号门禁、真实统计和审计白名单、三个视口及审计分页。验收脚本修正了等待页面更新的时序，Issue 指派显示后才执行下一次状态写入，审计翻页等待新页 ID 完成，修正提交为 `4724578d6e62b2948446164e56dfd5e5ea2f9aca`。产品镜像未改变。[修正提交完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50587808026) 的 Web、AMD64/ARM64 和 94 项真实 TLS 也全部成功。
+- 原 P0 9 项全部通过，零跳过、零 unexpected、零 flaky，约 19.4 秒。使用独有临时私有仓库，通过真实 Git TLS 推送及克隆 main 和 feature/web-p0，覆盖中文路径、归档字节、评论幂等和 SSE。
+- 64 项数据及资源检查全部通过。原 47 张表的 97 行逐行保留，包含原账号权限、密码摘要、语言偏好、仓库、Issue、评论与 epoch。三个 PVC UID/卷名、五个 Service UID/地址/端口、六个运行时 Secret UID/内容摘要、数据库 Pod UID、应用 postgres.id 与 SSH 主机密钥保持。Helm 自身历史 Secret 按正常发布流程增加。
+
+最终脱敏报告位于 `web/playwright-report/cluster-workflows-ed07b44-final/summary.json`、`cluster-admin-workflows-ed07b44-verified/summary.json` 和 `cluster-p0-workflows-ed07b44/summary.json`，运行身份与资源在 `cluster-workflows-ed07b44/runtime.json`，独立清理回读在 `cluster-workflows-ed07b44-final/cleanup.json`。两轮成功 CI 的脱敏报告已下载至 `web/playwright-report/ci-workflows-650f48d/` 和 `ci-workflows-4724578/`。这些运行产物不提交。
+
+升级前在线 PostgreSQL 副本、应用卷在线归档、旧 values/manifest 和私有数据基线位于 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-20-125141-workflows/`。数据库归档通过目录检查，应用归档通过目录及 SHA-256 检查。本轮没有停写配套快照或独立恢复演练，不能将在线副本视为已验证的完整恢复。数据库格式未改变，必要时先恢复旧 Web values，再核对后端格式兼容性，保持卷与运行时 Secret。
+
+包括失败复验在内，本轮九个临时普通账号均禁用，数据库回读其令牌余量为零。四个独有临时仓库均软删除并回读，遵守七天保留期，一个空临时组织已删除。临时管理员令牌已撤销，实际 Profile 与对应 Web 会话均被拒绝，原两枚管理员令牌 ID 精确保留，私有 token 和 Cookie 文件已删除。禁用账号及软删仓库的记录按产品保留规则继续存在。本机本批 CI 下载解包目录、测试凭据与四个自有镜像标签均已移除，未运行全局清理，集群镜像和私有恢复资料保留。未修改既有账号、权限、语言或原仓库。
+
+本批第 4、5 项未实施，Release Web 发布和附件上传继续使用 CLI。Issue 时间线当前最多读最早 200 条并提示缺口，Release Web 下载上限 1 GiB，发布数量较大时的首屏性能未压测。常驻集群未注入全局 epoch、容量耗尽或慢读故障，完整隔离环境承担这些高风险测试。本轮没有另一台实体 Tailnet 设备、长时压力或多副本 HA 的验收证据。
 
 ## 本机清理结果
 

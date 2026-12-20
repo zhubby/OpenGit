@@ -39,3 +39,7 @@ Release 发布和附件上传继续使用现有 CLI。Web 发布与上传界面�
 常驻部署使用已确认 API `10.169.1.237:6443`、`codehub-release` context、既有 `opengit` namespace 和 NodePort，保留 PVC、Secret、SSH 身份及原数据。入口为 `https://macbook-pro.civet-beta.ts.net:9451`。`test-workflows-cluster.mjs` 仅创建自有临时普通账号、组织和仓库，验收真实业务及中英双语三视口，再撤令牌、禁用账号、删除组织并软删仓库。软删数据保留至少七天，原资源身份需升级前后回读一致。
 
 本次最终通过数、提交、镜像与集群实测证据在完成后登记至 [验收记录](../validation.md) 和 [集群指南](../cluster.md)。测试与构建完成不能单独代表集群验收。实体手机、另一台 Tailnet 设备、长时压力与多副本 HA 不属于本次自动化验证结论。
+
+## 已完成的交付
+
+第 1、2、3 项已实现并提交，功能提交 686ed28，CI helper 修正 ed07b44，通知初始化测试修正 650f48d。完整 CI 与本地真实 TLS 均为 94 项全通过、零跳过。默认集群已更新固定镜像，后端 revision 6、Web revision 8、格式 14，实际 HTTPS 入口 13 组协作、6 组 Admin、原 P0 九项及 64 项数据和资源保留检查通过。集群脚本页面更新等待修正为 4724578，在线复验通过。最终证据与清理、恢复和性能限制已登记至[验收记录](../validation.md)和[集群指南](../cluster.md)。第 4、5 项保持未实施。
