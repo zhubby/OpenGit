@@ -28,7 +28,7 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
     </div>
     <section className="panel flex flex-wrap items-center gap-3 p-4" aria-label="Control plane health">
       <span className="grid size-9 place-items-center border border-primary text-primary"><Server size={17} aria-hidden /></span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[160px] flex-1">
         <p className="text-sm font-semibold">{health.ready ? "Control plane ready" : "Control plane unavailable"}</p>
         <p className="mt-1 break-words text-xs text-muted-foreground">v{health.version} · {health.database} · schema {health.schemaVersion}</p>
       </div>

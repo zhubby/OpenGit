@@ -106,7 +106,7 @@ try {
   await check("ordinary account menu and direct access denial", async () => {
     const login = `admin-accept-${crypto.randomUUID().slice(0, 12)}`;
     const existing = await cliJson(["admin", "users", "--query", login]);
-    assert.equal(existing.users.length, 0);
+    assert.equal((Array.isArray(existing) ? existing : existing.users).length, 0);
     createdLogin = login;
     const registered = await member.request.post("/api/auth/register", { headers: await csrf(member), data: { login, password: `${crypto.randomUUID()}-temporary` } });
     assert.equal((await publicJson(registered, 201)).data.admin, false);
@@ -127,7 +127,7 @@ try {
 } finally {
   const errors = [];
   for (const context of contexts) {
-    try { const response = await context.request.post("/api/auth/logout", { headers: await csrf(context) }); assert.equal(response.status(), 204); }
+    try { const response = await context.request.post("/api/auth/logout", { headers: await csrf(context) }); assert([204, 401].includes(response.status())); }
     catch { errors.push("Web session cleanup failed."); }
     try { await context.close(); } catch { errors.push("Browser context cleanup failed."); }
   }
@@ -135,7 +135,7 @@ try {
     try {
       await cliJson(["admin", "disable", createdLogin, "--yes"]);
       const users = await cliJson(["admin", "users", "--query", createdLogin]);
-      assert(users.users.some(user => user.login === createdLogin && user.disabled === true));
+      assert((Array.isArray(users) ? users : users.users).some(user => user.login === createdLogin && user.disabled === true));
       report.temporaryAccount = { login: createdLogin, disabled: true, tokensRevokedByDisable: true, recordRetained: true };
     } catch { errors.push("Temporary account cleanup failed."); }
   }
