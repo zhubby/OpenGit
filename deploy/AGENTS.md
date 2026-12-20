@@ -1,7 +1,7 @@
 # deploy/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- cluster.sh 默认回读已确认的 codehub-release/opengit 环境，显式 `--deploy` 才部署。cluster-opengit.yaml 与 cluster-web.yaml 固定集群镜像摘要、持久化和 NodePort。当前 Web 含真实 Admin 门禁与统计审计，本次仅升级 Web。
+- cluster.sh 默认回读已确认的 codehub-release/opengit 环境，显式 `--deploy` 才部署。cluster-opengit.yaml 与 cluster-web.yaml 固定集群镜像摘要、持久化和 NodePort。当前固定格式 14 语言偏好后端及中英双语、异步 Fusion Pixel Web，保留真实 Admin 门禁与统计审计。
 - compose.yaml 启动带 TLS、健康检查与共享数据目录的 SQLite 单实例，可指定宿主机目录和维护间隔。
 - compose.backup.yaml 挂载独立的现有宿主机目录，启用在线备份。
 - compose.init.yaml 首次启动时额外挂载激活密钥。

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、账号密码、通知铃铛与真实 Admin 升级、访问方式、验收证据和清理边界。
+[OUTPUT]: 本工作区的默认部署入口、账号密码、双语字体、通知铃铛与真实 Admin 升级、访问方式、验收证据和清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -126,6 +126,30 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 两次线上验收各创建一个临时普通账号，`admin-accept-094bfd00-3da` 与 `admin-accept-09a709a4-498`。测试账号均通过产品接口禁用并撤销其令牌，账号记录保留。两枚临时管理员令牌已撤销，原管理员令牌 ID 全部保留，测试 Web 会话已退出，私有 Cookie 文件、令牌文件和构建目录已删除。未创建新仓库，也未修改既有账号权限。
 
 升级前旧 Web values/manifest、资源身份与令牌元数据基线位于私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-20-admin-235254/`。本次无后端或数据库格式变更，必要时用该目录旧 Web values 恢复原镜像，保留会话 PVC 和密钥。默认集群没有进行管理员撤权、事件代次轮换或容量耗尽等全局故障注入，也未重做跨设备和长时压力验收。
+
+## 中英双语、个人偏好与 Fusion Pixel 部署
+
+2026-12-20 将功能提交 `755f8239db67ad1999a16fe34c2dea7dc1da247c` 和窄屏字体修正 `5ece2d9a7670d6b74a0f6347f65340e061083fe3` 交付到同一集群。后端直接采用功能提交已通过 Linux AMD64/ARM64、PostgreSQL 和完整 57 项真实 TLS 验收的 AMD64 CI 镜像。Web 从修正提交的干净 Git 归档构建，包含全部双语词典、静态字体和新协议。镜像均为 Linux AMD64，OCI revision 与对应源码一致，实际 Pod 的 imageID 与以下摘要一致。[修正提交完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50567049900) 的 Web、Linux AMD64/ARM64 和 57 项真实 TLS 验收全部通过。
+
+| 组件 | 固定镜像 |
+|---|---|
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.0-dev-i18n-755f8239db67@sha256:19629ad6a56c20d3db756a48d9f2562b5ba62632f34dc70f23d23d7c5b8f47bc` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:i18n-5ece2d9a7670@sha256:88fc2b15da3c80615c311f913be3195f74f41e185e2fe9020767ecfbda206b11` |
+
+后端 Helm revision 5，Web revision 7。数据库从格式 13 升级到 14，新增本人语言偏好。先更新后端，再更新 Web。三个常驻 Pod Ready、零重启，Tailscale HTTPS live/ready 健康。原三个 PVC 的 UID/卷名、数据库 Pod、五个 Service 的 UID/地址/端口、四个运行时 Secret 的 UID/resourceVersion、应用 postgres.id 和 SSH 主机密钥摘要均不变，两个原管理员令牌 ID 精确保留。升级前签发的管理员 Web 会话在两服务升级后仍然有效。
+
+实际 HTTPS 入口完成以下验收。
+
+- 12 组语言和字体检查全部通过，包括匿名中英初始 HTML/metadata、普通用户管理入口隐藏与直接 API 403、偏好 CSRF/严格 JSON、真实中文表单保存、独立英语浏览器重登同账号仍中文、另一账号隔离、auto 按各浏览器解析、显式英语优先、1440/390/320px 设置页，以及字体下载被阻断时真实登录输入仍可操作。放行字体后确认 UI/mono 实际加载，ASCII 6px、中文/全角 12px，无 preload。
+- 6 组独立 Admin 检查通过，覆盖匿名拒绝、真实健康与 CLI 统计一致、审计分页与白名单、三个视口的菜单/页面/分页、普通账号拒绝。
+- 原 9 项 P0 全部通过，零 skipped/unexpected/flaky，约 20.4 秒。临时私有仓库通过真实 Git TLS 推送和克隆 main 与 feature/web-p0，读取中文路径、分支文件和归档，验证评论幂等与真实 SSE。
+- 部署后九组资源与凭据身份回读全部通过。脱敏证据分别保存在 `web/playwright-report/cluster-i18n-5ece2d9/`、`cluster-admin-i18n-5ece2d9/` 和 `cluster-p0-i18n-5ece2d9-final/`，不提交运行产物。
+
+备份与旧 values/manifest 位于私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/2026-12-20-011141-i18n/`。升级前在线 PostgreSQL 备份已在独立临时 PostgreSQL 17 中实际恢复，核对格式 13、六个账号和三个仓库。实际升级前又停写并取得配套的 `stopped-upgrade.pgdump` 和只读应用卷 `stopped-app.tar.gz`，核对数据库目录、归档目录及 SHA-256，辅助 Pod 已删除。实际恢复演练使用在线副本，停写配套副本完成结构与摘要检查，两种证据分别记录。恢复格式 13 后端必须配对还原此次停写数据库与应用卷，不能直接对格式 14 执行旧后端 Helm 回滚。Web 可单独恢复备份的旧 values，保留会话 PVC 和密钥。
+
+两个语言验收账号与一个 Admin 验收账号均已禁用，令牌由产品接口撤销，其禁用记录保留。临时仓库 `admin/i18n-p0-1797732043186-6d1ddf9d` 已软删除并回读，遵守七天回收期。临时管理员令牌已撤销且实际调用被拒绝，原两枚令牌精确保留，私有临时 token/Cookie 文件已删除。没有修改既有账号的语言、权限或原仓库。自有临时测试服务、构建归档、字体下载缓存和本机镜像标签已移除，未运行全局 Docker 清理，集群镜像及私有恢复备份保留。
+
+本轮没有在常驻集群注入全局事件代次、容量耗尽、真实暂停 TCP 慢读或长时压力，也没有另一台实体 Tailnet 设备访问证据。Firefox/WebKit 原生 zoom、它们的 CLS 指标及系统剪贴板写入仍未验，三引擎布局缩放、原文 DOM 选区及 Chromium 原生 zoom 已单独验证。fixture 部分相对时间保留受控字符串输入，展示层已双语化，真实事件保持原始时间戳。
 
 ## 本机清理结果
 

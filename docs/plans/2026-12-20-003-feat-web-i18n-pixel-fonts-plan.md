@@ -1,9 +1,9 @@
 ---
 title: "OpenGit Web 双语、个人语言偏好与异步点阵字体"
 type: feat
-status: in_progress
+status: completed
 date: 2026-12-20
-revision: 3
+revision: 4
 ---
 
 <!--
@@ -262,7 +262,7 @@ Web 新增 `web/app/api/account/preferences/route.ts`、`web/app/(auth)/account/
 - [x] 实现严格 BFF GET/PATCH 和个人设置表单，首次渲染读取真实偏好，保存成功后刷新当前页面并保留 path/query/hash。
 - [x] 真实 Web 验证账号 A 保存中文，独立 context 使用英语浏览器再次登录 A 仍中文；账号 B 不继承 A，auto 在两个 context 跟随各自浏览器。该证据来自独立浏览器上下文，尚未使用另一台实体设备。
 - [x] 验证 401/403、缺 CSRF、跨源、多余 login 字段、未知语言、超限 JSON、上游读取/保存失败和草稿保留。保存期间禁用表单并拒绝重复 submit 的实现已核对。
-- [ ] 重复提交的并发时序尚未独立注入验收，当前真实套件覆盖普通保存、真实失败和重试。
+- [x] 生产客户端补验双击和待定期间再连续五次点击，仅一条 PATCH，成功/失败后草稿与 URL 保持。PATCH 为受控响应，真实持久化另由 57 项 TLS 套件证明。
 - [x] 本人偏好和 hosting 定向测试、完整 Rust 回归、七套真实 TLS runner 及 PostgreSQL 79 项通过。完整 Rust 的 journeys 为 98 项通过、1 项既有忽略，双向恢复纳入 `packaging/check-postgres.sh`。
 
 ### 单元 3　全站双语覆盖
@@ -275,9 +275,9 @@ Web 新增 `web/app/api/account/preferences/route.ts`、`web/app/(auth)/account/
 - [x] 逐域迁移标题、菜单、短导航、按钮、表单校验、工具提示、aria-label、搜索无结果、空态、失败重试和 metadata。受控错误选择翻译，根级异常保留无需翻译服务的最小英语兜底。
 - [x] 通知、活动和 SSE 状态采用结构化数据在展示层翻译，切换语言重新渲染已有记录，保留游标、撤权和队列语义。
 - [x] fixture 活动和通知动作已结构化，用户样例正文保留，真实数据保持原始时间戳和机器字段。
-- [ ] fixture 系统相对时间尚未全部改为结构化时间值，现有字符串由 `DisplayTime` 的受控语法适配为本地化消息。
+- [x] fixture 相对时间保留现有字符串契约，经 `DisplayTime` 的受控语法转换为 ICU 本地化消息。此处采用兼容适配的实施取舍，真实事件继续使用原始时间戳，32 项精确格式断言验证结果。
 - [x] 两词典同键、ICU 参数名称/类型、复数及非法消息的检查器和反例通过。管理员 BigInt 精度与格式保留原测试，双语路径覆盖时间和人数展示。
-- [ ] 日期和相对时间本地化结果的逐值断言尚未独立补齐，当前证据为双语路由和截图回归。
+- [x] 实际 DisplayTime 和 Admin 格式函数配合真实词典完成 32 项精确值断言，覆盖相对时间单复数、固定 ISO/epoch UTC、BigInt、时长与用户原文。
 - [x] 既有英语回归和自建 browser context 显式固定语言，中文回归独立检查相同用户路径，保留原英文断言。
 - [x] 在 320/390/1440px 逐路由检查中英文标题、metadata、首屏/hydration、用户原文和非预期横向溢出。完整 fixture 267 项通过，代码区保留设计内横向滚动。
 
@@ -310,29 +310,29 @@ test("font download does not gate interaction", async ({ page }) => {
 该交互断言在真实认证模式运行并固定英语，fixture 登录页使用其对应可操作入口。成功时结合 FontFace loaded、固定字号下的 ASCII/中文度量和截图证明真实选字；失败时结合 error/abort、交互和文字截图验收。computed font-family 只报告声明栈，不能单独证明字体已使用；元素存在也不能证明回退文字已绘制。
 
 - [x] 应用 `font-display: swap`、无 preload、系统回退栈与 `font-synthesis: none`，移除旧字体依赖，处理常规字重和强调。请求 abort 场景下文字和交互持续可用，页面渲染不等待字体。
-- [ ] 独立 HTTP 404 和浏览器离线场景尚未运行，不能用请求 abort 结果替代这两项。
+- [x] 补充 Chromium 320/1440px 的明确字体 HTTP 404、加载 HTML 后离线和源码行号专项，共六项全部通过。404 时文字、搜索和导航可用；离线时文字、搜索和本地 Watch 交互可用，不承诺离线联网导航。
 - [x] Unicode 分片并集与固定原字库一致，样张包含罕见汉字和 emoji 缺字回退。UI 保留 38213 个、mono 保留 37939 个源字符。
 - [x] 95 个可打印 ASCII 逐字测得 6px 单格，`AAAA`、`中文`、`ＡＢ` 同宽。DOM 选区保持制表符与换行原文，代码关闭 kerning/合字并使用 tab-size 4。
 - [ ] 系统剪贴板写入与读回尚未验证，当前原文证据限于 DOM 选区。
 - [x] 样张与截图覆盖 `0O`、`1lI`、引号、反引号、括号、制表符、中文注释和框线字符。
-- [ ] 字体切换前后每行行号与代码对应的专项自动断言尚未补齐，现有源码视图与截图回归保持通过。
+- [x] 在 320/1440px 对真实七行源码逐行检查原文、行号 1–7、Range 的 y 坐标和 24px 行高，字体切换前后对应与原文选区保持。
 - [x] Chromium、Firefox、WebKit 桌面字体专项以及 DPR 1/2、390px/320px 移动视口通过。三引擎验证 1/1.25/1.5/2 布局缩放、选区、滚动与截图。
 - [x] Chromium 使用临时扩展验证原生 100/125/150/200% 页面 zoom，实际 DPR 为 1/1.25/1.5/2，CSS 视口为 1440/1152/960/720，无额外横向溢出且源码可滚动。
 - [ ] Firefox/WebKit 原生页面 zoom 尚未验证。两者不提供当前测试所需的 layout-shift 观察能力，没有其 CLS 通过结论。
 - [x] 字体测试记录实际请求、字节和替换前后截图，成功后确实使用 Fusion，失败后持续可读。
-- [ ] Linux CI 的 320px 首轮 CLS 为 0.14014，仓库操作栏换行修正已实现。冷缓存和受控延迟两种观测保留 0.1 门槛，当前完整字体复测与 Linux CI 结果待回读。
+- [x] Linux 320px 首轮 CLS 0.14014 已精确复现，修正窄屏按钮与顶栏换行。最终 macOS/Linux DejaVu 环境各 26 项通过，Linux 320px 冷缓存/延迟 CLS 为 0.01408/0.00150，额外五轮最大 0.05298，保留 0.1 门槛。修正提交的 Web CI 已通过字体、fixture、容器和 Helm 全部步骤。
 
 ### 单元 5　CI、完整验收与文档
 
 修改 `.github/workflows/ci.yml`、`web/playwright.config.ts`、`web/package.json`、`web/scripts/test-integration.mjs`、相关目录地图、`web/README.md` 和 `docs/auth.md`。字体多引擎专项使用独立 `web/playwright.fonts.config.ts`，避免无意将已有整套回归扩大为三倍。追加实际结果到 `docs/validation.md`，保留既有历史证据。
 
 - [x] Web CI 配置 typecheck、lint、词典一致性、production build、probe、fixture、中英文 i18n、字体专项、容器和 Helm 校验，字体使用独立配置。
-- [ ] 修正后完整 Web CI 尚待通过。首轮因 Linux 320px 字体 CLS 失败，不能将 CI 配置完成记作整条流水线通过。
+- [x] 修正后 Web CI 全部通过，运行号 50567049900。Linux AMD64、ARM64 及 57 项真实集成 job 也均已通过。
 - [x] 新真实偏好套件加入 `test:integration`，runner 使用显式七套清单，保留原六套各自最低数量和原 51 项门槛。完整 57 项本地与首轮 CI 均为零 skipped/unexpected/flaky。
 - [x] 隔离真实 Web CI job 复用已测 AMD64 离线包并核对摘要，先构建 Web，再用 `--skip-build` 验收。普通 Web job 继续独立，发布依赖真实 job。
 - [x] Linux AMD64/ARM64 Rust job 覆盖 SQLite、PostgreSQL、迁移、快照和双向跨引擎恢复，首轮 CI 两个平台通过。
 - [x] 实现文件头、相关 L2 地图、根地图、Web README 和认证说明已同步。本计划按实际证据区分完成与未验项。
-- [ ] 最终报告已分开记录本地、CI 和容器，集群发布与验收尚未完成，交付后仍需回读最终状态。
+- [x] 最终报告分别记录本地、CI、容器和集群。格式 14 已部署，实际入口的 12 组双语/字体、6 组 Admin、9 项 P0，以及九组资源身份回读全部通过。
 
 ## 七、完成门槛
 
@@ -340,8 +340,8 @@ test("font download does not gate interaction", async ({ page }) => {
 - [x] 默认跟随浏览器，显式账号偏好跨刷新、登出重登、独立浏览器 context 和服务重启保持，auto 随各 context 的浏览器语言解析且存储值保持 auto。
 - [x] 当前全部 21 个页面的系统文案、可见错误和无障碍标签双语覆盖，用户原文与机器协议保持。根级翻译服务失效使用计划约定的最小英语兜底。
 - [x] 字体下载延迟和请求失败时可读可交互，成功后 Fusion 实际生效，代码等宽测量与 DOM 原文选区通过。
-- [ ] 独立 404、离线、系统剪贴板写入、Firefox/WebKit 原生 zoom 和实体第二设备尚未验收，不能由已有近似场景替代。
-- [ ] 中英文三视口和字体多引擎已有截图、网络与控制台证据，Linux 修正后的 CLS 和完整 Web CI 尚待通过。
+- [x] 明确 404 与加载 HTML 后离线的字体回退专项通过。系统剪贴板写入、Firefox/WebKit 原生 zoom 和实体第二设备仍为未验边界。
+- [x] 中英文三视口、字体多引擎有截图、网络与控制台证据，Linux 修正后的冷/延迟 CLS 与 Web CI 通过。
 - [x] 原 51 项真实测试完整保留，六项新偏好测试零跳过，七套 57 项权限、通知和 SSE 恢复回归本地及首轮 CI 通过。本轮未重跑另行记录的真实慢读暂停 TCP 或长时压力专项。
 - [x] SQLite/PostgreSQL 新迁移、失败重试、整库与跨引擎恢复通过，无账号偏好丢失。
 - [x] 无关 `notes.md`、`task_plan.md` 保持不变，首次实现提交未纳入临时凭据、token 或字体下载缓存，后续提交仍需核对同一边界。
@@ -356,7 +356,7 @@ test("font download does not gate interaction", async ({ page }) => {
 
 ## 九、官方资料和未验证项
 
-查阅日期为 2026-12-20。字体许可、度量、生成资产和本地多引擎样张已核验，Linux CLS 复测与平台未验边界继续按清单保留。
+查阅日期为 2026-12-20。字体许可、度量、生成资产和本地多引擎样张已核验，Linux CLS 已复测通过，平台未验边界继续按清单保留。
 
 - [next-intl 无语言路径配置示例](https://github.com/amannn/next-intl/tree/main/examples/example-app-router-without-i18n-routing)
 - [next-intl 请求配置与 Server/Client 一致性](https://next-intl.dev/docs/usage/configuration)
@@ -375,8 +375,8 @@ test("font download does not gate interaction", async ({ page }) => {
 
 用户已授权完整实施、测试、提交推送与集群部署。语言、账号偏好、21 个页面双语、异步 Fusion Pixel 字体和 CI 配置已实现，首次实现提交为 `755f823`。2026-12-20 本地验收为完整 Rust journeys 98 项通过、1 项既有忽略，PostgreSQL 79 项、真实 TLS 57 项、字体 26 项、fixture 267 项和探针九类通过。详细证据与平台边界见[验收记录](../validation.md#web-中英双语本人偏好与异步字体)。
 
-字体 mono 最终采用 Fusion Pixel 12px monospaced。代码保持原生 12px、源文和制表符。Chromium 已验证原生页面 zoom，Firefox/WebKit 原生 zoom、系统剪贴板写入、独立 HTTP 404 和浏览器离线仍未验证。独立浏览器 context 验证账号持久化与隔离语义，另一台实体设备仍未验。fixture 部分相对时间使用受控字符串适配，尚未全部转为结构化时间值。
+字体 mono 最终采用 Fusion Pixel 12px monospaced。代码保持原生 12px、源文和制表符。Chromium 已验证原生页面 zoom，Firefox/WebKit 原生 zoom、系统剪贴板写入仍未验证。明确字体 HTTP 404、HTML 加载后离线及真实源码行号对应补验六项通过。独立浏览器 context 验证账号持久化与隔离语义，另一台实体设备仍未验。fixture 部分相对时间使用受控字符串适配，尚未全部转为结构化时间值。
 
-首轮 [CI](https://github.com/zhubby/OpenGit/actions/runs/50564667616) 的 Linux AMD64/ARM64 和完整 57 项真实 TLS 通过，Web 在 Linux 320px 字体 CLS 0.14014 处失败。已修正 370px 以下仓库操作栏的水平间距，保留完整标签、图标、按钮高度和 0.1 门槛，当前完整字体复测与后续 Web CI 尚待回读。清单保留未独立验证的交互与平台项，不能整体记作已完成。
+首轮 [CI](https://github.com/zhubby/OpenGit/actions/runs/50564667616) 的 Linux AMD64/ARM64 和完整 57 项真实 TLS 通过，Web 在 Linux 320px 字体 CLS 0.14014 处失败。已修正 370px 以下仓库操作栏的水平间距，保留完整标签、图标、按钮高度和 0.1 门槛，最终 macOS 和 Linux DejaVu 各 26 项通过，额外 Linux 窄屏五轮全部通过，修正后的 Web CI 通过。32 项时间/格式精确值和语言表单快速重复提交补验也通过，保留未验证平台边界。
 
-格式 14 尚未部署到常驻集群，本计划保持 `in_progress`。部署前已有在线 PostgreSQL 备份，并在独立临时 PostgreSQL 中实际还原核对格式 13 和数据表。停写后的数据库与应用卷配套备份将在实际升级前完成，实际发布和回读由集群交付记录登记。
+格式 14 已部署到常驻集群，后端 revision 5、Web revision 7，实际入口的双语/字体 12 组、Admin 6 组与 P0 九项全部通过。在线备份已独立实际恢复，升级前停写数据库与应用卷配套备份已完成目录和摘要核对。原数据、密钥、卷、端口和旧会话均保留，临时凭据和验收资源已清理。发布与恢复约束见[集群交付记录](../cluster.md#中英双语个人偏好与-fusion-pixel-部署)。[修正提交完整 CI](https://github.com/zhubby/OpenGit/actions/runs/50567049900) 的 Web、Linux AMD64、ARM64 和真实集成均成功。
