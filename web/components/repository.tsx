@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已匹配仓库、当前路由和本地演示偏好。
- * [OUTPUT]: 当前语言的仓库标题、收藏、关注、地址复制、六个分区导航与开放 Issue 数。
+ * [OUTPUT]: 当前语言的仓库标题、窄屏字体切换稳定的操作栏、六个分区导航与 Issue 数。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,7 +56,7 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
           </Link>
         </Heading>
       </div>
-      <div className="flex flex-wrap items-center gap-2 max-sm:[&_button]:px-2">
+      <div className="repo-actions flex flex-wrap items-center gap-2 max-sm:[&_button]:px-2">
         <Button variant="outline" onClick={copyAddress}><Copy aria-hidden /> {t("copy_link")}</Button>
         <Button variant="outline" aria-pressed={watching} onClick={() => toggleWatch(name)}>
           <Bell className={watching ? "text-primary" : ""} aria-hidden />

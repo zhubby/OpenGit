@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[INPUT]: 双语与字体平台回归、真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
 [OUTPUT]: OpenGit 验收证据及适用边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,9 +18,11 @@
 - Web 类型、Lint、生产构建、574 条 ICU 消息与 11 个领域同键/参数检查通过。检查器反例和语言解析通过，具体 q=0 排除、未支持脚本和繁体回落有回归。PostCSS 同主版本覆盖到 8.5.35 后 `npm audit` 为零告警，Linux Node 22 干净安装通过。
 - 普通浏览器回归 267 项通过，171 项真实 opt-in 在 fixture 模式按预期跳过。21 个页面的中英文、metadata、首屏/hydration、用户原文、320/390/1440px 布局均覆盖。单独真实 TLS runner 七套 57 项全部通过，零跳过、零 unexpected、零 flaky，报告位于 `web/playwright-report/integration-local-2026-12-20T01-17-39-993Z/summary.json`。包含原 51 项、六项新偏好、真实故障保留草稿与重试、双上下文账号隔离和 Web 重启。四枚临时令牌全部撤销，一次性目录与服务已清理。
 - 字体独立 26 项全部通过，覆盖 Chromium/Firefox/WebKit、390px DPR2、320px，延迟/失败可操作、真实 UI/mono 字体加载、95 个 ASCII 半宽、中文/全角双宽、制表符与原文选区。另以临时 Chromium 扩展验证原生 100/125/150/200% zoom，实际 DPR 为 1/1.25/1.5/2、CSS 视口宽为 1440/1152/960/720，页面无额外横向溢出，源码区域可横滚。
-- Chromium 代表路由 CLS 为 0.00121，DPR2 为 0，320px 为 0.00080，均低于 0.1。Firefox/WebKit 不提供本测试使用的 layout-shift 观察能力，因此没有其 CLS 通过结论。三引擎布局缩放、截图和交互均通过，Firefox/WebKit 原生页面 zoom 及系统剪贴板写入未验。
+- 首次 macOS Chromium 代表路由 CLS 为 0.00121，DPR2 为 0.00045，320px 为 0.00080。Firefox/WebKit 不提供本测试使用的 layout-shift 观察能力，因此没有其 CLS 通过结论。三引擎布局缩放、截图和交互均通过，Firefox/WebKit 原生页面 zoom 及系统剪贴板写入未验。
 - 固定 Fusion Pixel 2026.11.10 和 Python 3.11.18/fonttools 4.51.0/Brotli 1.0.9，三次完整生成及不同 PYTHONHASHSEED 摘要一致。42 个摘要命名 WOFF2 保留 UI 38213、mono 37939 个源字符，UI 总计 849180 bytes、mono 842996 bytes。普通构建不生成或联网下载字体，实际按内容请求的字节记录在字体测试附件。
 - AMD64 Web 镜像构建成功，以 UID/GID 1001、只读根目录启动，实际 HTTP 检查中英文初始 HTML 与 UI/mono 字体 SHA-256 通过。九类探针、Helm 渲染、验收脚本安全回归及 actionlint 通过。
+
+首次 [CI](https://github.com/zhubby/OpenGit/actions/runs/50564667616) 的 Linux AMD64、ARM64 和 57 项真实 TLS 验收通过，但 Web 字体专项在 Linux 320px 检出 CLS 0.14014，超过 0.1。诊断确认系统回退字体让仓库操作栏第三个按钮换至第二行，Fusion 加载后收回一行，使后续内容移动 48px。修正缩小 370px 以下该栏的水平内边距和间距，并把工作区品牌设为 24px，保留完整标签、图标、按钮高度和正常换行。专项加入实际冷缓存及人为延迟字体后的两次 CLS 观测，附位移来源矩形，原门槛保持 0.1。最终生产构建在 macOS 与 Linux AMD64 Ubuntu 24 的 DejaVu Sans 回退环境各 26 项全部通过，零跳过、零失败、零 flaky。Linux Chromium 桌面冷缓存/延迟 CLS 为 0.02583/0.00455，390px DPR2 为 0.00766/0.00090，320px 为 0.01408/0.00150，均小于 0.1。受控延迟确认放行前 Fusion 加载数为零、放行后确实生效。页面回归再次为 267 项通过、171 项预期 opt-in 跳过。修正后的 CI 仍需单独回读。
 
 新增 CI 使用独立字体配置，并新增复用已测 AMD64 离线包的完整真实 TLS job，发布依赖该 job。CI 和常驻集群的最终状态另行回读记录，不以本地通过代替。此次没有重跑真实慢读暂停 TCP 专项或长时间压力，已有故障证据仍独立保留。Context7 本轮返回月度配额耗尽，依项目现有 API、已安装依赖与实际构建测试验证。
 

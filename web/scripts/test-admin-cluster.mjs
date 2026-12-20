@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已授权集群入口、0600 临时管理员令牌、CLI 与可选升级前会话。
+ * [INPUT]: 已授权集群入口、英语浏览器、0600 临时管理员令牌、CLI 与可选升级前会话。
  * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图及临时普通账号禁用回读。
  * [POS]: 常驻环境的非破坏性验收，不修改既有用户权限、仓库或全局事件状态。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -45,7 +45,7 @@ async function publicJson(response, expected = 200) {
 }
 try {
   browser = await chromium.launch();
-  const anonymous = await browser.newContext({ baseURL: origin }); contexts.push(anonymous);
+  const anonymous = await browser.newContext({ locale: "en", baseURL: origin }); contexts.push(anonymous);
   await check("anonymous denial and readiness", async () => {
     assert.equal((await anonymous.request.get("/api/ready")).status(), 200);
     for (const url of ["/api/admin/health", "/api/admin/audit"]) await publicJson(await anonymous.request.get(url), 401);
@@ -55,7 +55,7 @@ try {
       assert.equal(new URL(response.headers().location, origin).pathname, "/login");
     }
   });
-  const admin = await browser.newContext({ baseURL: origin, ...(process.env.OPENGIT_ADMIN_STORAGE_STATE ? { storageState: process.env.OPENGIT_ADMIN_STORAGE_STATE } : {}) }); contexts.push(admin);
+  const admin = await browser.newContext({ locale: "en", baseURL: origin, ...(process.env.OPENGIT_ADMIN_STORAGE_STATE ? { storageState: process.env.OPENGIT_ADMIN_STORAGE_STATE } : {}) }); contexts.push(admin);
   if (process.env.OPENGIT_ADMIN_STORAGE_STATE) {
     await check("predeployment administrator session preserved", async () => { await publicJson(await admin.request.get("/api/admin/health")); });
   } else {
@@ -102,7 +102,7 @@ try {
       await page.screenshot({ path: path.join(reportDir, `audit-${width}.png`), fullPage: true });
     } finally { await page.close(); }
   });
-  const member = await browser.newContext({ baseURL: origin }); contexts.push(member);
+  const member = await browser.newContext({ locale: "en", baseURL: origin }); contexts.push(member);
   await check("ordinary account menu and direct access denial", async () => {
     const login = `admin-accept-${crypto.randomUUID().slice(0, 12)}`;
     const existing = await cliJson(["admin", "users", "--query", login]);

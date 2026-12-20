@@ -186,25 +186,62 @@ test("loaded mono is single and double width while source selection preserves ta
   await info.attach("metrics", { body: JSON.stringify(metrics, null, 2), contentType: "application/json" });
 });
 
-test("pixel font remains readable under browser layout scaling and reports shift", async ({ page }, info) => {
+test("pixel font remains readable under layout scaling with bounded cold and delayed swap shift", async ({ page }, info) => {
   const resources: Array<{ url: string; bytes: number }> = [];
   page.on("response", async response => {
     if (response.url().endsWith(".woff2")) resources.push({ url: response.url(), bytes: (await response.body().catch(() => Buffer.alloc(0))).length });
   });
   await page.addInitScript(() => {
-    const state = { supported: PerformanceObserver.supportedEntryTypes.includes("layout-shift"), value: 0 };
+    const state = { supported: PerformanceObserver.supportedEntryTypes.includes("layout-shift"), value: 0, entries: [] as unknown[] };
     Object.assign(window, { fontLayoutShift: state });
     if (state.supported) new PerformanceObserver(list => {
       for (const entry of list.getEntries()) {
-        const shift = entry as PerformanceEntry & { hadRecentInput: boolean; value: number };
-        if (!shift.hadRecentInput) state.value += shift.value;
+        const shift = entry as PerformanceEntry & { hadRecentInput: boolean; value: number; sources?: Array<{ node?: Node; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }> };
+        if (!shift.hadRecentInput) {
+          state.value += shift.value;
+          state.entries.push({ value: shift.value, sources: shift.sources?.map(source => ({
+            node: source.node instanceof Element ? source.node.outerHTML.slice(0, 240) : source.node?.nodeName,
+            previous: source.previousRect.toJSON(), current: source.currentRect.toJSON(),
+          })) });
+        }
       }
     }).observe({ type: "layout-shift", buffered: true });
   });
+  const paintedFonts = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  const readShift = () => page.evaluate(() => (window as unknown as { fontLayoutShift: { supported: boolean; value: number; entries: unknown[] } }).fontLayoutShift);
+  const rectangles = () => page.evaluate(() => Array.from(document.querySelectorAll("header, .repo-actions, main > nav, main article, main article p")).map(node => ({
+    tag: node.tagName, text: node.textContent?.slice(0, 80), rect: node.getBoundingClientRect().toJSON(),
+  })));
   await page.goto("/repos/alice/demo");
-  await readyFonts(page);
-  const shift = await page.evaluate(() => (window as unknown as { fontLayoutShift: { supported: boolean; value: number } }).fontLayoutShift);
-  if (shift.supported) expect(shift.value).toBeLessThanOrEqual(0.1);
+  await paintedFonts();
+  const cold = await readShift();
+  await info.attach("cold-font-layout-shift", { body: JSON.stringify(cold, null, 2), contentType: "application/json" });
+  if (cold.supported) expect(cold.value).toBeLessThanOrEqual(0.1);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let withheld = 0;
+  await page.route("**/*.woff2", async route => { withheld++; await gate; await route.continue(); });
+  let before;
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect.poll(() => withheld).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe("loading");
+    expect(await page.evaluate(() => Array.from(document.fonts).filter(font => font.family.includes("OpenGit Fusion") && font.status === "loaded").length)).toBe(0);
+    before = await rectangles();
+    const fallback = info.outputPath("delayed-swap-fallback.png");
+    await page.screenshot({ path: fallback, animations: "disabled" });
+    await info.attach("delayed-swap-fallback", { path: fallback, contentType: "image/png" });
+  } finally { release(); }
+  await paintedFonts();
+  expect(await page.evaluate(() => Array.from(document.fonts).filter(font => font.family.includes("OpenGit Fusion") && font.status === "loaded").length)).toBeGreaterThan(0);
+  const delayed = await readShift();
+  const after = await rectangles();
+  await info.attach("delayed-font-layout-shift", { body: JSON.stringify({ delayed, before, after }, null, 2), contentType: "application/json" });
+  if (delayed.supported) expect(delayed.value).toBeLessThanOrEqual(0.1);
   for (const zoom of [1, 1.25, 1.5, 2]) {
     await page.evaluate(value => { document.documentElement.style.zoom = String(value); }, zoom);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -214,5 +251,5 @@ test("pixel font remains readable under browser layout scaling and reports shift
     await page.keyboard.press("ArrowRight");
     await evidence(page, info, `layout-scale-${zoom}`);
   }
-  await info.attach("font-network-and-layout-shift", { body: JSON.stringify({ shift, resources, totalBytes: resources.reduce((sum, item) => sum + item.bytes, 0) }, null, 2), contentType: "application/json" });
+  await info.attach("font-network-and-layout-shift", { body: JSON.stringify({ cold, delayed, resources, totalBytes: resources.reduce((sum, item) => sum + item.bytes, 0) }, null, 2), contentType: "application/json" });
 });

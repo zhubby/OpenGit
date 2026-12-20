@@ -1,6 +1,6 @@
 /*
  * [INPUT]: PxlKit 主题、shadcn/ui 语义变量、Tailwind 和本地字体。
- * [OUTPUT]: 深墨终端主题、键盘焦点、点阵和低动态效果。
+ * [OUTPUT]: 深墨终端主题、稳定的窄屏字体切换、键盘焦点和低动态效果。
  * [POS]: 全站样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -99,6 +99,11 @@ select.panel { min-height: 36px; max-width: 100%; }
 .frame { width: min(1240px, calc(100% - 72px)); margin-inline: auto; }
 @media (max-width: 760px) { .frame { width: calc(100% - 32px); } }
 @media (max-width: 370px) { .frame { width: calc(100% - 24px); } nav[aria-label="Primary navigation"] a { font-size: 10px; } }
+@media (max-width: 370px) {
+  .crt-grid > header .font-pixel { font-size: 24px; }
+  .repo-actions { gap: 6px; }
+  .repo-actions button { padding-inline: 6px; }
+}
 .panel-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:15px 20px; border-bottom:1px solid var(--line); background:#14201b; }
 .section-label { display:flex; align-items:center; gap:10px; }
 @media (max-width: 480px) { .panel-heading { padding-inline:16px; } }
