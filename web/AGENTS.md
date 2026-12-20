@@ -28,7 +28,7 @@
 - [components/issues/](components/issues/) 提供真实 Issue 新建、编辑、状态、标签里程碑和多人指派；[lib/issues/comments.ts](lib/issues/comments.ts) 与固定评论分页 BFF 提供首屏、最新快照及明确续页，SSE 保留草稿，时间线满 200 条提示缺口。
 - [lib/reviews-live/](lib/reviews-live/) 与 [components/reviews/live-merge-detail.tsx](components/reviews/live-merge-detail.tsx) 提供真实 MR 创建、私有 Fork、版本 diff、精确提交评审、讨论分页、合并预览和保护合并，不回退样例。
 - [lib/access/](lib/access/) 与 [components/access/](components/access/) 提供组织成员、团队继承、默认角色、仓库协作者及引用规则，每次由上游执行当前权限。
-- [lib/releases-live/](lib/releases-live/) 提供真实 Release 列表、详情、草稿门禁与上限 1 GiB 的有界校验下载，末块在长度、摘要和正常结束均确认后交付。Web 发布和附件上传保留后续。
+- [lib/releases-live/](lib/releases-live/) 提供真实 Release 列表、详情、草稿门禁、创建编辑发布和上限 1 GiB 的有界流式附件上传/校验下载，末块在长度、摘要和正常结束均确认后交付。
 - [scripts/test-workflows-cluster.mjs](scripts/test-workflows-cluster.mjs) 在显式 HTTPS 入口验收本批真实协作、双语三视口和旧会话，只操作自建普通账号及资源并回读清理，连续写入等待当前页面更新。
 - [tests/](tests/) 包含桌面与触控视口的 Playwright 回归。[integration.spec.ts](tests/integration.spec.ts) 提供基础九项，[permissions-live.spec.ts](tests/permissions-live.spec.ts) 提供七项角色与撤权矩阵，[notifications-live.spec.ts](tests/notifications-live.spec.ts) 提供五项分页、已读、来源与轮询场景，可见性事件在真实客户端输入交互确认后触发，[sse-recovery-live.spec.ts](tests/sse-recovery-live.spec.ts) 提供十七项重放、重启、实际代次轮换、游标、页面恢复、八流容量、绝对会话到期和真实 int64 场景。[helpers/](tests/helpers/) 以浏览器 fetch 消费真实 SSE。[events-client.spec.ts](tests/events-client.spec.ts) 验证分块 UTF-8、int64 精度、队列项数/字节上限和通知分页边界，[cursor-store.spec.ts](tests/cursor-store.spec.ts) 验证真实冷启动写锁失败后的初始化恢复。完整隔离 runner 要求至少 94 项零跳过、零 unexpected、零 flaky，账号密码、Admin 及个人语言偏好与既有四套在完整临时实例中验证，P0.5 独立慢读项另验。[preview/](preview/) 保存两种视口的原型截图。
 

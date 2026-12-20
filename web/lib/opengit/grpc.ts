@@ -15,6 +15,7 @@ type Message = Record<string, unknown>;
 type UnaryCallback = (error: grpc.ServiceError | null, response: Message) => void;
 type UnaryMethod = (request: Message, metadata: grpc.Metadata, options: grpc.CallOptions, callback: UnaryCallback) => grpc.ClientUnaryCall;
 type ServerStreamMethod = (request: Message, metadata: grpc.Metadata) => grpc.ClientReadableStream<Message>;
+type ClientStreamMethod = (metadata: grpc.Metadata, callback: UnaryCallback) => grpc.ClientWritableStream<Message>;
 type DynamicClient = grpc.Client & Record<string, UnaryMethod>;
 type ServiceConstructor = new (target: string, credentials: grpc.ChannelCredentials, options?: grpc.ChannelOptions) => DynamicClient;
 
@@ -153,9 +154,12 @@ export type ReadonlyOpenGitClient = {
   merge(token: string, input: Message, requestId?: string): Promise<Message>;
   mergeWith(token: string, input: Message, requestId?: string): Promise<Message>;
   mergePreview(token: string, input: Message, requestId?: string): Promise<Message>;
+  createRelease(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
+  updateRelease(token: string, input: Message, requestId?: string): Promise<Message>;
   listReleases(token: string, input: Message, requestId?: string): Promise<Message>;
   getRelease(token: string, input: Message, requestId?: string): Promise<Message>;
   listAssets(token: string, input: Message, requestId?: string): Promise<Message>;
+  upload(token: string, requestId: string | undefined, callback: UnaryCallback): grpc.ClientWritableStream<Message>;
   download(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
   passwordLogin(input: Message, requestId?: string): Promise<Message>;
   register(input: Message, requestId?: string): Promise<Message>;
@@ -223,9 +227,16 @@ export function openGitClient(): ReadonlyOpenGitClient {
     merge: (token, input, requestId) => unary(client, "merge", input, token, requestId),
     mergeWith: (token, input, requestId) => unary(client, "mergeWith", input, token, requestId),
     mergePreview: (token, input, requestId) => unary(client, "mergePreview", input, token, requestId),
+    createRelease: (token, input, requestId, idempotencyKey) => unary(client, "createRelease", input, token, requestId, idempotencyKey),
+    updateRelease: (token, input, requestId) => unary(client, "updateRelease", input, token, requestId),
     listReleases: (token, input, requestId) => unary(client, "listReleases", input, token, requestId),
     getRelease: (token, input, requestId) => unary(client, "getRelease", input, token, requestId),
     listAssets: (token, input, requestId) => unary(client, "listAssets", input, token, requestId),
+    upload: (token, requestId, callback) => {
+      const call = client.Upload as unknown as ClientStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method upload is unavailable.");
+      return call.call(client, metadata(token, requestId), callback);
+    },
     download: (token, input, requestId) => {
       const call = client.Download as unknown as ServerStreamMethod;
       if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method download is unavailable.");

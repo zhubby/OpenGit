@@ -59,6 +59,8 @@ jobs:
           sh -n deploy/verify-opengit-web.sh deploy/test-verify-opengit-web.sh
           ./deploy/verify-opengit-web.sh --render --output /tmp/opengit-web.yaml
           ./deploy/test-verify-opengit-web.sh
+          sh -n deploy/cluster-p05.sh deploy/test-cluster-p05.sh
+          ./deploy/test-cluster-p05.sh
 
   build:
     name: Linux ${{ matrix.arch }}

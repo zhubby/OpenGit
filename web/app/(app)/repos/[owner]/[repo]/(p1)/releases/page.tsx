@@ -11,6 +11,7 @@ import { ReleaseList } from "@/components/releases/release-list";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { readLiveReleases } from "@/lib/releases-live/read";
 import { releasesForRepo } from "@/lib/releases";
+import { ReleaseEditor } from "@/components/releases/release-editor";
 
 export async function generateMetadata() {
   const t = await getTranslations("releases");
@@ -22,5 +23,5 @@ export default async function ReleasesPage({ params }: { params: Promise<{ owner
   const { owner, repo } = await params;
   const remote = webDataMode() === "remote";
   const items = remote ? await readLiveReleases(owner, repo) : releasesForRepo(`${owner}/${repo}`);
-  return <><div className="mb-5 flex items-center justify-between gap-3"><div><div className="mb-2 text-xs tracking-widest text-primary">{t("build_archive")}</div><h1 className="font-pixel text-4xl font-semibold">{t("releases")}</h1></div><Archive className="size-8 text-primary" aria-hidden /></div><p className="mb-5 max-w-2xl text-sm leading-6 text-muted-foreground">{t("stable_artifacts_and_development_snapshots_with_verifiable_asset_sum")}</p>{remote && <p className="mb-5 text-xs text-muted-foreground">{t("publishing_cli")}</p>}<ReleaseList items={items} remote={remote} /></>;
+  return <><div className="mb-5 flex items-center justify-between gap-3"><div><div className="mb-2 text-xs tracking-widest text-primary">{t("build_archive")}</div><h1 className="font-pixel text-4xl font-semibold">{t("releases")}</h1></div><Archive className="size-8 text-primary" aria-hidden /></div><p className="mb-5 max-w-2xl text-sm leading-6 text-muted-foreground">{t("stable_artifacts_and_development_snapshots_with_verifiable_asset_sum")}</p>{remote && <><ReleaseEditor repo={`${owner}/${repo}`} /><p className="mb-5 text-xs text-muted-foreground">{t("publishing_web")}</p></>}<ReleaseList items={items} remote={remote} /></>;
 }

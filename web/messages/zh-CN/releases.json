@@ -30,5 +30,20 @@
   "verified_asset_summaries": "资产校验摘要",
   "full_digest_description": "以下展示完整 SHA-256 摘要，下载响应也包含相同摘要。",
   "download_verified": "下载在交付最后一块数据前校验长度与 SHA-256。损坏或中断的流会失败。Web 支持下载最大 1 GiB 的附件。",
-  "publishing_cli": "发布版本和上传附件继续通过 og 完成。"
+  "publishing_cli": "发布版本和上传附件继续通过 og 完成。",
+  "publishing_web": "现在可以在此页面创建、编辑、发布草稿并上传一个经过校验的附件。",
+  "create_release": "创建发布",
+  "edit_release": "编辑发布",
+  "save_release": "保存发布",
+  "saving": "保存中…",
+  "saved": "发布已保存。",
+  "tag": "标签",
+  "target": "目标",
+  "title": "标题",
+  "asset_upload": "上传附件",
+  "asset_upload_hint": "每次提交一个文件，最大 1 GiB。浏览器会在上传前校验 SHA-256。",
+  "write_conflict": "发布已发生变化，请刷新后重试。",
+  "write_forbidden": "你没有修改此发布的权限。",
+  "write_invalid": "请检查发布字段和附件大小。",
+  "write_unavailable": "发布服务暂时不可用。"
 }

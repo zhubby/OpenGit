@@ -97,3 +97,29 @@ test("rejects anonymous and outsider release reads without leaking assets", asyn
     for (const suffix of ["", `/${key(published)}`, `/${key(published)}/assets/${key(filename)}`]) { const response = await context.request.get(`/api/repos/${repository}/releases${suffix}`); expect(response.status()).toBe(404); expect(await response.text()).not.toContain(filename); }
   } finally { await context.close(); }
 });
+
+test("creates, uploads and publishes a release through the browser BFF", async ({ browser }) => {
+  const context = await actor(browser, tokenFile!, "en", 1440);
+  const createdTag = `browser/${randomUUID().slice(0, 8)}`;
+  const createdBytes = Buffer.from("browser release upload\n".repeat(200));
+  const createdDigest = createHash("sha256").update(createdBytes).digest("hex");
+  try {
+    const proof = await csrf(context.request);
+    const createdResponse = await context.request.post(`/api/repos/${repository}/releases`, { headers: { ...proof, "idempotency-key": randomUUID() }, data: { tag: createdTag, target: "main", name: "Browser draft", body: "Created in the browser", draft: true, prerelease: false } });
+    expect(createdResponse.status(), await createdResponse.text()).toBe(201);
+    const created = (await createdResponse.json()).data.release as Message;
+    expect(created).toMatchObject({ tag: createdTag, draft: true });
+    const uploadProof = await csrf(context.request);
+    const browserFilename = "浏览器 artifact.txt";
+    const uploadResponse = await context.request.post(`/api/repos/${repository}/releases/${key(createdTag)}/assets`, { headers: { ...uploadProof, "x-asset-name-b64url": Buffer.from(browserFilename).toString("base64url"), "x-asset-size": String(createdBytes.length) }, data: createdBytes });
+    expect(uploadResponse.status(), await uploadResponse.text()).toBe(201);
+    expect((await uploadResponse.json()).data.asset).toMatchObject({ name: browserFilename, size: String(createdBytes.length), sha256: createdDigest });
+    const patchProof = await csrf(context.request);
+    const publishedResponse = await context.request.patch(`/api/repos/${repository}/releases/${key(createdTag)}`, { headers: patchProof, data: { version: String(created.version), draft: false } });
+    expect(publishedResponse.status(), await publishedResponse.text()).toBe(200);
+    expect((await publishedResponse.json()).data.release).toMatchObject({ tag: createdTag, draft: false });
+    const detail = await context.request.get(`/api/repos/${repository}/releases/${key(createdTag)}`);
+    expect(detail.status()).toBe(200);
+    expect((await detail.json()).data.release.assets).toEqual([expect.objectContaining({ name: browserFilename, sha256: createdDigest })]);
+  } finally { await context.close(); }
+});

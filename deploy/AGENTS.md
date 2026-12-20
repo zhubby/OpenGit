@@ -8,6 +8,7 @@
 - init-local.sh 在新目录生成仅供本地验证的证书和激活密钥。
 - verify-opengit-web.sh 默认只渲染并检查 Web Helm Chart，显式 `--live` 才回读已安装的单副本和探针。
 - test-verify-opengit-web.sh 使用命令替身验证验收脚本的上下文边界与清理，不连接集群。
+- cluster-p05.sh 运行 P0.5 探针、慢读 SSE 与恢复验收，test-cluster-p05.sh 使用命令替身回归其 context、清理和失败边界，不连接集群。
 - [helm/](helm/AGENTS.md) 提供 Kubernetes 单实例部署。
 - compose.postgres.yaml 为正式部署挂载外部 PostgreSQL 连接和数据库 CA。
 

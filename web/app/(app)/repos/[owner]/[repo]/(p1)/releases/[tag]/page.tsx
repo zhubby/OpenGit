@@ -13,6 +13,8 @@ import { OpenGitGrpcError } from "@/lib/opengit/grpc";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { readLiveRelease } from "@/lib/releases-live/read";
 import { findRelease } from "@/lib/releases";
+import { ReleaseEditor } from "@/components/releases/release-editor";
+import type { LiveRelease } from "@/lib/releases-live/contracts";
 
 async function readRelease(owner: string, repo: string, tag: string) {
   if (webDataMode() !== "remote") return findRelease(`${owner}/${repo}`, tag);
@@ -30,5 +32,5 @@ export default async function ReleasePage({ params }: { params: Promise<{ owner:
   const { owner, repo, tag } = await params;
   const item = await readRelease(owner, repo, tag);
   if (!item) notFound();
-  return <ReleaseDetail item={item} remote={webDataMode() === "remote"} />;
+  return <>{webDataMode() === "remote" && <ReleaseEditor repo={`${owner}/${repo}`} item={item as LiveRelease} />}<ReleaseDetail item={item} remote={webDataMode() === "remote"} /></>;
 }

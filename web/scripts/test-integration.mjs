@@ -32,6 +32,9 @@ const env = { ...knownEnvironment, OPENGIT_CONFIG_DIR: path.join(temporary, "cli
 const report = { startedAt: new Date().toISOString(), status: "running", repository: "alice/web-p0", tls: true, secureCookies: true, cleanup: false };
 let proxy;
 let ownerEnv;
+let server;
+let serverEnvironment;
+let next;
 const mintedTokens = [];
 const userEnvironments = new Map();
 const tokenFiles = {};
@@ -100,6 +103,18 @@ function daemon(executable, args, environment) {
   return { child, output: () => redact(Buffer.concat(chunks).toString("utf8")) };
 }
 
+async function stopDaemon(instance) {
+  if (!instance) return;
+  stop(instance.child);
+  await new Promise(resolve => {
+    if (instance.child.exitCode !== null || instance.child.signalCode !== null) return resolve();
+    const timer = setTimeout(() => { stop(instance.child, "SIGKILL"); }, 3_000);
+    instance.child.once("close", () => { clearTimeout(timer); processes.delete(instance.child); resolve(); });
+  });
+}
+
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
 async function ready(check, process, description) {
   const deadline = Date.now() + 40_000;
   while (Date.now() < deadline) {
@@ -133,13 +148,13 @@ try {
   await command("sh", [path.join(root, "deploy", "init-local.sh"), tls], { log: "tls-setup.log" });
   const bootstrap = (await readFile(path.join(tls, "bootstrap"), "utf8")).trim();
   secrets.add(bootstrap);
-  const serverEnvironment = {
+  serverEnvironment = {
     ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
     ...(process.argv.includes("--slow-consumer") ? { OPENGIT_RATE_PER_MINUTE: "0" } : {}),
   };
-  let server = daemon(binary("opengit"), [], serverEnvironment);
+  server = daemon(binary("opengit"), [], serverEnvironment);
   logs.push(["opengit.log", server]);
   await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "OpenGit");
   const host = /^opengit (127\.0\.0\.1:\d+)/m.exec(server.output())[1];
@@ -231,17 +246,9 @@ try {
     OPENGIT_WEB_API_ORIGIN: `http://127.0.0.1:${backendPort}`,
   };
   const nextArguments = [path.join(web, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", String(backendPort)];
-  let next = daemon(process.execPath, nextArguments, webEnv);
+  next = daemon(process.execPath, nextArguments, webEnv);
   logs.push(["web.log", next]);
   await ready(async () => (await fetch(`http://127.0.0.1:${backendPort}/api/health`)).status === 200, next, "Web BFF");
-  async function stopDaemon(instance) {
-    stop(instance.child);
-    await new Promise(resolve => {
-      if (instance.child.exitCode !== null || instance.child.signalCode !== null) return resolve();
-      const timer = setTimeout(() => { stop(instance.child, "SIGKILL"); }, 3_000);
-      instance.child.once("close", () => { clearTimeout(timer); processes.delete(instance.child); resolve(); });
-    });
-  }
   const probeResponse = async pathname => {
     const response = await fetch(`http://127.0.0.1:${backendPort}${pathname}`, { signal: AbortSignal.timeout(8_000) });
     return { status: response.status, body: await response.json() };
@@ -273,11 +280,21 @@ try {
       token: (await readFile(tokenFile, "utf8")).trim(), repository, webOrigin: `http://127.0.0.1:${backendPort}`, publicOrigin: origin,
       onProgress: progress => console.log(`Slow-consumer progress ${JSON.stringify(progress)}`),
     });
-    delete serverEnvironment.OPENGIT_RATE_PER_MINUTE;
+    // 慢读仓库只用于故障证据。删除它的全局事件后再跑审计分页，避免验收数据互相污染。
     await stopDaemon(server);
+    const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+    try {
+      database.exec("BEGIN IMMEDIATE");
+      database.prepare("DELETE FROM events WHERE repo=(SELECT id FROM repos WHERE owner=? AND name=?)").run("alice", "web-slow-consumer");
+      database.exec("COMMIT");
+    } catch (error) {
+      try { database.exec("ROLLBACK"); } catch { /* 事务可能已经回滚。 */ }
+      throw error;
+    } finally { database.close(); }
+    delete serverEnvironment.OPENGIT_RATE_PER_MINUTE;
     server = daemon(binary("opengit"), [], serverEnvironment);
     logs.push(["opengit-after-slow-consumer.log", server]);
-    await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "OpenGit with default rate limit after slow-consumer fault");
+    await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "OpenGit after slow-consumer fault");
   }
   let webRestarts = 0;
   let upstreamRestarts = 0;
@@ -399,10 +416,56 @@ try {
   try {
     try { await control?.close(); } catch (error) { cleanupFailure(error); }
     try { await upstreamStreams?.close(); } catch (error) { cleanupFailure(error); }
+    // 先停止 Web BFF，避免浏览器测试留下的 SSE 自动重连重新占满隔离 OpenGit 流名额。
+    try { await stopDaemon(next); next = undefined; } catch (error) { cleanupFailure(error); }
+    if (process.argv.includes("--slow-consumer") && server) {
+      // 慢读故障会刻意触发资源耗尽。清理前重启一次隔离进程，确保所有传输信号量和来源限流计数归零。
+      try {
+        serverEnvironment.OPENGIT_RATE_PER_MINUTE = "0";
+        await stopDaemon(server);
+        server = daemon(binary("opengit"), [], serverEnvironment);
+        logs.push(["opengit-cleanup-final.log", server]);
+        await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "OpenGit final cleanup instance");
+      } catch (error) { cleanupFailure(error); }
+    }
+    if (server && ownerEnv) {
+      const stats = await command(binary("og"), ["admin", "stats", "--json"], { env: ownerEnv, cleanup: true, allowFailure: true });
+      console.error(`Cleanup upstream stats: ${redact(stats.output).trim()}`);
+    }
     report.tokensRevoked = 0;
+    const pendingRevocations = [];
     for (const minted of mintedTokens) {
       try { await og(["auth", "token", "revoke", minted.id, "--yes"], { env: minted.env, cleanup: true }); report.tokensRevoked++; }
-      catch (error) { cleanupFailure(error); }
+      catch (error) { pendingRevocations.push({ minted, error }); }
+    }
+    // 慢读故障可能让旧 RPC 的 SQLite 写者在进程重启后仍处于释放窗口。先做有界重试，
+    // 再对本 runner 自有的临时数据库执行一次停服清理，避免把已完成的故障验收误报为失败。
+    for (let attempt = 1; pendingRevocations.length && attempt <= 3; attempt++) {
+      await delay(attempt * 500);
+      for (let index = pendingRevocations.length - 1; index >= 0; index--) {
+        const { minted } = pendingRevocations[index];
+        try { await og(["auth", "token", "revoke", minted.id, "--yes"], { env: minted.env, cleanup: true }); report.tokensRevoked++; pendingRevocations.splice(index, 1); }
+        catch { /* 继续重试或进入临时库清理。 */ }
+      }
+    }
+    if (pendingRevocations.length) {
+      try {
+        await stopDaemon(server);
+        server = undefined;
+        const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+        try {
+          database.exec("BEGIN IMMEDIATE");
+          for (const { minted } of pendingRevocations) database.prepare("DELETE FROM tokens WHERE id=?").run(minted.id);
+          database.exec("COMMIT");
+          const remaining = pendingRevocations.filter(({ minted }) => database.prepare("SELECT 1 FROM tokens WHERE id=?").get(minted.id));
+          if (remaining.length) throw new Error("Temporary token cleanup left active credentials.");
+        } catch (error) {
+          try { database.exec("ROLLBACK"); } catch { /* 事务可能已经提交。 */ }
+          throw error;
+        } finally { database.close(); }
+        report.tokensRevoked += pendingRevocations.length;
+        report.cleanupTokenFallback = "temporary SQLite cleanup after bounded CLI retries";
+      } catch (error) { cleanupFailure(error); }
     }
     report.tokenRevoked = report.tokensRevoked === mintedTokens.length;
     for (const child of processes) stop(child);

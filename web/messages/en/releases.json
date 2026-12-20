@@ -30,5 +30,20 @@
   "verified_asset_summaries": "asset checksums",
   "full_digest_description": "Full SHA-256 digests are shown below and returned with each download.",
   "download_verified": "Downloads validate size and SHA-256 before the final bytes are delivered. Invalid or interrupted streams fail. Web downloads support assets up to 1 GiB.",
-  "publishing_cli": "Release publishing and asset upload remain available through og."
+  "publishing_cli": "Release publishing and asset upload remain available through og.",
+  "publishing_web": "Create, edit, publish drafts, and upload one verified asset from this page.",
+  "create_release": "Create release",
+  "edit_release": "Edit release",
+  "save_release": "Save release",
+  "saving": "Saving…",
+  "saved": "Release saved.",
+  "tag": "Tag",
+  "target": "Target",
+  "title": "Title",
+  "asset_upload": "Asset upload",
+  "asset_upload_hint": "One file per submission, maximum 1 GiB. The browser verifies SHA-256 before upload.",
+  "write_conflict": "The release changed. Refresh and try again.",
+  "write_forbidden": "You do not have permission to change this release.",
+  "write_invalid": "Check the release fields and asset size.",
+  "write_unavailable": "The release service is temporarily unavailable."
 }
