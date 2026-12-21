@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { actionJob, admit, createJob, jobById, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
+import { actionJob, admit, createJob, failQueued, jobById, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
 import { credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
 import { parseSource } from "../lib/imports/source";
 
@@ -72,7 +72,8 @@ test("binds confirmation to the snapshot and protects jobs from cancellation rac
   expect(() => jobById("bob", job.id)).toThrow("missing");
   expect(createJob("alice", input, "0", "first").start).toBe(false);
   expect(() => createJob("alice", { ...input, name: "other" }, "0", "first")).toThrow("stale");
-  expect(() => createJob("alice", input, "0", "second")).toThrow("busy");
+  const second = createJob("alice", { ...input, name: "second" }, "0", "second").job;
+  expect(second.state).toBe("queued");
   save("alice", job, { snapshot, state: "ready", checkedAt: Date.now() }, false);
   expect(() => actionJob("alice", job.id, "confirm", job.version, "changed", "second")).toThrow("stale");
   const started = actionJob("alice", job.id, "confirm", job.version, snapshot.digest, "second");
@@ -87,7 +88,8 @@ test("binds confirmation to the snapshot and protects jobs from cancellation rac
   expect(renew("alice", started.job)).toBe(false);
   expect(() => save("alice", started.job, { state: "done" }, false)).toThrow("stale");
   const retry = actionJob("alice", job.id, "retry", cancelled.version, "", "retry").job;
-  expect(retry.state).toBe("verifying");
+  expect(retry.state).toBe("queued");
+  save("alice", jobById("alice", job.id), { state: "verifying", repoId: randomId(), creatorHash: "private" }, true);
   database().prepare("UPDATE imports SET lease=1 WHERE id=?").run(job.id);
   recover("alice");
   expect(jobById("alice", job.id).state).toBe("unknown");
@@ -103,22 +105,61 @@ test("expires stale previews and resumes failed history without repeating Git", 
   expect(expired.error).toBe("expired");
   save("carol", expired, { history: true, cursor: "page-2", gitVerified: true, repoId: randomId(), state: "failed" }, false);
   const history = actionJob("carol", job.id, "retry", expired.version, "", "resume").job;
-  expect(history.state).toBe("history");
+  expect(history.state).toBe("queued");
   expect(history.cursor).toBe("page-2");
   expect(report(history)).not.toHaveProperty("cursor");
   save("carol", history, { state: "done" }, false);
 });
 
-test("admits distinct users in order and drops cancelled waiters", () => {
+test("admits queued jobs atomically and allows one account to queue work", () => {
   const [a, b, c, d] = ["one", "two", "three", "four"].map(user => createJob(user, input, "0", "start").job);
-  expect([a.state,b.state,c.state,d.state]).toEqual(["checking","checking","queued","queued"]);
+  expect([a.state,b.state,c.state,d.state]).toEqual(["queued","queued","queued","queued"]);
+  expect(admit("three", c)).toBe(true);
   expect(admit("three", c)).toBe(false);
   save("one", a, { state: "failed" }, false);
-  expect(admit("four", d)).toBe(false);
-  expect(admit("three", c)).toBe(true);
-  expect(c.state).toBe("checking");
-  expect(actionJob("four", d.id, "cancel", d.version, "", "cancel").job.state).toBe("cancelled");
+  expect(admit("four", d)).toBe(true);
+  const second = createJob("three", { ...input, name: "second" }, "0", "second").job;
+  expect(second.state).toBe("queued");
+  expect(admit("three", second)).toBe(false);
   save("two", b, { state: "failed" }, false);
-  expect(admit("four", d)).toBe(false);
   save("three", c, { state: "failed" }, false);
+  expect(admit("three", second)).toBe(true);
+  save("three", second, { state: "failed" }, false);
+});
+
+test("cancelling a queued job leaves no execution lease", () => {
+  const job = createJob("queued-user", input, "0", "queued-cancel").job;
+  const cancelled = actionJob("queued-user", job.id, "cancel", job.version, "", "cancel-queued").job;
+  expect(cancelled.state).toBe("cancelled");
+  expect(cancelled.waitingFor).toBeUndefined();
+  expect(renew("queued-user", cancelled)).toBe(false);
+});
+
+test("a queued job can settle as failed after its session expires", () => {
+  const job = createJob("expired-session", input, "0", "expired-queue").job;
+  expect(failQueued("expired-session", job, "interrupted")).toBe(true);
+  expect(jobById("expired-session", job.id).state).toBe("failed");
+  expect(jobById("expired-session", job.id).error).toBe("interrupted");
+  expect(failQueued("expired-session", job, "interrupted")).toBe(false);
+});
+
+/* The scheduler owns the slot. This helper still validates its atomic transition. */
+test("a queued job cannot be admitted after a newer database revision", () => {
+  const job = createJob("stale-user", input, "0", "stale-queue").job;
+  const stale = { ...job };
+  save("stale-user", job, { attempts: 1 }, false);
+  expect(admit("stale-user", stale)).toBe(false);
+});
+
+test("expired execution leases do not consume global admission capacity", () => {
+  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+  const expired = createJob("capacity-expired", input, "0", "capacity-expired").job;
+  save("capacity-expired", expired, { state: "checking" }, true);
+  database().prepare("UPDATE imports SET lease=? WHERE id=?").run(Date.now() - 1, expired.id);
+  for (let index = 0; index < 17; index += 1) {
+    const user = "capacity-queued-" + index;
+    expect(createJob(user, { ...input, name: "queued-" + index }, "0", user).job.state).toBe("queued");
+  }
+  expect(createJob("capacity-admitted", { ...input, name: "admitted" }, "0", "capacity-admitted").job.state).toBe("queued");
+  expect(() => createJob("capacity-rejected", { ...input, name: "rejected" }, "0", "capacity-rejected")).toThrow("busy");
 });

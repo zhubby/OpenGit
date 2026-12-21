@@ -56,6 +56,16 @@ export function save(user: string, job: Job, change: Partial<Job>, leased: boole
   if (result.changes !== 1) throw new JobError("stale");
   Object.assign(job, next);
 }
+export function failQueued(user: string, job: Job, error: string) {
+  if (job.state !== "queued") return false;
+  try {
+    save(user, job, { state: "failed", error, waitingFor: undefined }, false);
+    return true;
+  } catch (cause) {
+    if (cause instanceof JobError && cause.reason === "stale") return false;
+    throw cause;
+  }
+}
 export function renew(user: string, job: Job) {
   const result = database().prepare("UPDATE imports SET lease=? WHERE account=? AND id=? AND revision=? AND lease>?")
     .run(Date.now() + leaseMs, user, job.id, job.version, Date.now());
@@ -65,7 +75,7 @@ export function recover(user: string) {
   const now = Date.now();
   atomic(db => {
     db.prepare("DELETE FROM imports WHERE lease=0 AND updated<?").run(now - 7 * day);
-    const rows = db.prepare("SELECT state,lease FROM imports WHERE account=? AND ((lease>0 AND lease<=?) OR (lease=0 AND updated<? AND json_extract(state,'$.state')='ready'))")
+    const rows = db.prepare("SELECT state,lease FROM imports WHERE account=? AND json_extract(state,'$.state') <> 'queued' AND ((lease>0 AND lease<=?) OR (lease=0 AND updated<? AND json_extract(state,'$.state')='ready'))")
       .all(user, now, now - snapshotMs);
     for (const row of rows) {
       const job = JSON.parse(String(row.state)) as Job;
@@ -75,17 +85,23 @@ export function recover(user: string) {
   });
 }
 function capacity(user: string) {
-  const active = database().prepare("SELECT account FROM imports WHERE lease>?").all(Date.now());
-  if (active.length >= 18 || active.some(row => row.account === user)) throw new JobError("busy", 429);
-  return active.length >= 2;
+  const active = database().prepare("SELECT account FROM imports WHERE json_extract(state,'$.state')='queued' OR (lease>? AND json_extract(state,'$.state') IN ('checking','downloading','creating','publishing','verifying','history'))").all(Date.now());
+  if (active.length >= 18 || active.filter(row => row.account === user).length >= 5) throw new JobError("busy", 429);
 }
-// 一个账号最多占一个执行或等待位置。按入队顺序竞争两个执行槽，进程中断会自动失去租约。
+// 每个账号最多占五个执行或等待位置。按入队顺序竞争两个执行槽，进程中断会自动失去租约。
+export function queuedJobs(user: string) {
+  return database().prepare("SELECT state FROM imports WHERE account=? AND json_extract(state,'$.state')='queued' ORDER BY updated,rowid")
+    .all(user).map(row => JSON.parse(String(row.state)) as Job);
+}
+
 export function admit(user: string, job: Job) {
   return atomic(db => {
-    const current = db.prepare("SELECT id,json_extract(state,'$.state') AS stage FROM imports WHERE lease>? ORDER BY updated,rowid").all(Date.now());
-    const slots = 2 - current.filter(r => r.stage !== "queued").length;
-    if (slots <= 0 || !current.filter(r => r.stage === "queued").slice(0, slots).some(r => r.id === job.id)) return false;
-    if (!job.waitingFor || job.state !== "queued") throw new JobError("stale");
+    const row = db.prepare("SELECT revision,state FROM imports WHERE account=? AND id=?").get(user, job.id) as { revision?: number; state?: string } | undefined;
+    if (!row || row.revision !== job.version) return false;
+    const current = JSON.parse(String(row.state)) as Job;
+    if (!current.waitingFor || current.state !== "queued") return false;
+    const running = db.prepare("SELECT COUNT(*) AS n FROM imports WHERE lease>? AND json_extract(state,'$.state') <> 'queued'").get(Date.now());
+    if (Number(running?.n) >= 2) return false;
     save(user, job, { state: job.waitingFor, waitingFor: undefined }, true);
     return true;
   });
@@ -98,11 +114,11 @@ export function createJob(user: string, input: Source, orgRole: string, key: str
       if (previous.digest !== digest) throw new JobError("stale");
       return { job: JSON.parse(String(previous.state)) as Job, start: false };
     }
-    const wait = capacity(user);
+    capacity(user);
     const count = db.prepare("SELECT COUNT(*) AS n FROM imports WHERE account=? AND json_extract(state,'$.state')='ready'").get(user);
     if (Number(count?.n) >= 5) throw new JobError("busy", 429);
-    const job: Job = { ...input, id: randomId(), version: 1, state: wait ? "queued" : "checking", waitingFor: wait ? "checking" : undefined, updated: Date.now(), orgRole, imported: 0, skipped: 0, excluded: 0, mappings: 0, attempts: 0 };
-    db.prepare("INSERT INTO imports VALUES(?,?,?,?,?,?,?,?)").run(job.id, user, key, digest, job.version, Date.now() + leaseMs, job.updated, JSON.stringify(job));
+    const job: Job = { ...input, id: randomId(), version: 1, state: "queued", waitingFor: "checking", updated: Date.now(), orgRole, imported: 0, skipped: 0, excluded: 0, mappings: 0, attempts: 0 };
+    db.prepare("INSERT INTO imports VALUES(?,?,?,?,?,?,?,?)").run(job.id, user, key, digest, job.version, 0, job.updated, JSON.stringify(job));
     return { job, start: true };
   });
 }
@@ -121,11 +137,11 @@ export function actionJob(user: string, id: string, operation: JobAction, versio
     if (operation === "retry" && !["unknown", "failed"].includes(job.state)) throw new JobError("stale");
     if (operation === "cancel" && ["done", "cancelled", "conflict", "failed", "unknown"].includes(job.state)) throw new JobError("stale");
     const running = operation !== "cancel";
-    const wait = running && capacity(user);
+    if (running) capacity(user);
     const state: Stage = operation === "confirm" ? "downloading" : operation === "retry" ?
       job.gitVerified ? "history" : job.repoId ? "verifying" : "checking"
       : (job.creatorHash || job.repoId) && !job.gitVerified ? "unknown" : "cancelled";
-    save(user, job, { state: wait ? "queued" : state, waitingFor: wait ? state : undefined, error: state === "unknown" ? "interrupted" : undefined, attempts: job.attempts + Number(running) }, running);
+    save(user, job, { state: running ? "queued" : state, waitingFor: running ? state : undefined, error: state === "unknown" ? "interrupted" : undefined, attempts: job.attempts + Number(running) }, false);
     db.prepare("INSERT INTO import_actions VALUES(?,?,?,?)").run(user, key, id, fingerprint);
     return { job, start: true };
   });

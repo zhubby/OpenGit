@@ -9,14 +9,27 @@ import { pathPart, upstreamFailure } from "@/lib/api/opengit";
 import { branchName, objectBody } from "@/lib/api/validation";
 import { actor, type Access } from "./access";
 import { credentials, isId } from "./storage";
-import { actionJob, createJob, digestOf, jobById, JobError, recover, report, reports } from "./jobs";
+import { actionJob, createJob, digestOf, jobById, JobError, queuedJobs, recover, report, reports } from "./jobs";
 import { instances } from "./instances";
 import { owners, policy, supported } from "./policy";
 import { parseSource } from "./source";
 import { execute, stop } from "./runner";
+import { importTaskPool } from "./task-pool";
+
+function enqueue(access: Access, job: ReturnType<typeof jobById>) {
+  const result = importTaskPool.enqueue(job.id, () => execute(access, job));
+  // 数据库总量限制与任务池上限相同。极短的并发窗口下保留持久排队状态，下一次任务查询会重试入队。
+  if (result === "full") return false;
+  return true;
+}
+
+function schedule(access: Access) {
+  for (const job of queuedJobs(access.user)) enqueue(access, job);
+}
 
 export async function dashboard(access: Access) {
   recover(access.user);
+  schedule(access);
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
   return { jobs: reports(access.user), owners: eligible, instances: instances(), credentials: credentials(access.user), enabled };
 }
@@ -59,7 +72,7 @@ export async function imports(request: Request, id?: string, operation?: string)
     }
     if (result.start) {
       if (operation === "cancel") await stop(access, result.job);
-      else void execute(access, result.job).catch(() => { /* 租约到期后由 recover 记录中断。 */ });
+      else enqueue(access, result.job);
     }
     return jsonSuccess(request, { job: report(result.job) }, 202);
   } catch (error) {

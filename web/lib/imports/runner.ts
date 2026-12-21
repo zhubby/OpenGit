@@ -4,24 +4,26 @@
  * [POS]: 后台任务调度，写入结果不确定时按原 ID 核对，禁止接管同名仓库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { setTimeout as delay } from "node:timers/promises";
 import { status } from "@grpc/grpc-js";
+import { setTimeout as delay } from "node:timers/promises";
 import { activeSession } from "@/lib/auth/session";
 import { OpenGitGrpcError } from "@/lib/opengit/grpc";
 import { branchName } from "@/lib/api/validation";
 import { type Access } from "./access";
 import { migrate } from "./history-write";
-import { admit, digestOf, JobError, renew, save, snapshotMs, type Job, type Snapshot } from "./jobs";
+import { admit, digestOf, failQueued, jobById, JobError, renew, save, snapshotMs, type Job, type Snapshot } from "./jobs";
 import { policy, target } from "./policy";
 import { sourceToken, isId } from "./storage";
 import { worker } from "./worker";
 import { instances } from "./instances";
 import { parseSource } from "./source";
+import { importTaskPool } from "./task-pool";
 
 async function revoke({ client, session }: Access, id?: string) {
   if (id) await client.revokeRepositoryImport(session.token, { id }).catch(() => undefined);
 }
 export async function stop(access: Access, job: Job) {
+  importTaskPool.cancel(job.id);
   await Promise.all([revoke(access, job.grantId), worker("cancel", { id: job.id }).catch(() => undefined)]);
   if (job.state === "cancelled") await worker("cleanup", { id: job.id }).catch(() => undefined);
 }
@@ -107,7 +109,8 @@ export async function execute(access: Access, job: Job) {
   const { user, session } = access;
   const abort = new AbortController();
   function check() {
-    if (abort.signal.aborted || !activeSession(session) || !renew(user, job)) throw new JobError("interrupted");
+    if (abort.signal.aborted || !activeSession(session)) throw new JobError("interrupted");
+    if (job.state !== "queued" && !renew(user, job)) throw new JobError("interrupted");
   }
   const timer = setInterval(() => {
     try { check(); }
@@ -120,7 +123,9 @@ export async function execute(access: Access, job: Job) {
   try {
     check();
     while (job.state === "queued" && !admit(user, job)) {
-      await delay(900, undefined, { signal: abort.signal });
+      const latest = jobById(user, job.id);
+      if (latest.state !== "queued" || latest.version !== job.version) throw new JobError("stale");
+      await delay(250, undefined, { signal: abort.signal });
       check();
     }
     if (job.state === "downloading" && !job.creatorHash &&
@@ -142,6 +147,7 @@ export async function execute(access: Access, job: Job) {
     const state = error === "target" || (job.repoId && error === "changed") ? "conflict" :
       job.creatorHash && !job.gitVerified ? "unknown" : "failed";
     if (renew(user, job)) save(user, job, { state, error, grantId: undefined }, false);
+    else if (job.state === "queued") failQueued(user, job, error);
     if (state === "conflict") await worker("cleanup", { id: job.id }).catch(() => undefined);
   } finally { clearInterval(timer); }
 }

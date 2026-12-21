@@ -32,53 +32,62 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [syncError, setSyncError] = useState(false);
-  const [pending, setPending] = useState(false);
-  const lock = useRef(false);
-  const last = useRef({ request: "", key: "" });
+  const [pendingForm, setPendingForm] = useState(false);
+  const [pendingJobs, setPendingJobs] = useState<Set<string>>(() => new Set());
+  const locks = useRef(new Set<string>());
+  const last = useRef(new Map<string, { request: string; key: string }>());
   const parsed = parseSource(source, initial.instances);
-  const active = rows.find(running)?.id;
+  const activeIds = rows.filter(running).map(row => row.id).join(",");
   useEffect(() => {
-    if (!active) return;
+    const ids = activeIds ? activeIds.split(",") : [];
+    if (!ids.length) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    async function poll(id: string) {
       try {
-        const response = await fetch("/api/imports/" + active, { cache: "no-store", signal: controller.signal });
+        const response = await fetch("/api/imports/" + id, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error();
         const data = (await response.json()).data as {job: Report};
         if (controller.signal.aborted) return;
         setRows(previous => upsert(previous, data.job));
         setSyncError(false);
-        if (running(data.job)) timer = setTimeout(poll, 1400);
+        if (running(data.job)) timers.set(id, setTimeout(() => void poll(id), 1400));
       } catch {
-        if (!controller.signal.aborted) { setSyncError(true); timer = setTimeout(poll, 7000); }
+        if (!controller.signal.aborted) { setSyncError(true); timers.set(id, setTimeout(() => void poll(id), 7000)); }
       }
     }
-    timer = setTimeout(poll, 800);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [active]);
+    ids.forEach(id => timers.set(id, setTimeout(() => void poll(id), 800)));
+    return () => { timers.forEach(timer => clearTimeout(timer)); controller.abort(); };
+  }, [activeIds]);
 
-  async function send(path: string, data: object) {
-    if (lock.current) return;
-    lock.current = true; setPending(true); setError("");
+  async function send(scope: string, path: string, data: object) {
+    if (locks.current.has(scope)) return;
+    locks.current.add(scope);
+    if (scope === "new") setPendingForm(true); else setPendingJobs(previous => new Set(previous).add(scope));
+    setError("");
     const request = path + JSON.stringify(data);
-    if (request !== last.current.request) last.current = { request, key: crypto.randomUUID() };
+    const previous = last.current.get(scope);
+    if (!previous || request !== previous.request) last.current.set(scope, { request, key: crypto.randomUUID() });
     try {
-      const { job } = await browserWrite<{job: Report}>(path, "POST", data, last.current.key);
+      const { job } = await browserWrite<{job: Report}>(path, "POST", data, last.current.get(scope)!.key);
       setRows(previous => upsert(previous, job));
-      last.current.request = "";
+      last.current.delete(scope);
     } catch (cause) { setError(cause instanceof WriteFailure ? "request_" + cause.kind : "unavailable"); }
-    finally { lock.current = false; setPending(false); }
+    finally {
+      locks.current.delete(scope);
+      if (scope === "new") setPendingForm(false);
+      else setPendingJobs(previous => { const next = new Set(previous); next.delete(scope); return next; });
+    }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!parsed) return;
     const data = new FormData(event.currentTarget);
-    void send("/api/imports", { source: parsed.source, owner: data.get("owner"), name: data.get("name"),
+    void send("new", "/api/imports", { source: parsed.source, owner: data.get("owner"), name: data.get("name"),
       branch: data.get("branch"), credentialId: data.get("credentialId"), history: data.has("history") });
   }
   function act(job: Report, operation: JobAction) {
-    void send("/api/imports/" + job.id + "/" + operation,
+    void send(job.id, "/api/imports/" + job.id + "/" + operation,
       { version: job.version, ...(operation === "confirm" ? { digest: job.snapshot?.digest } : {}) });
   }
 
@@ -103,7 +112,7 @@ export function ImportPanel({ initial }: { initial: Initial }) {
       <label className="grid min-w-0 gap-2">{t("branch")}<input name="branch" className={field} maxLength={240} placeholder={t("automatic")} /></label>
       <label className="flex items-start gap-3 text-sm"><input className="mt-1" type="checkbox" name="history" />{t("history")}</label>
       <p className="leading-5 text-muted-foreground">{t("history_help")}</p>
-      <div><Button type="submit" disabled={!parsed || pending || !!active}>{t("preview")}</Button></div>
+      <div><Button type="submit" disabled={!parsed || pendingForm}>{t("preview")}</Button></div>
     </form>}
     <details className="panel min-w-0 p-4">
       <summary className="cursor-pointer text-sm text-primary">{t("credentials")}</summary>
@@ -113,7 +122,7 @@ export function ImportPanel({ initial }: { initial: Initial }) {
       </div>
     </details>
     {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
-    {syncError && active && <p role="alert" className="text-sm text-destructive">{t("sync_error")}</p>}
+    {syncError && activeIds && <p role="alert" className="text-sm text-destructive">{t("sync_error")}</p>}
     <h2 className="text-lg font-semibold">{t("recent")}</h2>
     {!rows.length && <p className="text-sm text-muted-foreground">{t("no_jobs")}</p>}
     {rows.map(job => {
@@ -140,9 +149,9 @@ export function ImportPanel({ initial }: { initial: Initial }) {
         {job.gitVerified && <div className="grid gap-2"><p>{t("verified")}</p>
           <Link href={"/repos/" + repo} className="terminal-link">{t("open_repo")}</Link><code>og repo clone {repo}</code></div>}
         <div className="flex flex-wrap gap-3">
-          {job.state === "ready" && <Button disabled={pending || !!active || !initial.enabled} onClick={() => act(job, "confirm")}>{t("confirm")}</Button>}
-          {["failed","unknown"].includes(job.state) && <Button disabled={pending || !!active || !initial.enabled} onClick={() => act(job, "retry")}>{t(job.state === "unknown" ? "verify" : "retry")}</Button>}
-          {(job.state === "ready" || running(job)) && <Button variant="outline" disabled={pending} onClick={() => act(job, "cancel")}>{t("cancel")}</Button>}
+          {job.state === "ready" && <Button disabled={pendingJobs.has(job.id) || !initial.enabled} onClick={() => act(job, "confirm")}>{t("confirm")}</Button>}
+          {["failed","unknown"].includes(job.state) && <Button disabled={pendingJobs.has(job.id) || !initial.enabled} onClick={() => act(job, "retry")}>{t(job.state === "unknown" ? "verify" : "retry")}</Button>}
+          {(job.state === "ready" || running(job)) && <Button variant="outline" disabled={pendingJobs.has(job.id)} onClick={() => act(job, "cancel")}>{t("cancel")}</Button>}
         </div>
       </article>;
     })}

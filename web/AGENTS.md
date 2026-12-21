@@ -2,8 +2,8 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - [app/account/credentials/](app/account/credentials/) 和 [app/api/account/credentials/](app/api/account/credentials/) 提供个人第三方 Token 的新增、替换和删除，凭证密文按用户和实例绑定。
-- [app/(app)/repos/import/](app/(app)/repos/import/)、[components/imports/](components/imports/) 和 [app/api/imports/](app/api/imports/) 提供双语预检、确认、取消、核验和重试。[lib/imports/](lib/imports/) 管理任务租约、Rust 本地导入进程、Octokit 和 GitBeaker 历史分页和映射回读。
-- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证凭证隔离、幂等确认、取消和恢复。
+- [app/(app)/repos/import/](app/(app)/repos/import/)、[components/imports/](components/imports/) 和 [app/api/imports/](app/api/imports/) 提供双语预检、确认、取消、核验和重试。[lib/imports/](lib/imports/) 管理持久任务租约、进程级 [task-pool.ts](lib/imports/task-pool.ts) FIFO 调度、Rust 本地导入进程、Octokit 和 GitBeaker 历史分页和映射回读。页面按任务独立轮询，不因单项长任务锁住整个表单。
+- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证凭证隔离、幂等确认、取消和恢复。[tests/task-pool.spec.ts](tests/task-pool.spec.ts) 验证有界并发、FIFO、重复入队和排队取消。
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
 - [i18n/](i18n/) 提供请求级语言、浏览器协商、受控表单错误与领域词典装配，`messages/en/` 和 `messages/zh-CN/` 提供同键 ICU 消息，根布局统一首屏语言与客户端上下文。
 - [app/(auth)/account/preferences/](app/(auth)/account/preferences/) 和 [components/account/language-form.tsx](components/account/language-form.tsx) 提供本人 auto/en/zh-CN 设置与失败重试，[app/api/account/preferences/](app/api/account/preferences/) 使用固定本人 RPC，真实账号跨设备持久化，演示单独使用 Cookie。
