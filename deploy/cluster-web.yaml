@@ -1,10 +1,10 @@
-# [INPUT]: 81100b6 导入和个人凭证、保留已部署工作区与统计界面，使用原 TLS gRPC、会话密钥和 CA Secret。
+# [INPUT]: e854716 路径规则、Webhook 管理和既有个人凭证，使用原 TLS gRPC、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale HTTPS origin。
 # [POS]: 本工作区默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "ui-276464a-clean@sha256:67623ab6cf28d3e5dd67bfdb5b406123873927d89d1a4b89382db173332b5a80"
+  tag: "access-e854716@sha256:31ad8000c3045ec07c425ace621a22c07dbffe98a3e5a58d3282fa8db3bb4517"
 service:
   type: NodePort
   nodePort: 30821
@@ -23,5 +23,5 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:imports-20261221-035111@sha256:23dc42666f9e4fc0984bcdbdfb7e9632d4aedbc088c66dbc338de454ea427dfe"
+  image: "10.169.1.237:32345/opengit/opengit-import:access-e854716@sha256:633e7162c523fa0c566b2b0abc9a7ee8facdaaeb904134776f24d5de32254739"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"

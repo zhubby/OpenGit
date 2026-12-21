@@ -1,10 +1,10 @@
-# [INPUT]: 81100b6 导入授权、限时 LFS 和历史评审分页 AMD64 镜像与既有 PostgreSQL、TLS、应用卷。
+# [INPUT]: e854716 路径权限、Webhook 管理与既有 PostgreSQL、TLS、应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 本工作区默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "imports-20261221-035111@sha256:2fe5b2cbd5806c6adb4dc9ee6885aa3e6a23c07609b3149a7512a7861b252183"
+  tag: "access-e854716@sha256:af1469eae2a936959d095388444dc947302bbd8a01ba2cb219269f576621af9b"
 database:
   mode: postgres
   existingSecret: opengit-postgres
