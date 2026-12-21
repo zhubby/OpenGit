@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 个人设置与凭证管理导航、双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -107,7 +107,7 @@ test.describe("real personal language preferences", () => {
   test("saves from the real settings form while retaining path, query and fragment", async ({ page }) => {
     const account = await register(page.request);
     await page.goto("/account/preferences?from=account#language");
-    await expect(page.getByText(`Signed in as ${account.login}.`)).toBeVisible();
+    await expect(page.getByText(`Signed in as ${account.login}.`, { exact: true })).toBeVisible();
     await page.getByLabel("Language", { exact: true }).selectOption("zh-CN");
     const response = page.waitForResponse(value => value.url().endsWith("/api/account/preferences") && value.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -117,7 +117,8 @@ test.describe("real personal language preferences", () => {
     await expect(page.getByRole("status")).toHaveText("语言设置已保存。");
     expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe("/account/preferences?from=account#language");
     expect((await read(page.request)).language).toBe("zh-CN");
-    await page.getByRole("link", { name: "账户安全", exact: true }).click();
+    await page.locator('a[href="/account/security"]').click();
+    await expect(page.locator('a[href="/account/credentials"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "账户安全", exact: true })).toBeVisible();
   });
 

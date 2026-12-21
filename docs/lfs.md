@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Git LFS Basic 批量协议、仓库权限与存储布局。
-[OUTPUT]: 客户端接入、服务端维护和兼容范围。
+[OUTPUT]: Web 仓库导入、客户端接入、服务端维护和兼容范围。
 [POS]: 补充 Git HTTP、SSH 与可选 gRPC 远端的使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,6 +8,8 @@
 # Git LFS 大文件
 
 服务端开启 `OPENGIT_GIT_HTTP_LISTEN` 即可。远程部署使用 HTTPS，证书和端口设置见[运维手册](operations.md)。客户端需要安装 Git LFS，在提示时输入 OpenGit 用户名和访问令牌，可交给 Git 的凭据管理器保存。请勿把令牌写入远端地址。
+
+[Web 仓库导入](imports.md#预检与确认)会扫描可达历史中的 LFS 指针，包括当前分支已经删除的文件。导入进程在预检时下载并核验源对象，确认后补传到目标、回读内容，再发布 Git 引用。来源缺少对象时预检停止。发布前中断时，已登记的对象仍占目标配额。使用 `og repo import` 只迁移 Git 历史，需要按下文单独传输 LFS 数据。
 
 ## 使用 HTTPS
 

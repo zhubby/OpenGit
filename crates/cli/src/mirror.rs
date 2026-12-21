@@ -1,5 +1,5 @@
 // [INPUT]: 受信 Git 客户端、外部仓库地址、导入清单与 gRPC 服务端能力
-// [OUTPUT]: 私有空仓库导入与重试、裸仓库和元数据批量导出、镜像预演和同步
+// [OUTPUT]: 私有空仓库导入预检、核验与重试、裸仓库和元数据批量导出、镜像预演和同步
 // [POS]: 外部传输仅在客户端执行，使用独立临时裸仓库隔离外部和本机凭证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -19,16 +19,24 @@ use std::{
 #[serde(deny_unknown_fields)]
 pub(super) struct Import {
     /// 通过 HTTPS、SSH 或本机绝对路径读取 Git 仓库
-    source: String,
+    pub(super) source: String,
     /// OpenGit 仓库名或 owner/name。默认新建，--resume 使用已有空仓库
-    name: String,
+    pub(super) name: String,
     /// 上游默认分支
     #[arg(long)]
-    branch: Option<String>,
+    pub(super) branch: Option<String>,
     /// 重试首次推送。仅允许默认分支一致的私有空仓库
     #[arg(long)]
     #[serde(default)]
-    resume: bool,
+    pub(super) resume: bool,
+    /// 下载并核验来源快照，不建仓或推送
+    #[arg(long)]
+    #[serde(skip)]
+    pub(super) dry_run: bool,
+    /// 持久保存快照、建仓意图和目标 ID，重试时先核验，禁止覆盖已变更的仓库
+    #[arg(long)]
+    #[serde(skip)]
+    pub(super) state: Option<PathBuf>,
 }
 #[derive(Args)]
 pub(super) struct Mirror {
@@ -56,7 +64,7 @@ pub(super) struct Mirror {
     yes: bool,
 }
 
-fn external(url: &str) -> Result<Git> {
+pub(super) fn external(url: &str) -> Result<Git> {
     ensure!(!url.chars().any(char::is_control), "Git 地址包含控制符");
     let protocol = if Path::new(url).is_absolute() {
         "file"
@@ -88,13 +96,13 @@ fn external(url: &str) -> Result<Git> {
         .env_remove("OPENGIT_CONFIG_DIR");
     Ok(cmd)
 }
-const REFS: [&str; 3] = [
+pub(super) const REFS: [&str; 3] = [
     "refs/heads/*:refs/heads/*",
     "refs/tags/*:refs/tags/*",
     "refs/notes/*:refs/notes/*",
 ];
 
-fn sandbox<'a>(cmd: &'a mut Git, dir: &Path) -> &'a mut Git {
+pub(super) fn sandbox<'a>(cmd: &'a mut Git, dir: &Path) -> &'a mut Git {
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -117,7 +125,7 @@ fn execute(cmd: &mut Git, dir: &Path, action: &str) -> Result<()> {
     ensure!(status.success(), "Git {action} 失败");
     Ok(())
 }
-fn prepare(cmd: &mut Git) -> &mut Git {
+pub(super) fn prepare(cmd: &mut Git) -> &mut Git {
     cmd.args([
         "-c",
         "core.hooksPath=/dev/null",
@@ -154,7 +162,7 @@ fn local(cx: &Client, repo: &Repository) -> String {
     format!("opengit://{}/{}", cx.session.server.host, repo.id)
 }
 
-async fn resume_target(
+pub(super) async fn resume_target(
     cx: &mut Client,
     target: &str,
     branch: &str,
@@ -271,6 +279,9 @@ async fn import_one(cx: &mut Client, entry: Import) -> Result<Repository> {
 
 pub(super) async fn import(cx: &mut Client, entry: Import) -> Result<()> {
     require_import_guard(cx).await?;
+    if entry.dry_run || entry.state.is_some() {
+        return import_state::run(cx, entry).await;
+    }
     let result = import_one(cx, entry).await?;
     cx.show(&result, format!("已导入 {}/{}", result.owner, result.name))
 }

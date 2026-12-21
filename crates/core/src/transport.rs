@@ -1,5 +1,5 @@
 // [INPUT]: gRPC、HTTP 或 SSH 输入流与认证身份
-// [OUTPUT]: 与维护互斥且按仓登记的 Git 会话、授权复核与有界输出流
+// [OUTPUT]: 与维护互斥且按仓登记的 Git 会话、导入授权复核与有界输出流
 // [POS]: 阻塞线程运行协议，异步任务负责取消与撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -129,7 +129,12 @@ pub async fn pack(
     protocol: Protocol,
     mut input: impl tokio::io::AsyncRead + Unpin + Send + 'static,
 ) -> Result<Stream<Frame>, Status> {
-    let Access { digest, login } = access;
+    let Access {
+        digest: original,
+        login,
+    } = access;
+    let (digest, grant) = app.imports.resolve(&original);
+    let initial = grant.clone();
     let permit = app
         .streams
         .clone()
@@ -147,6 +152,13 @@ pub async fn pack(
                 crate::security::space(c.root, 0)?;
             }
             let repo = c.git_repo(&repo_key, if push { 3 } else { 1 })?;
+            if let Some(grant) = initial {
+                ensure!(
+                    matches!(protocol, Protocol::Grpc | Protocol::GrpcV2),
+                    denied()
+                );
+                grant.check(c, &repo, push)?;
+            }
             if !push && !matches!(protocol, Protocol::Advertise | Protocol::AdvertiseV2) {
                 c.access_log("git.fetch", &repo.id)?;
             }
@@ -178,7 +190,7 @@ pub async fn pack(
     let mut work = tokio::task::spawn_blocking({
         let tx = tx.clone();
         let cancel = cancel.clone();
-        let digest = digest.clone();
+        let restricted = grant.is_some();
         move || {
             let _permit = permit;
             let mut reader = BufReader::new(Incoming {
@@ -205,7 +217,9 @@ pub async fn pack(
                     wire::advertise_v2(&mut out)?;
                 }
                 if protocol != Protocol::AdvertiseV2 {
-                    let mode = if protocol == Protocol::HttpV2 {
+                    let mode = if restricted {
+                        wire::SessionMode::RefsOnly
+                    } else if protocol == Protocol::HttpV2 {
                         wire::SessionMode::Http
                     } else {
                         wire::SessionMode::Connected
@@ -218,16 +232,17 @@ pub async fn pack(
                 }
                 if protocol != Protocol::Advertise {
                     if push {
-                        wire::receive(
+                        wire::receive_with_policy(
                             &repo,
                             &mut reader,
                             &mut out,
                             session.repo.quota as u64,
+                            restricted,
                             |ops, stage, options| {
                                 ensure!(!cancel.load(Ordering::Acquire), blocked("cancelled"));
                                 git::publish(
-                                    &session.app.root,
-                                    &digest,
+                                    &session.app,
+                                    &original,
                                     &session.repo.id,
                                     ops,
                                     stage,
@@ -236,7 +251,7 @@ pub async fn pack(
                                 )
                             },
                         )?;
-                    } else {
+                    } else if !restricted {
                         wire::send(&repo, &mut reader, &mut out, protocol == Protocol::Http)?;
                     }
                 }
@@ -267,9 +282,14 @@ pub async fn pack(
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 let repo = id.clone();
+                let grant = grant.clone();
                 if let Err(e) = app
                     .run(digest.clone(), move |c| {
-                        c.repo(&repo, if push { 3 } else { 1 })
+                        let current = c.repo(&repo, if push { 3 } else { 1 })?;
+                        if let Some(grant) = grant {
+                            grant.check(c, &current, push)?;
+                        }
+                        Ok(())
                     })
                     .await
                 {

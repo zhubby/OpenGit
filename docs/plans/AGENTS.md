@@ -7,5 +7,6 @@
 - [2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md](2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md) 记录已部署的中英双语、本人偏好与异步点阵字体、完整 CI 和集群验收结果，保留原生 zoom、系统剪贴板与实体设备等未验边界。
 
 - [2026-12-20-004-feat-web-collaboration-workflows-plan.md](2026-12-20-004-feat-web-collaboration-workflows-plan.md) 记录首批真实仓库、Issue、MR/Review、组织权限和 Release 创建发布、附件上传下载的实现、兼容分页、验收及部署边界。
+- [2026-12-21-005-feat-github-gitlab-import-plan.md](2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 GitHub 和 GitLab 单仓导入、凭证、快照核验、授权与中断恢复，以及 LFS 和协作历史迁移。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

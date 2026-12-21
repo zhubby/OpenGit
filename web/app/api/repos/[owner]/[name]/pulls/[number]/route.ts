@@ -1,18 +1,32 @@
 /**
  * [INPUT]: 当前会话、MR 路径与带版本的工作项变更。
- * [OUTPUT]: MR、快照、分段历史、检查、资格和当前操作权限。
+ * [OUTPUT]: MR、快照、分段历史、检查、资格和当前操作权限。历史 MR 只读并独立分页读取审批。
  * [POS]: 固定评审详情聚合，不把 Issue 当作 MR 返回。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { positiveInt, upstreamFailure } from "@/lib/api/opengit";
 import { bodyObject, mergeRequest, stringList, type MergeContext } from "@/lib/reviews-live/api";
-import { check, discussion, eligibility, historyPage, mergeItem, snapshot } from "@/lib/reviews-live/projection";
+import { check, decision, discussion, eligibility, historyPage, mergeItem, snapshot } from "@/lib/reviews-live/projection";
 export const runtime = "nodejs"; export const dynamic = "force-dynamic";
 export async function GET(request: Request, context: MergeContext) {
   try {
     const value = await mergeRequest(request, context); if (value instanceof Response) return value;
     const { session, client, key, item, requestId } = value;
+    if (String(item.author).startsWith("external:")) {
+      const [reviews, comments] = await Promise.all([
+        client.listReviewPage(session.token, { ...key, after: "0", limit: "20" }, requestId),
+        client.listCommentPage(session.token, { ...key, after: "0", limit: "50" }, requestId),
+      ]);
+      return jsonSuccess(request, {
+        item: mergeItem(item), historical: {
+          reviews: Array.isArray(reviews.reviews) ? reviews.reviews.map(decision) : [],
+          next: String(reviews.next ?? "0"), more: reviews.more === true,
+        },
+        comments: Array.isArray(comments.comments) ? comments.comments.map(discussion) : [],
+        commentsNext: String(comments.next ?? "0"), commentsMore: comments.more === true,
+      });
+    }
     const [versions, history, comments, repo, profile] = await Promise.all([client.listMergeVersions(session.token, key, requestId), client.listReviewHistory(session.token, { ...key, limit: "20", cursor: "" }, requestId), client.listCommentPage(session.token, { ...key, after: "0", limit: "50" }, requestId), client.getRepository(session.token, { repo: key.repo }, requestId), client.profile(session.token, requestId)]);
     const latest = comments.more === true ? await client.listCommentPage(session.token, { ...key, after: "0", limit: "50", latest: true }, requestId) : { comments: [] };
     const snapshots = Array.isArray(versions.versions) ? versions.versions.map(snapshot).reverse() : [];

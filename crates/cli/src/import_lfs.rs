@@ -1,0 +1,433 @@
+// [INPUT]: 已校验的 HTTPS 来源、用户凭证、LFS 指针清单与限时目标授权
+// [OUTPUT]: 逐对象校验的下载缓存、补传和远程回读
+// [POS]: Git 引用发布前完成 LFS Basic 传输。忽略仓库提供的替代服务器，不转发跨站凭证
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::import_git::{DEFAULT_QUOTA, Snapshot, Source, Target, check_space, username};
+use anyhow::{Context, Result, ensure};
+use reqwest::{
+    Client, Url,
+    header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE},
+    redirect::Policy,
+};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    net::{IpAddr, SocketAddr},
+    path::Path,
+    time::Duration,
+};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncWriteExt},
+};
+
+const MIME: &str = "application/vnd.git-lfs+json";
+
+struct Endpoint<'a> {
+    client: Client,
+    url: Url,
+    user: &'a str,
+    token: &'a str,
+    source: bool,
+}
+
+#[derive(Deserialize)]
+struct Action {
+    href: String,
+    #[serde(default)]
+    header: BTreeMap<String, String>,
+}
+#[derive(Deserialize)]
+struct Record {
+    oid: String,
+    size: i64,
+    error: Option<serde_json::Value>,
+    #[serde(default)]
+    actions: BTreeMap<String, Action>,
+}
+#[derive(Deserialize)]
+struct Response {
+    objects: Vec<Record>,
+    transfer: Option<String>,
+}
+
+fn client(ca: Option<&Path>, resolve: Option<(&str, SocketAddr)>) -> Result<Client> {
+    let mut builder = Client::builder()
+        .redirect(Policy::none())
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(900));
+    if let Some((domain, addr)) = resolve {
+        builder = builder.resolve(domain, addr);
+    }
+    if let Some(ca) = ca {
+        builder =
+            builder.add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(ca)?)?);
+    }
+    Ok(builder.build()?)
+}
+fn parse(url: &str) -> Result<Url> {
+    let u = Url::parse(url).context("LFS_ENDPOINT")?;
+    ensure!(
+        u.scheme() == "https"
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.query().is_none()
+            && u.fragment().is_none()
+            && u.path().ends_with(".git"),
+        "LFS_ENDPOINT"
+    );
+    Ok(u)
+}
+
+impl<'a> Endpoint<'a> {
+    fn source(source: &'a Source) -> Result<Self> {
+        let url = parse(&source.url)?;
+        let domain = url.host_str().context("LFS_ENDPOINT")?;
+        ensure!(
+            url.port_or_known_default() == Some(source.addr.port()),
+            "LFS_ENDPOINT"
+        );
+        Ok(Self {
+            url: url.clone(),
+            client: client(source.ca.as_deref(), Some((domain, source.addr)))?,
+            user: username(&source.url),
+            token: &source.token,
+            source: true,
+        })
+    }
+    fn target(target: &'a Target) -> Result<Self> {
+        Ok(Self {
+            url: parse(&target.lfs_url)?,
+            client: client(target.ca.as_deref(), None)?,
+            user: &target.login,
+            token: &target.token,
+            source: false,
+        })
+    }
+    fn object_prefix(&self) -> String {
+        format!("{}/info/lfs/objects", self.url)
+    }
+    async fn batch(&self, op: &str, objects: &[(&String, &i64)]) -> Result<Vec<Record>> {
+        let url = format!("{}/batch", self.object_prefix());
+        let values: Vec<_> = objects
+            .iter()
+            .map(|(oid, size)| serde_json::json!({"oid":oid,"size":size}))
+            .collect();
+        let mut request = self
+            .client
+            .post(url)
+            .header(ACCEPT, MIME)
+            .header(CONTENT_TYPE, MIME)
+            .json(&serde_json::json!({
+                "operation":op, "transfers":["basic"], "objects":values, "hash_algo":"sha256"
+            }));
+        if !self.token.is_empty() {
+            request = request.basic_auth(self.user, Some(self.token));
+        }
+        let mut response = request
+            .send()
+            .await
+            .map_err(|_| anyhow::anyhow!("LFS_BATCH"))?;
+        ensure!(response.status().is_success(), "LFS_BATCH");
+        let mut bytes = Vec::new();
+        while let Some(block) = response
+            .chunk()
+            .await
+            .map_err(|_| anyhow::anyhow!("LFS_BATCH"))?
+        {
+            ensure!(
+                bytes.len() + block.len() <= 1024 * 1024,
+                "LFS_RESPONSE_LIMIT"
+            );
+            bytes.extend_from_slice(&block);
+        }
+        let mut result: Response =
+            serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("LFS_BATCH"))?;
+        ensure!(
+            result.transfer.as_deref().is_none_or(|v| v == "basic")
+                && result.objects.len() == objects.len(),
+            "LFS_BATCH"
+        );
+        result.objects.sort_unstable_by(|a, b| a.oid.cmp(&b.oid));
+        for (obj, (oid, size)) in result.objects.iter().zip(objects) {
+            ensure!(
+                obj.error.is_none() && obj.oid == **oid && obj.size == **size,
+                "LFS_MISSING"
+            );
+        }
+        Ok(result.objects)
+    }
+    async fn action(&self, item: &Record, op: &str) -> Result<reqwest::RequestBuilder> {
+        let action = item.actions.get(op).context("LFS_MISSING")?;
+        let url = Url::parse(&action.href).context("LFS_ACTION")?;
+        ensure!(
+            url.scheme() == "https"
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.fragment().is_none(),
+            "LFS_ACTION"
+        );
+        let same = url.origin() == self.url.origin();
+        let project_object = same
+            && [
+                format!("{}/info/lfs/objects/{}", self.url.path(), item.oid),
+                format!("{}/gitlab-lfs/objects/{}", self.url.path(), item.oid),
+            ]
+            .contains(&url.path().to_string());
+        let client = if same {
+            if !self.source {
+                ensure!(
+                    url.as_str() == format!("{}/{}", self.object_prefix(), item.oid),
+                    "LFS_ACTION"
+                );
+            }
+            self.client.clone()
+        } else {
+            ensure!(self.source && op == "download", "LFS_ACTION");
+            storage_client(&self.url, &url).await?
+        };
+        let mut request = if op == "upload" {
+            client.put(url)
+        } else {
+            client.get(url)
+        };
+        let mut authenticated = false;
+        for (key, value) in &action.header {
+            if key.eq_ignore_ascii_case("authorization") {
+                ensure!(same && !authenticated, "LFS_ACTION");
+                request = request.header(AUTHORIZATION, value);
+                authenticated = true;
+            } else if key.eq_ignore_ascii_case("accept") {
+                request = request.header(ACCEPT, value);
+            } else {
+                ensure!(key.eq_ignore_ascii_case("content-type"), "LFS_ACTION");
+                request = request.header(CONTENT_TYPE, value);
+            }
+        }
+        if same && !authenticated && self.source && !self.token.is_empty() && project_object {
+            request = request.basic_auth(self.user, Some(self.token));
+        }
+        Ok(request)
+    }
+    async fn read(&self, obj: &Record, mut out: Option<&mut File>) -> Result<()> {
+        let mut response = self
+            .action(obj, "download")
+            .await?
+            .send()
+            .await
+            .map_err(|_| anyhow::anyhow!("LFS_DOWNLOAD"))?;
+        ensure!(
+            response.status().is_success()
+                && response
+                    .content_length()
+                    .is_none_or(|len| len == obj.size as u64),
+            "LFS_DOWNLOAD"
+        );
+        let mut len = 0;
+        let mut hash = Sha256::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| anyhow::anyhow!("LFS_DOWNLOAD"))?
+        {
+            len += chunk.len() as u64;
+            ensure!(len <= obj.size as u64, "LFS_LENGTH");
+            hash.update(&chunk);
+            if let Some(file) = &mut out {
+                file.write_all(&chunk).await?;
+            }
+        }
+        ensure!(
+            len == obj.size as u64 && hex::encode(hash.finalize()) == obj.oid,
+            "LFS_INTEGRITY"
+        );
+        Ok(())
+    }
+}
+
+// SaaS 的签名下载地址只允许对应的存储域名和公网 IPv4，使用独立根证书和 DNS 绑定。
+async fn storage_client(origin: &Url, url: &Url) -> Result<Client> {
+    let domain = url.domain().context("LFS_ACTION")?;
+    let allowed = match origin.domain() {
+        Some("github.com") => {
+            domain.ends_with(".githubusercontent.com") || domain.ends_with(".amazonaws.com")
+        }
+        Some("gitlab.com") => {
+            domain == "storage.googleapis.com"
+                || domain.ends_with(".storage.googleapis.com")
+                || domain.ends_with(".gitlab-static.net")
+        }
+        _ => false,
+    };
+    ensure!(
+        allowed && url.port_or_known_default() == Some(443),
+        "LFS_ACTION"
+    );
+    let addr = tokio::net::lookup_host((domain, 443))
+        .await?
+        .find(|addr| match addr.ip() {
+            IpAddr::V4(ip) => {
+                !ip.is_private()
+                    && !ip.is_loopback()
+                    && !ip.is_link_local()
+                    && !ip.is_multicast()
+                    && !ip.is_unspecified()
+                    && !ip.is_broadcast()
+                    && !ip.is_documentation()
+                    && ip.octets()[0] != 0
+                    && ip.octets()[0] < 240
+                    && !matches!(ip.octets(), [100, 64..=127, ..] | [198, 18..=19, ..])
+            }
+            _ => false,
+        })
+        .context("LFS_ACTION")?;
+    client(None, Some((domain, addr)))
+}
+
+async fn cached(path: &Path, obj: &Record) -> Result<bool> {
+    let mut file = match File::open(path).await {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    if file.metadata().await?.len() != obj.size as u64 {
+        return Ok(false);
+    }
+    let mut hash = Sha256::new();
+    let mut buf = vec![0; 65536];
+    loop {
+        let n = file.read(&mut buf).await?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    Ok(hex::encode(hash.finalize()) == obj.oid)
+}
+fn manifest(snapshot: &Snapshot) -> Result<Vec<(&String, &i64)>> {
+    ensure!(
+        snapshot
+            .lfs
+            .values()
+            .try_fold(0_i64, |a, b| a.checked_add(*b))
+            .is_some_and(|total| total <= DEFAULT_QUOTA as i64),
+        "LFS_LIMIT"
+    );
+    ensure!(
+        snapshot.lfs.iter().all(|(oid, size)| oid.len() == 64
+            && oid.bytes().all(|b| b.is_ascii_hexdigit())
+            && *size >= 0),
+        "LFS_INVALID"
+    );
+    Ok(snapshot.lfs.iter().collect())
+}
+pub async fn download_lfs(dir: &Path, source: &Source, snapshot: &Snapshot) -> Result<()> {
+    if snapshot.lfs.is_empty() {
+        return Ok(());
+    }
+    let endpoint = Endpoint::source(source)?;
+    let cache = dir.join("import-lfs");
+    tokio::fs::create_dir_all(&cache).await?;
+    for chunk in manifest(snapshot)?.chunks(32) {
+        for obj in endpoint.batch("download", chunk).await? {
+            let path = cache.join(&obj.oid);
+            if cached(&path, &obj).await? {
+                continue;
+            }
+            check_space(dir, obj.size as u64)?;
+            let (file, tmp) = tempfile::NamedTempFile::new_in(&cache)?.into_parts();
+            let mut file = File::from_std(file);
+            endpoint.read(&obj, Some(&mut file)).await?;
+            file.flush().await?;
+            file.sync_all().await?;
+            tmp.persist(&path)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn upload(dir: &Path, target: &Target, snapshot: &Snapshot) -> Result<()> {
+    let dst = Endpoint::target(target)?;
+    for chunk in manifest(snapshot)?.chunks(32) {
+        for obj in dst.batch("upload", chunk).await? {
+            if !obj.actions.contains_key("upload") {
+                continue;
+            }
+            let path = dir.join("import-lfs").join(&obj.oid);
+            ensure!(cached(&path, &obj).await?, "LFS_CACHE_MISSING");
+            let resp = dst
+                .action(&obj, "upload")
+                .await?
+                .header(CONTENT_LENGTH, obj.size)
+                .body(File::open(path).await?)
+                .send()
+                .await
+                .map_err(|_| anyhow::anyhow!("LFS_UPLOAD"))?;
+            ensure!(resp.status().is_success(), "LFS_UPLOAD");
+        }
+        for obj in dst.batch("download", chunk).await? {
+            dst.read(&obj, None).await?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn verify_target(target: &Target, snapshot: &Snapshot) -> Result<()> {
+    let dst = Endpoint::target(target)?;
+    for chunk in manifest(snapshot)?.chunks(32) {
+        for obj in dst.batch("download", chunk).await? {
+            dst.read(&obj, None).await?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn token_only_on_canonical_project_object() {
+        let source = Source {
+            url: "https://git.example.org/group/project.git".into(),
+            addr: "127.0.0.1:443".parse().unwrap(),
+            token: "test-only".into(),
+            ca: None,
+        };
+        let endpoint = Endpoint::source(&source).unwrap();
+        let oid = "a".repeat(64);
+        let item = |href: String| Record {
+            oid: oid.clone(),
+            size: 1,
+            error: None,
+            actions: BTreeMap::from([(
+                "download".to_string(),
+                Action {
+                    href,
+                    header: BTreeMap::new(),
+                },
+            )]),
+        };
+        let prefix = endpoint.object_prefix();
+        for (path, auth) in [
+            (format!("{prefix}/{oid}"), true),
+            (format!("{}/gitlab-lfs/objects/{oid}", source.url), true),
+            (format!("{prefix}/../other/{oid}"), false),
+            (format!("{prefix}/%2e%2e/other/{oid}"), false),
+            (format!("{prefix}/{}", "b".repeat(64)), false),
+        ] {
+            let request = endpoint
+                .action(&item(path), "download")
+                .await
+                .unwrap()
+                .build()
+                .unwrap();
+            assert_eq!(request.headers().contains_key(AUTHORIZATION), auth);
+        }
+        let other = item(format!("https://elsewhere.example.org/{oid}"));
+        assert!(endpoint.action(&other, "download").await.is_err());
+    }
+}

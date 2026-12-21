@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 不透明会话 Cookie、服务端会话记录和私有存储配置。
- * [OUTPUT]: 加密 SQLite 会话、Cookie 生命周期和就绪状态所需的密钥/存储检查。
+ * [OUTPUT]: 加密 SQLite 会话、Cookie 生命周期、后台任务会话检查和就绪状态所需的密钥/存储检查。
  * [POS]: Web BFF 认证与就绪边界，浏览器不接收上游令牌。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -120,6 +120,13 @@ export function checkSessionStore(): boolean {
   } finally {
     try { store?.exec("PRAGMA busy_timeout = 5000"); } catch { /* 检查失败时仍返回脱敏状态。 */ }
   }
+}
+
+// 后台轮询不延长用户会话。
+export function activeSession(session: Session): boolean {
+  const now = Date.now();
+  return !!sessionDatabase().prepare("SELECT 1 FROM web_sessions WHERE id_hash=? AND login=? AND expires_at>? AND idle_expires_at>?")
+    .get(sessionHash(session.id), session.login, now, now);
 }
 
 export async function currentSession(): Promise<Session | null> {

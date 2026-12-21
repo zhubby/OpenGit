@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、快照清理与退避状态
+// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、快照清理、导入授权和退避状态
 // [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -156,6 +156,7 @@ pub struct App {
     slots: Arc<Semaphore>,
     pub streams: Arc<Semaphore>,
     pub(crate) rotation_key: Arc<ring::hmac::Key>,
+    pub(crate) imports: Arc<crate::import_grants::Registry>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
@@ -354,6 +355,7 @@ impl App {
                 )
                 .map_err(|_| anyhow::anyhow!("LFS session key unavailable"))?,
             ),
+            imports: Arc::default(),
             writes: Default::default(),
         })
     }

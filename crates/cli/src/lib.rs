@@ -1,5 +1,5 @@
 // [INPUT]: 终端参数、主机绑定凭证与 OpenGit gRPC 客户端
-// [OUTPUT]: og 项目、知识协作、管理、指标导出与导入命令，文本或 JSON 输出和退出码
+// [OUTPUT]: og 控制台命令、Git 快照与导入客户端，文本或 JSON 输出和退出码
 // [POS]: 统一请求鉴权与错误处理，领域模块只构造协议消息
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -31,6 +31,10 @@ mod code;
 mod delivery;
 mod forum;
 mod history;
+pub mod import_git;
+mod import_lfs;
+mod import_state;
+pub mod import_worker;
 mod items;
 mod metrics;
 mod mirror;

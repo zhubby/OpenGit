@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 安装、账号密码、初始管理员、默认集群入口、激活、镜像、协作、备份、队列、指标和独立 Web 入口。
+[OUTPUT]: 安装、账号密码、初始管理员、默认集群入口、激活、GitHub/GitLab 导入、镜像、协作、备份、队列、指标和独立 Web 入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,8 @@
 
 Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部署使用 SQLite。Git 仓库由内嵌 libgit2 管理。管理接口通过 gRPC 提供。Git 客户端可选 HTTPS、SSH 或 gRPC 适配器。服务端不提供网页和 REST 管理接口。
 支持组织、团队、仓库、代码、Issue、MR、评审、外部检查、版本与附件、事件订阅、检索、通知和审计。
+
+1.7 开发版支持[从 GitHub 或 GitLab 导入仓库](docs/imports.md)。管理员启用导入进程后，从仓库列表进入导入页，检查分支、标签、notes 和历史 LFS 对象，再确认创建私有仓库。可选迁移 Issue、PR/MR 和评论。私有来源只支持保存在本人凭证管理中的 Token。
 
 ## 1.7 开发版
 

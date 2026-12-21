@@ -24,6 +24,8 @@
 - [wiki.md](wiki.md) 说明页面修订、删除和恢复、检索与 Markdown 导出。
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
+- [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
+- [imports.md](imports.md) 说明个人第三方凭证、迁入步骤、故障恢复和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明事件过滤、签名与单条重投。

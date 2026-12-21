@@ -1,0 +1,132 @@
+/**
+ * [INPUT]: 本人命名空间、请求摘要、目标版本和预检快照。
+ * [OUTPUT]: 任务幂等登记、有界排队、执行租约、取消、过期回收和脱敏结果。
+ * [POS]: SQLite 比较版本后写入，进程退出后先核验目标，禁止自动重放。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { createHash } from "node:crypto";
+import { atomic, database, randomId } from "./storage";
+
+export type Stage = "queued" | "checking" | "ready" | "downloading" | "creating" | "publishing" | "verifying" | "history"
+  | "done" | "failed" | "conflict" | "cancelled" | "unknown";
+export type Snapshot = {
+  branch: string; digest: string; objects: number; bytes: string; submodules: number;
+  branches: number; tags: number; notes: number; lfs: { oid: string; size: string }[];
+};
+export type Source = { owner: string; name: string; branch: string; credentialId: string; source: string; instance: string; history: boolean };
+export type Job = Source & {
+  id: string; version: number; state: Stage; updated: number; orgRole: string;
+  waitingFor?: Stage; snapshot?: Snapshot; checkedAt?: number; repoId?: string; repoVersion?: string;
+  error?: string; grantId?: string; creatorHash?: string; gitVerified?: boolean;
+  cursor?: string; projectId?: number; historyStarted?: number; historyEnded?: number; pages?: number;
+  imported: number; skipped: number; excluded: number; mappings: number; attempts: number;
+};
+export type JobAction = "confirm" | "retry" | "cancel";
+export const digestOf = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export const leaseMs = 45_000;
+export const snapshotMs = 30 * 60_000;
+const day = 86400_000;
+
+export class JobError extends Error {
+  constructor(readonly reason: string, readonly status = 409) { super(reason); }
+}
+
+export function report(job: Job) {
+  const { id, source, owner, name, version, history, state, updated, checkedAt, repoId, error, snapshot, orgRole, gitVerified, imported, skipped, excluded, mappings, attempts, pages, projectId, historyStarted, historyEnded } = job;
+  const { branch, digest, branches, tags, notes, submodules, objects, bytes } = snapshot ?? {} as Snapshot;
+  return { id, source, owner, name, version, history, state, updated, checkedAt, repoId, error, orgRole, gitVerified, imported, skipped, excluded, mappings, attempts, pages, projectId, historyStarted, historyEnded,
+    snapshot: snapshot && { branch, digest, branches, tags, notes, submodules, objects, bytes, lfsCount: snapshot.lfs.length,
+      lfsBytes: snapshot.lfs.reduce((a, b) => a + BigInt(b.size), BigInt(0)).toString() } };
+}
+export type Report = ReturnType<typeof report>;
+export function jobById(user: string, id: string) {
+  const row = database().prepare("SELECT state FROM imports WHERE account=? AND id=?").get(user, id);
+  if (!row) throw new JobError("missing", 404);
+  return JSON.parse(String(row.state)) as Job;
+}
+export function reports(user: string) {
+  return database().prepare("SELECT state FROM imports WHERE account=? ORDER BY updated DESC LIMIT 50")
+    .all(user).map(row => report(JSON.parse(String(row.state))));
+}
+export function save(user: string, job: Job, change: Partial<Job>, leased: boolean) {
+  const now = Date.now();
+  const next = { ...job, ...change, updated: now, version: job.version + 1 };
+  const result = database().prepare("UPDATE imports SET state=?,revision=?,updated=?,lease=? WHERE account=? AND id=? AND revision=?")
+    .run(JSON.stringify(next), next.version, now, leased ? now + leaseMs : 0, user, job.id, job.version);
+  if (result.changes !== 1) throw new JobError("stale");
+  Object.assign(job, next);
+}
+export function renew(user: string, job: Job) {
+  const result = database().prepare("UPDATE imports SET lease=? WHERE account=? AND id=? AND revision=? AND lease>?")
+    .run(Date.now() + leaseMs, user, job.id, job.version, Date.now());
+  return result.changes === 1;
+}
+export function recover(user: string) {
+  const now = Date.now();
+  atomic(db => {
+    db.prepare("DELETE FROM imports WHERE lease=0 AND updated<?").run(now - 7 * day);
+    const rows = db.prepare("SELECT state,lease FROM imports WHERE account=? AND ((lease>0 AND lease<=?) OR (lease=0 AND updated<? AND json_extract(state,'$.state')='ready'))")
+      .all(user, now, now - snapshotMs);
+    for (const row of rows) {
+      const job = JSON.parse(String(row.state)) as Job;
+      const state = (job.creatorHash || job.repoId) && !job.gitVerified ? "unknown" : "failed";
+      save(user, job, { state, error: row.lease ? "interrupted" : "expired" }, false);
+    }
+  });
+}
+function capacity(user: string) {
+  const active = database().prepare("SELECT account FROM imports WHERE lease>?").all(Date.now());
+  if (active.length >= 18 || active.some(row => row.account === user)) throw new JobError("busy", 429);
+  return active.length >= 2;
+}
+// 一个账号最多占一个执行或等待位置。按入队顺序竞争两个执行槽，进程中断会自动失去租约。
+export function admit(user: string, job: Job) {
+  return atomic(db => {
+    const current = db.prepare("SELECT id,json_extract(state,'$.state') AS stage FROM imports WHERE lease>? ORDER BY updated,rowid").all(Date.now());
+    const slots = 2 - current.filter(r => r.stage !== "queued").length;
+    if (slots <= 0 || !current.filter(r => r.stage === "queued").slice(0, slots).some(r => r.id === job.id)) return false;
+    if (!job.waitingFor || job.state !== "queued") throw new JobError("stale");
+    save(user, job, { state: job.waitingFor, waitingFor: undefined }, true);
+    return true;
+  });
+}
+export function createJob(user: string, input: Source, orgRole: string, key: string) {
+  const digest = digestOf(input);
+  return atomic(db => {
+    const previous = db.prepare("SELECT digest,state FROM imports WHERE account=? AND request_key=?").get(user, key);
+    if (previous) {
+      if (previous.digest !== digest) throw new JobError("stale");
+      return { job: JSON.parse(String(previous.state)) as Job, start: false };
+    }
+    const wait = capacity(user);
+    const count = db.prepare("SELECT COUNT(*) AS n FROM imports WHERE account=? AND json_extract(state,'$.state')='ready'").get(user);
+    if (Number(count?.n) >= 5) throw new JobError("busy", 429);
+    const job: Job = { ...input, id: randomId(), version: 1, state: wait ? "queued" : "checking", waitingFor: wait ? "checking" : undefined, updated: Date.now(), orgRole, imported: 0, skipped: 0, excluded: 0, mappings: 0, attempts: 0 };
+    db.prepare("INSERT INTO imports VALUES(?,?,?,?,?,?,?,?)").run(job.id, user, key, digest, job.version, Date.now() + leaseMs, job.updated, JSON.stringify(job));
+    return { job, start: true };
+  });
+}
+export function actionJob(user: string, id: string, operation: JobAction, version: number, digest: string, key: string) {
+  const fingerprint = digestOf([id, operation, version, digest]);
+  return atomic(db => {
+    const job = jobById(user, id);
+    const previous = db.prepare("SELECT digest FROM import_actions WHERE account=? AND request_key=?").get(user, key);
+    if (previous) {
+      if (previous.digest !== fingerprint) throw new JobError("stale");
+      return { job, start: false };
+    }
+    if (job.version !== version) throw new JobError("stale");
+    if (operation === "confirm" && (job.state !== "ready" || !job.snapshot || job.snapshot.digest !== digest ||
+      !job.checkedAt || Date.now() - job.checkedAt > snapshotMs)) throw new JobError("stale");
+    if (operation === "retry" && !["unknown", "failed"].includes(job.state)) throw new JobError("stale");
+    if (operation === "cancel" && ["done", "cancelled", "conflict", "failed", "unknown"].includes(job.state)) throw new JobError("stale");
+    const running = operation !== "cancel";
+    const wait = running && capacity(user);
+    const state: Stage = operation === "confirm" ? "downloading" : operation === "retry" ?
+      job.gitVerified ? "history" : job.repoId ? "verifying" : "checking"
+      : (job.creatorHash || job.repoId) && !job.gitVerified ? "unknown" : "cancelled";
+    save(user, job, { state: wait ? "queued" : state, waitingFor: wait ? state : undefined, error: state === "unknown" ? "interrupted" : undefined, attempts: job.attempts + Number(running) }, running);
+    db.prepare("INSERT INTO import_actions VALUES(?,?,?,?)").run(user, key, id, fingerprint);
+    return { job, start: true };
+  });
+}

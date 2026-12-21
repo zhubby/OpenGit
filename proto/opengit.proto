@@ -1,5 +1,5 @@
 // [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的本人偏好、评论分页、管理、检索、项目、知识协作、评审历史、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,6 +11,7 @@ import "forum.proto";
 import "wiki.proto";
 import "snippets.proto";
 import "history.proto";
+import "imports.proto";
 import "reviews.proto";
 import "upkeep.proto";
 
@@ -52,6 +53,8 @@ service OpenGit {
   rpc GetOrgPolicy(Org) returns (OrgPolicy);
 
   rpc CreateRepository(NewRepo) returns (Repository);
+  rpc AuthorizeRepositoryImport(RepositoryImportRequest) returns (Credential);
+  rpc RevokeRepositoryImport(Key) returns (Empty);
   rpc GetRepository(Repo) returns (Repository);
   rpc ListRepositories(Page) returns (Repositories);
   rpc UpdateRepository(RepoPatch) returns (Repository);
@@ -131,6 +134,7 @@ service OpenGit {
   rpc CreateMergeRequest(NewItem) returns (Item);
   rpc Review(Decision) returns (Decision);
   rpc ListReviews(ItemKey) returns (Decisions);
+  rpc ListReviewPage(ReviewPageQuery) returns (ReviewPage);
   rpc ListReviewHistory(ReviewHistoryQuery) returns (ReviewHistory);
   rpc ReportCheck(Check) returns (Check);
   rpc ListChecks(CodeQuery) returns (Checks);
@@ -153,6 +157,7 @@ service OpenGit {
   rpc ListEvents(EventQuery) returns (Events);
   rpc ListNotifications(Inbox) returns (Notifications);
   rpc MarkRead(Inbox) returns (Empty);
+  // 导入授权、发布和撤销记录的 detail 仅包含导入任务 ID。
   rpc ListAccessLog(Page) returns (Events);
   rpc Audit(EventQuery) returns (Events);
   rpc Stats(Empty) returns (HealthInfo);
@@ -612,6 +617,7 @@ message HealthInfo {
   uint64 active_streams = 16;
   // 支持在写入事务内核对导入目标版本和空仓状态。
   bool import_empty_guard = 17;
+  bool repository_import = 18;
 }
 
 // 规则叠加执行。pattern 为 refs/heads/* 或 refs/tags/* 下的引用匹配式。

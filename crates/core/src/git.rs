@@ -1,4 +1,4 @@
-// [INPUT]: 仓库角色、git2 对象库、导入时的空仓版本和写入意图
+// [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图
 // [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、按仓提交隔离包、单仓恢复和引用更新中断核对
 // [POS]: 协议推送与业务写入均在发布引用前取得审计顺序锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -182,7 +182,7 @@ pub fn update(
 }
 
 pub fn publish(
-    root: &Path,
+    app: &App,
     digest: &str,
     id: &str,
     updates: &[opengit_git_protocol::Update],
@@ -190,6 +190,7 @@ pub fn publish(
     options: &[String],
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> R<()> {
+    let root = app.root.as_path();
     // Session 已持有单仓写锁。遍历对象图期间允许其他仓库提交事务。
     let isolated = if let Some(stage) = stage {
         let repo = Bare::open_bare(root.join("repos").join(id))?;
@@ -205,7 +206,8 @@ pub fn publish(
     let mut db = connect(root)?;
     let tx = db.begin(crate::database::Mode::Repository)?;
     tx.lock_repository(id)?;
-    let c = auth(&tx, root, digest)?;
+    let (digest, permit) = app.imports.resolve(digest);
+    let c = auth(&tx, root, &digest)?;
     c.require("code:write")?;
     crate::security::space(root, 0)?;
     let r = c.repo(id, 3)?;
@@ -230,6 +232,9 @@ pub fn publish(
             stale()
         );
     }
+    if let Some(grant) = &permit {
+        grant.publish(&c, &r, updates, options)?;
+    }
     let changes = updates
         .iter()
         .map(|u| Change {
@@ -248,6 +253,9 @@ pub fn publish(
     }
     drop(c);
     tx.commit()?;
+    if let Some(grant) = permit {
+        grant.consume();
+    }
     fs::remove_file(root.join("pending").join(id))?;
     Ok(())
 }

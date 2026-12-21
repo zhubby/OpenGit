@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前加密会话与服务端数据源配置。
- * [OUTPUT]: 本人改密界面，未登录时跳转登录。
+ * [OUTPUT]: 本人改密界面和凭证管理入口，未登录时跳转登录。
  * [POS]: 账户安全独立页面，不加载仓库与通知。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -21,6 +21,7 @@ export default async function SecurityPage() {
       <Brand /><h1 className="font-pixel text-3xl font-semibold">{t("security")}</h1>
       <p className="text-sm text-muted-foreground">{t("securityHelp", { login: session.login })}</p>
       <Link href="/account/preferences" className="terminal-link">{t("preferences")}</Link>
+      {process.env.OPENGIT_WEB_DATA_SOURCE === "remote" && <Link className="terminal-link block" href="/account/credentials">{(await getTranslations("imports"))("credentials")}</Link>}
       <PasswordForm mode="password" />
       <Link href="/" className="terminal-link text-sm">{t("back")}</Link>
     </section>

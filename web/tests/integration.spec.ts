@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 会话、代码、归档、评论幂等、真实 SSE 事件与退出的进程验收。
+ * [OUTPUT]: 个人令牌登录、会话、代码、归档、评论幂等、真实 SSE 事件与退出的进程验收。
  * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,6 +54,8 @@ async function browserLogin(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByLabel("Sample personal token")).toHaveCount(0);
+  const tokenTab = page.getByRole("tab", { name: /Personal token/ });
+  if (await tokenTab.isVisible()) await tokenTab.click();
   await page.getByLabel("OpenGit personal token").fill(token as string);
   await page.getByRole("button", { name: /Open session/ }).click();
   await expect(page).toHaveURL(/\/$/);

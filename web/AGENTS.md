@@ -1,6 +1,9 @@
 # web/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
+- [app/account/credentials/](app/account/credentials/) 和 [app/api/account/credentials/](app/api/account/credentials/) 提供个人第三方 Token 的新增、替换和删除，凭证密文按用户和实例绑定。
+- [app/(app)/repos/import/](app/(app)/repos/import/)、[components/imports/](components/imports/) 和 [app/api/imports/](app/api/imports/) 提供双语预检、确认、取消、核验和重试。[lib/imports/](lib/imports/) 管理任务租约、Rust 本地导入进程、Octokit 和 GitBeaker 历史分页和映射回读。
+- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证凭证隔离、幂等确认、取消和恢复。
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
 - [i18n/](i18n/) 提供请求级语言、浏览器协商、受控表单错误与领域词典装配，`messages/en/` 和 `messages/zh-CN/` 提供同键 ICU 消息，根布局统一首屏语言与客户端上下文。
 - [app/(auth)/account/preferences/](app/(auth)/account/preferences/) 和 [components/account/language-form.tsx](components/account/language-form.tsx) 提供本人 auto/en/zh-CN 设置与失败重试，[app/api/account/preferences/](app/api/account/preferences/) 使用固定本人 RPC，真实账号跨设备持久化，演示单独使用 Cookie。
@@ -30,7 +33,7 @@
 - [lib/access/](lib/access/) 与 [components/access/](components/access/) 提供组织成员、团队继承、默认角色、仓库协作者及引用规则，每次由上游执行当前权限。
 - [lib/releases-live/](lib/releases-live/) 提供真实 Release 列表、详情、草稿门禁、创建编辑发布和上限 1 GiB 的有界流式附件上传/校验下载，末块在长度、摘要和正常结束均确认后交付。
 - [scripts/test-workflows-cluster.mjs](scripts/test-workflows-cluster.mjs) 在显式 HTTPS 入口验收本批真实协作、双语三视口和旧会话，只操作自建普通账号及资源并回读清理，连续写入等待当前页面更新。
-- [tests/](tests/) 包含桌面与触控视口的 Playwright 回归。[integration.spec.ts](tests/integration.spec.ts) 提供基础九项，[permissions-live.spec.ts](tests/permissions-live.spec.ts) 提供七项角色与撤权矩阵，[notifications-live.spec.ts](tests/notifications-live.spec.ts) 提供五项分页、已读、来源与轮询场景，可见性事件在真实客户端输入交互确认后触发，[sse-recovery-live.spec.ts](tests/sse-recovery-live.spec.ts) 提供十七项重放、重启、实际代次轮换、游标、页面恢复、八流容量、绝对会话到期和真实 int64 场景。[helpers/](tests/helpers/) 以浏览器 fetch 消费真实 SSE。[events-client.spec.ts](tests/events-client.spec.ts) 验证分块 UTF-8、int64 精度、队列项数/字节上限和通知分页边界，[cursor-store.spec.ts](tests/cursor-store.spec.ts) 验证真实冷启动写锁失败后的初始化恢复。完整隔离 runner 要求至少 94 项零跳过、零 unexpected、零 flaky，账号密码、Admin 及个人语言偏好与既有四套在完整临时实例中验证，P0.5 独立慢读项另验。[preview/](preview/) 保存两种视口的原型截图。
+- [tests/](tests/) 包含桌面与触控视口的 Playwright 回归。[integration.spec.ts](tests/integration.spec.ts) 提供基础九项，[permissions-live.spec.ts](tests/permissions-live.spec.ts) 提供七项角色与撤权矩阵，[notifications-live.spec.ts](tests/notifications-live.spec.ts) 提供五项分页、已读、来源与轮询场景，可见性事件在真实客户端输入交互确认后触发，[sse-recovery-live.spec.ts](tests/sse-recovery-live.spec.ts) 提供十七项重放、重启、实际代次轮换、游标、页面恢复、八流容量、绝对会话到期和真实 int64 场景。[helpers/](tests/helpers/) 以浏览器 fetch 消费真实 SSE。[events-client.spec.ts](tests/events-client.spec.ts) 验证分块 UTF-8、int64 精度、队列项数/字节上限和通知分页边界，[cursor-store.spec.ts](tests/cursor-store.spec.ts) 验证真实冷启动写锁失败后的初始化恢复。完整隔离 runner 先验收 [Git、LFS 与历史恢复](scripts/integration-imports.mjs)，再要求至少 94 项零跳过、零 unexpected、零 flaky，账号密码、Admin 及个人语言偏好与既有四套在完整临时实例中验证，P0.5 独立慢读项另验。[preview/](preview/) 保存两种视口的原型截图。
 
 页面仍保留 fixture 模式用于本地原型回归，未配置上游时跳过 live 套件属于预期。完整真实验收使用 `npm run test:integration:local`，不能用缺少身份或控制入口时的跳过结果替代。Node.js Route Handler 保持显式 BFF/gRPC 边界和仓库范围 SSE，新增权限工作流覆盖 triage、maintain、组织默认角色和团队继承。常驻集群本批已通过 13 组协作与双语三视口、6 组 Admin、原 P0 九项及数据和资源保留回读，此前另有 Pod 恢复及 Git 鉴权验收。对应版本结果及跨设备访问、长时压力等缺口见[集群指南](../docs/cluster.md)。本批范围与验收要求见[协作工作流计划](../docs/plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)，原有分期见 [Web 实施计划](../docs/plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)。
 

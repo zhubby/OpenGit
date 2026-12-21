@@ -1,15 +1,16 @@
 # proto/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- opengit.proto 定义 opengit.v1 的密码登录、普通注册、本人改密、私有账号语言偏好、管理接口、组织权限、Issue 指派与关联、跨仓项目、看板与迭代、代码检索与个人查询、导入保护能力、发布来源、生效引用策略、跨仓快照更新、评审历史、合并预览、队列分页与重试、CI 服务令牌轮换、SSH 密钥轮换和可选 Git 双向流。
+- opengit.proto 定义 opengit.v1 的密码登录、普通注册、本人改密、私有账号语言偏好、管理接口、组织权限、Issue 指派与关联、跨仓项目、看板与迭代、代码检索与个人查询、一次性仓库导入与 LFS 清单授权、导入保护能力、发布来源、生效引用策略、跨仓快照更新、评审历史、合并预览、队列分页与重试、CI 服务令牌轮换、SSH 密钥轮换和可选 Git 双向流。
 
 - discovery.proto 定义代码检索、个人保存查询和版本比较消息。
 - forum.proto 定义讨论分类、主题、回复与采纳答案消息。
 - wiki.proto 定义 Wiki 编辑、修订、历史与导出分页消息。
 - snippets.proto 定义私有和共享片段、多文件内容和历史版本消息。
+- imports.proto 定义受限仓库导入授权和 LFS 清单条目。
 - history.proto 定义协作历史批次、来源标识和本地编号映射。
 
-- reviews.proto 定义评审、评论、兼容的评论数量及字节预算分页、快照历史、版本内续读游标和合并队列状态。
+- reviews.proto 定义评审与评论、按数量和字节预算限制的评论及无快照评审分页、快照历史、版本内续读游标和合并队列状态。
 - upkeep.proto 定义在线备份、监控和采样时间、巡检与回收报告。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

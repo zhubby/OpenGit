@@ -1,5 +1,5 @@
 // [INPUT]: 工作项评论、评审决定、合并请求快照与排队记录
-// [OUTPUT]: 行内讨论、版本评审和含版本内续读游标的历史分页、按编号和字节预算分页的评论消息、合并队列与失败退避状态
+// [OUTPUT]: 行内讨论、版本评审、无快照评审与评论分页、合并队列与失败退避状态
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和原有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -40,6 +40,9 @@ message Decision {
   int64 created = 7;
 }
 message Decisions { repeated Decision reviews = 1; }
+// 可用于尚无本地版本的历史 MR。after 是上页 next，0 从头读，默认每页 50 条，最多 200 条与 3 MiB。
+message ReviewPageQuery { string repo = 1; int64 number = 2; int64 after = 3; int64 limit = 4; }
+message ReviewPage { repeated Decision reviews = 1; int64 next = 2; bool more = 3; }
 message MergeVersion { int64 version = 1; string head = 2; string base = 3; string ancestor = 4; }
 message MergeVersions { repeated MergeVersion versions = 1; }
 // 按版本降序，before 为上一页的 next，首次传 0。相同源提交共享评审和行内讨论。

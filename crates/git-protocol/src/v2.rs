@@ -1,5 +1,5 @@
 // [INPUT]: 已认证的 upload-pack 流和裸仓库
-// [OUTPUT]: v2 能力、未初始化 HEAD、引用与可达对象的过滤传输
+// [OUTPUT]: v2 能力、等待结束包的只读引用核验、未初始化 HEAD、引用与可达对象的过滤传输
 // [POS]: HTTP 每请求执行一次，SSH 和适配器复用同一连接
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -17,6 +17,8 @@ use std::{
 pub enum SessionMode {
     Http,
     Connected,
+    /// 导入核验仅接受一次 ls-refs，禁止拉取对象包。
+    RefsOnly,
 }
 
 /// 公告服务端可处理的 v2 命令。
@@ -218,8 +220,18 @@ pub fn serve_v2(
         }
         match cmd.as_str() {
             "command=ls-refs" => list(repo, &args, out)?,
-            "command=fetch" => Fetch::parse(&args)?.send(repo, out)?,
+            "command=fetch" if mode != SessionMode::RefsOnly => {
+                Fetch::parse(&args)?.send(repo, out)?
+            }
             _ => bail!("unknown Git command"),
+        }
+        if mode == SessionMode::RefsOnly {
+            // 等待客户端结束 ls-remote，否则较慢的客户端仍在写 flush 时可能收到 SIGPIPE。
+            ensure!(
+                input.fill_buf()?.is_empty() || line(input)?.is_none(),
+                "only one ls-refs allowed"
+            );
+            break;
         }
         if mode == SessionMode::Http {
             break;

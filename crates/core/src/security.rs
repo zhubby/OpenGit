@@ -1,5 +1,5 @@
-// [INPUT]: 评论分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、代码的逐操作授权、密码限流、限速、写入保护与管理统计
+// [INPUT]: 评论和评审分页、凭证的显式授权、请求来源和主机可用空间
+// [OUTPUT]: 协作、评审历史、队列查询与重试、代码的逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -160,6 +160,7 @@ impl Ctx<'_> {
             | "list_comment_page"
             | "timeline"
             | "list_reviews"
+            | "list_review_page"
             | "list_review_history"
             | "list_checks"
             | "list_merge_queue"
@@ -205,9 +206,16 @@ pub(crate) fn list_access_log(c: &Ctx, p: Page) -> R<Events> {
         "SELECT actor,action,repo,created FROM audit_log ORDER BY created DESC,id LIMIT ? OFFSET ?",
         params![limit(p.limit), p.after.max(0)],
         |row| {
+            // 格式 14 的审计日志没有 detail 列。导入任务 ID 不含斜杠，读出时保持动作名稳定。
+            let stored: String = row.get(1)?;
+            let (action, detail) = stored
+                .split_once('/')
+                .filter(|(name, _)| name.starts_with("import."))
+                .unwrap_or((&stored, ""));
             Ok(Event {
                 actor: row.get(0)?,
-                action: row.get(1)?,
+                action: action.to_owned(),
+                detail: detail.to_owned(),
                 repo: row.get(2)?,
                 created: row.get(3)?,
                 ..Default::default()

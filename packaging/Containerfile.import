@@ -1,0 +1,10 @@
+# [INPUT]: Linux 离线包的导入客户端、Git 适配器与 Ubuntu 软件源。
+# [OUTPUT]: 只在私有套接字上接收请求的非 root Git 客户端镜像。
+# [POS]: 与 Web 共享套接字，与核心数据和会话存储隔离。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+ARG RUNTIME=ubuntu:24.04
+FROM ${RUNTIME}
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY bin/opengit-import bin/git-remote-opengit /usr/local/bin/
+USER 1001:1001
+ENTRYPOINT ["/usr/local/bin/opengit-import"]

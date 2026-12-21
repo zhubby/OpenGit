@@ -1,5 +1,5 @@
 // [INPUT]: 已授权的目标仓、MR、版本上界和可选的版本内游标
-// [OUTPUT]: 按源提交归组的评审与行内讨论，允许新客户端续读超大版本
+// [OUTPUT]: 独立评审分页、按源提交归组的评审与行内讨论，允许新客户端续读超大版本
 // [POS]: 在同一只读事务中按行号分批取正文，保留旧客户端的整版语义
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -258,4 +258,55 @@ pub(crate) fn list_review_history(c: &Ctx, x: ReviewHistoryQuery) -> R<ReviewHis
         Status::resource_exhausted("review record exceeds gRPC limit")
     );
     Ok(page)
+}
+
+// 历史 MR 可能没有任何版本，按原始评审编号分页，避免漏掉不存在本地快照的决定。
+pub(crate) fn list_review_page(c: &Ctx, x: ReviewPageQuery) -> R<ReviewPage> {
+    ensure!(
+        x.number > 0 && x.after >= 0 && (0..=200).contains(&x.limit),
+        bad("review page")
+    );
+    let r = c.repo(&x.repo, 1)?;
+    ensure!(
+        issues::load(c, &r.id, x.number)?.kind == "mr",
+        bad("MR required")
+    );
+    let count = limit(x.limit);
+    let mut out = ReviewPage {
+        next: x.after,
+        ..Default::default()
+    };
+    let rows = list(
+        c.db,
+        "WITH candidates(id,bytes) AS (
+            SELECT rowid,octet_length(body) FROM reviews
+            WHERE repo=?1 AND number=?2 AND rowid>?3 ORDER BY rowid LIMIT ?4
+        ), bounded AS (SELECT id,bytes,sum(bytes) OVER (ORDER BY id) AS total FROM candidates)
+        SELECT b.id,r.body FROM bounded b JOIN reviews r ON r.rowid=b.id
+        WHERE b.total-b.bytes<?5 ORDER BY b.id",
+        params![r.id, x.number, x.after, count, PAGE_BYTES as i64],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+    )?;
+    let mut remaining = PAGE_BYTES - 13;
+    for (id, body) in rows {
+        let review: Decision = decode(&body)?;
+        ensure!(
+            review.repo == r.id && review.number == x.number,
+            Status::data_loss("invalid stored review")
+        );
+        let len = review.encoded_len();
+        let Some(left) = remaining.checked_sub(1 + prost::length_delimiter_len(len) + len) else {
+            ensure!(!out.reviews.is_empty(), full());
+            break;
+        };
+        remaining = left;
+        out.next = id;
+        out.reviews.push(review);
+    }
+    out.more = c.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM reviews WHERE repo=? AND number=? AND rowid>?)",
+        params![r.id, x.number, out.next],
+        |row| row.get(0),
+    )?;
+    Ok(out)
 }

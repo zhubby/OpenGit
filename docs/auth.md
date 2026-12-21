@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号密码 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 登录、注册、改密、一次性初始化、真实 Admin 门禁与安全运维契约。
+[OUTPUT]: 登录、注册、改密、个人第三方凭证、一次性初始化、真实 Admin 门禁与安全运维契约。
 [POS]: 1.7 开发版身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,6 +8,10 @@
 # 登录与注册
 
 1.7 开发版提供账号密码认证。独立 Web BFF 提供 `/login`、`/register` 和 `/account/security` 界面。原有个人 Token 登录、CLI 激活和邀请继续可用。Git HTTPS 仍使用个人 Token，SSH 仍使用登记公钥。
+
+## 第三方代码托管凭证
+
+从账号安全进入 `/account/credentials`。只有本人以完整个人身份登录后才能保存、替换或删除 GitHub 和 GitLab 来源 Token。Web 仓库导入只引用对应实例的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限、轮换和密钥备份见[导入指南](imports.md#准备来源凭证)。
 
 ## 初始管理员
 

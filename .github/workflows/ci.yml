@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 复用已测试 Git 适配器的真实协作验收、Web 双语字体探针、双平台离线包与镜像发布校验
+# [OUTPUT]: 复用已测试导入进程与 Git 适配器的真实协作验收、Web 双语字体探针、双平台离线包与镜像发布校验
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -169,6 +169,7 @@ jobs:
           test "${#directories[@]}" -eq 1
           (cd "${directories[0]}" && sha256sum -c SHA256SUMS)
           install -m 755 "${directories[0]}/bin/opengit" target/release/opengit
+          install -m 755 "${directories[0]}/bin/opengit-import" target/release/opengit-import
           install -m 755 "${directories[0]}/bin/og" target/release/og
           install -m 755 "${directories[0]}/bin/git-remote-opengit" target/release/git-remote-opengit
       - name: Build the production Web application

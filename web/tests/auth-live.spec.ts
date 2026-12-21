@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员、注册、登录、改密、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员及凭证管理入口、注册、登录、改密、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -31,7 +31,9 @@ test.describe("real password authentication", () => {
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await page.getByLabel("opengit account").click();
-    await page.getByRole("link", { name: "Account security", exact: true }).click();
+    await page.locator('a[href="/account/preferences"]').click();
+    await page.locator('a[href="/account/security"]').click();
+    await expect(page.locator('a[href="/account/credentials"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "Account security" })).toBeVisible();
     const session = (await context.cookies()).find(value => value.name === "__Host-opengit_session");
     expect(session?.httpOnly && session.secure).toBe(true);

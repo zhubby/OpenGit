@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的本人偏好及跨引擎设置恢复、账号密码及跨引擎密码恢复、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的本人偏好及跨引擎设置恢复、账号密码及跨引擎密码恢复、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -52,7 +52,8 @@ for case_name in user_preferences::own_preferences_and_restricted_tokens \
     policy::deploy_key_is_scoped_and_revoked policy::merge_uses_checked_preview_and_base_owners \
     policy::org_defaults_and_nested_grants policy::signed_rules_check_history_and_tags \
     upkeep::scheduled_gc_and_verify upkeep::online_maintenance upkeep::active_streams \
-    lfs::lfs_integrity_and_grants
+    import_grants::atomic_import_and_lfs import_grants::import_revocation_and_review_page \
+    import_transport::tls_worker_git_and_lfs lfs::lfs_integrity_and_grants
 do
     number=$((number+1))
     db="og$number"

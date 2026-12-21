@@ -1,4 +1,4 @@
-# [INPUT]: 命令行解析、gRPC 客户端、动态协议、历史时间解析与 TLS 通知依赖
+# [INPUT]: 命令行解析、gRPC 客户端、动态协议、Git 快照、LFS 流式传输、历史时间解析与 TLS 通知依赖
 # [OUTPUT]: opengit-cli 库
 # [POS]: og 通过服务接口访问数据，不依赖服务端存储
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,6 +9,10 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+git2.workspace = true
+rustix = { workspace = true, features = ["process"] }
+base64.workspace = true
+uuid.workspace = true
 http.workspace = true
 opengit-proto.workspace = true
 opengit-remote.workspace = true
@@ -24,7 +28,7 @@ hex.workspace = true
 tempfile.workspace = true
 prost.workspace = true
 prost-reflect = { version = "0.16", features = ["serde"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "json"] }
 lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
 ring.workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }

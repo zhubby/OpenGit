@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含账号密码、管理员统计审计、仓库、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含导入授权、历史迁移、管理员统计审计、仓库、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -124,7 +124,12 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
 }
 
 export type ReadonlyOpenGitClient = {
-  createRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  createRepository(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
+  authorizeRepositoryImport(token: string, input: Message, requestId?: string): Promise<Message>;
+  revokeRepositoryImport(token: string, input: Message, requestId?: string): Promise<Message>;
+  importHistory(token: string, input: Message, requestId?: string): Promise<Message>;
+  listHistoryMappings(token: string, input: Message, requestId?: string): Promise<Message>;
+  listReviewPage(token: string, input: Message, requestId?: string): Promise<Message>;
   updateRepository(token: string, input: Message, requestId?: string): Promise<Message>;
   createOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   listOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -197,7 +202,12 @@ export function openGitClient(): ReadonlyOpenGitClient {
   if (!config) throw new OpenGitConfigError("OpenGit upstream is not configured.");
   const client = clientFor(config);
   return {
-    createRepository: (token, input, requestId) => unary(client, "createRepository", input, token, requestId),
+    createRepository: (token, input, requestId, key) => unary(client, "createRepository", input, token, requestId, key),
+    authorizeRepositoryImport: (token, input, requestId) => unary(client, "authorizeRepositoryImport", input, token, requestId),
+    revokeRepositoryImport: (token, input, requestId) => unary(client, "revokeRepositoryImport", input, token, requestId),
+    importHistory: (token, input, requestId) => unary(client, "importHistory", input, token, requestId),
+    listHistoryMappings: (token, input, requestId) => unary(client, "listHistoryMappings", input, token, requestId),
+    listReviewPage: (token, input, requestId) => unary(client, "listReviewPage", input, token, requestId),
     updateRepository: (token, input, requestId) => unary(client, "updateRepository", input, token, requestId),
     createOrganization: (token, input, requestId) => unary(client, "createOrganization", input, token, requestId),
     listOrganizations: (token, input, requestId) => unary(client, "listOrganizations", input, token, requestId),

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: 账号密码、探针、Admin 实例授权、仓库权限、通知、语言偏好及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: Git/LFS/历史迁入、账号密码、探针、Admin 实例授权、仓库权限、通知、语言偏好及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -15,6 +15,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { importFixture } from "./integration-imports.mjs";
 import { integrationControl } from "./integration-control.mjs";
 import { integrationStreams } from "./integration-streams.mjs";
 import { slowConsumerAcceptance } from "./integration-slow-consumer.mjs";
@@ -30,7 +31,7 @@ const knownEnvironment = Object.fromEntries(Object.entries(process.env).filter((
 ));
 const env = { ...knownEnvironment, OPENGIT_CONFIG_DIR: path.join(temporary, "cli") };
 const report = { startedAt: new Date().toISOString(), status: "running", repository: "alice/web-p0", tls: true, secureCookies: true, cleanup: false };
-let proxy;
+let proxy, fixture;
 let ownerEnv;
 let server;
 let serverEnvironment;
@@ -151,6 +152,7 @@ try {
   serverEnvironment = {
     ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
+    OPENGIT_GIT_HTTP_LISTEN: `127.0.0.1:${await port()}`,
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
     ...(process.argv.includes("--slow-consumer") ? { OPENGIT_RATE_PER_MINUTE: "0" } : {}),
   };
@@ -238,7 +240,11 @@ try {
   });
   await new Promise((resolve, reject) => { proxy.once("error", reject); proxy.listen(0, "127.0.0.1", resolve); });
   const origin = `https://127.0.0.1:${proxy.address().port}`;
+  fixture = await importFixture({ tls, temporary, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
+  logs.push(["worker.log", fixture.worker]);
+  await fixture.ready();
   const webEnv = {
+    ...fixture.config,
     ...env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", OPENGIT_WEB_DATA_SOURCE: "remote",
     OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_TLS: "true", OPENGIT_GRPC_SERVER_NAME: "localhost",
     OPENGIT_GRPC_CA_FILE: path.join(tls, "ca.crt"), OPENGIT_PROTO_FILE: path.join(root, "proto", "opengit.proto"),
@@ -271,6 +277,10 @@ try {
   logs.push(["web-compatible-version.log", next]);
   await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
   report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
+  console.log("Checking private repository import, LFS and history resume.");
+  report.imports = await fixture.test({ origin, alice: (await readFile(tokenFile, "utf8")).trim(), reader: (await readFile(tokenFiles.reader, "utf8")).trim() });
+  console.log("Import integration passed", report.imports);
+  if (process.argv.includes("--imports-only")) { report.status = "passed"; } else {
   if (process.argv.includes("--slow-consumer")) {
     const repository = "alice/web-slow-consumer";
     await og(["repo", "create", "web-slow-consumer", "--description", "Disposable paused SSE transport acceptance"]);
@@ -407,6 +417,7 @@ try {
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
   if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 94) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
+  }
 } catch (error) {
   report.status = "failed";
   report.error = redact(error instanceof Error ? error.message : String(error));
@@ -414,6 +425,7 @@ try {
   process.exitCode = 1;
 } finally {
   try {
+    try { await fixture?.close(); } catch (error) { cleanupFailure(error); }
     try { await control?.close(); } catch (error) { cleanupFailure(error); }
     try { await upstreamStreams?.close(); } catch (error) { cleanupFailure(error); }
     // 先停止 Web BFF，避免浏览器测试留下的 SSE 自动重连重新占满隔离 OpenGit 流名额。

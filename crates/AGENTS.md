@@ -1,7 +1,7 @@
 # crates/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- [cli/](cli/AGENTS.md) 实现 og 客户端命令与终端输出。
+- [cli/](cli/AGENTS.md) 实现 og 客户端命令、终端输出与独立导入进程。
 - [git/](git/AGENTS.md) 实现裸仓库操作与代码读取。
 - [git-storage/](git-storage/AGENTS.md) 校验、隔离和压缩对象。
 - [git-protocol/](git-protocol/AGENTS.md) 实现 Git 服务端协议。

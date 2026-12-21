@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已认证 BFF 请求、仓库和 MR 路径及有界 JSON。
- * [OUTPUT]: 固定 MR 校验、上游类型校验和安全错误。
+ * [OUTPUT]: 历史 MR 只读门禁、固定 MR 校验、上游类型校验和安全错误。
  * [POS]: MR 路由共用的请求校验，不允许任意 RPC 转发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,7 @@ export async function mergeRequest(request: Request, context: MergeContext, writ
   const client = requestClient(request); const requestId = request.headers.get("x-request-id") ?? undefined;
   const key = { repo, number: id }; const item = await client.getItem(session.token, key, requestId);
   if (item.kind !== "mr") return jsonFailure(request, 404, "NOT_FOUND", "Merge request not found.");
+  if (write && String(item.author).startsWith("external:")) return jsonFailure(request, 412, "PRECONDITION_FAILED", "Historical merge request.");
   return { session, client, key, item, requestId };
 }
 export async function bodyObject(request: Request, fields: string[]): Promise<Record<string, unknown> | Response> {

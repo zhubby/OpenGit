@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 服务器提供的仓库投影与本地演示状态。
- * [OUTPUT]: 当前语言的仓库筛选、排序和收藏列表。
+ * [OUTPUT]: 当前语言的仓库筛选、排序、收藏和远端仓库导入入口。
  * [POS]: P0 仓库列表的客户端交互。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ListFilter, Star } from "lucide-react";
@@ -16,7 +17,8 @@ import { Button } from "@/components/ui/button";
 
 export function RepositoryIndex({ repos }: { repos: Repo[] }) {
   const t = useTranslations("repository");
-  const { starred } = useDemo();
+  const { starred, remote } = useDemo();
+  const imp = useTranslations("imports");
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("recent");
   const [savedOnly, setSavedOnly] = useState(false);
@@ -33,6 +35,7 @@ export function RepositoryIndex({ repos }: { repos: Repo[] }) {
         <ListFilter size={17} className="text-primary" aria-hidden />
         <input type="search" aria-label={t("filter_repositories")} value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("owner_name_or_language")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none" />
       </label>
+      {remote && <Button asChild variant="outline"><Link href="/repos/import">{imp("title")}</Link></Button>}
       <Button variant={savedOnly ? "default" : "outline"} aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}><Star aria-hidden /> {t("starred")}</Button>
       <select aria-label={t("sort_repositories")} className="panel px-3 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">{t(repos.some(repo => repo.stars === null) ? "repository_order" : "recently_updated")}</option><option value="name">{t("name_a_z")}</option>{repos.every(repo => repo.stars !== null) && <option value="stars">{t("most_stars")}</option>}</select>
     </div>

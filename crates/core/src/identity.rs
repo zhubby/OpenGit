@@ -1,6 +1,6 @@
 // [INPUT]: 用户、团队、邀请、令牌表和仓库保护规则
 // [OUTPUT]: 身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
-// [POS]: 登录凭证只返回一次，权限每次重新计算
+// [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -13,6 +13,7 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         database: c.db.dialect("sqlite", "postgres").into(),
         schema_version: crate::migrations::CURRENT,
         import_empty_guard: true,
+        repository_import: true,
         ..Default::default()
     })
 }

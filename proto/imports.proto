@@ -1,0 +1,22 @@
+// [INPUT]: 目标仓库版本、默认分支、引用摘要和 LFS 清单
+// [OUTPUT]: 一次性发布或只读核验的限时授权请求
+// [POS]: 仓库导入专用消息，不传递来源凭证
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+// 仅授权一次指定仓库与快照的原子导入。verify_only 只允许查询引用与清单内的 LFS 对象。
+// refs_digest 为完整引用名按 UTF-8 字节排序后逐条拼接「名称、制表符、小写 OID、换行」的 SHA-256 小写十六进制。
+message RepositoryImportRequest {
+  string repo = 1; // 稳定仓库 ID
+  int64 version = 2;
+  string branch = 3;
+  string task = 4;
+  string refs_digest = 5;
+  int64 org_role = 6; // 用户已确认的组织默认角色，个人仓库为 0
+  int64 ttl = 7; // 秒，默认和上限均为 900，并受原令牌有效期限制
+  bool verify_only = 8;
+  repeated ImportLfsObject lfs = 9;
+}
+message ImportLfsObject { string oid = 1; int64 size = 2; }

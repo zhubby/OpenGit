@@ -1,13 +1,19 @@
 // [INPUT]: 独立回环实例、临时用户及真实 Git LFS 客户端
 // [OUTPUT]: 大文件推拉、越权拒绝、摘要校验、整库与单仓恢复回归
-// [POS]: 复用协议测试进程，不读取用户配置或凭据
+// [POS]: 复用协议测试进程，与受限导入共享 HTTP 测试工具，不读取用户配置或凭据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::io::{Read, Write};
 
-fn exchange(endpoint: &str, auth: &str, method: &str, path: &str, data: &[u8]) -> (u16, Vec<u8>) {
+pub(super) fn exchange(
+    endpoint: &str,
+    auth: &str,
+    method: &str,
+    path: &str,
+    data: &[u8],
+) -> (u16, Vec<u8>) {
     let mut conn = std::net::TcpStream::connect(endpoint).unwrap();
     conn.set_read_timeout(Some(std::time::Duration::from_secs(10)))
         .unwrap();
@@ -20,7 +26,7 @@ fn exchange(endpoint: &str, auth: &str, method: &str, path: &str, data: &[u8]) -
     (code, reply.split_off(body))
 }
 
-fn basic(login: &str, token: &str) -> String {
+pub(super) fn basic(login: &str, token: &str) -> String {
     format!("Basic {}", STANDARD.encode(format!("{login}:{token}")))
 }
 

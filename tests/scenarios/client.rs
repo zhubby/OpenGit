@@ -1,5 +1,5 @@
 // [INPUT]: 隔离的服务、og、Git 客户端及回环 Webhook 接收器
-// [OUTPUT]: 密钥轮换、叠加规则、仓库导入与并发重试、双向镜像、项目迭代、个人搜索、分支和投递游标的回归
+// [OUTPUT]: 密钥轮换、叠加规则、导入快照、抢写冲突与并发重试、双向镜像、项目迭代、个人搜索、分支和投递游标的回归
 // [POS]: 不依赖用户 Git 配置，不向外部系统发送数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -311,6 +311,48 @@ async fn mirror_export_and_import() {
     g(&["-C", "source", "tag", "v1"]);
     let source = root.join("source");
     let upstream = source.to_str().unwrap();
+    // 预检不建仓。更换来源内容、目标名称、默认分支都不能隐式复用原确认。
+    let preview = [
+        "repo",
+        "import",
+        upstream,
+        "checked",
+        "--state",
+        "checked.json",
+    ];
+    let dry = [&preview[..], &["--dry-run"]].concat();
+    let snapshot = og.run(&dry);
+    assert_eq!(snapshot["snapshot"]["branch"], "trunk");
+    assert_eq!(snapshot["snapshot"]["refs"].as_object().unwrap().len(), 2);
+    og.reject(&["repo", "view", "checked"]);
+    let state = fs::read_to_string(root.join("checked.json")).unwrap();
+    assert!(!state.contains(&token) && !state.contains(upstream));
+    g(&["-C", "source", "branch", "feature/slash"]);
+    og.reject(&preview);
+    og.reject(&["repo", "view", "checked"]);
+    let refreshed = og.run(&dry);
+    assert_ne!(
+        refreshed["snapshot"]["digest"],
+        snapshot["snapshot"]["digest"]
+    );
+    let checked = og.run(&preview);
+    assert_eq!(og.run(&preview)["id"], checked["id"]);
+    og.reject(&dry);
+    og.reject(&[
+        "repo",
+        "import",
+        upstream,
+        "different",
+        "--state",
+        "checked.json",
+    ]);
+    g(&["-C", "source", "branch", "-D", "feature/slash"]);
+    g(&["-C", "source", "tag", "extra"]);
+    let checked_url = format!("opengit://{}/alice/checked", server.1);
+    g(&["-C", "source", "push", &checked_url, "refs/tags/extra"]);
+    og.reject(&preview);
+    assert!(g(&["ls-remote", &checked_url]).contains("refs/tags/extra"));
+    g(&["-C", "source", "tag", "-d", "extra"]);
     // Git 接受指向树的 notes 引用，OpenGit 只允许它指向提交。
     // 在建仓后的原子推送阶段失败，不依赖网络中断或计时。
     let url = format!("opengit://{}/alice/demo", server.1);

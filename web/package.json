@@ -18,8 +18,11 @@
     "test:fonts": "playwright test --config=playwright.fonts.config.ts"
   },
   "dependencies": {
+    "@gitbeaker/requester-utils": "43.8.0",
+    "@gitbeaker/rest": "43.8.0",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
+    "@octokit/rest": "22.0.1",
     "@pxlkit/core": "1.4.0",
     "@pxlkit/ui-kit": "2.2.0",
     "@radix-ui/react-slot": "1.5.4",
@@ -33,7 +36,8 @@
     "next-intl": "4.17.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwind-merge": "3.7.3"
+    "tailwind-merge": "3.7.3",
+    "undici": "7.30.5"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",

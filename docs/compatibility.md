@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 账号密码、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 账号密码、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -16,6 +16,7 @@
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
 - CreateRepository、CreateIssue、CreateMergeRequest、CreateRelease、Merge、Comment、CommitFile、ChangeRef 支持请求元数据 `idempotency-key`。同令牌和方法下同键重放须保持请求一致。令牌变更后先查状态再重试。
+- [Web 仓库导入](imports.md)依赖 Health 的 `repository_import` 和 `import_empty_guard`。完整个人身份可调用 `AuthorizeRepositoryImport` 和 `RevokeRepositoryImport`。授权仅驻内存，最长 900 秒，不能用于普通管理 RPC。写入须对指定私有空仓原子推送已确认的引用清单，并携带 `opengit.import-empty=<version>`。只读核验可查引用和清单内的 LFS 对象。字段与摘要格式见 [imports.proto](../proto/imports.proto)。
 - Git Smart HTTP 使用 Basic，用户名为账号名，密码为访问令牌。令牌范围和角色上限仍生效。仅本机回环允许明文。HTTP 端口提供 Git 原生协议和 [LFS](lfs.md)。
 - SSH 使用 git 用户。AddSshKey 传入 title、public_key。只接受 OpenSSH 格式的 Ed25519 公钥。ListSshKeys 查看自己的登记记录。DeleteSshKey 传入记录 id。三个操作均需不限仓库的完整个人令牌。
 - 原生 Git 地址的路径使用 owner/name.git。每次 SSH 连接仅解析一次 git-upload-pack 或 git-receive-pack 请求。SSH 不提供终端、文件子系统或端口转发。

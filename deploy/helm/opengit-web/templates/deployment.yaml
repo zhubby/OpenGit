@@ -1,9 +1,12 @@
-# [INPUT]: Web 镜像、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
+# [INPUT]: Web 与可选导入镜像、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
 # [OUTPUT]: 单副本非 root Web Deployment，启动/存活和就绪探针相互独立。
 # [POS]: 私有 OpenGit 的浏览器入口，只通过 readiness 判断上游可用性。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 {{- if ne (toString .Values.replicaCount) "1" }}
 {{- fail "OpenGit Web supports exactly one replica with its SQLite session store" }}
+{{- end }}
+{{- if and .Values.imports.enabled (or (not .Values.opengit.tls) (not (hasPrefix "https://" .Values.imports.lfsOrigin))) }}
+{{- fail "Repository imports require TLS and an HTTPS imports.lfsOrigin" }}
 {{- end }}
 apiVersion: apps/v1
 kind: Deployment
@@ -88,6 +91,23 @@ spec:
             {{- end }}
             - name: OPENGIT_GRPC_CA_FILE
               value: /etc/opengit/ca/ca.crt
+            {{- if .Values.imports.enabled }}
+            - name: WEB_IMPORT_SOCKET
+              value: /run/import/worker.sock
+            - name: WEB_IMPORT_GITLAB
+              value: {{ .Values.imports.gitlab | quote }}
+            {{- if .Values.imports.gitlabCaSecret }}
+            - name: WEB_IMPORT_GITLAB_CA
+              value: /etc/gitlab-ca/ca.crt
+            {{- end }}
+            {{- end }}
+            {{- with .Values.imports.credentialSecret }}
+            - name: WEB_CREDENTIAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: credential.key
+            {{- end }}
           ports:
             - name: http
               containerPort: 3000
@@ -122,7 +142,84 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+        {{- if .Values.imports.enabled }}
+            - name: import-socket
+              mountPath: /run/import
+            {{- if .Values.imports.gitlabCaSecret }}
+            - name: gitlab-ca
+              mountPath: /etc/gitlab-ca
+              readOnly: true
+            {{- end }}
+        - name: importer
+          image: {{ required "imports.image is required" .Values.imports.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: WEB_IMPORT_SOCKET
+              value: /run/import/worker.sock
+            - name: WEB_IMPORT_GITLAB
+              value: {{ .Values.imports.gitlab | quote }}
+            {{- if .Values.imports.gitlabCaSecret }}
+            - name: WEB_IMPORT_GITLAB_CA
+              value: /etc/gitlab-ca/ca.crt
+            {{- end }}
+            - name: WEB_IMPORT_DIR
+              value: /work/jobs
+            - name: WEB_IMPORT_LFS_ORIGIN
+              value: {{ .Values.imports.lfsOrigin | quote }}
+            - name: OPENGIT_GRPC_TARGET
+              value: {{ .Values.opengit.grpcTarget | quote }}
+            - name: OPENGIT_GRPC_CA_FILE
+              value: /etc/opengit/ca/ca.crt
+          readinessProbe:
+            exec:
+              command: ["test", "-S", "/run/import/worker.sock"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.imports.resources | nindent 12 }}
+          volumeMounts:
+            - name: import-socket
+              mountPath: /run/import
+            {{- if .Values.imports.gitlabCaSecret }}
+            - name: gitlab-ca
+              mountPath: /etc/gitlab-ca
+              readOnly: true
+            {{- end }}
+            - name: ca
+              mountPath: /etc/opengit/ca
+              readOnly: true
+            - name: import-work
+              mountPath: /work
+            - name: import-tmp
+              mountPath: /tmp
+        {{- end }}
       volumes:
+        {{- if .Values.imports.enabled }}
+        - name: import-socket
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: import-work
+          emptyDir:
+            sizeLimit: {{ .Values.imports.workSize | quote }}
+        - name: import-tmp
+          emptyDir:
+            sizeLimit: 32Mi
+        {{- with .Values.imports.gitlabCaSecret }}
+        - name: gitlab-ca
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0440
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
+        {{- end }}
         - name: ca
           secret:
             secretName: {{ required "opengit.caSecret.existingSecret is required" .Values.opengit.caSecret.existingSecret | quote }}

@@ -1,5 +1,5 @@
 // [INPUT]: 已授权仓库、Git 双向字节流与写入回调
-// [OUTPUT]: Git v0 引用公告、上传协商与接收状态
+// [OUTPUT]: Git v0 引用公告、可强制原子协商的上传与接收状态
 // [POS]: 仅解释协议。引用写入必须经过业务回调
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -102,14 +102,30 @@ pub fn receive(
     limit: u64,
     publish: impl FnOnce(&[Update], Option<&Quarantine>, &[String]) -> Result<()>,
 ) -> Result<()> {
+    receive_with_policy(repo, input, out, limit, false, publish)
+}
+
+/// 导入会话必须协商原子提交，现有普通推送继续接受兼容客户端。
+/// # Errors
+/// 协议格式错误、未协商要求的能力、输入输出失败或提交被拒绝。
+pub fn receive_with_policy(
+    repo: &Repository,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+    limit: u64,
+    require_atomic: bool,
+    publish: impl FnOnce(&[Update], Option<&Quarantine>, &[String]) -> Result<()>,
+) -> Result<()> {
     let mut batch = Vec::new();
     let mut report = false;
+    let mut atomic = false;
     let mut options_enabled = false;
     let mut names = HashSet::new();
     while let Some(line) = line(input)? {
         ensure!(batch.len() < 4096, "too many updates");
         let cmd = if let Some((cmd, options)) = line.split_once('\0') {
             ensure!(batch.is_empty(), "unexpected capabilities");
+            atomic = options.split_ascii_whitespace().any(|v| v == "atomic");
             options_enabled = options
                 .split_ascii_whitespace()
                 .any(|v| v == "push-options");
@@ -145,6 +161,7 @@ pub fn receive(
     if batch.is_empty() {
         return Ok(());
     }
+    ensure!(!require_atomic || atomic, "atomic import required");
     let mut options = Vec::new();
     if options_enabled {
         while let Some(opt) = line(input)? {

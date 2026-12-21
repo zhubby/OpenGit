@@ -1,0 +1,47 @@
+# [INPUT]: Web 和导入镜像、HTTPS 入口、OpenGit 证书域名、私有会话密钥与宿主目录。
+# [OUTPUT]: 可选单副本 Web 与独立 Git 导入容器，共享受保护的 Unix 套接字。
+# [POS]: 叠加 compose.yaml，绑定目录预先由 UID 1001 持有，核心无外部凭证。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+x-import-common: &common
+  user: "1001:1001"
+  read_only: true
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=32m"]
+  secrets: [ca]
+x-import-env: &env
+  OPENGIT_GRPC_TARGET: "${OPENGIT_TLS_HOST:?provide certificate host}:50051"
+  OPENGIT_GRPC_CA_FILE: /run/secrets/ca
+  WEB_IMPORT_SOCKET: /run/import/worker.sock
+  WEB_IMPORT_GITLAB: "${WEB_IMPORT_GITLAB:-}"
+services:
+  opengit:
+    networks:
+      default:
+        aliases: ["${OPENGIT_TLS_HOST}"]
+  importer:
+    <<: *common
+    image: "${OPENGIT_IMPORT_IMAGE:-opengit-import:1.7.0-dev}"
+    volumes:
+      - "${WEB_IMPORT_ROOT:?provide private directory}/socket:/run/import"
+      - "${WEB_IMPORT_ROOT}/work:/work"
+    environment:
+      <<: *env
+      WEB_IMPORT_DIR: /work/jobs
+      WEB_IMPORT_LFS_ORIGIN: "https://${OPENGIT_TLS_HOST}:8443"
+  web:
+    <<: *common
+    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.7.0-dev}"
+    ports: ["127.0.0.1:${OPENGIT_WEB_PORT:-3000}:3000"]
+    volumes:
+      - "${WEB_IMPORT_ROOT}/socket:/run/import"
+      - "${WEB_IMPORT_ROOT}/sessions:/var/lib/opengit-web"
+    environment:
+      <<: *env
+      WEB_ORIGIN: "${WEB_ORIGIN:?provide HTTPS origin}"
+      WEB_SESSION_KEY: "${WEB_SESSION_KEY:?provide private base64 key}"
+      WEB_SESSION_DB: /var/lib/opengit-web/session.sqlite
+      OPENGIT_WEB_DATA_SOURCE: remote
+      OPENGIT_WEB_API_ORIGIN: http://127.0.0.1:3000
+      OPENGIT_GRPC_TLS: "true"

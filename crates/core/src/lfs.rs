@@ -1,5 +1,5 @@
 // [INPUT]: Git LFS 请求、HTTP 身份、仓库配额和 SHA-256 对象
-// [OUTPUT]: 批量协商、流式传输、离线校验和孤立文件回收
+// [OUTPUT]: 批量协商、导入对象清单授权、流式传输、离线校验和孤立文件回收
 // [POS]: 按仓库隔离，受现有权限、元数据库事务和实例锁保护
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -70,6 +70,12 @@ pub async fn redeem(
         return Err(invalid());
     }
     let (token, id) = rest.split_once('.').ok_or_else(invalid)?;
+    if token.starts_with("import_") {
+        return Ok((
+            id.to_owned(),
+            app.imports.ticket(token).ok_or_else(invalid)?,
+        ));
+    }
     let token = token.to_owned();
     let access = app
         .run(String::new(), move |c| {
@@ -141,9 +147,19 @@ pub async fn batch(
     objects: Vec<Object>,
 ) -> Result<Vec<(Object, Action)>, Status> {
     let key = app.lfs_key.clone();
-    app.run(access.digest, move |c| {
+    let (digest, grant) = app.imports.resolve(&access.digest);
+    app.run(digest, move |c| {
         let r = authorize(c, access.login, &repo, op)?;
         ensure!(objects.len() <= 1000, bad("too many LFS objects"));
+        let token = if let Some(permit) = &grant {
+            permit.check(c, &r, matches!(op, Operation::Upload))?;
+            for object in &objects {
+                permit.object(&object.oid, Some(object.size))?;
+            }
+            permit.id()
+        } else {
+            &c.token
+        };
         let ids = objects.iter()
             .filter(|o| valid(&o.oid))
             .map(|o| &o.oid)
@@ -156,7 +172,7 @@ pub async fn batch(
             .rows(query, params![r.id,encode(&ids)?], |row| Ok((row.get(0)?,row.get(1)?)))?
             .into_iter()
             .collect();
-        let payload = format!("{}.{}.{}", now() + TICKET_LIFETIME, c.token, r.id);
+        let payload = format!("{}.{}.{}", now() + TICKET_LIFETIME, token, r.id);
         let mut items = Vec::with_capacity(objects.len());
         for object in objects {
             let action = match (stored.get(&object.oid), op) {
@@ -217,9 +233,15 @@ pub async fn upload(
         .try_acquire_owned()
         .map_err(|_| Status::unavailable("streams busy"))?;
     let check = object.clone();
+    let (digest, grant) = app.imports.resolve(&access.digest);
+    let initial = grant.clone();
     let id = app
-        .run(access.digest.clone(), move |c| {
+        .run(digest.clone(), move |c| {
             let r = authorize(c, access.login, &repo, Operation::Upload)?;
+            if let Some(permit) = initial {
+                permit.check(c, &r, true)?;
+                permit.object(&check.oid, Some(check.size))?;
+            }
             crate::security::space(c.root, object.size.max(0) as u64)?;
             space(c, &r, &check)?;
             Ok(r.id)
@@ -241,8 +263,15 @@ pub async fn upload(
         }
         if checked.elapsed() >= Duration::from_secs(2) {
             let key = id.clone();
-            app.run(access.digest.clone(), move |c| c.repo(&key, 3))
-                .await?;
+            let current = grant.clone();
+            app.run(digest.clone(), move |c| {
+                let r = c.repo(&key, 3)?;
+                if let Some(permit) = current {
+                    permit.check(c, &r, true)?;
+                }
+                Ok(())
+            })
+            .await?;
             checked = Instant::now();
         }
         remaining -= n as i64;
@@ -258,9 +287,13 @@ pub async fn upload(
     file.flush().await.map_err(|_| full())?;
     file.sync_all().await.map_err(|_| full())?;
     drop(file);
-    app.run(access.digest, move |c| {
+    app.run(digest, move |c| {
         let r = c.repo(&id, 3)?;
         c.writable(&id)?;
+        if let Some(permit) = grant {
+            permit.check(c, &r, true)?;
+            permit.object(&object.oid, Some(object.size))?;
+        }
         space(c, &r, &object)?;
         let object_path = path(&git::path(c, &r), &object.oid)?;
         let dir = object_path.parent().ok_or_else(absent)?;
@@ -295,11 +328,20 @@ pub async fn download(
         .clone()
         .try_acquire_owned()
         .map_err(|_| Status::unavailable("streams busy"))?;
+    let (digest, grant) = app.imports.resolve(&access.digest);
+    let initial = grant.clone();
     let (id, length, source) = app
-        .run(access.digest.clone(), move |c| {
+        .run(digest.clone(), move |c| {
             let r = authorize(c, access.login, &repo, Operation::Download)?;
+            if let Some(permit) = &initial {
+                permit.check(c, &r, false)?;
+                permit.object(&oid, None)?;
+            }
             let file = path(&git::path(c, &r), &oid)?;
             let n = size(c.db, &r.id, &oid)?.ok_or_else(absent)?;
+            if let Some(permit) = initial {
+                permit.object(&oid, Some(n))?;
+            }
             let meta = fs::symlink_metadata(&file)?;
             ensure!(
                 meta.is_file() && meta.len() == n as u64,
@@ -320,7 +362,16 @@ pub async fn download(
                 break;
             }
             if checked.elapsed() >= Duration::from_secs(2) {
-                transport::guard(&app, &access.digest, &id).await?;
+                let key = id.clone();
+                let current = grant.clone();
+                app.run(digest.clone(), move |c| {
+                    let r = c.repo(&key, 1)?;
+                    if let Some(permit) = current {
+                        permit.check(c, &r, false)?;
+                    }
+                    Ok(())
+                })
+                .await?;
                 checked = Instant::now();
             }
             chunk.truncate(n);

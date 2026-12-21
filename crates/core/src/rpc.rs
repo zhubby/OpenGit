@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait、本人偏好、账号密码与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、评论分页、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -162,6 +162,8 @@ teams::set_team_parent(TeamParent) -> Empty;
 teams::set_org_default(OrgDefault) -> Empty;
 teams::get_org_policy(Org) -> OrgPolicy;
 repos::create_repository(NewRepo) -> Repository;
+import_grants::authorize_repository_import(RepositoryImportRequest) -> Credential;
+import_grants::revoke_repository_import(Key) -> Empty;
 repos::get_repository(Repo) -> Repository;
 repos::list_repositories(Page) -> Repositories;
 repos::update_repository(RepoPatch) -> Repository;
@@ -212,6 +214,7 @@ issues::timeline(ItemKey) -> Events;
 merge::create_merge_request(NewItem) -> Item;
 merge::review(Decision) -> Decision [repo];
 merge::list_reviews(ItemKey) -> Decisions;
+review_history::list_review_page(ReviewPageQuery) -> ReviewPage;
 merge::list_review_history(ReviewHistoryQuery) -> ReviewHistory;
 merge::report_check(Check) -> Check [repo];
 merge::list_checks(CodeQuery) -> Checks;

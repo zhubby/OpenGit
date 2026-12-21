@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
+[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -284,6 +284,17 @@ og task-status pull.json
 ```
 
 [镜像与导出指南](mirrors.md)包含双向预演、批量导出与部分失败处理。
+
+1.7 开发版支持单仓导入预检。第一次命令下载快照并统计分支、标签、notes、可达对象与历史 LFS 指针，不创建目标仓库。第二次命令使用相同的来源和目标复核快照后执行导入。需要指定默认分支时，两次都传入相同的 `--branch`。
+
+```sh
+og repo import https://gitlab.com/example/api.git acme/api --dry-run --state api-import.json --json
+og repo import https://gitlab.com/example/api.git acme/api --state api-import.json
+```
+
+只加 `--dry-run` 时不保存快照。状态文件含私有分支名和对象 ID，保存在本人独占、可信的目录中。它与镜像任务文件格式不同。预检后来源变化时，尚未建仓的任务可重新预检。中断后原样重跑执行命令，客户端先按已记录的仓库 ID 复核目标。全部引用及默认分支匹配时直接返回成功。目标版本、路径或引用冲突时保留原仓库并停止。建仓响应丢失且尚未记录 ID 时需使用原 OpenGit 令牌核对，换令牌后不得自动接管同名仓库。
+
+上述命令只迁入 Git 对象和引用。若存在 LFS 指针，请另行[迁移大文件](lfs.md)或使用已启用导入的 Web 界面。Web 访问私有来源时从本人凭证管理中选择与 GitHub 或 GitLab 实例匹配的只读 Token。
 
 使用 1.3.0 版及后续版本的 `og` 导入或批量导入前，先升级服务端至 1.3.0 或更高版本。客户端若检测到服务端缺少空仓保护，会在拉取上游和建仓前退出。导入默认新建私有仓库，自动读取上游默认分支，也可显式指定 `--branch trunk`。示例清单使用独立仓库名。
 
