@@ -203,9 +203,9 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 ## 导入任务池修订部署
 
-2026-12-21 将 Web 任务池实现提交 `331bc064a130951fa2ca05c59537193733a7679c`、容量修正提交 `70a0158e6b862b64b0bbf3d017da35fe6a2fb434` 和部署清单提交 `194ac59fdba1262a15cc38c8919fd2462b58467d` 后的清单更新部署到同一集群。Web 从 `70a0158` 的干净归档构建 AMD64 镜像，固定为 `10.169.1.237:32345/opengit/opengit-web:taskpool-70a0158@sha256:5ca84752c571a6a4fb339f1ddb92e5780ee0909286ed7dc81329762884898daa`。核心仍使用导入版本镜像，导入进程镜像未改变。核心 Helm revision 9，Web revision 14，数据库 revision 1、格式 14。
+2026-12-21 将 Web 任务池实现提交 `331bc064a130951fa2ca05c59537193733a7679c`、容量修正提交 `70a0158e6b862b64b0bbf3d017da35fe6a2fb434` 和部署清单提交 `2f92374` 部署到同一集群。Web 从 `70a0158` 的干净归档构建 AMD64 镜像，固定为 `10.169.1.237:32345/opengit/opengit-web:taskpool-70a0158@sha256:5ca84752c571a6a4fb339f1ddb92e5780ee0909286ed7dc81329762884898daa`。核心仍使用导入版本镜像，导入进程镜像未改变。核心 Helm revision 10，Web revision 14，数据库 revision 1、格式 14。
 
-Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，每个账号最多 5 个排队或执行任务。任务先持久化为 `queued`，由进程级 FIFO 任务池执行，排队取消、重复入队、失败释放槽位、过期租约和会话失效收敛均有回归。页面对每个任务独立轮询，长任务不会锁住新任务表单或其他任务操作。部署后 Web 与导入进程 Pod 均 Ready，重启数为 0，三个 PVC 和四个运行时 Secret 的身份保持不变。`deploy/cluster.sh --deploy`、Web live/ready、Tailscale `/api/ready` 和 `/repos/import` 入口回读通过。
+Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，每个账号最多 5 个排队或执行任务。任务先持久化为 `queued`，由进程级 FIFO 任务池执行，排队取消、重复入队、失败释放槽位、过期租约和会话失效收敛均有回归。页面对每个任务独立轮询，长任务不会锁住新任务表单或其他任务操作。部署后 Web 与导入进程 Pod 均 Ready，重启数为 0，三个 PVC 和四个运行时 Secret 的身份保持不变。`deploy/cluster.sh --deploy` 的 Helm 发布、集群内 Web live/ready 和 Web 部署回读通过。此前版本的 Tailscale `/api/ready` 与 `/repos/import` 入口回读通过，但容量修正版发布后的最终复测因本机无法解析 `macbook-pro.civet-beta.ts.net` 而未完成。
 
 本地验证包括 `npm run typecheck`、`npm run lint`、`npm run check:i18n`、生产构建、完整 Web 回归 381 项通过和 285 项按现有配置跳过，以及任务池和导入存储 11 项回归全部通过。隔离导入集成通过，Git 引用 4 条、LFS 512 字节、历史映射 7 条、排除 3 条，断点恢复和凭证流程通过。集群外直连 GitHub 与 GitLab 的 HTTPS 仍超时，未配置获准的出站代理，因此本次部署未在常驻集群执行真实公网导入，相关边界保持不变。
 
