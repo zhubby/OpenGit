@@ -12,6 +12,12 @@ import { currentSession } from "@/lib/auth/session";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { RepositoryForm } from "@/components/repository-form";
 import { Button } from "@/components/ui/button";
+
+export async function generateMetadata() {
+  const t = await getTranslations("repository");
+  return { title: t("create_repository") };
+}
+
 export default async function NewRepositoryPage() {
   const t = await getTranslations("repository");
   const imports = await getTranslations("imports");
