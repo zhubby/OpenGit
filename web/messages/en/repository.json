@@ -61,5 +61,16 @@
   "write_unavailable": "The operation could not be confirmed. Check whether it succeeded before retrying.",
   "empty_repository": "This repository is empty.",
   "empty_repository_hint": "Push your first commit with Git to the configured default branch.",
-  "unknown_time": "Update time unavailable"
+  "unknown_time": "Update time unavailable",
+  "create_repository_kicker": "REPOSITORY / NEW",
+  "create_repository_description": "Start with a focused repository space for your code, issues, and future collaboration.",
+  "repository_details": "Repository details",
+  "repository_details_hint": "Set the namespace first, then tune the repository defaults.",
+  "repository_identity": "Identity",
+  "repository_identity_hint": "Choose who owns this repository and how it appears in the workspace.",
+  "repository_configuration": "Configuration",
+  "repository_configuration_hint": "These defaults can be changed later from repository settings.",
+  "repository_settings": "Repository settings",
+  "repository_settings_hint": "Update the repository defaults without losing your draft.",
+  "initialize_readme_hint": "Creates the first commit on the default branch."
 }

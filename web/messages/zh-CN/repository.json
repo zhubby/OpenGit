@@ -61,5 +61,16 @@
   "write_unavailable": "暂时无法确认操作结果，请检查是否已成功后再重试。",
   "empty_repository": "此仓库为空。",
   "empty_repository_hint": "请使用 Git 向配置的默认分支推送首次提交。",
-  "unknown_time": "更新时间未知"
+  "unknown_time": "更新时间未知",
+  "create_repository_kicker": "仓库 / 新建",
+  "create_repository_description": "为代码、议题和后续协作建立一个清晰的仓库空间。",
+  "repository_details": "仓库详情",
+  "repository_details_hint": "先确定归属，再设置仓库的默认配置。",
+  "repository_identity": "身份信息",
+  "repository_identity_hint": "选择仓库所有者和它在工作区中的名称。",
+  "repository_configuration": "仓库配置",
+  "repository_configuration_hint": "这些默认值之后可以在仓库设置中修改。",
+  "repository_settings": "仓库设置",
+  "repository_settings_hint": "修改仓库默认值，当前草稿会保留。",
+  "initialize_readme_hint": "会在默认分支创建首次提交。"
 }

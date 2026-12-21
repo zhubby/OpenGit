@@ -7,8 +7,7 @@
 
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { SectionTitle } from "@/components/terminal";
+import { ArrowLeft, Building2 } from "lucide-react";
 import { OrganizationForm } from "@/components/access/organizations";
 import { webDataMode } from "@/lib/opengit/data-source";
 
@@ -20,9 +19,19 @@ export async function generateMetadata() {
 export default async function NewOrganizationPage() {
   const t = await getTranslations("directory");
   const readOnly = webDataMode() !== "remote";
-  return <>
+  return <div className="mx-auto max-w-5xl">
     <Link href="/orgs" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("all_organizations")}</Link>
-    <SectionTitle kicker={t("live_directory")} title={t("create_organization")} detail={t("directory_description")} />
-    <div className="max-w-2xl"><OrganizationForm readOnly={readOnly} /></div>
-  </>;
+    <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(15rem,.78fr)_minmax(0,1.22fr)] lg:gap-12">
+      <div className="min-w-0 lg:pt-5">
+        <div className="section-label text-primary">{t("create_organization_kicker")}</div>
+        <h1 className="mt-3 font-pixel text-4xl font-semibold leading-tight sm:text-5xl">{t("create_organization")}</h1>
+        <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">{t("create_organization_description")}</p>
+        <div className="mt-8 border-y border-border py-5">
+          <div className="flex items-center gap-2 text-sm font-semibold"><Building2 aria-hidden="true" className="size-4 text-primary" />{t("organization_workspace")}</div>
+          <p className="mt-2 text-xs leading-6 text-muted-foreground">{t("organization_workspace_note")}</p>
+        </div>
+      </div>
+      <OrganizationForm readOnly={readOnly} />
+    </div>
+  </div>;
 }

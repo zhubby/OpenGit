@@ -40,9 +40,9 @@ export function useAccessMutation() {
   }
   return { pending, mutate, feedback: message ? <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-destructive" : "text-sm text-primary"}>{message}</p> : null };
 }
-export function SaveButton({ pending, children }: { pending: boolean; children?: ReactNode }) {
+export function SaveButton({ pending, disabled = false, children }: { pending: boolean; disabled?: boolean; children?: ReactNode }) {
   const t = useTranslations("directory");
-  return <Button type="submit" disabled={pending}>{pending ? t("saving") : children ?? t("save_changes")}</Button>;
+  return <Button type="submit" disabled={pending || disabled}>{pending ? t("saving") : children ?? t("save_changes")}</Button>;
 }
 export function ConfirmRemoval({ required }: { required: boolean }) {
   const t = useTranslations("directory");

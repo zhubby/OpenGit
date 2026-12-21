@@ -9,6 +9,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Building2 } from "lucide-react";
 import type { Organization } from "@/lib/access/contracts";
 import { Field, SaveButton, fieldClass, useAccessMutation } from "./forms";
 export function LiveOrganizations({ organizations }: { organizations: Organization[] }) {
@@ -32,14 +33,19 @@ export function OrganizationForm({ readOnly = false }: { readOnly?: boolean }) {
       if (org) router.push(`/orgs/${encodeURIComponent(org.name)}/members`);
     });
   }
-  return <form className="panel grid min-w-0 gap-4 p-5" aria-label={t("create_organization")} onSubmit={readOnly ? undefined : submit}>
-    <h2 className="section-label">{t("create_organization")}</h2>
-    <fieldset disabled={readOnly} className="grid min-w-0 gap-4">
-      <Field label={t("organization_name")}><input required pattern="[a-z0-9][a-z0-9._-]{0,79}" maxLength={80} autoCapitalize="none" className={fieldClass} value={name} onChange={event => setName(event.target.value)} /></Field>
-      <Field label={t("description")}><textarea rows={3} maxLength={4096} className={fieldClass} value={description} onChange={event => setDescription(event.target.value)} /></Field>
+  return <form className="panel min-w-0 overflow-hidden" aria-label={t("create_organization")} onSubmit={readOnly ? undefined : submit}>
+    <header className="border-b border-border bg-[#14201b] px-5 py-4 sm:px-6">
+      <div className="section-label"><Building2 aria-hidden="true" />{t("organization_details")}</div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("create_organization_note")}</p>
+    </header>
+    <fieldset disabled={readOnly} className="grid min-w-0 gap-5 p-5 sm:p-6">
+      <Field label={t("organization_name")}><input required pattern="[a-z0-9][a-z0-9._-]{0,79}" maxLength={80} autoCapitalize="none" className={`${fieldClass} py-3`} value={name} onChange={event => setName(event.target.value)} /><span className="mt-1 block text-[11px] leading-5">{t("organization_name_hint")}</span></Field>
+      <Field label={t("description")}><textarea rows={4} maxLength={4096} className={`${fieldClass} py-3`} value={description} onChange={event => setDescription(event.target.value)} /></Field>
       {mutation.feedback}
-      <SaveButton pending={mutation.pending}>{t("create_organization")}</SaveButton>
     </fieldset>
-    {readOnly && <p className="text-xs text-muted-foreground">{t("full_session_read_only_demo")}</p>}
+    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#14201b] px-5 py-4 sm:px-6">
+      {readOnly ? <p className="text-xs text-muted-foreground">{t("full_session_read_only_demo")}</p> : <span className="text-xs text-muted-foreground">{t("organization_owner_required")}</span>}
+      <SaveButton pending={mutation.pending} disabled={readOnly}>{t("create_organization")}</SaveButton>
+    </footer>
   </form>;
 }

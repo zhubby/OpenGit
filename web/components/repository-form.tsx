@@ -8,6 +8,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { GitBranch, SlidersHorizontal } from "lucide-react";
 import type { Repo } from "@/lib/fixtures";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import { Button } from "./ui/button";
@@ -47,15 +48,32 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
       setVersion((await response.json()).data.repository.version); setError("");
     } catch { setError(t("write_unavailable")); } finally { setPending(false); }
   }
-  const inputStyle = "mt-2 w-full border border-border bg-background p-3 text-sm";
-  return <form onSubmit={submit} className="panel grid max-w-2xl gap-5 p-5">
-    {!repository && <><label>{t("owner")}<input required maxLength={80} value={owner} onChange={event => setOwner(event.target.value)} className={inputStyle} /><span className="mt-1 block text-xs text-muted-foreground">{t("owner_hint")}</span></label><label>{t("repository_name")}<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} className={inputStyle} /></label></>}
-    <div><label htmlFor="repository-description">{t("description")}</label><textarea id="repository-description" rows={3} maxLength={2048} value={description} onChange={event => setDescription(event.target.value)} className={inputStyle} /></div>
-    <label>{t("default_branch")}<input required maxLength={240} disabled={Boolean(repository && Number(repository.role) < 5)} value={branch} onChange={event => setBranch(event.target.value)} className={inputStyle} />{repository && <span className="mt-1 block text-xs text-muted-foreground">{t("branch_exists_hint")}</span>}</label>
-    <label className="flex items-center gap-3"><input type="checkbox" disabled={Boolean(repository && Number(repository.role) < 5)} checked={internal} onChange={event => setInternal(event.target.checked)} />{t("internal_repository")}</label>
-    {!repository && <label className="flex items-center gap-3"><input type="checkbox" checked={readme} onChange={event => setReadme(event.target.checked)} />{t("initialize_readme")}</label>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {saved && <p role="status" className="text-sm text-primary">{t("saved")}</p>}
-    <div className="flex flex-wrap gap-3"><Button type="submit" disabled={pending}>{pending ? t("saving") : t(repository ? "save_settings" : "create_repository")}</Button>{repository && <Button disabled={pending} variant="outline" onClick={refreshVersion}>{t("refresh_version")}</Button>}</div>
+  const inputStyle = "mt-2 w-full border border-border bg-background px-3 py-3 text-sm transition-colors focus:border-primary focus:outline-none";
+  return <form onSubmit={submit} className="panel min-w-0 overflow-hidden">
+    <header className="border-b border-border bg-[#14201b] px-5 py-4 sm:px-6">
+      <div className="section-label"><SlidersHorizontal aria-hidden="true" />{repository ? t("repository_settings") : t("repository_details")}</div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{repository ? t("repository_settings_hint") : t("repository_details_hint")}</p>
+    </header>
+    <div className="grid min-w-0 gap-6 p-5 sm:p-6">
+      {!repository && <section className="grid min-w-0 gap-4" aria-labelledby="repository-identity-heading">
+        <div><h2 id="repository-identity-heading" className="text-sm font-semibold">{t("repository_identity")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_identity_hint")}</p></div>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <label className="min-w-0 text-xs text-muted-foreground">{t("owner")}<input required maxLength={80} value={owner} onChange={event => setOwner(event.target.value)} className={inputStyle} /><span className="mt-1 block text-[11px] leading-5">{t("owner_hint")}</span></label>
+          <label className="min-w-0 text-xs text-muted-foreground">{t("repository_name")}<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} className={inputStyle} /></label>
+        </div>
+      </section>}
+      <section className="grid min-w-0 gap-4" aria-labelledby="repository-config-heading">
+        <div><h2 id="repository-config-heading" className="text-sm font-semibold">{t("repository_configuration")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_configuration_hint")}</p></div>
+        <label className="min-w-0 text-xs text-muted-foreground" htmlFor="repository-description">{t("description")}<textarea id="repository-description" rows={3} maxLength={2048} value={description} onChange={event => setDescription(event.target.value)} className={inputStyle} /></label>
+        <label className="min-w-0 text-xs text-muted-foreground">{t("default_branch")}<span className="relative block"><GitBranch aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-primary" /><input required maxLength={240} disabled={Boolean(repository && Number(repository.role) < 5)} value={branch} onChange={event => setBranch(event.target.value)} className={`${inputStyle} pl-10`} /></span>{repository && <span className="mt-1 block text-[11px] leading-5">{t("branch_exists_hint")}</span>}</label>
+        <div className="grid gap-3 border-t border-border pt-4 text-sm">
+          <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" disabled={Boolean(repository && Number(repository.role) < 5)} checked={internal} onChange={event => setInternal(event.target.checked)} /><span><span className="block text-foreground">{t("internal_repository")}</span></span></label>
+          {!repository && <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" checked={readme} onChange={event => setReadme(event.target.checked)} /><span><span className="block text-foreground">{t("initialize_readme")}</span><span className="mt-1 block text-xs text-muted-foreground">{t("initialize_readme_hint")}</span></span></label>}
+        </div>
+      </section>
+      {error && <p role="alert" className="border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      {saved && <p role="status" className="border border-primary/40 bg-primary/10 p-3 text-sm text-primary">{t("saved")}</p>}
+    </div>
+    <footer className="flex flex-wrap gap-3 border-t border-border bg-[#14201b] px-5 py-4 sm:px-6"><Button type="submit" disabled={pending}>{pending ? t("saving") : t(repository ? "save_settings" : "create_repository")}</Button>{repository && <Button disabled={pending} variant="outline" onClick={refreshVersion}>{t("refresh_version")}</Button>}</footer>
   </form>;
 }
