@@ -133,8 +133,8 @@ export async function readMergeRequests(repo: string): Promise<WorkspaceMergeReq
   }
   const [owner, name] = repo.split("/");
   try {
-    const page = await bffJson<{ items: Array<{ number?: string; title?: string; author?: string; state?: string; head?: string; base?: string; updated?: string; draft?: boolean }> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls?limit=50`);
-    return (page.items ?? []).map(item => ({ repo, number: item.number ?? "", title: item.title ?? "", author: item.author ?? "", state: item.state ?? "open", head: item.head ?? "", base: item.base ?? "", updated: item.updated ?? "", draft: item.draft === true }));
+    const items = await readAll<{ number?: string; title?: string; author?: string; state?: string; head?: string; base?: string; updated?: string; draft?: boolean }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls?state=open`, "items", 50);
+    return items.map(item => ({ repo, number: item.number ?? "", title: item.title ?? "", author: item.author ?? "", state: item.state ?? "open", head: item.head ?? "", base: item.base ?? "", updated: item.updated ?? "", draft: item.draft === true }));
   } catch (error) {
     if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return [];
     throw error;
@@ -174,12 +174,17 @@ export async function readCode(owner: string, name: string, input: { action: str
 export async function readCommitLog(repo: string, revision: string, limit = 200): Promise<RemoteCommit[]> {
   if (webDataMode() === "fixtures") return [];
   const [owner, name] = repo.split("/");
-  const code = await readCode(owner, name, { action: "log", revision, limit });
-  return textCode(code).split("\n").filter(Boolean).flatMap((line) => {
-    const [oid, author, created, ...summary] = line.split("\t");
-    if (!oid || !author || !created || !summary.length || !/^\d+$/.test(created)) return [];
-    return [{ oid, author, created, summary: summary.join("\t") }];
-  });
+  try {
+    const code = await readCode(owner, name, { action: "log", revision, limit });
+    return textCode(code).split("\n").filter(Boolean).flatMap((line) => {
+      const [oid, author, created, ...summary] = line.split("\t");
+      if (!oid || !author || !created || !summary.length || !/^\d+$/.test(created)) return [];
+      return [{ oid, author, created, summary: summary.join("\t") }];
+    });
+  } catch (error) {
+    if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return [];
+    throw error;
+  }
 }
 export async function readRemoteTree(owner: string, name: string, revision: string, path: string[] = []): Promise<RepoTree> {
   const code = await readCode(owner, name, { action: "tree", revision, path: path.join("/") });
