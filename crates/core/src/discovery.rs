@@ -206,6 +206,9 @@ impl Search<'_> {
             if !Path::new(path).starts_with(&self.request.path) {
                 continue;
             }
+            if crate::path_rules::check(c, repo, path, "read").is_err() {
+                continue;
+            }
             let size = odb.read_header(*id)?.0;
             if size > MAX_BLOB {
                 self.result.incomplete = true;
@@ -415,6 +418,11 @@ pub(crate) fn compare_versions(c: &Ctx, request: VersionComparisonQuery) -> R<Ve
     let repo = c.repo(&request.repo, 1)?;
     valid_path(&request.path)?;
     ensure!(
+        !crate::path_rules::has_rules(c, &repo, "read")?,
+        blocked("version comparison is unavailable while path rules are active")
+    );
+    crate::path_rules::guard_scope(c, &repo, &request.path, "read")?;
+    ensure!(
         request.after >= 0 && request.file_after >= 0,
         bad("negative offset")
     );
@@ -454,6 +462,9 @@ pub(crate) fn compare_versions(c: &Ctx, request: VersionComparisonQuery) -> R<Ve
             .unwrap_or_default();
         let path = path.to_string_lossy();
         ensure!(path.len() <= 4096, full());
+        if crate::path_rules::check(c, &repo, &path, "read").is_err() {
+            continue;
+        }
         files.push(VersionFile {
             path: path.into_owned(),
             additions: additions as i64,
@@ -492,6 +503,10 @@ fn target(dir: &Path, release: &Release) -> R<String> {
 pub(crate) fn generate_release_notes(c: &Ctx, key: ReleaseKey) -> R<ReleaseNotes> {
     c.require("code:read")?;
     let repo = c.repo(&key.repo, 1)?;
+    ensure!(
+        !crate::path_rules::has_rules(c, &repo, "read")?,
+        blocked("release notes are unavailable while path rules are active")
+    );
     let current = releases::get_release(c, key)?;
     let dir = git::path(c, &repo);
     let oid = target(&dir, &current)?;
@@ -545,6 +560,10 @@ pub(crate) fn get_release_provenance(c: &Ctx, key: ReleaseKey) -> R<ReleaseProve
     c.require("code:read")?;
     c.require("issues:read")?;
     let repo = c.repo(&key.repo, 1)?;
+    ensure!(
+        !crate::path_rules::has_rules(c, &repo, "read")?,
+        blocked("release provenance is unavailable while path rules are active")
+    );
     let release = releases::get_release(c, key)?;
     ensure!(!release.draft, blocked("unpublished release"));
     let dir = git::path(c, &repo);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含导入授权、历史迁移、管理员统计审计、仓库、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -131,6 +131,10 @@ export type ReadonlyOpenGitClient = {
   listHistoryMappings(token: string, input: Message, requestId?: string): Promise<Message>;
   listReviewPage(token: string, input: Message, requestId?: string): Promise<Message>;
   updateRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  listWebhooks(token: string, input: Message, requestId?: string): Promise<Message>;
+  createWebhook(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateWebhook(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteWebhook(token: string, input: Message, requestId?: string): Promise<Message>;
   createOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   listOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -141,6 +145,8 @@ export type ReadonlyOpenGitClient = {
   getOrgPolicy(token: string, input: Message, requestId?: string): Promise<Message>;
   setCollaborator(token: string, input: Message, requestId?: string): Promise<Message>;
   listCollaborators(token: string, input: Message, requestId?: string): Promise<Message>;
+  setPathRule(token: string, input: Message, requestId?: string): Promise<Message>;
+  listPathRules(token: string, input: Message, requestId?: string): Promise<Message>;
   setRules(token: string, input: Message, requestId?: string): Promise<Message>;
   setRefRule(token: string, input: Message, requestId?: string): Promise<Message>;
   getRefPolicy(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -210,6 +216,10 @@ export function openGitClient(): ReadonlyOpenGitClient {
     listHistoryMappings: (token, input, requestId) => unary(client, "listHistoryMappings", input, token, requestId),
     listReviewPage: (token, input, requestId) => unary(client, "listReviewPage", input, token, requestId),
     updateRepository: (token, input, requestId) => unary(client, "updateRepository", input, token, requestId),
+    listWebhooks: (token, input, requestId) => unary(client, "listWebhooks", input, token, requestId),
+    createWebhook: (token, input, requestId) => unary(client, "createWebhook", input, token, requestId),
+    updateWebhook: (token, input, requestId) => unary(client, "updateWebhook", input, token, requestId),
+    deleteWebhook: (token, input, requestId) => unary(client, "deleteWebhook", input, token, requestId),
     createOrganization: (token, input, requestId) => unary(client, "createOrganization", input, token, requestId),
     listOrganizations: (token, input, requestId) => unary(client, "listOrganizations", input, token, requestId),
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
@@ -220,6 +230,8 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getOrgPolicy: (token, input, requestId) => unary(client, "getOrgPolicy", input, token, requestId),
     setCollaborator: (token, input, requestId) => unary(client, "setCollaborator", input, token, requestId),
     listCollaborators: (token, input, requestId) => unary(client, "listCollaborators", input, token, requestId),
+    setPathRule: (token, input, requestId) => unary(client, "setPathRule", input, token, requestId),
+    listPathRules: (token, input, requestId) => unary(client, "listPathRules", input, token, requestId),
     setRules: (token, input, requestId) => unary(client, "setRules", input, token, requestId),
     setRefRule: (token, input, requestId) => unary(client, "setRefRule", input, token, requestId),
     getRefPolicy: (token, input, requestId) => unary(client, "getRefPolicy", input, token, requestId),

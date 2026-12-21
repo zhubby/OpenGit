@@ -1,5 +1,5 @@
 // [INPUT]: 审计事件、存储代次和个人订阅
-// [OUTPUT]: 通知、事件续读、管理员统计与事件订阅
+// [OUTPUT]: 通知、Webhook 共用事件投影、事件续读、管理员统计与事件订阅
 // [POS]: 所有查询按当前可见性过滤，恢复后拒绝过期游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -33,7 +33,7 @@ pub fn get_preference(c: &Ctx, x: Repo) -> R<Preference> {
             ..Default::default()
         }))
 }
-fn row(r: &Row) -> R<Event> {
+pub(crate) fn row(r: &Row) -> R<Event> {
     Ok(Event {
         id: r.get(0)?,
         repo: r.get(1)?,

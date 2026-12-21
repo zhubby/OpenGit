@@ -1,6 +1,6 @@
 # [INPUT]: 工作区共享版本与依赖
 # [OUTPUT]: opengit-core 库
-# [POS]: 事务、权限、Git 会话与协作服务
+# [POS]: 事务、权限、Webhook 投递、Git 会话与协作服务
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 [package]
@@ -26,6 +26,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 ring.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots"] }
+webpki-roots = "1"
 rustix.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

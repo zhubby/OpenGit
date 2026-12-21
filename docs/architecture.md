@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 产品分期、Git 协议、gRPC 流、SQLite、PostgreSQL 和本地磁盘约束。
-[OUTPUT]: 服务边界、资源归属、写入与恢复规则。
+[OUTPUT]: 服务边界、资源归属、写入、Webhook 投递与恢复规则。
 [POS]: 为实施计划提供跨模块共用的约束。单实例独占数据卷。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -17,6 +17,7 @@
 - HTTP 和 SSH 层只解析认证与 Git 请求。三个入口调用同一个 pack 实现。核心在引用变更前按令牌摘要或 SSH 登记 ID 再鉴权。
 - HTTP 采用 Git Smart HTTP v0。引用公告只查询引用。每个 POST 建立独立的无状态会话。请求和响应均流式传输。
 - SSH 仅接受 git 用户和已登记的 Ed25519 公钥。签名验证成功后解析受限命令。主机密钥和用户密钥的生命周期见[运维说明](operations.md)。
+- [Webhook](webhooks.md) 由仓库管理员通过 Web 和 gRPC 配置。仓库事件和匹配的投递任务同事务写入，提交后唤醒后台任务。在事务外检查目标、解析地址、签名并发送，另用短事务确认结果。单实例锁避免多个服务同时消费队列。接收端按实例代次和事件编号去重。
 
 ### 嵌入式 Git
 

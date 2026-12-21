@@ -6,10 +6,11 @@
  */
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { ChevronRight, Download, FileText, Folder, GitBranch } from "lucide-react";
+import { ChevronRight, Download, FileText, Folder } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CodeViewer } from "@/components/code-viewer";
+import { CodeRefSelector } from "@/components/code-ref-selector";
 import { Button } from "@/components/ui/button";
 import { repos } from "@/lib/fixtures";
 import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode } from "@/lib/opengit/data-source";
@@ -106,11 +107,11 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
       try { node = getTreeRoot(await readRemoteTree(owner, repo, revision, path), revision); }
       catch { if (path.length) file = await readRemoteFile(owner, repo, revision, path); }
       if (!node && !file) notFound();
-      return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label={t("repository_ref")} className="flex flex-wrap items-center gap-2"><GitBranch aria-hidden="true" className="size-4 text-[var(--muted)]" />{refs.map((branch) => <Button asChild size="sm" variant={revision === branch ? "default" : "outline"} key={branch}><Link href={treeHref(owner, repo, path, branch)} aria-current={revision === branch ? "page" : undefined}>{branch}</Link></Button>)}</nav><Button asChild size="sm" variant="outline"><a href={`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`} download><Download aria-hidden="true" /> {t("archive")}</a></Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{file ? <CodeViewer file={file} path={path} revision={revision} /> : <DirectoryListing {...location} node={node!} />}</>;
+      return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label={t("repository_ref")}><CodeRefSelector owner={owner} repo={repo} path={path} revision={revision} refs={refs} /></nav><Button asChild size="sm" variant="outline"><a href={`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`} download><Download aria-hidden="true" /> {t("archive")}</a></Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{file ? <CodeViewer file={file} path={path} revision={revision} /> : <DirectoryListing {...location} node={node!} />}</>;
     } catch { notFound(); }
   }
   const tree = getRepoTree(owner, repo); if (!tree) notFound();
   const root = getTreeRoot(tree, revision); const node = root && findTreeNode(root, path); if (!node) notFound();
   const location = { owner, repo, path, revision };
-  return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label={t("repository_ref")} className="flex flex-wrap items-center gap-2"><GitBranch aria-hidden="true" className="size-4 text-[var(--muted)]" />{Object.keys(tree.roots).map((branch) => <Button asChild size="sm" variant={revision === branch ? "default" : "outline"} key={branch}><Link href={treeHref(owner, repo, path, branch)} aria-current={revision === branch ? "page" : undefined}>{branch}</Link></Button>)}</nav><Button size="sm" variant="outline" disabled title={t("archive_downloads_are_unavailable_in_this_demo")}><Download aria-hidden="true" /> {t("archive")}</Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{node.kind === "directory" ? <DirectoryListing {...location} node={node} /> : <CodeViewer file={node} path={path} revision={revision} />}</>;
+  return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label={t("repository_ref")}><CodeRefSelector owner={owner} repo={repo} path={path} revision={revision} refs={Object.keys(tree.roots)} /></nav><Button size="sm" variant="outline" disabled title={t("archive_downloads_are_unavailable_in_this_demo")}><Download aria-hidden="true" /> {t("archive")}</Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{node.kind === "directory" ? <DirectoryListing {...location} node={node} /> : <CodeViewer file={node} path={path} revision={revision} />}</>;
 }

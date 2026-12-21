@@ -368,6 +368,14 @@ pub(crate) fn perform(c: &Ctx, x: MergeSpec, method: &str) -> R<Item> {
         opengit_git::merge(&dir, &x.base, &x.head, Some((&i.title, method == "squash")))?
     };
     let source = branch(&i.head);
+    crate::path_rules::check_revision(
+        c,
+        &r,
+        &git2::Repository::open_bare(git::path(c, &r))?,
+        &x.base,
+        &commit,
+        "write",
+    )?;
     git::update(
         c,
         &r,

@@ -126,13 +126,29 @@ fn authorize(c: &Ctx, login: Option<String>, repo: &str, operation: Operation) -
         Operation::Upload => "code:write",
         Operation::Download => "code:read",
     })?;
-    c.git_repo(
+    let repository = c.git_repo(
         repo,
         match operation {
             Operation::Upload => 3,
             Operation::Download => 1,
         },
-    )
+    )?;
+    // LFS object requests carry only an object ID, so there is no reliable
+    // path to authorize against a repository path rule. Refuse the operation
+    // while rules apply to this subject instead of allowing an object-ID
+    // lookup to bypass a path deny.
+    ensure!(
+        !crate::path_rules::has_rules(
+            c,
+            &repository,
+            match operation {
+                Operation::Upload => "write",
+                Operation::Download => "read",
+            },
+        )?,
+        denied()
+    );
+    Ok(repository)
 }
 
 /// 查询当前仓库的对象，避免通过摘要探测其他仓库。

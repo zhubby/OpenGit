@@ -53,7 +53,6 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   await expect(page.getByRole("button", { name: "Close issue" })).toBeDisabled();
 });
 
-
 test("code search filters visible source and links to the matching line", async ({ page }) => {
   await page.goto("/search?q=stream");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search code");
@@ -146,7 +145,7 @@ test("watch preference is local to a repository and resets on reload", async ({ 
   const watching = page.getByRole("button", { name: "Watching", exact: true });
   await watch.click();
   await expect(watching).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("link", { name: "Browse code" }).click();
+  await page.getByRole("link", { name: "Code", exact: true }).click();
   await expect(page.getByRole("region", { name: "Directory contents" })).toBeVisible();
   await expect(watching).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: /All repositories/ }).click();
@@ -160,14 +159,39 @@ test("watch preference is local to a repository and resets on reload", async ({ 
 
 test("code navigation preserves path and changes content with revision", async ({ page }) => {
   await page.goto(repo);
-  await page.getByRole("link", { name: "Browse code" }).click();
+  await expect(page.getByRole("link", { name: "Browse code" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "README.md", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Code", exact: true }).click();
   for (const entry of ["crates", "core", "src", "activity.rs"]) {
     await page.getByRole("region", { name: "Directory contents" }).getByRole("link").filter({ hasText: entry }).click();
   }
   const source = page.getByRole("region", { name: "Source preview" });
   await expect(source).toContainText("9f3a1c2");
   await expect(source).toContainText("last_id: u64");
-  await page.getByRole("link", { name: "fix/stream-retry" }).click();
+  const branchSelector = page.getByRole("navigation", { name: "Repository ref" });
+  const branchTrigger = branchSelector.getByRole("button", { name: "Select branch" });
+  await expect(branchTrigger).toBeVisible();
+  await expect(branchTrigger).toHaveAttribute("aria-expanded", "false");
+  await expect(branchSelector.getByRole("menu", { name: "Branches" })).toHaveCount(0);
+  await branchTrigger.click();
+  await expect(branchTrigger).toHaveAttribute("aria-expanded", "true");
+  await expect(branchSelector.getByRole("menu", { name: "Branches" })).toBeVisible();
+  await expect(branchSelector.getByRole("menuitem", { name: "main", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+  await expect(branchTrigger).toHaveAttribute("aria-expanded", "false");
+  await expect(branchTrigger).toBeFocused();
+  await branchTrigger.click();
+  await page.getByRole("region", { name: "Source of crates/core/src/activity.rs" }).click({ position: { x: 2, y: 2 } });
+  await expect(branchTrigger).toHaveAttribute("aria-expanded", "false");
+  await branchTrigger.press("ArrowDown");
+  await expect(branchSelector.getByRole("menuitem", { name: "main", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(branchSelector.getByRole("menuitem", { name: "fix/stream-retry", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(branchTrigger).toBeFocused();
+  await branchTrigger.click();
+  await branchSelector.getByRole("menuitem", { name: "fix/stream-retry" }).click();
+  await expect(branchTrigger).toHaveAttribute("aria-expanded", "false");
   await expect(page).toHaveURL(repo + "/tree/crates/core/src/activity.rs?ref=fix%2Fstream-retry");
   await expect(source).toContainText("e82a45f");
   await expect(source).toContainText("cursor.confirmed_id");

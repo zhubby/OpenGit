@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和含本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含 Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
 // [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -27,7 +27,13 @@ const TABLES: &[(&str, &str)] = &[
     ("repos", "rowid,id,owner,name,body"),
     ("paths", "path,id"),
     ("grants", "repo,login,team,role"),
+    ("path_rules", "repo,pattern,subject,action,effect,priority"),
     ("events", "id,repo,actor,action,detail,number,created"),
+    ("webhooks", "id,repo,url,sealed,actions,active,version"),
+    (
+        "webhook_deliveries",
+        "hook,event,attempts,http_status,updated,retry_at,error",
+    ),
     ("requests", "actor,method,key,digest,repo,result"),
     ("items", "rowid,repo,number,body"),
     ("search", "repo,number,content"),
@@ -150,32 +156,31 @@ fn transfer_table(
     let mut values = Vec::new();
     for (n, key) in columns.split(',').enumerate() {
         let value = format!("?1::jsonb->>{n}");
-        let (field, expr) =
-            match key {
-                "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
-                "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen"
-                | "closed" => (key.into(), format!("({value})::boolean")),
-                "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
-                | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
-                | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer"
-                | "reply_to" | "source_version" | "original_number" | "failures" | "retry_at"
-                | "rounds" => (key.into(), format!("({value})::bigint")),
-                "id" if matches!(
-                    table,
-                    "events"
-                        | "comments"
-                        | "project_columns"
-                        | "project_items"
-                        | "project_iterations"
-                        | "forum_topics"
-                        | "forum_replies"
-                ) =>
-                {
-                    (key.into(), format!("({value})::bigint"))
-                }
-                "role" if table != "members" => (key.into(), format!("({value})::bigint")),
-                _ => (key.into(), value),
-            };
+        let (field, expr) = match key {
+            "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
+            "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen" | "closed"
+            | "active" => (key.into(), format!("({value})::boolean")),
+            "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
+            | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
+            | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer" | "reply_to"
+            | "source_version" | "original_number" | "failures" | "retry_at" | "rounds"
+            | "attempts" | "http_status" => (key.into(), format!("({value})::bigint")),
+            "id" if matches!(
+                table,
+                "events"
+                    | "comments"
+                    | "project_columns"
+                    | "project_items"
+                    | "project_iterations"
+                    | "forum_topics"
+                    | "forum_replies"
+            ) =>
+            {
+                (key.into(), format!("({value})::bigint"))
+            }
+            "role" if table != "members" => (key.into(), format!("({value})::bigint")),
+            _ => (key.into(), value),
+        };
         fields.push(field);
         values.push(expr);
     }

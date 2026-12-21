@@ -141,7 +141,14 @@ test.describe("real OpenGit BFF integration", () => {
     await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^src directory$/ }).click();
     await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^example\.txt oid / }).click();
     await expect(page.getByRole("region", { name: "Source of src/example.txt" })).toContainText("main branch content");
-    await page.getByRole("navigation", { name: "Repository ref" }).getByRole("link", { name: alternateRef, exact: true }).click();
+    const refNavigation = page.getByRole("navigation", { name: "Repository ref" });
+    const refTrigger = refNavigation.getByRole("button", { name: /Select branch|选择分支/ });
+    await expect(refTrigger).toHaveAttribute("aria-expanded", "false");
+    await refTrigger.click();
+    await expect(refNavigation.getByRole("menu", { name: /Branches|分支/ })).toBeVisible();
+    await expect(refNavigation.getByRole("menuitem", { name: mainRef, exact: true })).toHaveAttribute("aria-current", "page");
+    await refNavigation.getByRole("menuitem", { name: alternateRef, exact: true }).click();
+    await expect(refTrigger).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("region", { name: "Source of src/example.txt" })).toContainText("feature branch content");
     await page.getByRole("navigation", { name: "Code path" }).getByRole("link", { name: "ROOT", exact: true }).click();
     await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^docs directory$/ }).click();

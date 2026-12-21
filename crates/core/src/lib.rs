@@ -1,5 +1,5 @@
 // [INPUT]: PostgreSQL 或 SQLite、裸仓库与含本人偏好和项目、知识协作与导入的 Protobuf
-// [OUTPUT]: 应用、本人语言偏好、账号密码、评论分页、合并队列、在线备份与监控、整库与单仓维护入口、OPENGIT_* 配置和受限导入 Git 会话
+// [OUTPUT]: 应用、服务端 Webhook、本人语言偏好、账号密码、评论分页、合并队列、在线备份与监控、整库与单仓维护入口、OPENGIT_* 配置和受限导入 Git 会话
 // [POS]: 各协议共享同一实例和写入锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -27,6 +27,7 @@ mod monitor;
 mod org;
 mod owners;
 mod passwords;
+mod path_rules;
 mod policy;
 mod projects;
 mod queue;
@@ -46,6 +47,9 @@ mod teams;
 mod transport;
 mod upkeep;
 mod user_preferences;
+mod webhook_delivery;
+mod webhook_target;
+mod webhooks;
 mod wiki;
 
 pub use maintenance::offline;

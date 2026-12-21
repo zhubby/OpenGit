@@ -35,7 +35,11 @@ pub fn put_milestone(c: &Ctx, mut x: Milestone) -> R<Milestone> {
 pub fn list_metadata(c: &Ctx, x: Repo) -> R<Metadata> {
     let r = c.repo(&x.repo, 1)?;
     let sql = "SELECT body FROM metadata WHERE repo=? AND kind=? ORDER BY name";
-    let templates = opengit_git::templates(&git::path(c, &r)).unwrap_or_default();
+    let templates = if crate::path_rules::has_rules(c, &r, "read")? {
+        Vec::new()
+    } else {
+        opengit_git::templates(&git::path(c, &r)).unwrap_or_default()
+    };
     Ok(Metadata {
         labels: jsons(c.db, sql, [&r.id, &"label"])?,
         milestones: jsons(c.db, sql, [&r.id, &"milestone"])?,

@@ -1,5 +1,5 @@
 // [INPUT]: 用户、组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 仓库授权、维护互斥、规则、转移、清除与历史评审编号保留
+// [OUTPUT]: 仓库授权、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -244,6 +244,7 @@ pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
             blocked("cannot transfer fork")
         );
         crate::keys::revoke_deploy_keys(c, &r.id)?;
+        c.db.execute("DELETE FROM webhooks WHERE repo=?", [&r.id])?;
         r.owner = target;
         r.transfer_to.clear();
         reserve(c, &r)?;
@@ -335,6 +336,7 @@ pub fn delete_repository(c: &Ctx, x: Repo) -> R<Empty> {
     c.writable(&r.id)?;
     r.deleted = now();
     crate::keys::revoke_deploy_keys(c, &r.id)?;
+    c.db.execute("DELETE FROM webhooks WHERE repo=?", [&r.id])?;
     save(c, r, "repository.deleted")?;
     Ok(Empty {})
 }

@@ -94,10 +94,21 @@ pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
                 let oid = if q.action == "file" {
                     field(q.path)?
                 } else {
-                    ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]
-                        .into_iter()
-                        .find_map(|p| field(p).ok())
-                        .ok_or_else(|| anyhow::anyhow!("no policy"))?
+                    if q.path.is_empty() {
+                        ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]
+                            .into_iter()
+                            .find_map(|p| field(p).ok())
+                            .ok_or_else(|| anyhow::anyhow!("no policy"))?
+                    } else {
+                        ensure!(
+                            matches!(
+                                q.path,
+                                "SECURITY.md" | ".github/SECURITY.md" | "docs/SECURITY.md"
+                            ),
+                            "invalid security path"
+                        );
+                        field(q.path)?
+                    }
                 };
                 out.write_all(repo.find_blob(oid)?.content())?;
             }

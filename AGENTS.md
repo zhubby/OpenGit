@@ -11,11 +11,11 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 
 ## 项目地图
 
-- [src/](src/AGENTS.md) 装配服务、og 与Git 适配器入口。
+- [src/](src/AGENTS.md) 装配服务、Webhook 后台投递、og 与 Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
 - [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
 - [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。请求级中英双语、跨设备本人语言设置、异步 Fusion Pixel 字体、账号密码、真实 Admin 门禁与统计审计已落地，此前七套 57 项真实 TLS 及集群双语、Admin 与基础 P0 验收通过，P0.5 另验证真实慢读队列溢出、重新快照和恢复。此前新增建仓、Issue 全流程、MR/Review、组织权限与 Release 创建编辑发布、附件上传下载，十二套 94 项真实 TLS、集群 13 组协作、6 组 Admin 与原 9 项 P0 已通过，部署与长时压力边界见对应版本记录。
-- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。
+- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 15 增加仓库 Webhook 和投递记录。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
@@ -23,7 +23,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [docs/](docs/AGENTS.md) 保存架构决策、运维与验收记录。
 - [README.md](README.md) 提供首次安装和接入步骤。账号密码登录、注册、初始管理员与换密见[认证说明](docs/auth.md)。
 - [评审历史](docs/reviews.md)说明跨仓版本、批准决定和行内回复。
-- [镜像和导出](docs/mirrors.md)、[Webhook](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
+- [镜像和导出](docs/mirrors.md)、[Webhook 仓库设置、自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。使用[导入指南](docs/imports.md)核对个人 Token、独立导入进程、Git/LFS 核验和协作历史续传。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代与保存查询。
 - [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。

@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图
-// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、按仓提交隔离包、单仓恢复和引用更新中断核对
+// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、按仓提交隔离包、提交后唤醒 Webhook、单仓恢复和引用更新中断核对
 // [POS]: 协议推送与业务写入均在发布引用前取得审计顺序锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -153,6 +153,7 @@ fn commit(
         if merge == 0 {
             policy(c, r, v, objects)?;
         }
+        crate::path_rules::check_revision(c, r, objects, &v.old, &v.new, "write")?;
     }
     if staged.is_some() {
         // 隔离目录在仓库内，usage 已计入收到的 pack 与索引。
@@ -235,6 +236,27 @@ pub fn publish(
     if let Some(grant) = &permit {
         grant.publish(&c, &r, updates, options)?;
     }
+    if !updates.is_empty() {
+        let local = if isolated.is_none() {
+            Some(Bare::open_bare(path(&c, &r))?)
+        } else {
+            None
+        };
+        let bare = isolated
+            .as_ref()
+            .or(local.as_ref())
+            .expect("bare repository");
+        for update in updates {
+            crate::path_rules::check_revision(
+                &c,
+                &r,
+                &bare,
+                &update.old.to_string(),
+                &update.new.to_string(),
+                "write",
+            )?;
+        }
+    }
     let changes = updates
         .iter()
         .map(|u| Change {
@@ -253,6 +275,7 @@ pub fn publish(
     }
     drop(c);
     tx.commit()?;
+    app.webhook_wake.notify_one();
     if let Some(grant) = permit {
         grant.consume();
     }

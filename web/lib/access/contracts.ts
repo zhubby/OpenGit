@@ -8,6 +8,7 @@ export type Organization = { name: string; description: string };
 export type Member = { org: string; login: string; team: string; role: string };
 export type Parent = { org: string; parent: string; child: string };
 export type Grant = { login: string; team: string; role: string };
+export type PathRule = { repo: string; pattern: string; subject: string; action: string; effect: string; priority: string };
 export type Rule = { pattern: string; requireMr: boolean; approvals: string; checks: string[]; resolveThreads: boolean; denyForce: boolean; denyDelete: boolean; pushAllow: string[]; mergeAllow: string[]; upToDate: boolean; signed: boolean; codeowners: boolean; mergeChecks: string[] };
 export type OrgDetail = { organization: Organization; members: Member[]; role: string; parents: Parent[]; canManage: boolean };
 export type DefaultRules = { requireMr: boolean; approvals: string; checks: string[]; resolveThreads: boolean; protectTags: boolean };

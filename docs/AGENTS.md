@@ -28,7 +28,7 @@
 - [imports.md](imports.md) 说明个人第三方凭证、迁入步骤、故障恢复和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
-- [webhooks.md](webhooks.md) 说明事件过滤、签名与单条重投。
+- [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、出站策略、恢复及独立客户端重投。
 
 - [reviews.md](reviews.md) 说明版本快照、审批、行内回复分页、超大版本续读和 Web 有界评论页。
 

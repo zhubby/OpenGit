@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium。
-[OUTPUT]: 账号密码、代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 账号密码、仓库 Webhook、代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -39,6 +39,8 @@ remote 模式下 Admin 和 Audit log 入口仅向实例管理员显示。页面�
 
 ## 真实协作工作流
 
+在 remote 模式，仓库管理员从 **仓库设置 → Webhooks** 管理订阅，默认选择 `push`。可编辑事件和地址、轮换密钥、启停、确认删除及刷新投递结果。页面通过同源 `/api/repos/{owner}/{name}/webhooks` 调用四个固定 RPC。写操作要求 CSRF，编辑和删除还需当前版本。服务端负责签名与发送，网络配置和验签见 [Webhook 指南](../docs/webhooks.md)。
+
 remote 模式已接入个人或有权限组织建仓、基础设置、Issue 全流程、MR/Review、组织团队及仓库访问策略，以及 Release 列表、详情和附件下载。仓库和 Issue 列表持续追页，未知星标和评论数量显示“—”。工作区跨仓请求限制并发，保留全部可见数据。
 
 MR 支持同仓及私有 Fork、快照 diff、版本历史、精确提交评审、行内回复与解决、可信检查和合并预览。合并需确认当前源与目标提交，保护规则由后端复核。Release Web 支持创建、编辑、发布草稿和流式附件上传，服务端执行权限、大小、文件名、长度和 SHA-256 校验。
@@ -68,7 +70,7 @@ npm run dev -- --hostname 127.0.0.1 --port 3010
 | [代码搜索](http://127.0.0.1:3010/search?q=stream) | 搜索可见仓库源码，按仓库、分支或路径筛选，查看高亮片段并打开对应源码行 |
 | [仓库列表](http://127.0.0.1:3010/repos) | 按名称、语言或描述过滤，切换排序和收藏，查看空结果并重置 |
 | [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 收藏、关注、复制仓库链接，点击 Activity 区的 Replay 逐条回放四个示例事件，Stop 恢复完整列表 |
-| [代码树](http://127.0.0.1:3010/repos/alice/demo/tree) | 逐级进入 `crates/core/src/activity.rs`，切换到 `fix/stream-retry`，对照文件内容和 OID，使用路径导航返回 |
+| [代码树](http://127.0.0.1:3010/repos/alice/demo/tree) | 逐级进入 `crates/core/src/activity.rs`，打开分支下拉并切换到 `fix/stream-retry`，对照文件内容和 OID，使用路径导航返回 |
 | [Issue 列表](http://127.0.0.1:3010/repos/alice/demo/issues) 和 [详情](http://127.0.0.1:3010/repos/alice/demo/issues/42) | 筛选打开和关闭状态，查看说明与对应时间线。MR #43 不出现在 Issue 中 |
 | [通知](http://127.0.0.1:3010/notifications) | 筛选未读，单条标记或跳到来源，核对工作区与顶栏计数 |
 
@@ -101,9 +103,9 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ## 真实 OpenGit BFF 集成验收
 
-在远端模式从 `/repos/import` 导入 GitHub 或 GitLab，`/account/credentials` 管理本人只读 Token。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
+在远端模式从 `/repos/new` 的导入入口进入 `/repos/import`，导入 GitHub 或 GitLab，`/account/credentials` 管理本人只读 Token。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十二套，至少 94 项，覆盖账号、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十二套，至少 97 项，覆盖账号、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
@@ -114,11 +116,11 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 | `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
 | `tests/preferences-live.spec.ts` | 6 | 本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
-| `tests/repositories-live.spec.ts` | 6 | 个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
+| `tests/repositories-live.spec.ts` | 8 | Webhook 管理、权限、真实推送至临时 HTTPS 验签接收端、个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
 | `tests/issues-live.spec.ts` | 8 | 新建编辑、状态与受限元数据、多人指派、冲突保稿、未知结果幂等重试和 201 条讨论分页及 SSE |
 | `tests/mr-live.spec.ts` | 12 | 同仓与私有 Fork、版本 diff、评审与保护、可信检查、讨论分页及超 4 MiB 历史、浏览器确认合并 |
 | `tests/access-live.spec.ts` | 7 | 组织、成员团队、继承循环、默认角色、triage/maintain、引用规则与已有会话撤权 |
-| `tests/releases-live.spec.ts` | 4 | 真实列表详情、草稿可见性、中文小屏及附件字节与摘要 |
+| `tests/releases-live.spec.ts` | 5 | 创建发布、真实列表详情、草稿可见性、中文小屏及附件字节与摘要 |
 
 read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修改他人 Issue 或 labels 等受限元数据返回 403。write 可以修改他人 Issue，仍不具备实例管理员身份。测试临时授予 outsider 仓库 admin，验证其权限只影响该仓库，结束后撤销。新增矩阵覆盖 triage、maintain、组织默认角色与团队继承。Issue 提供真实新建、编辑、状态、标签、里程碑和多人指派界面。
 

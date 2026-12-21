@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 建仓、基础设置、空仓、越权与浏览器操作的非跳过验收。
+ * [OUTPUT]: 建仓、基础设置、空仓、Webhook 管理与签名投递、越权与浏览器操作的非跳过验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -95,6 +95,7 @@ test("creates a repository through the compact Chinese browser form", async ({ b
     const response = await context.request.post("/api/auth/session", { headers: await csrf(context.request), data: { token: readFileSync(tokenFile!, "utf8").trim() } });
     expect(response.status()).toBe(200);
     const page = await context.newPage(); await page.goto("/repos/new");
+    await expect(page.getByRole("link", { name: "导入仓库", exact: true })).toHaveAttribute("href", "/repos/import");
     const name = unique(); await page.getByLabel("仓库名称", { exact: true }).fill(name);
     await page.getByLabel("描述", { exact: true }).fill("真实中文建仓");
     await page.getByRole("button", { name: "创建仓库", exact: true }).click();
@@ -131,13 +132,118 @@ test("renders repository and Issue records after the first 200 without invented 
 test("pushes and clones a repository created through the real Web API", async ({ browser }) => {
   const context = await actor(browser, tokenFile!); const temporary = await mkdtemp(path.join(tmpdir(), "opengit-web-git-"));
   try {
-    const name = unique(); expect((await context.request.post("/api/repos", { headers: await csrf(context.request), data: fields(name) })).status()).toBe(201);
+    const name = unique();
+    const created = await context.request.post("/api/repos", { headers: await csrf(context.request), data: fields(name) });
+    expect(created.status()).toBe(201);
+    const origin = process.env.OPENGIT_TEST_WEBHOOK_ORIGIN;
+    const page = await context.newPage();
+    const panel = page.getByRole("region", { name: "Webhooks" });
+    if (origin) {
+      const id = (await created.json()).data.repository.id;
+      await page.goto(`/repos/alice/${name}`);
+      await page.getByRole("link", { name: "Repository settings", exact: true }).click();
+      await panel.getByRole("button", { name: "Add webhook" }).click();
+      await expect(panel.getByLabel("push", { exact: true })).toBeChecked();
+      await panel.getByLabel("Payload URL", { exact: true }).fill(`${origin}/hooks/${id}`);
+      await panel.getByLabel("Signing secret", { exact: true }).fill(process.env.OPENGIT_TEST_WEBHOOK_SECRET!);
+      await panel.getByRole("button", { name: "Create webhook" }).click();
+      await expect(panel.getByText("Webhook created.")).toBeVisible();
+      await expect(panel.getByText("No deliveries recorded.")).toBeVisible();
+    }
     const env = { ...process.env, PATH: `${path.resolve("../target/release")}${path.delimiter}${process.env.PATH}`, OPENGIT_HOST: process.env.OPENGIT_GRPC_TARGET!, OPENGIT_TOKEN: readFileSync(tokenFile!, "utf8").trim(), OPENGIT_CA: process.env.OPENGIT_GRPC_CA_FILE!, OPENGIT_CONFIG_DIR: path.join(temporary, "cli"), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
     const git = (args: string[], cwd = temporary) => promisify(execFile)("git", args, { cwd, env, timeout: 20000 });
     const remote = `opengit://${env.OPENGIT_HOST}/alice/${name}`; await git(["clone", remote, "source"]);
     const source = path.join(temporary, "source"); await writeFile(path.join(source, "from-git.txt"), "Web-created repository accepts native Git push\n");
     await git(["add", "from-git.txt"], source); await git(["-c", "user.name=Web acceptance", "-c", "user.email=acceptance@example.test", "commit", "-m", "Verify native Git after Web create"], source); await git(["push", "origin", "HEAD:main"], source);
+    if (origin) {
+      const api = `/api/repos/alice/${name}/webhooks`;
+      await expect.poll(async () => (await (await context.request.get(api)).json()).data.webhooks[0].deliveries[0]?.status, { timeout: 15000 }).toBe("success");
+      await panel.getByRole("button", { name: "Refresh deliveries" }).click();
+      await expect(panel.getByText("HTTP 204")).toBeVisible();
+      await expect(panel.getByText("Success", { exact: true })).toBeVisible();
+      await expect(panel.getByText(/^push #\d+$/)).toBeVisible();
+      if (process.env.OPENGIT_TEST_WEBHOOK_REPORT) await panel.screenshot({ path: path.join(process.env.OPENGIT_TEST_WEBHOOK_REPORT, "webhook-delivery.png") });
+    }
     await git(["clone", remote, "verification"]); expect(await readFile(path.join(temporary, "verification", "from-git.txt"), "utf8")).toBe("Web-created repository accepts native Git push\n");
     const code = await context.request.get(`/api/repos/alice/${name}/code?action=file&revision=main&path=from-git.txt`); expect(code.status()).toBe(200); expect(Buffer.from((await code.json()).data.dataBase64, "base64").toString()).toBe("Web-created repository accepts native Git push\n");
   } finally { await context.close(); await rm(temporary, { recursive: true, force: true }); }
+});
+
+test("manages webhook filters, activation and deletion in a compact Chinese view", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, locale: "zh-CN", viewport: { width: 320, height: 700 }, ignoreHTTPSErrors: true });
+  try {
+    const request = context.request;
+    const login = await request.post("/api/auth/session", { headers: await csrf(request), data: { token: readFileSync(tokenFile!, "utf8").trim() } });
+    expect(login.status()).toBe(200);
+    const name = unique();
+    expect((await request.post("/api/repos", { headers: await csrf(request), data: fields(name) })).status()).toBe(201);
+    const api = `/api/repos/alice/${name}/webhooks`;
+    const page = await context.newPage();
+    await page.goto(`/repos/alice/${name}/settings`);
+    const panel = page.getByRole("region", { name: "Webhooks" });
+    const click = (name: string) => panel.getByRole("button", { name, exact: true }).click();
+    await click("添加 Webhook");
+    const secret = crypto.randomUUID();
+    const url = `https://ci.example.org/events/${name}`;
+    await panel.getByLabel("接收地址", { exact: true }).fill(url);
+    await panel.getByLabel("push", { exact: true }).uncheck();
+    await panel.getByLabel("签名密钥", { exact: true }).fill(secret);
+    await click("创建 Webhook");
+    await expect(panel.getByRole("alert")).toContainText("请至少选择一个事件");
+    await panel.getByLabel("issue.created", { exact: true }).check();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+    await panel.getByLabel("自定义事件", { exact: false }).fill("wiki.created");
+    await panel.getByLabel("启用", { exact: true }).uncheck();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.OPENGIT_TEST_WEBHOOK_REPORT) await panel.screenshot({ path: path.join(process.env.OPENGIT_TEST_WEBHOOK_REPORT, "webhook-editor-zh.png"), mask: [panel.getByLabel("签名密钥", { exact: true })] });
+    const creation = page.waitForResponse(response => response.url().endsWith(api) && response.request().method() === "POST");
+    await click("创建 Webhook");
+    const response = await creation;
+    expect(response.status()).toBe(201);
+    expect((await response.text()).includes(secret)).toBe(false);
+    await expect(panel.getByText("已停用", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(panel.getByText("wiki.created", { exact: true })).toBeVisible();
+    await click("编辑");
+    await expect(panel.getByLabel("签名密钥", { exact: true })).toHaveValue("");
+    await panel.getByLabel("全部事件", { exact: true }).check();
+    await expect(panel.getByLabel("push", { exact: true })).toBeDisabled();
+    await click("保存 Webhook");
+    await expect(panel.getByText("全部事件", { exact: true })).toBeVisible();
+    await click("启用");
+    await expect(panel.getByText("已启用", { exact: true })).toBeVisible();
+    await click("停用");
+    await expect(panel.getByText("已停用", { exact: true })).toBeVisible();
+    const read = await request.get(api);
+    expect((await read.text()).includes(secret)).toBe(false);
+    expect((await read.json()).data.webhooks[0]).toMatchObject({ url, events: [], active: false, version: "4", deliveries: [] });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await click("删除");
+    await click("确认删除");
+    await expect(panel.getByText("尚未配置 Webhook。")).toBeVisible();
+    expect((await (await request.get(api)).json()).data.webhooks).toEqual([]);
+  } finally { await context.close(); }
+});
+
+test("protects webhook reads and writes from outsiders, stale versions and missing CSRF", async ({ browser }) => {
+  const owner = await actor(browser, tokenFile!);
+  const outsider = await actor(browser, outsiderFile!);
+  try {
+    const name = unique();
+    const headers = await csrf(owner.request);
+    expect((await owner.request.post("/api/repos", { headers, data: fields(name) })).status()).toBe(201);
+    const api = `/api/repos/alice/${name}/webhooks`;
+    const data = { url: "https://ci.example.org/events", events: ["push"], active: false, secret: crypto.randomUUID() };
+    expect((await owner.request.post(api, { data })).status()).toBe(403);
+    expect((await owner.request.post(api, { headers, data: { ...data, url: "https://127.0.0.1/private" } })).status()).toBe(400);
+    expect((await owner.request.post(api, { headers, data: { ...data, repo: "alice/other" } })).status()).toBe(400);
+    const response = await owner.request.post(api, { headers, data });
+    expect(response.status()).toBe(201);
+    const { id, version } = (await response.json()).data.webhook;
+    expect((await outsider.request.get(api)).status()).toBe(404);
+    expect((await outsider.request.delete(api, { headers: await csrf(outsider.request), data: { id, version } })).status()).toBe(404);
+    expect((await owner.request.delete(api, { data: { id, version } })).status()).toBe(403);
+    expect((await owner.request.patch(api, { headers, data: { ...data, id, version: "42" } })).status()).toBe(409);
+    expect((await owner.request.delete(api, { headers, data: { id, version } })).status()).toBe(200);
+  } finally { await owner.close(); await outsider.close(); }
 });

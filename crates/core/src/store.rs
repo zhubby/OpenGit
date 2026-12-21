@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、快照清理、导入授权和退避状态
+// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、Webhook 同事务入队、快照清理、导入授权和退避状态
 // [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -157,6 +157,7 @@ pub struct App {
     pub streams: Arc<Semaphore>,
     pub(crate) rotation_key: Arc<ring::hmac::Key>,
     pub(crate) imports: Arc<crate::import_grants::Registry>,
+    pub(crate) webhook_wake: Arc<tokio::sync::Notify>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
@@ -179,6 +180,7 @@ pub struct Ctx<'a> {
     pub resource: std::cell::RefCell<String>,
     pub(crate) leases: std::cell::RefCell<Vec<crate::upkeep::Lease>>,
     pub journal: std::cell::RefCell<String>,
+    pub(crate) webhook_queued: std::cell::Cell<bool>,
     pub app: Option<&'a App>,
 }
 pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> {
@@ -194,6 +196,7 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         service: false,
         resource: Default::default(),
         journal: Default::default(),
+        webhook_queued: Default::default(),
         leases: Default::default(),
         app: None,
     };
@@ -268,6 +271,9 @@ impl Ctx<'_> {
             "INSERT INTO events(repo,actor,action,detail,number,created) VALUES(?,?,?,?,?,?) RETURNING id",
             params![repo,self.user,action,detail,number,now()],|r|r.get(0))?;
         self.db.execute("INSERT INTO inbox(login,event) SELECT login,? FROM prefs WHERE repo=? AND watch AND NOT mute AND login<>? ON CONFLICT DO NOTHING",params![eid,repo,self.user])?;
+        if !repo.is_empty() && crate::webhooks::enqueue(self.db, repo, action, eid)? > 0 {
+            self.webhook_queued.set(true);
+        }
         Ok(eid)
     }
     pub fn notify(&self, repo: &str, eid: i64, login: &str) -> R<()> {
@@ -335,6 +341,7 @@ impl App {
             sqlite,
             root: Arc::new(root),
             monitor: Arc::default(),
+            webhook_wake: Arc::default(),
             upkeep,
             limits: Arc::new(crate::security::Limits::new()?),
             search_index: Arc::default(),
@@ -449,8 +456,13 @@ impl App {
                 )?;
             }
             let repo = c.journal.borrow().clone();
+            // 引用更新通过日志中的原操作者写事件，也要在提交后唤醒投递循环。
+            let wake = c.webhook_queued.get() || !repo.is_empty();
             drop(c);
             tx.commit()?;
+            if wake {
+                app.webhook_wake.notify_one();
+            }
             if !repo.is_empty() {
                 let _ = fs::remove_file(app.root.join("pending").join(repo));
             }

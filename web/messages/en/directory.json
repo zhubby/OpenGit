@@ -201,5 +201,18 @@
   "effective_access": "Your effective access",
   "no_direct_grants": "No direct collaborator grants.",
   "add_rule": "Add rule",
-  "repository_admin_required": "Repository administrators can change collaborators and reference rules."
+  "repository_admin_required": "Repository administrators can change collaborators and reference rules.",
+  "path_rules": "Path rules",
+  "path_rule": "Path rule",
+  "path_pattern": "Path pattern",
+  "path_subject": "Subject",
+  "path_action": "Action",
+  "path_effect": "Effect",
+  "path_priority": "Priority",
+  "path_read": "Read",
+  "path_write": "Write",
+  "path_allow": "Allow",
+  "path_deny": "Deny",
+  "load_rules": "Load rules",
+  "refresh": "Refresh"
 }

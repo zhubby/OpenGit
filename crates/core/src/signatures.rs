@@ -5,7 +5,7 @@
 
 use crate::{
     git, merge,
-    store::{CodeQuery, Ctx, OptionalExtension, R, Repository, SignatureInfo, now, params},
+    store::{CodeQuery, Ctx, OptionalExtension, R, Repository, SignatureInfo, ensure, now, params},
 };
 use git2::{ObjectType, Oid, Repository as Bare};
 use ssh_key::{HashAlg, PublicKey, SshSig};
@@ -86,6 +86,10 @@ pub(crate) fn tag(
 
 pub(crate) fn verify_signature(c: &Ctx, x: CodeQuery) -> R<SignatureInfo> {
     let r = c.repo(&x.repo, 1)?;
+    ensure!(
+        !crate::path_rules::has_rules(c, &r, "read")?,
+        crate::store::blocked("signature verification is unavailable while path rules are active")
+    );
     let dir = git::path(c, &r);
     let bare = Bare::open_bare(&dir)?;
     if let Some(name) = x.revision.strip_prefix("refs/tags/") {

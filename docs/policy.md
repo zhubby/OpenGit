@@ -9,6 +9,12 @@
 
 [管理接口](../proto/opengit.proto)在 PostgreSQL 和 SQLite 上使用同一套规则。仓库管理员调用 `SetRefRule`，同一仓库内按完整 `pattern` 新建或替换。传入 `remove=true` 删除这一条。仓库读者用 `ListRefRules` 查看所有规则。
 
+## 路径级代码权限
+
+仓库管理员可通过 `SetPathRule` 配置 `read` 或 `write` 动作的 `allow`、`deny` 规则。`subject` 可填账号、`team/团队名` 或 `*`。规则模式使用 `*` 通配符，命中目录时也覆盖其子路径。显式 `deny` 始终优先于 `allow`。当前用户存在任意 `allow` 规则时，未命中 allow 的路径默认拒绝，只有 deny 规则时则按黑名单处理。相同路径、主体和动作的 allow 与 deny 可以同时存在，删除时须指定对应 effect。
+
+路径规则会在代码文件、目录、日志、差异、搜索、版本比较、Security 文件、文件提交、摘取提交、引用变更、合并和 Git 推送前复核。含 `read` 规则的仓库暂不提供完整 Git fetch 和 tar 归档，防止对象包或归档流绕过路径过滤。规则变化记录为仓库事件，备份和跨数据库恢复保留规则。
+
 ## 查询生效规则与轮换密钥
 
 `og branch policy main -R acme/demo --json` 或 `og branch policy refs/tags/v1 -R acme/demo` 调用 `GetRefPolicy`。结果同时列出命中规则和合并后的要求。审批数取最大值，检查取并集，各名单须同时满足。`push_access` 和 `merge_access` 只表示角色、归档状态与名单是否允许操作。强推、删除、已有分支的 MR 要求、已发布标签锁定、提交签名及检查仍单独校验。

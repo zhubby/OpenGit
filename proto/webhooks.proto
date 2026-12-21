@@ -1,0 +1,43 @@
+// [INPUT]: 仓库管理员的目标、事件过滤、启停状态和只写签名密钥
+// [OUTPUT]: 不含密钥的订阅与最近投递结果，时间使用 Unix 秒
+// [POS]: OpenGit 仓库级服务端 Webhook 契约
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message WebhookInput {
+  string repo = 1;
+  string id = 2; // 创建时留空，编辑时传原 ID 和版本。
+  string url = 3;
+  string secret = 4; // 编辑时留空保留原密钥。
+  repeated string events = 5; // 空列表订阅全部仓库事件。
+  bool active = 6;
+  int64 version = 7;
+}
+message WebhookKey {
+  string repo = 1;
+  string id = 2;
+  int64 version = 3;
+}
+message Webhook {
+  string repo = 1;
+  string id = 2;
+  string url = 3;
+  repeated string events = 4;
+  bool active = 5;
+  int64 version = 6;
+  repeated WebhookDelivery deliveries = 7;
+  bool needs_secret = 8; // 整库恢复后需重新设置密钥才能启用。
+}
+message Webhooks { repeated Webhook webhooks = 1; }
+message WebhookDelivery {
+  int64 event = 1;
+  string action = 2;
+  string status = 3; // pending, retrying, success, failed
+  int64 attempts = 4;
+  int64 http_status = 5;
+  int64 updated = 6;
+  int64 next_attempt = 7;
+  string error = 8; // 仅固定错误码，不包含地址、响应体或异常原文。
+}

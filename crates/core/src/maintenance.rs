@@ -1,5 +1,5 @@
 // [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
-// [OUTPUT]: 在线与停服备份目标隔离、对象图校验与回收、整库和单仓恢复、原管理员优先恢复、令牌与公钥失效及清理
+// [OUTPUT]: 在线与停服备份目标隔离、对象图校验与回收、整库和单仓恢复、原管理员优先恢复、Webhook 停用、令牌与公钥失效及清理
 // [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -179,6 +179,8 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
     };
     if restore {
         tx.execute_batch("DELETE FROM ssh_keys; DELETE FROM tokens; DELETE FROM invitations; DELETE FROM requests;")?;
+        // 恢复后的实例不应自动向旧地址泄露事件。卷内的加密密钥不进便携快照。
+        tx.execute_batch("DELETE FROM webhook_deliveries; UPDATE webhooks SET active=false,sealed='',version=version+1;")?;
         tx.execute("UPDATE settings SET value=? WHERE key='epoch'", [&id()])?;
     } else {
         tx.execute("DELETE FROM ssh_keys WHERE login=?", [&login])?;

@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的本人偏好及跨引擎设置恢复、账号密码及跨引擎密码恢复、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的本人偏好及跨引擎设置恢复、账号密码及跨引擎密码恢复、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -42,6 +42,10 @@ for case_name in user_preferences::own_preferences_and_restricted_tokens \
     projects::board_visibility_and_restore from_sqlite:projects::board_visibility_and_restore to_sqlite:projects::board_visibility_and_restore \
     discovery::saved_search_permissions_and_versions discovery::visibility_and_cache \
     mirrors::mirror_preview_and_batch_export hooks::filtered_delivery_and_replay \
+    webhooks::webhook_management_requires_personal_admin_and_current_version \
+    webhooks::signed_push_retries_after_restart_and_respects_subscription_changes \
+    webhooks::restore_disables_webhooks_until_rekeyed \
+    from_sqlite:webhooks::restore_disables_webhooks_until_rekeyed to_sqlite:webhooks::restore_disables_webhooks_until_rekeyed \
     client::native_clone_and_key_revocation client::token_admin_and_changes \
     client::mirror_export_and_import client::saved_search_round_trip client::project_first_column_and_mr \
     team_release_restore from_sqlite:team_release_restore to_sqlite:team_release_restore actual_git \

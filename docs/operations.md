@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 服务环境变量、维护子命令和安装包。
-[OUTPUT]: 单节点启动、监控、巡检、在线冻结、停服备份、加密归档、整库与单仓恢复步骤。
+[OUTPUT]: 单节点启动、监控、巡检、在线冻结、停服备份、加密归档、Webhook 密钥管理、整库与单仓恢复步骤。
 [POS]: 供主机保管人执行，密钥不进入仓库和命令参数。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -22,6 +22,8 @@
 | OPENGIT_BOOTSTRAP_FILE | 首次初始化时读取 UTF-8 文件，去掉末尾换行。与 OPENGIT_BOOTSTRAP 二选一 |
 | OPENGIT_RECOVERY_TOKEN | 离线恢复时注入新的高熵令牌，至少 32 字节，有效 24 小时 |
 | OPENGIT_CA | 客户端额外信任的 CA 文件。远程连接保持证书校验 |
+| OPENGIT_WEBHOOK_ALLOWED_ORIGINS | 服务端可额外访问的精确源，以英文逗号分隔。默认仅公网 HTTPS，内网及回环测试见 [Webhook 指南](webhooks.md) |
+| OPENGIT_WEBHOOK_CA_FILE | 服务端为明确放行的 HTTPS 源额外信任的 PEM 格式根证书文件 |
 | OPENGIT_HOST、OPENGIT_TOKEN | og 与 Git 适配器的环境凭证。令牌绑定目标主机 |
 | OPENGIT_CONFIG_DIR | og 登录文件目录。使用绝对路径。详见 [og 指南](cli.md) |
 | OPENGIT_PLAINTEXT | og 与适配器仅本机测试设为 1。远程部署移除此变量 |
@@ -111,5 +113,7 @@ og admin audit --json
 3. 执行 `opengit verify`。先仅绑定回环地址。使用恢复令牌通过 MintToken 生成新的个人令牌，再撤销恢复令牌。恢复将失效旧令牌、邀请和事件游标。复核离职成员与备份后的权限变动。
 4. 停服后按用户分别注入不同的恢复令牌，执行 `opengit recover-user 用户名`。遗失管理员令牌时执行 `opengit recover-admin`。两者都会撤销该账号的现有令牌。通过安全渠道交付新令牌。重建 CI 令牌，并修改必需检查中的令牌 ID。
 5. 停服执行 `opengit allow-remote`，再启用远程 TLS。恢复失败时保留原实例，禁止拼接不同时间点的数据库和仓库。
+
+[Webhook](webhooks.md) 的卷密钥 `webhook.key` 不进入便携快照。整库恢复后所有订阅均已停用，旧密钥和投递历史已清除。核对接收端并配置新签名密钥后再启用。保留完整原卷时请单独保护卷密钥，避免快照与密钥同时泄露。
 
 定期在独立目录演练恢复。软删除保留至少七天，过期后显式 PurgeRepository。停服执行 `opengit gc` 回收孤立仓库和附件，检查并打包有效仓库。

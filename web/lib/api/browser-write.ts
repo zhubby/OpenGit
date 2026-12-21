@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 固定同源 BFF 路径、JSON 数据与可选幂等键。
+ * [INPUT]: 固定同源 BFF 路径、创建、修改或删除所需的 JSON 数据与可选幂等键。
  * [OUTPUT]: 已验证的写响应或可翻译的固定错误类别。
  * [POS]: 客户端表单共享 CSRF 与失败处理，不自动重试写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 export class WriteFailure extends Error {
   constructor(readonly kind: "conflict" | "forbidden" | "invalid" | "unavailable") { super(kind); }
 }
-export async function browserWrite<T>(path: string, method: "POST" | "PATCH", data: unknown, key?: string): Promise<T> {
+export async function browserWrite<T>(path: string, method: "POST" | "PATCH" | "DELETE", data: unknown, key?: string): Promise<T> {
   const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
   const proof = await csrf.json();
   if (!csrf.ok || typeof proof.data?.token !== "string") throw new WriteFailure("unavailable");

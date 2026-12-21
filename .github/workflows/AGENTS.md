@@ -4,6 +4,6 @@
 - ci.yml 在两个原生 Linux 运行器测试离线包、归档脚本权限与语法、容器、Compose 启动、备份与 Helm 渲染。版本标签核对镜像提交和版本、双平台清单与 latest 摘要，发布 GHCR 镜像、离线包、独立 Protobuf 文件和部署提示。
 - Web 任务验证类型、Lint、双语词典与 ICU 参数、生产构建、探针故障、三个视口的 fixture 回归、独立 Chromium/Firefox/WebKit 与 DPR2 字体检查、容器及 Helm 验收工具的离线安全回归。
 
-- Web live integration 独立任务复用 Linux AMD64 已测试离线包的服务、og、opengit-import 与 git-remote-opengit 二进制，校验包摘要后运行一次性 TLS、私有 GitLab 模拟来源的 Git/LFS/协作历史导入与十二套真实验收，要求发现的全部项目通过、至少 94 项且零跳过、零 unexpected 和零 flaky，包含语言偏好与建仓、Issue、MR、组织权限和 Release 下载。标签发布等待该任务，脱敏报告单独保存。此处描述工作流要求，运行结果以对应提交的 CI 记录为准。
+- Web live integration 独立任务复用 Linux AMD64 已测试离线包的服务、og、opengit-import 与 git-remote-opengit 二进制，校验包摘要后运行一次性 TLS、私有 GitLab 模拟来源的 Git/LFS/协作历史导入与十二套真实验收，要求发现的全部项目通过、至少 97 项且零跳过、零 unexpected 和零 flaky，包含仓库 Webhook 管理与签名投递、语言偏好与建仓、Issue、MR、组织权限和 Release 下载。标签发布等待该任务，脱敏报告单独保存。此处描述工作流要求，运行结果以对应提交的 CI 记录为准。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

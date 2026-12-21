@@ -201,5 +201,18 @@
   "effective_access": "你的有效访问权限",
   "no_direct_grants": "暂无直接协作者授权。",
   "add_rule": "添加规则",
-  "repository_admin_required": "仓库管理员可以修改协作者和引用规则。"
+  "repository_admin_required": "仓库管理员可以修改协作者和引用规则。",
+  "path_rules": "路径规则",
+  "path_rule": "路径规则",
+  "path_pattern": "路径模式",
+  "path_subject": "主体",
+  "path_action": "动作",
+  "path_effect": "效果",
+  "path_priority": "优先级",
+  "path_read": "读取",
+  "path_write": "写入",
+  "path_allow": "允许",
+  "path_deny": "拒绝",
+  "load_rules": "加载规则",
+  "refresh": "刷新"
 }

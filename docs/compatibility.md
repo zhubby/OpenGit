@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 账号密码、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,7 +29,9 @@
 
 ## 1.7 开发版接口扩展
 
-新增 `PasswordLogin`、`Register` 和 `ChangePassword`，权限及初始管理员见[认证说明](auth.md)。新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。开发版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7 开发版数据库格式为 13，1.6.1 的格式 11 会自动升级。
+仓库管理员使用完整个人凭证调用 `ListWebhooks`、`CreateWebhook`、`UpdateWebhook` 和 `DeleteWebhook`。更新时传入完整配置和当前 `id`、`version`，密钥留空保留旧值。删除同样要求当前版本。空 `events` 表示全部事件，响应仅返回订阅信息和最近 20 条投递，`needs_secret` 表示恢复后须重新设置密钥。见[协议](../proto/webhooks.proto)与[配置指南](webhooks.md)。已有 `og webhook` 客户端不依赖这四个方法。
+
+新增 `PasswordLogin`、`Register` 和 `ChangePassword`，权限及初始管理员见[认证说明](auth.md)。新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。仓库管理员可通过 `SetPathRule` 和 `ListPathRules` 配置路径级读写 allow/deny 规则，显式 deny 优先，同一规则主体的 allow 会形成路径白名单。含路径规则的仓库暂不提供完整 Git fetch 和归档，以避免通过对象包或 tar 绕过路径过滤。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。开发版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7 开发版数据库格式为 17，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 兼容性
 

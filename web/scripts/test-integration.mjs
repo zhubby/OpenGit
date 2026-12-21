@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: Git/LFS/历史迁入、账号密码、探针、Admin 实例授权、仓库权限、通知、语言偏好及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、通知、语言偏好及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
@@ -31,7 +31,7 @@ const knownEnvironment = Object.fromEntries(Object.entries(process.env).filter((
 ));
 const env = { ...knownEnvironment, OPENGIT_CONFIG_DIR: path.join(temporary, "cli") };
 const report = { startedAt: new Date().toISOString(), status: "running", repository: "alice/web-p0", tls: true, secureCookies: true, cleanup: false };
-let proxy, fixture;
+let proxy, fixture, receiver;
 let ownerEnv;
 let server;
 let serverEnvironment;
@@ -149,10 +149,31 @@ try {
   await command("sh", [path.join(root, "deploy", "init-local.sh"), tls], { log: "tls-setup.log" });
   const bootstrap = (await readFile(path.join(tls, "bootstrap"), "utf8")).trim();
   secrets.add(bootstrap);
+  const webhookSecret = randomBytes(32).toString("hex");
+  secrets.add(webhookSecret);
+  receiver = https.createServer({ cert: await readFile(path.join(tls, "tls.crt")), key: await readFile(path.join(tls, "tls.key")) }, async (request, response) => {
+    try {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = Buffer.concat(chunks);
+      const expected = Buffer.from("sha256=" + createHmac("sha256", webhookSecret).update(body).digest("hex"));
+      const actual = Buffer.from(request.headers["x-hub-signature-256"] ?? "");
+      const event = JSON.parse(body.toString(), (key, value, context) => key === "id" ? context.source : value);
+      const valid = request.method === "POST" && request.url === `/hooks/${event.repo}`
+        && actual.length === expected.length && timingSafeEqual(actual, expected)
+        && request.headers["x-opengit-delivery"] === `${event.epoch}-${event.id}`
+        && request.headers["x-opengit-event"] === "push" && event.action === "push"
+        && JSON.parse(event.detail).key === "refs/heads/main";
+      response.writeHead(valid ? 204 : 400).end();
+    } catch { response.writeHead(400).end(); }
+  });
+  await new Promise((resolve, reject) => { receiver.once("error", reject); receiver.listen(0, "127.0.0.1", resolve); });
+  const webhookOrigin = `https://localhost:${receiver.address().port}`;
   serverEnvironment = {
     ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_GIT_HTTP_LISTEN: `127.0.0.1:${await port()}`,
+    OPENGIT_WEBHOOK_ALLOWED_ORIGINS: webhookOrigin, OPENGIT_WEBHOOK_CA_FILE: path.join(tls, "ca.crt"),
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
     ...(process.argv.includes("--slow-consumer") ? { OPENGIT_RATE_PER_MINUTE: "0" } : {}),
   };
@@ -383,6 +404,7 @@ try {
     env: {
       ...webEnv, NODE_EXTRA_CA_CERTS: path.join(tls, "ca.crt"), OPENGIT_TEST_URL: origin,
       OPENGIT_TEST_TOKEN_FILE: tokenFile, OPENGIT_TEST_REPO: report.repository,
+      OPENGIT_TEST_WEBHOOK_REPORT: reportDirectory, OPENGIT_TEST_WEBHOOK_ORIGIN: webhookOrigin, OPENGIT_TEST_WEBHOOK_SECRET: webhookSecret,
       OPENGIT_TEST_READER_TOKEN_FILE: tokenFiles.reader, OPENGIT_TEST_WRITER_TOKEN_FILE: tokenFiles.writer,
       OPENGIT_TEST_OUTSIDER_TOKEN_FILE: tokenFiles.outsider, OPENGIT_TEST_SECOND_REPO: secondRepository,
       OPENGIT_TEST_AUTH: "1", OPENGIT_TEST_REQUIRE_EXTENDED: "1", OPENGIT_TEST_CONTROL_URL: control.url,
@@ -406,7 +428,7 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
-    "repositories-live.spec.ts": 6, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 4,
+    "repositories-live.spec.ts": 8, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 5,
     "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
     "preferences-live.spec.ts": 6,
@@ -415,7 +437,7 @@ try {
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 94) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 97) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {
@@ -425,6 +447,7 @@ try {
   process.exitCode = 1;
 } finally {
   try {
+    if (receiver) { receiver.closeAllConnections(); await new Promise(resolve => receiver.close(resolve)); }
     try { await fixture?.close(); } catch (error) { cleanupFailure(error); }
     try { await control?.close(); } catch (error) { cleanupFailure(error); }
     try { await upstreamStreams?.close(); } catch (error) { cleanupFailure(error); }

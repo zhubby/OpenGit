@@ -1,5 +1,5 @@
 // [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,6 +14,7 @@ import "history.proto";
 import "imports.proto";
 import "reviews.proto";
 import "upkeep.proto";
+import "webhooks.proto";
 
 // 除密码登录、公开注册、激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
@@ -61,6 +62,8 @@ service OpenGit {
   rpc TransferRepository(Transfer) returns (Repository);
   rpc SetCollaborator(Grant) returns (Empty);
   rpc ListCollaborators(Repo) returns (Grants);
+  rpc SetPathRule(PathRule) returns (PathRule);
+  rpc ListPathRules(Repo) returns (PathRules);
   rpc SetRules(Rules) returns (Repository);
   rpc DeleteRepository(Repo) returns (Empty);
   rpc RestoreRepository(Repo) returns (Repository);
@@ -154,6 +157,10 @@ service OpenGit {
 
   rpc SetPreference(Preference) returns (Preference);
   rpc GetPreference(Repo) returns (Preference);
+  rpc ListWebhooks(Repo) returns (Webhooks);
+  rpc CreateWebhook(WebhookInput) returns (Webhook);
+  rpc UpdateWebhook(WebhookInput) returns (Webhook);
+  rpc DeleteWebhook(WebhookKey) returns (Empty);
   rpc ListEvents(EventQuery) returns (Events);
   rpc ListNotifications(Inbox) returns (Notifications);
   rpc MarkRead(Inbox) returns (Empty);
@@ -340,6 +347,18 @@ message Grant {
   int64 role = 4;
 }
 message Grants { repeated Grant grants = 1; }
+// 路径规则按仓库路径匹配。subject 为空或 * 表示所有用户，也可写 login 或 team/name。
+// action 为 read 或 write，effect 为 allow 或 deny。deny 对命中的主体和动作优先。
+message PathRule {
+  string repo = 1;
+  string pattern = 2;
+  string subject = 3;
+  string action = 4;
+  string effect = 5;
+  int64 priority = 6;
+  bool remove = 7;
+}
+message PathRules { repeated PathRule rules = 1; }
 // checks 每项为受信服务令牌 ID 加斜杠和检查名。
 message Rules {
   string repo = 1;
@@ -566,12 +585,7 @@ message ReleaseProvenance {
 }
 // 上传首帧只发 meta，后续只发 data。
 message Chunk { Asset meta = 1; bytes data = 2; }
-message Preference {
-  string repo = 1;
-  bool star = 2;
-  bool watch = 3;
-  bool mute = 4;
-}
+message Preference { string repo = 1; bool star = 2; bool watch = 3; bool mute = 4; }
 // 续读时传入上一页的 epoch 和最后一条 id。
 message EventQuery {
   string repo = 1;

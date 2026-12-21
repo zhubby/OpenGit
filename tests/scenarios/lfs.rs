@@ -131,7 +131,7 @@ async fn lfs_integrity_and_grants() {
         &a,
         update_repository,
         RepoPatch {
-            repo: r.id,
+            repo: r.id.clone(),
             version: r.version,
             quota: Some(1),
             ..Default::default()
@@ -139,6 +139,37 @@ async fn lfs_integrity_and_grants() {
     );
     let missing = format!("objects/{}", "a".repeat(64));
     assert_eq!(request(&urls[0], "alice", &a, "PUT", &missing, b"xyz"), 413);
+    // LFS requests identify objects by oid rather than a repository path. Any
+    // active path policy therefore blocks both directions instead of allowing
+    // an object-id lookup to bypass the policy.
+    call!(
+        c,
+        &a,
+        set_path_rule,
+        PathRule {
+            repo: r.id.clone(),
+            pattern: "private/**".into(),
+            subject: "*".into(),
+            action: "read".into(),
+            effect: "deny".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(req("alice", &a, "GET", b""), 403);
+    call!(
+        c,
+        &a,
+        set_path_rule,
+        PathRule {
+            repo: r.id.clone(),
+            pattern: "private/**".into(),
+            subject: "*".into(),
+            action: "write".into(),
+            effect: "deny".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(req("alice", &a, "PUT", b"abc"), 403);
 }
 
 #[tokio::test]

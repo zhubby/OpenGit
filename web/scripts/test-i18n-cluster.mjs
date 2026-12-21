@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权的 HTTPS 入口、0600 临时管理员令牌、管理员 CLI 和可选升级前会话。
- * [OUTPUT]: 双语、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
+ * [OUTPUT]: 数据格式核对、双语、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
  * [POS]: 常驻集群非破坏性验收，不修改既有账号语言、仓库或全局运行状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -80,7 +80,8 @@ try {
     if (!process.env.OPENGIT_ADMIN_STORAGE_STATE) assert.equal((await json(await auth(admin, "session", { token }))).data.admin, true);
     const health = (await json(await admin.request.get("/api/admin/health"))).data;
     assert.equal(health.ready, true);
-    assert.equal(health.schemaVersion, "14");
+    const stats = await cliJson(["admin", "stats"]);
+    assert.equal(health.schemaVersion, String(stats.schema_version ?? stats.schemaVersion));
     report.deployment = { version: health.version, database: health.database, schemaVersion: health.schemaVersion };
   });
 

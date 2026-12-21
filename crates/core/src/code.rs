@@ -8,12 +8,13 @@ use crate::{
     store::*,
     transport::*,
 };
+use git2::Repository as Bare;
 use std::io::Write;
 use tokio::sync::mpsc;
 fn valid(s: &str) -> R<()> {
     ensure!(
         s.len() <= 4096
-            && !s.contains(['\0', '\n', '\r'])
+            && !s.contains(['\0', '\n', '\r', '\t'])
             && s.split('/')
                 .all(|p| !matches!(p, "" | "." | "..") && !p.eq_ignore_ascii_case(".git")),
         bad("path")
@@ -25,6 +26,12 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
     let dir = path(c, &r);
     if !x.path.is_empty() {
         valid(&x.path)?;
+    }
+    if matches!(
+        x.action.as_str(),
+        "tree" | "log" | "diff" | "search" | "security"
+    ) {
+        crate::path_rules::guard_scope(c, &r, &x.path, "read")?;
     }
     let rev = if x.action == "refs" {
         String::new()
@@ -42,7 +49,10 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
     } else {
         String::new()
     };
-    let (data, truncated) = opengit_git::query(
+    if matches!(x.action.as_str(), "file" | "blame" | "security") && !x.path.is_empty() {
+        crate::path_rules::check(c, &r, &x.path, "read")?;
+    }
+    let (mut data, truncated) = opengit_git::query(
         &dir,
         opengit_git::Query {
             action: &x.action,
@@ -55,6 +65,14 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
         },
     )
     .map_err(|_| absent())?;
+    if x.action == "tree" {
+        data = crate::path_rules::filter_tree(c, &r, &x.path, data)?;
+    }
+    if matches!(x.action.as_str(), "log" | "diff" | "search") {
+        // These responses can contain paths beyond the requested prefix. Filter
+        // every path-bearing line before returning it to a path-restricted user.
+        data = crate::path_rules::filter_code_output(c, &r, &x.path, x.action.as_str(), data)?;
+    }
     Ok(CodeData {
         data,
         truncated,
@@ -82,6 +100,9 @@ pub fn commit_files(c: &Ctx, batch: FileBatch) -> R<Commit> {
     }
     let r = c.repo(&x.repo, 3)?;
     c.writable(&r.id)?;
+    for file in &batch.files {
+        crate::path_rules::check(c, &r, &file.path, "write")?;
+    }
     let dir = path(c, &r);
     let key = format!("refs/heads/{}", x.branch);
     let old = current_oid(&dir, &key)?;
@@ -141,6 +162,7 @@ pub fn apply_commit(c: &Ctx, x: CommitAction) -> R<Commit> {
     crate::policy::allow_edit(c, &r, &key, &old)?;
     ensure!(git::oid(&x.oid), bad("oid"));
     let source = resolve(&dir, &x.oid)?;
+    crate::path_rules::check_revision(c, &r, &Bare::open_bare(&dir)?, &old, &source, "write")?;
     let oid = opengit_git::apply_commit(&dir, &old, &source, x.revert, x.mainline)
         .map_err(|_| blocked("commit cannot be applied"))?;
     ensure!(crate::maintenance::usage(c, &r)? <= r.quota, full());
@@ -171,6 +193,7 @@ pub fn change_ref(c: &Ctx, x: RefChange) -> R<Commit> {
     } else {
         resolve(&dir, &x.target)?
     };
+    crate::path_rules::check_revision(c, &r, &Bare::open_bare(&dir)?, &old, &new, "write")?;
     update(
         c,
         &r,
@@ -194,6 +217,10 @@ pub async fn archive(
         .run(digest.clone(), move |c| {
             c.require("code:read")?;
             let r = c.repo(&x.repo, 1)?;
+            ensure!(
+                !crate::path_rules::has_rules(c, &r, "read")?,
+                blocked("archive is unavailable while path rules are active")
+            );
             let dir = path(c, &r);
             let rev = resolve(&dir, &x.revision)?;
             let lease = c.app.ok_or_else(denied)?.upkeep.access(&r.id)?;

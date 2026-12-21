@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait、本人偏好、账号密码与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -169,6 +169,8 @@ repos::list_repositories(Page) -> Repositories;
 repos::update_repository(RepoPatch) -> Repository;
 repos::transfer_repository(Transfer) -> Repository;
 repos::set_collaborator(Grant) -> Empty;
+path_rules::set_path_rule(PathRule) -> PathRule;
+path_rules::list_path_rules(Repo) -> PathRules;
 repos::list_collaborators(Repo) -> Grants;
 repos::set_rules(Rules) -> Repository;
 repos::delete_repository(Repo) -> Empty;
@@ -232,6 +234,10 @@ discovery::get_release_provenance(ReleaseKey) -> ReleaseProvenance;
 releases::delete_asset(AssetKey) -> Empty;
 activity::set_preference(Preference) -> Preference;
 activity::get_preference(Repo) -> Preference;
+webhooks::list_webhooks(Repo) -> Webhooks;
+webhooks::create_webhook(WebhookInput) -> Webhook;
+webhooks::update_webhook(WebhookInput) -> Webhook;
+webhooks::delete_webhook(WebhookKey) -> Empty;
 activity::list_events(EventQuery) -> Events;
 activity::list_notifications(Inbox) -> Notifications;
 activity::mark_read(Inbox) -> Empty;

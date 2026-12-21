@@ -152,6 +152,12 @@ pub async fn pack(
                 crate::security::space(c.root, 0)?;
             }
             let repo = c.git_repo(&repo_key, if push { 3 } else { 1 })?;
+            if !push {
+                ensure!(
+                    !crate::path_rules::has_rules(c, &repo, "read")?,
+                    blocked("Git fetch is unavailable while path rules are active")
+                );
+            }
             if let Some(grant) = initial {
                 ensure!(
                     matches!(protocol, Protocol::Grpc | Protocol::GrpcV2),

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 安装、账号密码、初始管理员、默认集群入口、激活、GitHub/GitLab 导入、镜像、协作、备份、队列、指标和独立 Web 入口。
+[OUTPUT]: 安装、账号密码、初始管理员、默认集群入口、激活、GitHub/GitLab 导入、镜像、协作、Webhook、备份、队列、指标和独立 Web 入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -18,7 +18,7 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 源码中的 `web/` 目录提供独立的交互原型和 Node BFF，启动与测试步骤见 `web/README.md`。页面默认使用本地样例，配置 OpenGit gRPC 后可启用 P0 服务端路由，实例管理员可访问真实健康与审计页面，权限及数据口径见[管理员访问](docs/auth.md#web-管理员访问)。Web 镜像和 Helm Chart 位于 `web/Dockerfile` 与 `deploy/helm/opengit-web`。
 
-源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 13，追加账号密码摘要，1.6.1 的格式 11 会自动升级。
+源码版本为 `1.7.0-dev`，下方下载和部署模板仍使用稳定版 1.6.1。开发版可[查看和重试排队合并](docs/queue.md)，在 PostgreSQL 上[并行写入不同仓库](docs/concurrency.md)，在[在线备份](docs/operations.md#在线备份)复制阶段继续写入。运维主机可选用[加密归档](docs/archive.md)与[指标导出](docs/metrics.md)。数据库格式为 15，包含账号密码摘要、本人语言偏好和 Webhook，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 修复
 
@@ -34,13 +34,15 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 
 ### 1.4.0 回顾
 
-使用 [镜像预演与批量导出](docs/mirrors.md) 核对引用变更，按清单导出 Git 与协作元数据。管理员可以[轮换部署密钥、查询生效规则](docs/policy.md)，集成方可以[筛选和重投 Webhook](docs/webhooks.md)。
+使用 [镜像预演与批量导出](docs/mirrors.md) 核对引用变更，按清单导出 Git 与协作元数据。管理员可以[轮换部署密钥、查询生效规则](docs/policy.md)，集成方可以用客户端筛选和重投 Webhook。
+
+1.7 开发版的仓库管理员可进入 **仓库设置 → Webhooks → 添加 Webhook**，填写接收地址、签名密钥并保留默认的 `push`。服务端会在引用更新后自动投递，页面可刷新结果。内网地址放行、验签及重试见 [Webhook 指南](docs/webhooks.md)。
 
 ### 1.3.0 回顾
 
 本版新增[跨仓项目与迭代](docs/projects.md)、[代码索引和个人保存查询](docs/discovery.md)，以及首次 Git 推送失败后的 [导入重试](docs/cli.md#批量导入导出和镜像)。仓库成员可以使用[讨论区](docs/forum.md)、[Wiki](docs/wiki.md)和[代码片段](docs/snippets.md)。管理员可从 GitHub 离线数据或 JSONL [导入协作历史](docs/history.md)。
 
-[下载 OpenGit 1.6.1](https://github.com/zhubby/OpenGit/releases/tag/v1.6.1)，配套使用同版本服务和客户端。1.6.1 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。升级到 1.7 开发版时会追加格式 12 的合并队列退避与格式 13 的账号密码迁移。
+[下载 OpenGit 1.6.1](https://github.com/zhubby/OpenGit/releases/tag/v1.6.1)，配套使用同版本服务和客户端。1.6.1 沿用格式 11。从 1.2.0 升级前先[停服备份](docs/database.md)，数据库会从格式 5 顺序升级到格式 11。升级到 1.7 开发版时会追加格式 12 的合并队列退避、格式 13 的账号密码、格式 14 的语言偏好与格式 15 的 Webhook 迁移。
 
 ## 部署
 
