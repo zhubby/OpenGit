@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 本工作区的默认部署入口、仓库导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -186,6 +186,16 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 真实入口脚本创建唯一临时普通账号和私有仓库，先用真实 gRPC 生成草稿，再通过浏览器 BFF 创建第二个草稿、使用中文文件名 `集群浏览器 artifact.bin` 流式上传 49,152 字节，回读 `a7d5dff33a239b6e74de4b0881c783974e7f46b5953357f58c2568445391cfcf`，发布后通过 BFF 下载并逐字节核对。草稿发布前可见性和发布后详情均通过，临时仓库从可见列表移除，账号通过管理员 CLI 禁用且令牌撤销，回读 `disabled=true`、`active_streams=0`。脱敏报告为 `web/playwright-report/cluster-release-c5ae647/summary.json`。
 
 本次验证覆盖单 Web 副本、PostgreSQL、真实 HTTPS/Tailscale、Release 创建编辑发布、中文附件名、流式上传、摘要和下载。未覆盖多副本 HA、长时压力、外部 Ingress、跨设备 Tailnet 和 1 GiB 极限文件的实体网络传输。
+
+## GitHub 和 GitLab 仓库导入部署
+
+2026-12-21 部署功能提交 `81100b6` 和清单提交 `04f564c`。三份 AMD64 镜像使用标签 `imports-20261221-035111`，实际运行摘要与[核心配置](../deploy/cluster-opengit.yaml)及[Web 配置](../deploy/cluster-web.yaml)一致。Web 构建保留原线上工作区、组织创建和提交统计等界面改动，这些既有工作区差异未并入导入提交。核心 Helm revision 8，Web revision 12，数据库 revision 1、格式 14。三个 Pod 就绪且无重启，Web 和导入进程在同一 Pod 中。三个 PVC 的 UID 与卷名、四个运行时 Secret 的 UID 与资源版本均未改变。
+
+在 Tailnet 上打开[个人凭证管理](https://macbook-pro.civet-beta.ts.net:9451/account/credentials)或[导入仓库](https://macbook-pro.civet-beta.ts.net:9451/repos/import)。凭证按用户和来源加密保存，本环境从既有 Web 会话密钥分域派生加密密钥。更换密钥前请阅读[导入指南](imports.md)。Web 与导入进程通过受限套接字通信，导入进程使用 UID 1001，没有挂载会话卷。导入工作区随 Pod 更换而清空，任务和个人凭证保存在原 Web 持久卷。
+
+现场通过 live/ready、Tailscale HTTPS 以及集群内核心 Git HTTPS 和 gRPC 证书校验。普通账号浏览器验收 7 组通过，覆盖建立会话、凭证新增、替换后刷新、确认删除、导入能力和空队列、320 像素页面及非法地址提示、请求拒绝未登记来源且任务数保持为零。使用随机测试值，未向第三方发送。已核对凭证清空、会话退出、注册令牌撤销及临时账号禁用。集群外网 HTTPS 请求此前超时，本轮跳过真实公网导入，未改集群出口。隔离测试范围见[验收记录](validation.md)。
+
+更新之前的 Helm values、清单、在线 PostgreSQL 备份、应用卷归档和 Web 会话库副本位于本机私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/pre-imports-20261221-034652/`。已验证归档目录、SQLite 完整性及文件摘要，未进行停写快照或恢复演练。回退时先核对在途任务，恢复上一版 Web 配置，再按需回退核心，保留原有卷和密钥。
 
 ## 本机清理结果
 
