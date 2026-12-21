@@ -63,6 +63,8 @@
   "instance": "Instance",
   "audit_log": "Audit log",
   "search_results": "{count, plural, one {# result} other {# results}}",
+  "search_code": "Code search",
+  "search_code_for": "Search code for “{query}”",
   "repository_access": "{name} access",
   "repository": "Repository",
   "merge_request": "merge request",

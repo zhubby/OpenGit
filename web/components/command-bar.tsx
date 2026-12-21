@@ -11,7 +11,7 @@ import { PixelKbd } from "./pxlkit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Archive, BookMarked, CircleDot, GitMerge, Search, X, Users, ShieldCheck } from "lucide-react";
+import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, Users, ShieldCheck } from "lucide-react";
 import { repos, type Repo } from "@/lib/fixtures";
 import { issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
@@ -91,6 +91,10 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
           <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
             {matches.length ? t("search_results", {count: matches.length}) : t("no_workspace_results")}
           </p>
+          <Link href={`/search?q=${encodeURIComponent(query.trim())}`} onClick={clear} className="flex items-center gap-3 border-y border-border px-4 py-3 text-[13px] text-primary hover:bg-muted focus:bg-muted">
+            <Code2 size={16} aria-hidden />
+            <span className="min-w-0 break-words">{t("search_code_for", {query: query.trim()})}<small className="block text-xs text-muted-foreground">{t("search_code")}</small></span>
+          </Link>
           {matches.map(({ href, label, detail, icon: Icon }) => (
             <Link key={href} href={href} onClick={clear} className="flex items-center gap-3 border-t border-border px-4 py-3 text-[13px] hover:bg-muted focus:bg-muted">
               <Icon size={16} className="text-primary" aria-hidden />

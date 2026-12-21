@@ -43,7 +43,7 @@ export function CodeViewer({ file, path, revision, href }: CodeViewerProps) {
           <span aria-hidden="true" className="select-none border-r border-[var(--line)] px-3 py-4 text-right text-[var(--muted)]">
             {file.lines.map((_, index) => index + 1).join("\n")}
           </span>
-          <code className="px-4 py-4 text-[var(--text)]">{file.lines.join("\n")}</code>
+          <code className="px-4 py-4 text-[var(--text)]">{file.lines.map((line, index) => <span id={`L${index + 1}`} key={index} className="block min-h-[1.5em] scroll-mt-6">{line || " "}</span>)}</code>
         </pre>
       </div>
       <footer className="flex flex-wrap justify-between gap-2 border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)]">

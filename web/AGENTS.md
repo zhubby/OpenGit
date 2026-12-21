@@ -22,8 +22,10 @@
 - [tests/admin-live.spec.ts](tests/admin-live.spec.ts) 覆盖八项真实管理权限、数据、脱敏、三视口和旧会话撤权恢复，[admin-projection.spec.ts](tests/admin-projection.spec.ts) 回归大整数投影和显示。
 - [tests/auth-live.spec.ts](tests/auth-live.spec.ts) 通过临时真实 TLS 实例验证默认管理员、普通注册、改密撤权与 CSRF。
 - [components/](components/) 包含终端外壳、搜索、仓库导航、活动回放和源码预览。[repository.tsx](components/repository.tsx) 的窄屏操作栏保留完整按钮文案，并在系统回退与 Fusion 字体间保持稳定行数。[demo-state.tsx](components/demo-state.tsx) 共享 fixture 偏好或真实通知轮询、持久化已读与完整未读摘要。[repository-events.tsx](components/repository-events.tsx) 是仓库 layout 唯一的 SSE provider，负责确认游标、自动重连、重新快照、撤权清理和容量降级轮询。
+- [components/code-search.tsx](components/code-search.tsx) 与 [app/(app)/search/](app/(app)/search/) 提供跨可见仓库的代码搜索、仓库/引用/路径筛选、片段高亮、分页续读和源码行链接。顶部 [command-bar.tsx](components/command-bar.tsx) 保留导航搜索并提供代码搜索入口。
 - [components/ui/](components/ui/) 存放按终端主题适配的 shadcn/ui 基础组件。
 - [lib/](lib/) 保存静态样例、按类型划分的 Issue 查询、分支和目录树查询、服务端 BFF/gRPC 适配器以及会话绑定的 SQLite 事件游标。会话与游标连接均在完整初始化成功后缓存，冷启动锁失败允许重试。[events-client.ts](lib/events-client.ts) 校验浏览器 SSE 帧和公开事件，[notifications.ts](lib/notifications.ts) 统一通知映射及递增 int64 分页校验。
+- [app/api/search/route.ts](app/api/search/route.ts) 将 `SearchCode` 限定为查询、仓库、引用、路径和分页参数，返回脱敏命中与 `truncated`/`incomplete` 状态。fixture 模式使用相同的字面量逐行语义，remote 模式通过固定 BFF RPC 调用上游。
 - [public/](public/) 提供首页和登录页使用的像素插图。
 - [app/api/live/](app/api/live/) 提供只检查进程的启动与存活探针，[app/api/ready/](app/api/ready/) 检查会话密钥、SQLite 完整性与写事务、OpenGit TLS 健康和可选兼容版本。[scripts/test-probes.mjs](scripts/test-probes.mjs) 回归配置、CA、损坏数据库、热写锁和冷初始化锁释放恢复九类故障。一次性 kind 集群已通过运行身份、只读根目录、PVC、Pod 恢复、SSE、上游故障及同镜像配置回滚九项检查。
 - [scripts/test-i18n-cluster.mjs](scripts/test-i18n-cluster.mjs) 在显式 HTTPS 入口验收真实账号双语、跨上下文偏好和字体回退，仅创建两个临时普通账号，完成后禁用并核对失效。

@@ -34,6 +34,18 @@ test.describe("BFF security boundary", () => {
     expect(response.headers()["x-request-id"]).toBeTruthy();
   });
 
+  test("code search exposes fixture hits and validates pagination", async ({ request }) => {
+    const response = await request.get("/api/search?query=stream&repo=alice%2Fdemo&limit=2");
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.hits).toHaveLength(2);
+    expect(payload.data.next).toBe("2");
+    expect(payload.data.hits[0]).toMatchObject({ repo: "alice/demo", path: "crates/core/src/activity.rs", line: "2" });
+    const invalid = await request.get("/api/search?query=stream&limit=0");
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).error.code).toBe("BAD_REQUEST");
+  });
+
   test("csrf bootstrap sets a non-HttpOnly token and session is denied", async ({ page }) => {
     const csrf = await page.request.get("/api/auth/csrf");
     expect(csrf.ok()).toBeTruthy();

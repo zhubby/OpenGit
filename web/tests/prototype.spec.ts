@@ -53,6 +53,21 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   await expect(page.getByRole("button", { name: "Close issue" })).toBeDisabled();
 });
 
+
+test("code search filters visible source and links to the matching line", async ({ page }) => {
+  await page.goto("/search?q=stream");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search code");
+  const results = page.getByRole("region", { name: "Code search results" });
+  await expect(results).toContainText("alice/demo/crates/core/src/activity.rs");
+  await expect(results.locator("mark")).toHaveCount(3);
+  await expect(results.locator('a[href*="/repos/alice/demo/tree/crates/core/src/activity.rs"]').first()).toHaveAttribute("href", /#L[1-9]/);
+  await page.getByText("Filters", { exact: true }).click();
+  await page.getByLabel("Repository", { exact: true }).selectOption("alice/demo");
+  await page.getByLabel("Path prefix", { exact: true }).fill("docs");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("No matching code was found.")).toBeVisible();
+});
+
 test("repository filter, sort, star and empty state agree across routes", async ({ page }) => {
   await page.goto("/repos");
   const results = page.getByRole("region", { name: "Repository results" });

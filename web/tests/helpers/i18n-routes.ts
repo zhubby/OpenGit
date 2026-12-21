@@ -7,6 +7,7 @@
 export const i18nRoutes = [
   ["(app)/page.tsx", "/"],
   ["(app)/repos/page.tsx", "/repos"],
+  ["(app)/search/page.tsx", "/search"],
   ["(app)/repos/[owner]/[repo]/page.tsx", "/repos/alice/demo"],
   ["(app)/repos/[owner]/[repo]/tree/[[...path]]/page.tsx", "/repos/alice/demo/tree/crates/core/src/activity.rs"],
   ["(app)/repos/[owner]/[repo]/issues/page.tsx", "/repos/alice/demo/issues"],

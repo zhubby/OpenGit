@@ -15,7 +15,7 @@ function translated(locale: string, domain: string, key: string, values: Record<
   return messages[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
 }
 const routeHeadings: Record<string, [string, string]> = {
-  "/": ["workspace", "welcome_back"], "/repos": ["repository", "repositories"],
+  "/": ["workspace", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
@@ -26,7 +26,7 @@ const routeHeadings: Record<string, [string, string]> = {
 };
 function expectedTitle(locale: string, route: string): string {
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
-    "/": ["common", "workspace"], "/repos": ["repository", "repositories"],
+    "/": ["common", "workspace"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/repos/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
     "/repos/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
     "/repos/alice/demo/issues": ["issues", "issues"],

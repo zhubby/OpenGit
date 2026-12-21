@@ -55,6 +55,14 @@ export type OpenGitCode = {
   oid: string;
 };
 
+export type OpenGitSearchHit = {
+  repo: string;
+  path: string;
+  line: string;
+  snippet: string;
+  oid: string;
+};
+
 export type OpenGitUser = {
   login: string;
   display: string;
@@ -172,6 +180,17 @@ export function projectCode(value: unknown): OpenGitCode {
   return {
     dataBase64: bytesToBase64(item.data),
     truncated: asBoolean(item.truncated),
+    oid: asString(item.oid),
+  };
+}
+
+export function projectSearchHit(value: unknown): OpenGitSearchHit {
+  const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    repo: asString(item.repo),
+    path: asString(item.path),
+    line: asString(item.line, "0"),
+    snippet: asString(item.snippet),
     oid: asString(item.oid),
   };
 }
