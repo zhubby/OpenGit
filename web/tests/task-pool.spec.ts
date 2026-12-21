@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 import { BackgroundTaskPool } from "../lib/imports/task-pool";
 
 test("runs FIFO work within the concurrency limit and releases slots after failure", async () => {
-  const pool = new BackgroundTaskPool(2, 4);
+  const pool = new BackgroundTaskPool(2, 5);
   const order: string[] = [];
   let active = 0;
   let maximum = 0;

@@ -10,22 +10,22 @@ type Entry = { key: string; run: () => Promise<void> };
 
 export class BackgroundTaskPool {
   private readonly activeLimit: number;
-  private readonly queueLimit: number;
+  private readonly totalLimit: number;
   private active = 0;
   private queue: Entry[] = [];
   private keys = new Set<string>();
 
-  constructor(activeLimit: number, queueLimit: number) {
+  constructor(activeLimit: number, totalLimit: number) {
     if (!Number.isInteger(activeLimit) || activeLimit < 1) throw new Error("Invalid task pool concurrency");
-    if (!Number.isInteger(queueLimit) || queueLimit < activeLimit) throw new Error("Invalid task pool queue limit");
+    if (!Number.isInteger(totalLimit) || totalLimit < activeLimit) throw new Error("Invalid task pool capacity");
     this.activeLimit = activeLimit;
-    this.queueLimit = queueLimit;
+    this.totalLimit = totalLimit;
   }
   get running() { return this.active; }
   get queued() { return this.queue.length; }
   enqueue(key: string, run: () => Promise<void>): TaskPoolResult {
     if (!key || this.keys.has(key)) return "duplicate";
-    if (this.queue.length >= this.queueLimit) return "full";
+    if (this.active + this.queue.length >= this.totalLimit) return "full";
     this.keys.add(key);
     this.queue.push({ key, run });
     return this.pump() ? "started" : "queued";
