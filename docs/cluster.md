@@ -210,3 +210,11 @@ Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，
 本地验证包括 `npm run typecheck`、`npm run lint`、`npm run check:i18n`、生产构建、完整 Web 回归 381 项通过和 285 项按现有配置跳过，以及任务池和导入存储 11 项回归全部通过。隔离导入集成通过，Git 引用 4 条、LFS 512 字节、历史映射 7 条、排除 3 条，断点恢复和凭证流程通过。集群外直连 GitHub 与 GitLab 的 HTTPS 仍超时，未配置获准的出站代理，因此本次部署未在常驻集群执行真实公网导入，相关边界保持不变。
 
 集群验收临时令牌已撤销，临时 SSH 公钥已删除，原管理员令牌保留。临时仓库 `admin/cluster-acceptance-20261219` 已软删除，不再出现在普通列表中。OpenGit 的七天回收保留期仍有效，未通过直接修改数据库绕过保留期。
+
+## 工作区统计与个人设置恢复部署
+
+2026-12-21 首次恢复提交 `e1ab80c` 将工作区个人活动统计、打开的 MR 摘要、个人设置账户安全区块、登录方式切换和组织创建入口纳入 Web。部署清单提交 `aecfc45` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-e1ab80c@sha256:75fec9e83f7b2a280f2837542ad7bfc2f3ac1afb8fa1dd0f3498e65a010e9031`。
+
+验收发现空仓库读取提交日志可能返回 404，且首页 MR 统计只读单页并混入关闭项。修复提交 `47730af` 对空仓库降级为空贡献记录，并按 `state=open` 追完 MR 分页。部署清单提交 `47565de` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-47730af@sha256:4a30d136dfebb75c82094a9470cd7a010747d0571a2fee942b2c2da12c6ab2ee`。当前 `opengit-web` Helm revision 为 16，Pod `opengit-web-6f5699bcff-lk7tv` 的 Web 与导入容器均 Ready、重启数为 0，核心和数据库工作负载保持原镜像、PVC 与运行时 Secret。
+
+本地 Web 闸门为 typecheck、Lint、i18n 检查、生产构建和 381 项 fixture 回归通过，285 项 live 用例按现有配置跳过。真实 Tailscale 入口回读 `/api/ready` 为 `ready=true`，浏览器确认首页显示 `PERSONAL ACTIVITY`、仓库/Issue/MR/贡献统计，`/account/preferences` 显示语言和账户安全设置。GitHub 推送通过本机 HTTP 代理完成，远端 `main` 与本地提交 `47565de` 一致。工作区中其他未提交的 Webhook/协议改动未纳入本批提交或镜像。
