@@ -1,0 +1,33 @@
+/**
+ * [INPUT]: 工作区可见资源计数和近期活动数量。
+ * [OUTPUT]: 个人工作区统计摘要与像素贡献网格。
+ * [POS]: 工作区首页统计卡片，展示层不写入业务数据。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+"use client";
+
+import { useTranslations } from "next-intl";
+import { Activity, CircleDot, GitMerge } from "lucide-react";
+
+export function WorkspaceStats({ repoCount, issueCount, mergeRequestCount, contributionDays }: { repoCount: number; issueCount: number; mergeRequestCount: number; contributionDays: number[] }) {
+  const t = useTranslations("workspace");
+  const total = contributionDays.reduce((sum, count) => sum + count, 0);
+  const levels = contributionDays.map((count) => count > 3 ? 3 : count > 1 ? 2 : count > 0 ? 1 : 0);
+  const stats = [
+    { label: t("repositories_stat"), value: repoCount, icon: Activity },
+    { label: t("issues_stat"), value: issueCount, icon: CircleDot },
+    { label: t("merge_requests_stat"), value: mergeRequestCount, icon: GitMerge },
+  ];
+  return <section className="panel" aria-label={t("activity_statistics")}>
+    <div className="panel-heading"><h2 className="section-label">{t("activity_statistics")}</h2><span className="text-xs text-muted-foreground">{t("last_90_days")}</span></div>
+    <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
+      {stats.map(({ icon: Icon, label, value }) => <div key={label} className="border border-border bg-background/40 p-3"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon size={14} className="text-primary" aria-hidden />{label}</div><p className="mt-2 font-pixel text-2xl text-primary">{value}</p></div>)}
+    </div>
+    <div className="border-t border-border px-4 py-4 sm:px-5">
+      <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>{t("contributions")}</span><span>{t("contribution_total", { count: total })}</span></div>
+      <div className="grid grid-flow-col grid-rows-5 gap-1" role="img" aria-label={t("contribution_grid", { count: total })}>
+        {levels.map((level, index) => <span key={index} aria-hidden className={`aspect-square min-w-0 border border-border ${level === 0 ? "bg-muted/40" : level === 1 ? "bg-primary/30" : level === 2 ? "bg-primary/60" : "bg-primary"}`} />)}
+      </div>
+    </div>
+  </section>;
+}

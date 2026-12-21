@@ -108,5 +108,15 @@
   "event_wiki_deleted": "删除了 Wiki 页面",
   "event_wiki_restored": "恢复了 Wiki 页面",
   "repository_live_status": "仓库实时状态",
-  "unknown_time": "更新时间未知"
+  "unknown_time": "更新时间未知",
+  "activity_statistics": "个人活动统计",
+  "last_90_days": "最近 90 天",
+  "repositories_stat": "仓库",
+  "issues_stat": "开放议题",
+  "merge_requests_stat": "打开的 MR",
+  "contributions": "贡献活动",
+  "contribution_total": "共 {count} 次贡献",
+  "contribution_grid": "贡献网格，共 {count} 次贡献",
+  "open_merge_requests": "打开的 MR",
+  "no_open_merge_requests": "暂无打开的 MR。"
 }

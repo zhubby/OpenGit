@@ -12,8 +12,10 @@ import { ArrowRight, MessageSquare } from "lucide-react";
 import { ActivityStream, RepoRow } from "@/components/app-shell";
 import { NotificationList } from "@/components/notification-list";
 import { WorkspaceBanner } from "@/components/workspace-banner";
-import { readAcrossRepositories, readEvents, readIssues, readRepositories, webDataMode } from "@/lib/opengit/data-source";
+import { readAcrossRepositories, readCommitLog, readEvents, readIssues, readMergeRequests, readRepositories, webDataMode } from "@/lib/opengit/data-source";
 import { currentSession } from "@/lib/auth/session";
+import { WorkspaceStats } from "@/components/workspace-stats";
+import { WorkspaceMergeRequests } from "@/components/workspace-merge-requests";
 
 export async function generateMetadata() { return { title: (await getTranslations("common"))("workspace") }; }
 
@@ -30,9 +32,27 @@ export default async function HomePage() {
     : await readEvents();
 
   const openIssues = open;
+  const mergeRequests = remote
+    ? (await readAcrossRepositories(repos, repo => readMergeRequests(`${repo.owner}/${repo.name}`))).flat()
+    : await readMergeRequests("alice/demo");
+  const contributionDays = Array.from({ length: 90 }, () => 0);
+  if (remote && account) {
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const commits = (await readAcrossRepositories(repos, repo => readCommitLog(`${repo.owner}/${repo.name}`, repo.branch))).flat();
+    for (const commit of commits) {
+      if (commit.author.toLowerCase() !== account.login.toLowerCase()) continue;
+      const timestamp = Number(commit.created) * 1000;
+      const day = Math.floor((Date.now() - timestamp) / (24 * 60 * 60 * 1000));
+      if (timestamp >= cutoff && day >= 0 && day < contributionDays.length) contributionDays[contributionDays.length - 1 - day]++;
+    }
+  }
 
   return <>
     <WorkspaceBanner repoCount={repos.length} issueCount={openIssues.length} login={account?.login} display={account ? account.display || account.login : undefined} />
+    <div className="mb-5 grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,.8fr)] lg:gap-6">
+      <WorkspaceStats repoCount={repos.length} issueCount={openIssues.length} mergeRequestCount={mergeRequests.filter(item => item.state.toLowerCase() === "open" && !item.draft).length} contributionDays={contributionDays} />
+      <WorkspaceMergeRequests items={mergeRequests} />
+    </div>
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-6">
       <div className="grid gap-5 lg:gap-6">
         <section className="panel" id="repositories" aria-label={t("recent_repositories")}>

@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
-import { Bell, ChevronDown, Terminal } from "lucide-react";
+import { Bell, Building2, ChevronDown, Plus, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
@@ -22,8 +22,7 @@ import { LogoutButton } from "./logout-button";
 
 const primaryLinks = [
   { label: "workspace", short: "home", href: "/", icon: "home" },
-  { label: "repositories", short: "repos", href: "/repos", icon: "repo" },
-  { label: "organizations", short: "orgs", href: "/orgs", icon: "org" },
+  { label: "explore", short: "explore", href: "/repos", icon: "repo" },
   { label: "admin", short: "admin", href: "/admin/health", icon: "server" },
 ] as const;
 
@@ -36,7 +35,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
     <div className="crt-grid flex min-h-screen flex-col">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">{t("skip")}</a>
       <header className="border-b border-border bg-[#0d1412]">
-        <div className="frame flex flex-wrap items-center justify-between gap-x-5 gap-y-3 pt-3 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
+        <div className="frame flex flex-wrap items-center justify-between gap-x-0 gap-y-3 pt-3 sm:gap-x-5 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
           <Brand />
           <nav aria-label={t("navigation")} className="order-3 flex w-full justify-between gap-1 xl:order-none xl:w-auto xl:gap-5">
             {primaryLinks.filter(({ icon }) => icon !== "server" || account.admin).map(({ label, short, href, icon }) => {
@@ -55,8 +54,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
           <div className="order-2 flex w-full min-w-0 md:order-none md:ml-auto md:w-auto md:max-w-md md:flex-1 xl:order-2 xl:max-w-[320px]">
             <CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} />
           </div>
-          <div className="order-1 flex shrink-0 items-center gap-2 sm:gap-4 xl:order-3">
-            <span className="hidden sm:inline-flex"><PxlBadge tone={account.demo ? "gold" : "green"}>{t(account.demo ? "demo" : "live")}</PxlBadge></span>
+          <div className="order-1 ml-auto flex shrink-0 items-center gap-2 sm:gap-4 md:ml-0 xl:order-3">
             <Link href="/notifications" aria-label={unread.length ? t("notificationsCount", { count: unread.length }) : t("notifications")}
               aria-current={notificationsActive ? "page" : undefined}
               title={unread.length ? t("unread", { count: unread.length }) : t("notifications")}
@@ -64,6 +62,21 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
               <Bell size={20} aria-hidden />
               {unread.length > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">{unread.length > 99 ? "99+" : unread.length}</span>}
             </Link>
+            <details key={`${path}-create`} className="group relative" onKeyDown={e => {
+              if (e.key === "Escape") {
+                e.currentTarget.open = false;
+                e.currentTarget.querySelector("summary")?.focus();
+              }
+            }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+              <summary aria-label={t("createMenu")} className="flex size-11 cursor-pointer list-none items-center justify-center border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground group-open:border-primary group-open:text-primary">
+                <Plus size={20} aria-hidden />
+              </summary>
+              <div className="panel absolute left-0 right-auto z-40 mt-2 w-52 p-2 text-[13px] shadow-2xl sm:left-auto sm:right-0">
+                <p className="border-b border-border p-2 text-muted-foreground">{t("createMenu")}</p>
+                <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/orgs/new"><Building2 size={15} aria-hidden />{t("newOrganization")}</Link>
+                <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/repos/new"><Terminal size={15} aria-hidden />{t("newRepository")}</Link>
+              </div>
+            </details>
             <details key={path} className="group relative" onKeyDown={e => {
               if (e.key === "Escape") {
                 e.currentTarget.open = false;
@@ -76,7 +89,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
               <div className="panel absolute right-0 z-40 mt-2 w-48 p-2 text-[13px] shadow-2xl">
                 <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.demo ? t("demoAccount") : account.display}</p>
                 <Link className="block p-2 hover:bg-muted" href="/account/preferences">{t("preferences")}</Link>
-                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">{t("loginPreview")}</Link><Link className="block p-2 hover:bg-muted" href="/activate">{t("activate")}</Link></> : <><Link className="block p-2 hover:bg-muted" href="/account/security">{t("security")}</Link><LogoutButton /></>}
+                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">{t("loginPreview")}</Link><Link className="block p-2 hover:bg-muted" href="/activate">{t("activate")}</Link></> : <LogoutButton />}
                 {account.admin && <a className="block p-2 hover:bg-muted" href="/admin/audit">{t("audit")}</a>}
               </div>
             </details>

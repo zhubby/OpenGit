@@ -14,7 +14,7 @@ import { Button } from "./ui/button";
 type Mode = "login" | "register" | "password";
 const inputClass = "h-11 w-full min-w-0 border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none";
 
-export function PasswordForm({ mode }: { mode: Mode }) {
+export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: boolean }) {
   const t = useTranslations("auth");
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -56,20 +56,21 @@ export function PasswordForm({ mode }: { mode: Mode }) {
 
   return <form aria-label={title} method="post" action={`/api/auth/${mode}`} className="space-y-4" onSubmit={submit}>
     {!changing && <div className="space-y-2"><label htmlFor={`${mode}-login`} className="section-label text-muted-foreground">{t("username")}</label>
-      <input disabled={!ready} className={inputClass} id={`${mode}-login`} autoComplete="username" required maxLength={80} value={login} onChange={event => setLogin(event.target.value)} autoCapitalize="none" spellCheck={false} />
+      <input disabled={!ready || !enabled} className={inputClass} id={`${mode}-login`} autoComplete="username" required maxLength={80} value={login} onChange={event => setLogin(event.target.value)} autoCapitalize="none" spellCheck={false} />
     </div>}
     {changing && <div className="space-y-2"><label htmlFor="current-password" className="section-label text-muted-foreground">{t("currentPassword")}</label>
-      <input disabled={!ready} className={inputClass} id="current-password" autoComplete="current-password" type="password" required maxLength={256} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} />
+      <input disabled={!ready || !enabled} className={inputClass} id="current-password" autoComplete="current-password" type="password" required maxLength={256} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} />
     </div>}
     <div className="space-y-2"><label htmlFor={`${mode}-password`} className="section-label text-muted-foreground">{creating ? t("newPassword") : t("password")}</label>
-      <input disabled={!ready} className={inputClass} id={`${mode}-password`} autoComplete={creating ? "new-password" : "current-password"} type="password" required maxLength={256} value={password} onChange={event => setPassword(event.target.value)} />
+      <input disabled={!ready || !enabled} className={inputClass} id={`${mode}-password`} autoComplete={creating ? "new-password" : "current-password"} type="password" required maxLength={256} value={password} onChange={event => setPassword(event.target.value)} />
     </div>
     {creating && <div className="space-y-2"><label htmlFor={`${mode}-confirmation`} className="section-label text-muted-foreground">{t("confirmPassword")}</label>
-      <input disabled={!ready} className={inputClass} id={`${mode}-confirmation`} autoComplete="new-password" type="password" required maxLength={256} value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+      <input disabled={!ready || !enabled} className={inputClass} id={`${mode}-confirmation`} autoComplete="new-password" type="password" required maxLength={256} value={confirmation} onChange={event => setConfirmation(event.target.value)} />
     </div>}
     {creating && <p className="text-xs leading-5 text-muted-foreground">{t("passwordHint")} {t(changing ? "changeHint" : "registerHint")}</p>}
+    {!enabled && <p className="text-xs leading-5 text-muted-foreground">{t("preview")}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {success && <p role="status" className="text-sm text-primary">{t("passwordSuccess")}</p>}
-    <Button type="submit" disabled={!ready || pending} className="h-11 w-full text-sm">{pending ? t("wait") : title}</Button>
+    <Button type="submit" disabled={!ready || pending || !enabled} className="h-11 w-full text-sm">{pending ? t("wait") : title}</Button>
   </form>;
 }

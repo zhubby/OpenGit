@@ -10,6 +10,7 @@ import { LoginForm } from "@/components/interactive";
 import { PasswordForm } from "@/components/password-form";
 import { Brand } from "@/components/pixels";
 import { webDataMode } from "@/lib/opengit/data-source";
+import { AuthMethodTabs } from "@/components/auth-method-tabs";
 
 export async function generateMetadata() { return { title: (await getTranslations("auth"))("loginTitle") }; }
 export const dynamic = "force-dynamic";
@@ -24,10 +25,15 @@ export default async function LoginPage() {
         <div className="p-6 sm:p-9">
           <Brand />
           <h1 className="mt-5 mb-7 font-pixel text-3xl font-semibold">{t("openTitle")}</h1>
-          {remote && <><PasswordForm mode="login" />
-            <p className="my-5 border border-border p-3 text-xs leading-5 text-muted-foreground">{t("initialAdmin")}</p>
-            <h2 className="mb-4 text-sm font-semibold">{t("tokenLogin")}</h2></>}
-          <LoginForm remote={remote} />
+          <AuthMethodTabs
+            defaultMethod={remote ? "password" : "token"}
+            labels={{ password: t("passwordLogin"), token: t("tokenLogin"), methods: t("loginMethods") }}
+            password={<>
+                <PasswordForm mode="login" enabled={remote} />
+                <p className="mt-5 border border-border p-3 text-xs leading-5 text-muted-foreground">{t("initialAdmin")}</p>
+              </>}
+            token={<LoginForm remote={remote} />}
+          />
           <p className="mt-6 text-center text-xs text-muted-foreground">
             {t("firstTime")} <Link href="/register" className="terminal-link whitespace-nowrap">{t("createLink")}</Link>
           </p>

@@ -10,9 +10,11 @@
 - [app/fonts.css](app/fonts.css) 自托管 Fusion Pixel 12px 比例与等宽分片，使用 swap 和系统回退。[scripts/build-fonts.py](scripts/build-fonts.py) 由固定工具生成完整 Unicode 资产及许可清单，普通构建不联网下载字体。[components/localized-data.tsx](components/localized-data.tsx) 仅在展示层翻译结构化活动和 UTC 时间。
 - [tests/i18n.spec.ts](tests/i18n.spec.ts) 覆盖全部页面双语首屏、metadata 和三视口，[tests/i18n-resolve.spec.ts](tests/i18n-resolve.spec.ts) 验证协商边界，[tests/i18n-messages.spec.ts](tests/i18n-messages.spec.ts) 对词典检查器做反例回归，[tests/preferences-live.spec.ts](tests/preferences-live.spec.ts) 在真实 TLS 环境验证六项本人设置、隔离、故障与重启。
 - [playwright.fonts.config.ts](playwright.fonts.config.ts) 独立运行 Chromium/Firefox/WebKit 及小屏 DPR 专项，[tests/fonts.spec.ts](tests/fonts.spec.ts) 验证延迟回退、失败可操作、真实选字、等宽、选区、布局缩放，以及冷缓存和受控延迟换字的 CLS。[tests/fonts-native-zoom.spec.ts](tests/fonts-native-zoom.spec.ts) 验证 Chromium 原生页面缩放，Firefox/WebKit 原生 zoom 与系统剪贴板另列验收边界。
-- [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密和激活指引，`(app)` 提供工作区、仓库、代码、Issue、通知和真实 Admin 页面。
+- [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密和激活指引，`(app)` 提供工作区、仓库、代码、Issue、通知和真实 Admin 页面，`(app)/(p1)/orgs/new/` 提供独立组织创建入口。
 - [components/workspace-banner.tsx](components/workspace-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
+- [components/workspace-stats.tsx](components/workspace-stats.tsx) 和 [components/workspace-merge-requests.tsx](components/workspace-merge-requests.tsx) 提供工作区活动统计网格与打开的 MR 卡片。
 - [components/terminal.tsx](components/terminal.tsx) 提供工作区顶栏、主导航与账户菜单，通知入口位于顶部右侧铃铛，显示共享未读计数并链接收件箱。Admin 与 Audit log 仅按远端实时管理员身份展示。
+- [components/auth-method-tabs.tsx](components/auth-method-tabs.tsx) 将密码和个人令牌登录切换为单选标签页。
 - [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌入口保留。
 - [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，`app/api/auth/` 提供显式登录、注册和改密 BFF。
 - [lib/admin/](lib/admin/) 共用实时 Profile 管理员门禁和固定 Stats/GetMonitoring/Audit 投影，页面与 BFF 各自重新验证身份，计数与审计游标保持字符串，不回退样例。

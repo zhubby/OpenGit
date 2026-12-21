@@ -108,5 +108,15 @@
   "event_wiki_deleted": "deleted a wiki page",
   "event_wiki_restored": "restored a wiki page",
   "repository_live_status": "Repository live status",
-  "unknown_time": "Update time unavailable"
+  "unknown_time": "Update time unavailable",
+  "activity_statistics": "Personal activity",
+  "last_90_days": "Last 90 days",
+  "repositories_stat": "Repositories",
+  "issues_stat": "Open issues",
+  "merge_requests_stat": "Open MRs",
+  "contributions": "Contributions",
+  "contribution_total": "{count} total contributions",
+  "contribution_grid": "Contribution grid with {count} contributions",
+  "open_merge_requests": "Open merge requests",
+  "no_open_merge_requests": "No open merge requests."
 }

@@ -18,7 +18,9 @@ export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
 export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
+export type WorkspaceMergeRequest = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
 export type RemoteCode = { dataBase64: string; truncated: boolean; oid: string };
+export type RemoteCommit = { oid: string; author: string; created: string; summary: string };
 
 export class WebDataSourceError extends Error {
   constructor(message: string, readonly status = 503) { super(message); this.name = "WebDataSourceError"; }
@@ -124,6 +126,20 @@ export async function readIssues(repo: string): Promise<Issue[]> {
   const items = await readAll<RemoteIssue>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues`, "items", 50);
   return items.filter((item) => item.kind !== "mr").map((item) => mapIssue({ ...item, repo }));
 }
+export async function readMergeRequests(repo: string): Promise<WorkspaceMergeRequest[]> {
+  if (webDataMode() === "fixtures") {
+    const { mergeRequestsForRepo } = await import("@/lib/reviews");
+    return mergeRequestsForRepo(repo).map(item => ({ repo, number: String(item.number), title: item.title, author: item.author, state: item.state, head: item.source, base: item.target, updated: item.updated, draft: false }));
+  }
+  const [owner, name] = repo.split("/");
+  try {
+    const page = await bffJson<{ items: Array<{ number?: string; title?: string; author?: string; state?: string; head?: string; base?: string; updated?: string; draft?: boolean }> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls?limit=50`);
+    return (page.items ?? []).map(item => ({ repo, number: item.number ?? "", title: item.title ?? "", author: item.author ?? "", state: item.state ?? "open", head: item.head ?? "", base: item.base ?? "", updated: item.updated ?? "", draft: item.draft === true }));
+  } catch (error) {
+    if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return [];
+    throw error;
+  }
+}
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
 }
@@ -148,10 +164,22 @@ export async function readEvents(repo?: string): Promise<Event[]> {
   const page = await bffJson<{ events: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history?limit=200`);
   return page.events.map((event) => ({ id: event.id, repo, actor: event.actor, action: event.action, number: event.number && event.number !== "0" ? event.number : undefined, created: new Date(Number(event.created) * 1000).toISOString() }));
 }
-export async function readCode(owner: string, name: string, input: { action: string; revision: string; path?: string }): Promise<RemoteCode> {
+export async function readCode(owner: string, name: string, input: { action: string; revision: string; path?: string; limit?: number; skip?: number }): Promise<RemoteCode> {
   const query = new URLSearchParams({ action: input.action, revision: input.revision });
   if (input.path) query.set("path", input.path);
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  if (input.skip !== undefined) query.set("skip", String(input.skip));
   return bffJson<RemoteCode>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/code?${query}`);
+}
+export async function readCommitLog(repo: string, revision: string, limit = 200): Promise<RemoteCommit[]> {
+  if (webDataMode() === "fixtures") return [];
+  const [owner, name] = repo.split("/");
+  const code = await readCode(owner, name, { action: "log", revision, limit });
+  return textCode(code).split("\n").filter(Boolean).flatMap((line) => {
+    const [oid, author, created, ...summary] = line.split("\t");
+    if (!oid || !author || !created || !summary.length || !/^\d+$/.test(created)) return [];
+    return [{ oid, author, created, summary: summary.join("\t") }];
+  });
 }
 export async function readRemoteTree(owner: string, name: string, revision: string, path: string[] = []): Promise<RepoTree> {
   const code = await readCode(owner, name, { action: "tree", revision, path: path.join("/") });

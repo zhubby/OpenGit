@@ -1,5 +1,6 @@
 {
   "preferences": "Personal settings",
+  "preferencesHelp": "Manage your interface language and account access in one place.",
   "language": "Language",
   "auto": "Follow browser",
   "save": "Save settings",
@@ -8,6 +9,9 @@
   "help": "Choose your interface language. Follow browser uses the language preferences of each device.",
   "signedIn": "Signed in as {login}.",
   "security": "Account security",
+  "securityStandalone": "Open account security separately →",
+  "securitySignIn": "Sign in to manage your account password and sessions.",
+  "signIn": "Sign in →",
   "securityHelp": "Signed in as {login}. Change the initial administrator password before sharing remote access.",
   "back": "Back to workspace →",
   "readFailure": "Language settings could not be loaded. Please try again.",

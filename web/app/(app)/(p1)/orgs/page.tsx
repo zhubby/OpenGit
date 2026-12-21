@@ -10,7 +10,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ArrowUpRight, Building2, ShieldCheck, UsersRound } from "lucide-react";
 import { SectionTitle } from "@/components/terminal";
-import { LiveOrganizations } from "@/components/access/organizations";
+import { LiveOrganizations, OrganizationForm } from "@/components/access/organizations";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { accessPage } from "@/lib/access/server";
 import { organizations as remoteOrganizations } from "@/lib/access/data";
@@ -23,7 +23,7 @@ export async function generateMetadata() {
 
 export default async function OrganizationsPage() {
   const t = await getTranslations("directory");
-  if (webDataMode() === "remote") return <><SectionTitle kicker={t("live_directory")} title={t("organizations")} detail={t("directory_description")} /><LiveOrganizations organizations={await accessPage(remoteOrganizations)} /></>;
+  if (webDataMode() === "remote") return <><SectionTitle kicker={t("live_directory")} title={t("organizations")} detail={t("directory_description")} /><div className="grid gap-5"><LiveOrganizations organizations={await accessPage(remoteOrganizations)} /><OrganizationForm /></div></>;
   return <>
     <SectionTitle kicker={t("directory_kicker")} title={t("organizations")} detail={t("directory_description")} />
     <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck size={15} className="text-primary" aria-hidden />{t("full_session_read_only_demo")}</div>
@@ -35,5 +35,6 @@ export default async function OrganizationsPage() {
         <span className="flex items-center gap-2 border border-border px-2 py-1 text-xs text-primary">{t("default_role", {role: t("role_" + roleNames[organization.defaultRole])})} <ArrowUpRight size={14} aria-hidden /></span>
       </Link>)}
     </section>
+    <div className="mt-5"><OrganizationForm readOnly /></div>
   </>;
 }

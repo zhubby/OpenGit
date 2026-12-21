@@ -32,6 +32,16 @@ test("organization directory opens members and filters by name and team", async 
   await expect(members).not.toContainText("Alice Chen");
 });
 
+test("create menu links to organization and repository forms while repository index stays browse-only", async ({ page }) => {
+  await page.goto("/orgs");
+  await page.getByLabel("Create new").click();
+  await expect(page.getByRole("link", { name: "New organization" })).toHaveAttribute("href", "/orgs/new");
+  await expect(page.getByRole("link", { name: "New repository" })).toHaveAttribute("href", "/repos/new");
+  await page.goto("/repos");
+  await expect(page.getByRole("button", { name: "Create repository" })).toHaveCount(0);
+  await expect(page.getByText("LIVE", { exact: true })).toHaveCount(0);
+});
+
 test("repository access toggles inherited grants and branch rules", async ({ page }) => {
   await page.goto("/repos/alice/demo/access");
   const collaborators = page.getByRole("region", { name: "Repository collaborators" });

@@ -1,5 +1,6 @@
 {
   "preferences": "个人设置",
+  "preferencesHelp": "在一个页面管理界面语言和账户访问安全。",
   "language": "语言",
   "auto": "跟随浏览器",
   "save": "保存设置",
@@ -8,6 +9,9 @@
   "help": "选择界面语言。跟随浏览器将使用每台设备的语言偏好。",
   "signedIn": "当前账号为 {login}。",
   "security": "账户安全",
+  "securityStandalone": "单独打开账户安全 →",
+  "securitySignIn": "登录后即可管理账户密码和会话。",
+  "signIn": "登录 →",
   "securityHelp": "当前账号为 {login}。分享远程访问前请修改初始管理员密码。",
   "back": "返回工作空间 →",
   "readFailure": "无法加载语言设置，请重试。",

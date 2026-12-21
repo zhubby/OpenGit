@@ -18,6 +18,7 @@ export const i18nRoutes = [
   ["(app)/repos/[owner]/[repo]/(p1)/access/page.tsx", "/repos/alice/demo/access"],
   ["(app)/notifications/page.tsx", "/notifications"],
   ["(app)/(p1)/orgs/page.tsx", "/orgs"],
+  ["(app)/(p1)/orgs/new/page.tsx", "/orgs/new"],
   ["(app)/(p1)/orgs/[org]/members/page.tsx", "/orgs/infra/members"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
   ["(app)/(p1)/admin/audit/page.tsx", "/admin/audit"],

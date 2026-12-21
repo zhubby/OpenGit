@@ -10,6 +10,14 @@ const repo = "/repos/alice/demo";
 
 test("login is a read-only preview and activation returns to it", async ({ page }) => {
   await page.goto("/login");
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveCount(2);
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "false");
+  await tabs.nth(0).click();
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   const token = page.getByLabel("Sample personal token");
   await expect(token).not.toBeEditable();
   await expect(token).toHaveAttribute("type", "password");
@@ -24,6 +32,11 @@ test("login is a read-only preview and activation returns to it", async ({ page 
 
 test("issue search keeps # numbers separate from ! merge requests", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("region", { name: "Personal activity" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Contribution grid with 0 contributions" })).toBeVisible();
+  const mergeRequests = page.getByRole("region", { name: "Open merge requests" });
+  await expect(mergeRequests).toContainText("Fix event replay");
+  await expect(mergeRequests.locator('a[href="/repos/alice/demo/pulls/43"]')).toContainText("Fix event replay");
   const search = page.getByRole("textbox", { name: "Search workspace" });
   await expect(search).toHaveCount(1);
   await page.keyboard.press("Control+k");
