@@ -16,6 +16,7 @@ import { parseSource, sameInstance } from "@/lib/imports/source";
 import type { dashboard } from "@/lib/imports/api";
 import type { Report, JobAction } from "@/lib/imports/jobs";
 import { CredentialManager } from "./credential-manager";
+import { instances } from "@/lib/imports/instances";
 
 type Initial = Awaited<ReturnType<typeof dashboard>>;
 const running = (job: Report) => ["queued", "checking", "downloading", "creating", "publishing", "verifying", "history"].includes(job.state);
@@ -29,6 +30,7 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const t = useTranslations("imports");
   const [rows, setRows] = useState(initial.jobs);
   const [credentials, setCredentials] = useState(initial.credentials);
+  const [availableInstances, setAvailableInstances] = useState(initial.instances);
   const [credentialId, setCredentialId] = useState("");
   const [owner, setOwner] = useState(initial.owners[0]);
   const [source, setSource] = useState("");
@@ -39,7 +41,7 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const [pendingJobs, setPendingJobs] = useState<Set<string>>(() => new Set());
   const locks = useRef(new Set<string>());
   const last = useRef(new Map<string, { request: string; key: string }>());
-  const parsed = parseSource(source, initial.instances);
+  const parsed = parseSource(source, availableInstances);
   const matching = credentials.filter(c => sameInstance(c, parsed));
   const activeIds = rows.filter(running).map(row => row.id).join(",");
   useEffect(() => {
@@ -103,7 +105,7 @@ export function ImportPanel({ initial }: { initial: Initial }) {
         <input required type="url" className={field} value={source} autoComplete="off" maxLength={1024}
           placeholder="https://github.com/acme/demo" onChange={e => {
             const next = e.target.value.trim();
-            if (!parsed || !sameInstance(parsed, parseSource(next, initial.instances))) setCredentialId("");
+            if (!parsed || !sameInstance(parsed, parseSource(next, availableInstances))) setCredentialId("");
             setSource(next);
           }} /></label>
       {source && !parsed && <p className="text-destructive">{t("url_help")}</p>}
@@ -125,8 +127,9 @@ export function ImportPanel({ initial }: { initial: Initial }) {
     <details className="panel min-w-0 p-4">
       <summary className="cursor-pointer text-sm text-primary">{t("credentials")}</summary>
       <div className="mt-4 grid min-w-0 gap-4">
-        <CredentialManager initial={initial} onChange={rows => {
+        <CredentialManager initial={{ ...initial, instances: availableInstances, credentials }} onChange={rows => {
           setCredentials(rows);
+          setAvailableInstances(instances(rows));
           if (!rows.some(row => row.id === credentialId)) setCredentialId("");
         }} />
         <Link className="terminal-link text-xs" href="/account/credentials">{t("open_credentials")}</Link>

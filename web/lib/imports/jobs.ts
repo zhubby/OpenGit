@@ -27,7 +27,7 @@ export type Job = Source & {
 export type JobAction = "confirm" | "retry" | "cancel";
 export const digestOf = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export function taskBinding(user: string, id: string, version: number) {
-  return JSON.stringify(["repository-import", user, id, version]);
+  return JSON.stringify(["repository.import", user, id, version]);
 }
 export const leaseMs = 45_000;
 export const snapshotMs = 30 * 60_000;

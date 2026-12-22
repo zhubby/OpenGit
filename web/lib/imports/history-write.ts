@@ -39,7 +39,7 @@ export async function migrate(access: Access, job: Job, check: () => void, signa
   do {
     check();
     const page = await historyPage({ source: job.source, cursor: job.cursor,
-      token: sourceToken(user, job.credentialId, job), signal }).catch(stop);
+      token: sourceToken(user, job.credentialId, job), signal, instances: [job] }).catch(stop);
     check();
     if (job.projectId && job.projectId !== page.projectId) stop();
     if (!job.projectId) save(user, job, { projectId: page.projectId }, true);

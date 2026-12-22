@@ -8,14 +8,14 @@
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { importFixture, checkUnregisteredHosts } from "./integration-imports.mjs";
+import { importFixture, checkCustomCredentialDialog } from "./integration-imports.mjs";
 import { integrationControl } from "./integration-control.mjs";
 import { integrationStreams } from "./integration-streams.mjs";
 import { slowConsumerAcceptance } from "./integration-slow-consumer.mjs";
@@ -94,8 +94,8 @@ async function port() {
   return value;
 }
 
-function daemon(executable, args, environment) {
-  const child = spawn(executable, args, { cwd: web, env: environment, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+function daemon(executable, args, environment, cwd = web) {
+  const child = spawn(executable, args, { cwd, env: environment, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
   processes.add(child);
   const chunks = [];
   child.stdout.on("data", chunk => chunks.push(chunk));
@@ -192,6 +192,10 @@ try {
   tokenFiles.alice = tokenFile;
   userEnvironments.set("alice", ownerEnv);
   secrets.add((await readFile(tokenFile, "utf8")).trim());
+  const platformTokenFile = path.join(temporary, "platform-import.token");
+  const platformToken = await jsonOg(["auth", "token", "create", "web-import-worker", "--role", "5", "--service", "--ttl", "3600", "--output", platformTokenFile]);
+  mintedTokens.push({ id: platformToken.id, env: ownerEnv });
+  secrets.add((await readFile(platformTokenFile, "utf8")).trim());
 
   for (const login of ["reader", "writer", "outsider"]) {
     const invitationFile = path.join(temporary, `${login}.invite`);
@@ -270,13 +274,19 @@ try {
     ...env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", OPENGIT_WEB_DATA_SOURCE: "remote",
     OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_TLS: "true", OPENGIT_GRPC_SERVER_NAME: "localhost",
     OPENGIT_GRPC_CA_FILE: path.join(tls, "ca.crt"), OPENGIT_PROTO_FILE: path.join(root, "proto", "opengit.proto"),
+    OPENGIT_PLATFORM_TASK_TOKEN: (await readFile(platformTokenFile, "utf8")).trim(),
     WEB_SESSION_KEY: key, WEB_SESSION_DB: path.join(temporary, "session.sqlite"), WEB_ORIGIN: origin,
     OPENGIT_WEB_API_ORIGIN: `http://127.0.0.1:${backendPort}`,
     OPENGIT_GIT_HTTP_ORIGIN: `https://${serverEnvironment.OPENGIT_GIT_HTTP_LISTEN}`,
     OPENGIT_GIT_SSH_ORIGIN: `ssh://${serverEnvironment.OPENGIT_GIT_SSH_LISTEN}`,
+    HOSTNAME: "127.0.0.1", PORT: String(backendPort),
   };
-  const nextArguments = [path.join(web, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", String(backendPort)];
-  next = daemon(process.execPath, nextArguments, { ...webEnv, WEB_IMPORT_GITLAB: "", WEB_IMPORT_GHES: "" });
+  const standalone = path.join(web, ".next", "standalone");
+  await cp(path.join(web, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true, force: true });
+  await cp(path.join(web, "public"), path.join(standalone, "public"), { recursive: true, force: true });
+  const nextArguments = [path.join(web, ".next", "standalone", "server.js")];
+  const startWeb = environment => daemon(process.execPath, nextArguments, environment, path.dirname(nextArguments[0]));
+  next = startWeb(webEnv);
   logs.push(["web.log", next]);
   await ready(async () => (await fetch(`http://127.0.0.1:${backendPort}/api/health`)).status === 200, next, "Web BFF");
   const probeResponse = async pathname => {
@@ -288,10 +298,10 @@ try {
   if (liveProbe.status !== 200 || liveProbe.body.data?.live !== true || readyProbe.status !== 200 || readyProbe.body.data?.ready !== true) {
     throw new Error("The disposable Web live/ready probes did not become healthy.");
   }
-  await checkUnregisteredHosts(origin, (await readFile(tokenFile, "utf8")).trim());
-  report.unregisteredHosts = true;
+  await checkCustomCredentialDialog(origin, (await readFile(tokenFile, "utf8")).trim());
+  report.customCredentialDialog = true;
   await stopDaemon(next);
-  next = daemon(process.execPath, nextArguments, { ...webEnv, OPENGIT_COMPATIBLE_VERSION: "incompatible-acceptance-version" });
+  next = startWeb({ ...webEnv, OPENGIT_COMPATIBLE_VERSION: "incompatible-acceptance-version" });
   logs.push(["web-incompatible-version.log", next]);
   await ready(async () => (await probeResponse("/api/live")).status === 200, next, "Web BFF compatibility failure check");
   const incompatibleProbe = await probeResponse("/api/ready");
@@ -299,7 +309,7 @@ try {
     throw new Error("The disposable Web readiness probe accepted an incompatible OpenGit version.");
   }
   await stopDaemon(next);
-  next = daemon(process.execPath, nextArguments, webEnv);
+  next = startWeb(webEnv);
   logs.push(["web-compatible-version.log", next]);
   await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
   report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
@@ -307,7 +317,7 @@ try {
   const restartWeb = async whileStopped => {
     await stopDaemon(next);
     await whileStopped?.();
-    next = daemon(process.execPath, nextArguments, webEnv);
+    next = startWeb(webEnv);
     logs.push([`web-restart-${++webRestarts}.log`, next]);
     await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Restarted Web BFF");
   };

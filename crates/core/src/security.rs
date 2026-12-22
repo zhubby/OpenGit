@@ -132,6 +132,7 @@ impl Ctx<'_> {
             method,
             "claim_platform_task"
                 | "renew_platform_task"
+                | "release_platform_task"
                 | "complete_platform_task"
                 | "fail_platform_task"
                 | "is_platform_task_cancelled"

@@ -39,7 +39,7 @@ export function database() {
       CREATE TABLE IF NOT EXISTS import_actions(
         account TEXT NOT NULL, request_key TEXT NOT NULL, job TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
         digest TEXT NOT NULL, PRIMARY KEY(account,request_key));`);
-    // NULL 表示旧版密文，首次替换令牌时才改用含平台的绑定。
+    // NULL 表示旧版密文，首次重新保存时才改用含平台的绑定。
     if (!db.prepare("PRAGMA table_info(source_tokens)").all().some(column => column.name === "provider")) {
       db.exec("ALTER TABLE source_tokens ADD COLUMN provider TEXT");
     }

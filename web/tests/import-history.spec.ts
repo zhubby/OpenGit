@@ -7,6 +7,7 @@
 import { test, expect } from "@playwright/test";
 import { MockAgent } from "undici";
 import { collect } from "../lib/imports/history";
+import type { Instance } from "../lib/imports/source";
 
 const source = "https://github.com/example/demo";
 const origin = "https://api.github.com";
@@ -20,19 +21,12 @@ const time = "2026-01-02T00:01:00Z";
 const user = { login: "contributor", id: 80 };
 const headers = { "content-type": "application/json" };
 
-const old = { WEB_IMPORT_GHES: process.env.WEB_IMPORT_GHES, WEB_IMPORT_GITLAB: process.env.WEB_IMPORT_GITLAB };
-test.beforeAll(() => {
-  process.env.WEB_IMPORT_GHES = ghes;
-  process.env.WEB_IMPORT_GITLAB = gitlab;
-});
-test.afterAll(() => {
-  for (const [name, value] of Object.entries(old)) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
-  }
-});
+const privateInstances: Instance[] = [
+  { instance: ghes, provider: "ghes" },
+  { instance: gitlab, provider: "gitlab-self-managed" },
+];
 
-async function checkGitHub(source: string, origin: string, path: string, expected: string) {
+async function checkGitHub(source: string, origin: string, path: string, expected: string, configured: Instance[] = []) {
   const agent = new MockAgent();
   agent.disableNetConnect();
   const host = agent.get(origin);
@@ -59,7 +53,7 @@ async function checkGitHub(source: string, origin: string, path: string, expecte
     let cursor = "", skipped = 0;
     const records = [];
     do {
-      const page = await collect({ source, token:"test-read-only", cursor },agent);
+      const page = await collect({ source, token:"test-read-only", cursor, instances: configured },agent);
       expect(page.source).toBe(expected);
       records.push(...page.records);
       skipped += page.skipped;
@@ -78,7 +72,7 @@ test("Octokit reads bounded pages and skips placeholders and pending reviews", a
 });
 
 test("GHES keeps every page and parent on its configured port and API prefix", async () => {
-  await checkGitHub(ghes + "/example/demo", privateOrigin, ghesPath, "ghes/2bde236b4b986adc56e43a28/42");
+  await checkGitHub(ghes + "/example/demo", privateOrigin, ghesPath, "ghes/2bde236b4b986adc56e43a28/42", privateInstances);
 });
 
 test("GHES rejects parents from the public API, other instances and other repositories", async () => {
@@ -93,7 +87,7 @@ test("GHES rejects parents from the public API, other instances and other reposi
       host.intercept({ path: ghesPath }).reply(200, project, { headers });
       host.intercept({ path: ghesPath + "/issues/comments?per_page=10&page=1&sort=created&direction=asc" })
         .reply(200, [{ id: 8, user, body: "Reply", issue_url: parent + "/issues/6" }], { headers });
-      await expect(collect({ source: ghes + "/example/demo", cursor }, agent)).rejects.toThrow("HISTORY_PARENT");
+      await expect(collect({ source: ghes + "/example/demo", cursor, instances: privateInstances }, agent)).rejects.toThrow("HISTORY_PARENT");
     }
     agent.assertNoPendingInterceptors();
   } finally { await agent.close(); }
@@ -110,7 +104,7 @@ test("GitLab.com and self-managed GitLab keep API v4, token headers and distinct
       const match = (route: string) => host.intercept({ method: "GET", path: api + route, headers: { "private-token": "test-gl" } });
       match("example%2Fdemo").reply(200, { id: 42, path_with_namespace: "example/demo" }, { headers });
       match("42/labels?per_page=10&page=1").reply(200, [{ id: 7, name: "bug" }], { headers });
-      const page = await collect({ source: instance + "/example/demo", token: "test-gl" }, agent);
+      const page = await collect({ source: instance + "/example/demo", token: "test-gl", instances: privateInstances }, agent);
       expect(page.source).toBe(expected);
       expect(page.records).toMatchObject([{ kind: "label", title: "bug" }]);
     }

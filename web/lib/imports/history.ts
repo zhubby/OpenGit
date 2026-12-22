@@ -14,12 +14,12 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { instances } from "./instances";
-import { parseSource } from "./source";
+import { parseSource, type Instance } from "./source";
 
 type Row = Record<string, unknown>;
 type Stage = "labels" | "milestones" | "issues" | "pulls" | "comments" | "reviews" | "notes";
 type Cursor = { id: number; stage: Stage; page: number; parents: number[]; resume?: Stage; more?: boolean; parentPage?: number };
-type Input = { source: string; token?: string; cursor?: string; signal?: AbortSignal };
+type Input = { source: string; token?: string; cursor?: string; signal?: AbortSignal; instances?: Instance[] };
 const pageSize = 10;
 const row = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v) ? v as Row : {};
 const text = (v: unknown) => typeof v === "string" ? v : "";
@@ -134,14 +134,14 @@ function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
   };
 }
 
-function historySource(source: string) {
-  const parsed = parseSource(source, instances());
+function historySource(source: string, configured: Instance[] = []) {
+  const parsed = parseSource(source, instances(configured));
   if (!parsed) throw new Error("HISTORY_SOURCE");
   return parsed;
 }
 
 export async function collect(input: Input, agent: Dispatcher) {
-  return collectPage(input, agent, historySource(input.source));
+  return collectPage(input, agent, historySource(input.source, input.instances));
 }
 
 async function collectPage(input: Input, agent: Dispatcher, parsed: ReturnType<typeof historySource>) {
@@ -238,7 +238,7 @@ for (const [ip, bits] of [
 ] as const) excluded.addSubnet(ip, bits);
 
 export async function historyPage(input: Input) {
-  const parsed = historySource(input.source);
+  const parsed = historySource(input.source, input.instances);
   const { provider } = parsed;
   const ca = provider === "ghes" ? process.env.WEB_IMPORT_GHES_CA : process.env.WEB_IMPORT_GITLAB_CA;
   const custom = provider === "ghes" || provider === "gitlab-self-managed";

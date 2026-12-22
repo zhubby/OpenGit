@@ -14,9 +14,7 @@ x-import-env: &env
   OPENGIT_GRPC_TARGET: "${OPENGIT_TLS_HOST:?provide certificate host}:50051"
   OPENGIT_GRPC_CA_FILE: /run/secrets/ca
   WEB_IMPORT_SOCKET: /run/import/worker.sock
-  WEB_IMPORT_GITLAB: "${WEB_IMPORT_GITLAB:-}"
   WEB_IMPORT_GITLAB_CA: "${WEB_IMPORT_GITLAB_CA:-}"
-  WEB_IMPORT_GHES: "${WEB_IMPORT_GHES:-}"
   WEB_IMPORT_GHES_CA: "${WEB_IMPORT_GHES_CA:-}"
 services:
   opengit:

@@ -182,6 +182,7 @@ service OpenGit {
   rpc RetryPlatformTask(PlatformTaskKey) returns (PlatformTask);
   rpc ClaimPlatformTask(PlatformTaskClaimRequest) returns (PlatformTaskClaim);
   rpc RenewPlatformTask(PlatformTaskLease) returns (PlatformTaskMutation);
+  rpc ReleasePlatformTask(PlatformTaskLease) returns (PlatformTaskMutation);
   rpc CompletePlatformTask(PlatformTaskLease) returns (PlatformTaskMutation);
   rpc FailPlatformTask(PlatformTaskFailure) returns (PlatformTaskMutation);
   rpc IsPlatformTaskCancelled(PlatformTaskLease) returns (PlatformTaskMutation);

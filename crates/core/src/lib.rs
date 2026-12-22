@@ -29,6 +29,7 @@ mod org;
 mod owners;
 mod passwords;
 mod path_rules;
+mod platform_task_policy;
 mod platform_tasks;
 mod policy;
 mod projects;

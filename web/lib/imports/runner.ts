@@ -101,7 +101,7 @@ async function publish(access: Access, job: Job, check: () => void) {
   await worker("cleanup", { id: job.id }).catch(() => undefined);
 }
 
-export async function execute(access: Access, job: Job, controller = new AbortController()) {
+export async function execute(access: Access, job: Job, controller = new AbortController()): Promise<"admitted" | "deferred"> {
   const { user, session } = access;
   const abort = controller;
   let stopping: Promise<void> | undefined;
@@ -120,21 +120,23 @@ export async function execute(access: Access, job: Job, controller = new AbortCo
   try {
     check();
     // 租约未释放或版本已变时交还执行槽，由下一轮平台扫描决定是否再次领取。
-    if (!admit(user, job)) return;
-    if (!sameInstance(job, parseSource(job.source, instances()))) throw new JobError("source");
+    if (!admit(user, job)) return "deferred";
+    const parsed = parseSource(job.source, instances([job]));
+    if (!sameInstance(job, parsed)) throw new JobError("source");
     if (job.state === "downloading" && !job.creatorHash &&
         (!job.checkedAt || Date.now() - job.checkedAt > snapshotMs)) throw new JobError("expired");
     if (job.state === "checking" && !job.creatorHash) {
       const snapshot = await preview(access, job);
       check();
       save(user, job, { state: "ready", snapshot, checkedAt: Date.now() }, false);
-      return;
+      return "admitted";
     }
     if (!job.gitVerified) await publish(access, job, check);
     check();
     if (job.history) await migrate(access, job, check, abort.signal);
     check();
     save(user, job, { state: "done" }, false);
+    return "admitted";
   } catch (cause) {
     const conflict = cause instanceof OpenGitGrpcError && cause.code === status.ALREADY_EXISTS;
     const error = conflict ? "target" : cause instanceof JobError ? cause.reason : job.gitVerified ? "history" : "unavailable";
@@ -143,6 +145,7 @@ export async function execute(access: Access, job: Job, controller = new AbortCo
     if (renew(user, job)) save(user, job, { state, error, grantId: undefined }, false);
     else if (job.state === "queued") failQueued(user, job, error);
     if (state === "conflict") await worker("cleanup", { id: job.id }).catch(() => undefined);
+    return "admitted";
   } finally {
     clearInterval(timer);
     // 导入进程按任务 ID 取消。等旧取消请求结束再允许同 ID 的重试运行。

@@ -64,7 +64,6 @@ fn worker(root: &Path, host: &str, origin: &str) -> Server {
         .env("PATH", env::var_os("PATH").unwrap())
         .env("OPENGIT_GRPC_TARGET", host)
         .env("OPENGIT_GRPC_CA_FILE", &ca)
-        .env("WEB_IMPORT_GITLAB", origin)
         .env("WEB_IMPORT_GITLAB_CA", &ca)
         .env("WEB_IMPORT_LFS_ORIGIN", origin)
         .env("WEB_IMPORT_DIR", root.join("jobs"))
@@ -211,7 +210,7 @@ async fn tls_worker_git_and_lfs() {
         "--tags",
         "refs/notes/commits",
     ]);
-    let preview = json!({"action":"preview","id":ID,"source":source,"token":reader.token});
+    let preview = json!({"action":"preview","id":ID,"source":source,"instance":origin,"provider":"gitlab-self-managed","token":reader.token});
     assert_eq!(execute(root, &preview)["error"], "LFS_MISSING");
     lfs_request(root, &actor, &source, true);
     let checked = execute(root, &preview);

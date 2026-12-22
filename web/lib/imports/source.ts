@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 管理员登记的平台与实例、用户粘贴的 HTTPS 项目地址。
+ * [INPUT]: 本人凭证配置的平台与实例、用户粘贴的 HTTPS 项目地址。
  * [OUTPUT]: 规范仓库地址和由平台类型、实例地址共同确定的凭证作用域。
  * [POS]: 浏览器与 BFF 共享路径解析，网络出口由独立导入进程再次检查。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

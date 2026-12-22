@@ -134,6 +134,7 @@ export type ReadonlyOpenGitClient = {
   retryPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
   claimPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
   renewPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  releasePlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
   completePlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
   failPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
   isPlatformTaskCancelled(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -233,6 +234,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     retryPlatformTask: (token, input, requestId) => unary(client, "retryPlatformTask", input, token, requestId),
     claimPlatformTask: (token, input, requestId) => unary(client, "claimPlatformTask", input, token, requestId),
     renewPlatformTask: (token, input, requestId) => unary(client, "renewPlatformTask", input, token, requestId),
+    releasePlatformTask: (token, input, requestId) => unary(client, "releasePlatformTask", input, token, requestId),
     completePlatformTask: (token, input, requestId) => unary(client, "completePlatformTask", input, token, requestId),
     failPlatformTask: (token, input, requestId) => unary(client, "failPlatformTask", input, token, requestId),
     isPlatformTaskCancelled: (token, input, requestId) => unary(client, "isPlatformTaskCancelled", input, token, requestId),

@@ -19,7 +19,7 @@
 
 ## 第三方代码托管凭证
 
-从「个人设置 → 第三方凭证管理」进入 `/account/credentials`。以完整个人身份登录后，可保存、替换或删除本人的来源 Token。添加时先选择 GitHub.com、GitLab.com、自建 GitLab 或 GitHub Enterprise Server（GHES）。自建平台还需选择管理员登记的实例。Web 仓库导入只引用与来源类型和实例匹配的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限、轮换和密钥备份见[导入指南](imports.md#准备来源凭证)。
+从「个人设置 → 第三方凭证管理」进入 `/account/credentials`。以完整个人身份登录后，可添加或删除本人的来源 Token。添加时先选择 GitHub.com、GitLab.com、自建 GitLab 或 GitHub Enterprise Server（GHES）。自建平台同时填写配置名称和 HTTPS 根地址。Web 仓库导入只引用与来源类型和实例匹配的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限和密钥备份见[导入指南](imports.md#准备来源凭证)。
 
 ## 初始管理员
 

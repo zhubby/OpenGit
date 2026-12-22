@@ -9,8 +9,8 @@
 {{- fail "Repository imports require TLS and an HTTPS imports.lfsOrigin" }}
 {{- end }}
 {{- $sources := list
-    (dict "name" "gitlab" "url" .Values.imports.gitlab "ca" .Values.imports.gitlabCaSecret)
-    (dict "name" "ghes" "url" .Values.imports.ghes "ca" .Values.imports.ghesCaSecret) }}
+    (dict "name" "gitlab" "ca" .Values.imports.gitlabCaSecret)
+    (dict "name" "ghes" "ca" .Values.imports.ghesCaSecret) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -106,8 +106,6 @@ spec:
             - name: WEB_IMPORT_SOCKET
               value: /run/import/worker.sock
             {{- range $sources }}
-            - name: WEB_IMPORT_{{ .name | upper }}
-              value: {{ .url | quote }}
             {{- if .ca }}
             - name: WEB_IMPORT_{{ .name | upper }}_CA
               value: /etc/{{ .name }}-ca/ca.crt
@@ -184,8 +182,6 @@ spec:
             - name: WEB_IMPORT_SOCKET
               value: /run/import/worker.sock
             {{- range $sources }}
-            - name: WEB_IMPORT_{{ .name | upper }}
-              value: {{ .url | quote }}
             {{- if .ca }}
             - name: WEB_IMPORT_{{ .name | upper }}_CA
               value: /etc/{{ .name }}-ca/ca.crt

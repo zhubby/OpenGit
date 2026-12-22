@@ -30,8 +30,8 @@ export default async function NewRepositoryPage() {
         <div className="section-label text-primary">{t("create_repository_kicker")}</div>
         <h1 className="mt-3 font-pixel text-4xl font-semibold leading-tight sm:text-5xl">{t("create_repository")}</h1>
         <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">{t("create_repository_description")}</p>
-        <section className="mt-8 border-y border-border py-5" aria-labelledby="repository-import-heading">
-          <div className="flex items-center gap-2 text-sm font-semibold" id="repository-import-heading"><GitFork aria-hidden="true" className="size-4 text-primary" />{imports("title")}</div>
+        <section className="mt-8 border-y border-border py-5" aria-labelledby="import-repository-heading">
+          <div className="flex items-center gap-2 text-sm font-semibold" id="import-repository-heading"><GitFork aria-hidden="true" className="size-4 text-primary" />{imports("title")}</div>
           <p className="mt-2 text-xs leading-6 text-muted-foreground">{imports("intro")}</p>
           <Button asChild variant="outline" size="sm" className="mt-4"><Link href="/repos/import">{imports("title")}</Link></Button>
         </section>

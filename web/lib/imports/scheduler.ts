@@ -18,7 +18,6 @@ import { liveLeases, queuedJobs } from "./jobs";
 
 type ClaimedTask = { id?: unknown; actor?: unknown; kind?: unknown; payload?: unknown; attempts?: unknown; leaseToken?: unknown };
 const workerToken = () => process.env.OPENGIT_PLATFORM_TASK_TOKEN?.trim() || "";
-let running = 0;
 const active = new Set<string>();
 let schedule: { wake: () => void; stop: () => void } | undefined;
 
@@ -50,15 +49,19 @@ function payloadValue(task: ClaimedTask, key: string) {
 async function fail(client: ReadonlyOpenGitClient, id: string, token: string, error: string) {
   await client.failPlatformTask(workerToken(), { id, leaseToken: token, error }).catch(() => undefined);
 }
+async function complete(client: ReadonlyOpenGitClient, id: string, token: string) {
+  await client.completePlatformTask(workerToken(), { id, leaseToken: token }).catch(() => undefined);
+}
 
 async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
   const platformId = claimId(task);
   const leaseToken = claimToken(task);
   const actor = typeof task.actor === "string" ? task.actor : "";
-  const user = actor;
+  const user = payloadValue(task, "account");
   const jobId = payloadId(task);
   const taskVersion = payloadVersion(task);
-  if (!platformId || !leaseToken || !actor || !jobId || !Number.isSafeInteger(taskVersion) || taskVersion < 1 || task.kind !== "repository-import") {
+  console.error("IMPORT TRACE CLAIM", JSON.stringify({ platformId, actor, user, jobId, taskVersion, kind: task.kind }));
+  if (!platformId || !leaseToken || !actor || !user || !jobId || !Number.isSafeInteger(taskVersion) || taskVersion < 1 || task.kind !== "repository.import") {
     if (platformId && leaseToken) await fail(client, platformId, leaseToken, "invalid repository import payload");
     return;
   }
@@ -66,13 +69,15 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
   try {
     job = jobById(user, jobId);
     if (job.version !== taskVersion || job.state !== "queued") {
-      await fail(client, platformId, leaseToken, "local import is no longer queued");
+      console.error("IMPORT TRACE STALE", JSON.stringify({ jobVersion: job.version, taskVersion, state: job.state }));
+      await complete(client, platformId, leaseToken);
       return;
     }
     const session = job.taskSession && restoreTaskSession(job.taskSession, taskBinding(user, job.id, job.version));
     if (!session || session.login !== actor || account(session.login) !== user) {
+      console.error("IMPORT TRACE SESSION", JSON.stringify({ hasSession: Boolean(session), actor, login: session?.login, user }));
       failQueued(user, job, "interrupted");
-      await fail(client, platformId, leaseToken, "interrupted");
+      await complete(client, platformId, leaseToken);
       return;
     }
     let access: Access;
@@ -109,7 +114,12 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
       })();
     }, 15_000);
     try {
-      await execute(access, job, abort);
+      const outcome = await execute(access, job, abort);
+      console.error("IMPORT TRACE OUTCOME", JSON.stringify({ jobId, outcome, state: job.state, error: job.error }));
+      if (outcome === "deferred") {
+        await client.releasePlatformTask(workerToken(), { id: platformId, leaseToken }).catch(() => undefined);
+        return;
+      }
       const finalState = String(job.state);
       if (["done", "ready", "unknown", "conflict"].includes(finalState)) {
         await client.completePlatformTask(workerToken(), { id: platformId, leaseToken }).catch(() => undefined);
@@ -120,23 +130,22 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
       clearInterval(timer);
     }
   } catch (error) {
+    console.error("IMPORT TRACE ERROR", JSON.stringify({ jobId, error: error instanceof Error ? error.message : String(error) }));
     await fail(client, platformId, leaseToken, error instanceof Error ? error.message : "import failed");
   }
 }
 
 async function fill() {
   const token = workerToken();
-  if (!token || running >= 4) return;
+  if (!token) return;
   const client = openGitClient();
-  const task = await client.claimPlatformTask(token, { kind: "repository-import" }).catch(() => ({}));
+  const task = await client.claimPlatformTask(token, { kind: "repository.import" }).catch(() => ({}));
   if (!claimId(task)) return;
   const id = claimId(task);
   if (active.has(id)) return;
   active.add(id);
-  running += 1;
   void dispatch(client, task).finally(() => {
     active.delete(id);
-    running -= 1;
     schedule?.wake();
   });
 }

@@ -66,9 +66,7 @@ imports:
   enabled: false
   image: opengit-import:1.7.0-dev
   lfsOrigin: ""
-  gitlab: ""
   gitlabCaSecret: ""
-  ghes: ""
   ghesCaSecret: ""
   credentialSecret: ""
   platformTaskTokenSecret: ""

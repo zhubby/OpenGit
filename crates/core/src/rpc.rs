@@ -252,6 +252,7 @@ platform_tasks::cancel_platform_task(PlatformTaskKey) -> PlatformTask;
 platform_tasks::retry_platform_task(PlatformTaskKey) -> PlatformTask;
 platform_tasks::claim_platform_task(PlatformTaskClaimRequest) -> PlatformTaskClaim;
 platform_tasks::renew_platform_task(PlatformTaskLease) -> PlatformTaskMutation;
+platform_tasks::release_platform_task(PlatformTaskLease) -> PlatformTaskMutation;
 platform_tasks::complete_platform_task(PlatformTaskLease) -> PlatformTaskMutation;
 platform_tasks::fail_platform_task(PlatformTaskFailure) -> PlatformTaskMutation;
 platform_tasks::is_platform_task_cancelled(PlatformTaskLease) -> PlatformTaskMutation;

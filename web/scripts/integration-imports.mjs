@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
-export async function checkUnregisteredHosts(origin, token) {
+export async function checkCustomCredentialDialog(origin, token) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, locale: "zh-CN",
@@ -26,20 +26,34 @@ export async function checkUnregisteredHosts(origin, token) {
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     await page.goto("/account/credentials");
-    const platform = page.getByRole("combobox", { name: "托管平台" });
-    const save = page.getByRole("button", { name: "保存令牌" });
-    for (const name of ["自建 GitLab", "GitHub Enterprise Server (GHES)"]) {
-      await platform.tap();
-      await page.getByRole("option", { name, exact: true }).tap();
-      await page.getByText("尚未登记 " + name + " 实例，请联系管理员添加。").waitFor();
-      assert(await save.isDisabled());
-      assert(await page.locator("input[name=token]").isDisabled());
-      assert.equal(await page.getByRole("combobox", { name: "托管实例" }).count(), 0);
+    const dialog = () => page.getByRole("dialog");
+    const add = page.getByRole("button", { name: "添加凭证", exact: true });
+    const entries = [
+      ["自建 GitLab", "https://gitlab-one.example.invalid", "custom-gitlab-one"],
+      ["自建 GitLab", "https://gitlab-two.example.invalid", "custom-gitlab-two"],
+      ["GitHub Enterprise Server (GHES)", "https://ghes.example.invalid", "custom-ghes"],
+    ];
+    for (const [platform, address, label] of entries) {
+      await add.tap();
+      const picker = dialog().getByRole("combobox", { name: "托管平台", exact: true });
+      await picker.tap();
+      await page.getByRole("option", { name: platform, exact: true }).tap();
+      await dialog().locator("input[name=instance]").fill(address);
+      await dialog().locator("input[name=label]").fill(label);
+      await dialog().locator("input[name=token]").fill(randomUUID());
+      await dialog().getByRole("button", { name: "添加凭证", exact: true }).tap();
+      const row = page.getByRole("listitem").filter({ hasText: label });
+      await row.waitFor();
+      assert((await row.innerText()).includes(address));
     }
-    await platform.press("Home");
-    await platform.press("Enter");
-    assert(await save.isEnabled());
-    assert(await page.locator("input[name=token]").isEnabled());
+    assert.equal(await page.getByRole("listitem").filter({ hasText: "custom-gitlab" }).count(), 2);
+    for (const [, , label] of entries.reverse()) {
+      const row = page.getByRole("listitem").filter({ hasText: label });
+      await row.getByRole("button", { name: "删除", exact: true }).tap();
+      await row.getByText("确认删除此凭证？").waitFor();
+      await row.getByRole("button", { name: "删除", exact: true }).tap();
+      await row.waitFor({ state: "detached" });
+    }
   } finally { await browser.close(); }
 }
 
@@ -144,8 +158,8 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   await new Promise((resolve,reject) => { upstream.once("error", reject); upstream.listen(0,"127.0.0.1",resolve); });
   base = "https://127.0.0.1:" + upstream.address().port + "/gitlab";
   const ghes = new URL("/ghes", base).href;
-  const config = { WEB_IMPORT_SOCKET: path.join(socketDir,"worker.sock"), WEB_IMPORT_GITLAB: base + "," + base + "-other",
-    WEB_IMPORT_GHES: ghes, WEB_IMPORT_GITLAB_CA: path.join(tls,"ca.crt"), WEB_IMPORT_GHES_CA: path.join(tls,"ca.crt") };
+  const config = { WEB_IMPORT_SOCKET: path.join(socketDir,"worker.sock"),
+    WEB_IMPORT_GITLAB_CA: path.join(tls,"ca.crt"), WEB_IMPORT_GHES_CA: path.join(tls,"ca.crt") };
   const worker = daemon(binary("opengit-import"), [], { PATH: env.PATH, ...config, OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_CA_FILE: config.WEB_IMPORT_GITLAB_CA,
     WEB_IMPORT_LFS_ORIGIN: "https://" + git, WEB_IMPORT_DIR: path.join(temporary,"worker") });
   return {
@@ -190,71 +204,43 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     await page.goto("/account/credentials");
     const combo = name => page.getByRole("combobox", { name, exact: true });
     const option = name => page.getByRole("option", { name, exact: true });
-    const platform = combo("Hosting platform");
-    const instance = combo("Hosting instance");
-    const secret = page.locator("input[name=token]");
-    const submitToken = page.locator("form:has(input[name=token]) button[type=submit]");
     const providers = ["GitHub.com", "GitLab.com", "Self-managed GitLab", "GitHub Enterprise Server (GHES)"];
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-    async function add(label, value) {
-      await page.locator("input[name=label]").fill(label);
-      await secret.fill(value);
-      await submitToken.click();
+    const dialog = () => page.getByRole("dialog");
+    async function chooseProvider(name) {
+      const picker = dialog().getByRole("combobox", { name: "Hosting platform", exact: true });
+      await picker.click();
+      await page.getByRole("option", { name, exact: true }).click();
+    }
+    async function add(providerName, label, value, address = "") {
+      await page.getByRole("button", { name: "Add credential", exact: true }).click();
+      await chooseProvider(providerName);
+      if (address) await dialog().locator("input[name=instance]").fill(address);
+      await dialog().locator("input[name=label]").fill(label);
+      await dialog().locator("input[name=token]").fill(value);
+      await dialog().getByRole("button", { name: "Add credential", exact: true }).click();
       await page.getByText(label, { exact: true }).waitFor();
-      assert.equal(await secret.inputValue(), "");
     }
     assert.equal(await page.locator("select").count(), 0);
-    await platform.press("Space");
-    await option(providers[0]).waitFor();
-    assert.deepEqual(await page.getByRole("option").allTextContents(), providers);
-    assert(await noOverflow(), "Provider menu exceeds 320px");
-    await platform.press("End");
-    await platform.press("Escape");
-    assert.equal(await platform.textContent(), providers[0]);
-    assert(await platform.evaluate(el => document.activeElement === el));
-    await platform.click();
-    await page.getByRole("heading", { level: 1 }).click();
-    assert.equal(await platform.getAttribute("aria-expanded"), "false");
-    await add("github-cloud", randomUUID());
-    await platform.press("Enter");
-    await platform.press("ArrowDown");
-    await platform.press("Enter");
-    assert.equal(await platform.textContent(), providers[1]);
-    assert.equal(await instance.count(), 0);
-    await add("gitlab-cloud", randomUUID());
-    await secret.fill(randomUUID());
-    await platform.tap();
-    await option(providers[2]).tap();
-    assert.equal(await secret.inputValue(), "");
-    assert.equal(await instance.textContent(), base);
-    await secret.fill(randomUUID());
-    await instance.tap();
-    await option(base + "-other").tap();
-    assert.equal(await secret.inputValue(), "");
-    await instance.press("Home");
-    await instance.press("Enter");
-    await add("read-only", randomUUID());
+    await add(providers[0], "github-cloud", randomUUID());
+    await add(providers[1], "gitlab-cloud", randomUUID());
+    await add(providers[2], "read-only", token, base);
     const { id, version } = (await api(credentials)).credentials.find(c => c.label === "read-only");
     assert.equal((await other(credentials)).credentials.length,0);
     await other(credentials, { id, version, remove: true },404,"PATCH");
-    await page.getByRole("listitem").filter({hasText: "read-only"}).getByRole("button", {name:"Replace token"}).click();
-    await secret.fill(token);
-    await submitToken.click();
-    await platform.waitFor();
-    await api(credentials, { id, version, remove: true },409,"PATCH");
-    await platform.press("End");
-    await platform.press("Enter");
-    assert.equal(await instance.textContent(), ghes);
-    await add("enterprise", ghesToken);
+    await add(providers[3], "enterprise", ghesToken, ghes);
     const saved = (await api(credentials)).credentials;
     const enterprise = saved.find(c => c.label === "enterprise");
     assert.deepEqual(saved.map(c => c.provider).sort(), ["ghes", "github", "gitlab", "gitlab-self-managed"]);
-    assert.equal(saved.find(c => c.id === id).version, version + 1);
+    assert.equal(saved.find(c => c.id === id).version, version);
     assert(await noOverflow(), "Credential list exceeds 320px");
     for (const site of [{ provider: "ghes", instance: base }, { provider: "gitlab-self-managed", instance: ghes },
-      { provider: "github", instance: "https://gitlab.com" }, { provider: "ghes", instance: ghes + "-other" }, { instance: base }]) {
+      { provider: "github", instance: "https://gitlab.com" }, { instance: base }]) {
       await api(credentials, { ...site, label: "invalid", token: randomUUID() }, 400);
     }
+    const extra = (await api(credentials, { provider: "ghes", instance: ghes + "-other", label: "enterprise-other", token: randomUUID() }, 201)).credentials
+      .find(c => c.label === "enterprise-other");
+    assert(extra);
     await api(credentials, { id, version: version + 1, provider: "ghes", token: randomUUID() }, 400, "PATCH");
     const source = base + "/group/sub/repo";
     const options = { source, owner: "alice", name: "repo", credentialId: id, history: true };
@@ -415,10 +401,10 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     await page.goto("/account/credentials");
     const row = page.getByRole("listitem").filter({hasText: "enterprise"});
     await row.getByRole("button", { name: "Delete" }).click();
-    await row.getByText("Delete this token?").waitFor();
+    await row.getByText("Delete this credential?").waitFor();
     await row.getByRole("button", { name: "Delete" }).click();
     await row.waitFor({ state: "detached" });
-    for (const c of saved.filter(c => c.id !== enterprise.id)) await api(credentials,{id: c.id, version: c.version, remove:true},200,"PATCH");
+    for (const c of [...saved, extra].filter(c => c.id !== enterprise.id)) await api(credentials,{id: c.id, version: c.version, remove:true},200,"PATCH");
     assert.equal((await api(credentials)).credentials.length,0);
     return { gitRefs: 4, lfsBytes: 512, historyMappings: done.mappings, excluded: done.excluded, resumed: true,
       queuedAfterRestart: true, unattendedRecovery: true, expiredSessionRejected: true,

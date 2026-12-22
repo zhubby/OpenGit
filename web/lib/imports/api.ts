@@ -18,18 +18,19 @@ import { importTaskPool, wakeImports } from "./scheduler";
 
 export async function dashboard(access: Access) {
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
-  return { jobs: reports(access.user), owners: eligible, instances: instances(), credentials: credentials(access.user), enabled };
+  const vault = credentials(access.user);
+  return { jobs: reports(access.user), owners: eligible, instances: instances(vault), credentials: vault, enabled };
 }
 
 function platformTaskId(job: { id: string; version: number }) {
-  return digestOf(["repository-import", job.id, job.version]).slice(0, 32);
+  return digestOf(["repository.import", job.id, job.version]).slice(0, 32);
 }
 
 async function enqueuePlatformImport(access: Access, job: { id: string; version: number }, requestKey: string) {
   return access.client.submitPlatformTask(access.session.token, {
-    kind: "repository-import",
+    kind: "repository.import",
     taskId: platformTaskId(job),
-    requestKey: `repository-import:${requestKey}:${job.version}`,
+    requestKey: `repository.import:${requestKey}:${job.version}`,
     payload: JSON.stringify({ job_id: job.id, account: access.user, version: job.version }),
   });
 }
@@ -59,7 +60,8 @@ export async function imports(request: Request, id?: string, operation?: string)
     } else {
       const body = await objectBody(request, ["source", "credentialId", "owner", "name", "branch", "history"]);
       if (body instanceof Response) return body;
-      const parsed = typeof body.source === "string" ? parseSource(body.source, instances()) : null;
+      const vault = credentials(user);
+      const parsed = typeof body.source === "string" ? parseSource(body.source, instances(vault)) : null;
       const owner = typeof body.owner === "string" && pathPart(body.owner);
       const name = typeof body.name === "string" && pathPart(body.name);
       const { branch = "", history = false, credentialId = "" } = body;

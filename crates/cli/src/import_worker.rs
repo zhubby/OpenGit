@@ -1,4 +1,4 @@
-// [INPUT]: 受限的本机套接字、GitHub 与 GitLab 公有及自建实例登记、临时 Git 授权和可选只读来源令牌
+// [INPUT]: 受限的本机套接字、请求携带的 GitHub/GitLab 来源实例、临时 Git 授权和可选只读来源令牌
 // [OUTPUT]: 仅本机调度器可见的占用任务 ID、预检清单和核验结果，错误响应仅包含固定原因
 // [POS]: 独立导入进程。任务和凭证管理归 Web，临时目录只存放仓库快照
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -78,6 +78,76 @@ fn https(value: &str) -> Result<reqwest::Url> {
     Ok(url)
 }
 
+fn project(
+    req: &Request,
+    registered: &HashMap<String, Provider>,
+) -> Result<(reqwest::Url, Provider)> {
+    let value = req.source.as_str();
+    let url = https(value)?;
+    ensure!(url.as_str() == value, "SOURCE_URL");
+    let (base, provider) = if let Some(provider) = req.provider {
+        let base = match provider {
+            Provider::GitHub => "https://github.com".to_owned(),
+            Provider::GitLab => "https://gitlab.com".to_owned(),
+            Provider::GitLabSelfManaged | Provider::Ghes => {
+                let base = req.instance.as_deref().context("SOURCE_URL")?;
+                let normalized = https(base)?.as_str().trim_end_matches('/').to_owned();
+                ensure!(
+                    !matches!(
+                        https(&normalized)?
+                            .domain()
+                            .map(|d| d.trim_end_matches('.')),
+                        Some("github.com" | "gitlab.com")
+                    ),
+                    "SOURCE_URL"
+                );
+                normalized
+            }
+        };
+        (base, provider)
+    } else {
+        registered
+            .iter()
+            .filter_map(|(base, provider)| {
+                Some((
+                    base,
+                    value.strip_prefix(base)?.strip_prefix('/')?,
+                    *provider,
+                ))
+            })
+            .max_by_key(|(base, _, _)| base.len())
+            .map(|(base, _, provider)| (base.clone(), provider))
+            .context("SOURCE_URL")?
+    };
+    ensure!(
+        req.provider.is_none_or(|expected| expected == provider),
+        "SOURCE_URL"
+    );
+    let path = value
+        .strip_prefix(&base)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .context("SOURCE_URL")?;
+    let parts = path
+        .trim_end_matches('/')
+        .strip_suffix(".git")
+        .context("SOURCE_URL")?
+        .split('/')
+        .collect::<Vec<_>>();
+    ensure!(
+        parts.len() >= 2
+            && (!provider.is_github() || parts.len() == 2)
+            && parts.iter().all(|s| !s.is_empty()
+                && !s.starts_with('.')
+                && !s.contains("..")
+                && *s != "-"
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))),
+        "SOURCE_URL"
+    );
+    Ok((url, provider))
+}
+
+#[cfg(test)]
 fn instances(gitlab: &str, ghes: &str) -> Result<HashMap<String, Provider>> {
     let mut registered = HashMap::from([
         ("https://github.com".to_owned(), Provider::GitHub),
@@ -108,58 +178,8 @@ fn instances(gitlab: &str, ghes: &str) -> Result<HashMap<String, Provider>> {
     Ok(registered)
 }
 
-fn project(
-    req: &Request,
-    registered: &HashMap<String, Provider>,
-) -> Result<(reqwest::Url, Provider)> {
-    let value = req.source.as_str();
-    let url = https(value)?;
-    ensure!(url.as_str() == value, "SOURCE_URL");
-    let (base, path, provider) = registered
-        .iter()
-        .filter_map(|(base, provider)| {
-            Some((
-                base,
-                value.strip_prefix(base)?.strip_prefix('/')?,
-                *provider,
-            ))
-        })
-        .max_by_key(|(base, _, _)| base.len())
-        .context("SOURCE_URL")?;
-    // 旧版 Web 只发送来源地址，新版还要求导入进程独立核对凭证绑定的实例与类型。
-    ensure!(
-        req.instance
-            .as_ref()
-            .is_none_or(|instance| instance == base)
-            && req.provider.is_none_or(|expected| expected == provider),
-        "SOURCE_URL"
-    );
-    let parts = path
-        .trim_end_matches('/')
-        .strip_suffix(".git")
-        .context("SOURCE_URL")?
-        .split('/')
-        .collect::<Vec<_>>();
-    ensure!(
-        parts.len() >= 2
-            && (!provider.is_github() || parts.len() == 2)
-            && parts.iter().all(|s| !s.is_empty()
-                && !s.starts_with('.')
-                && !s.contains("..")
-                && *s != "-"
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))),
-        "SOURCE_URL"
-    );
-    Ok((url, provider))
-}
-
 async fn source(req: &Request) -> Result<Source> {
-    let registered = instances(
-        &env::var("WEB_IMPORT_GITLAB").unwrap_or_default(),
-        &env::var("WEB_IMPORT_GHES").unwrap_or_default(),
-    )?;
-    let (u, provider) = project(req, &registered)?;
+    let (u, provider) = project(req, &HashMap::new())?;
     let cloud = matches!(provider, Provider::GitHub | Provider::GitLab);
     let host = u.host_str().context("SOURCE_URL")?.trim_matches(['[', ']']);
     let mut ips = lookup_host((host, u.port_or_known_default().context("SOURCE_URL")?))
@@ -174,18 +194,19 @@ async fn source(req: &Request) -> Result<Source> {
         req.token.len() <= 4096 && !req.token.chars().any(char::is_control),
         "SOURCE_URL"
     );
+    let ca: Option<PathBuf> = match provider {
+        Provider::GitLabSelfManaged => env::var_os("WEB_IMPORT_GITLAB_CA"),
+        Provider::Ghes => env::var_os("WEB_IMPORT_GHES_CA"),
+        Provider::GitHub | Provider::GitLab => None,
+    }
+    .filter(|path| !path.is_empty())
+    .map(PathBuf::from);
     Ok(Source {
         url: req.source.clone(),
         token: req.token.clone(),
         addr,
         provider,
-        ca: match provider {
-            Provider::GitHub | Provider::GitLab => None,
-            Provider::GitLabSelfManaged => env::var_os("WEB_IMPORT_GITLAB_CA"),
-            Provider::Ghes => env::var_os("WEB_IMPORT_GHES_CA"),
-        }
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from),
+        ca,
     })
 }
 fn target(req: &Request) -> Result<Target> {
@@ -436,13 +457,19 @@ mod tests {
             "source": format!("{instance}/org/repo.git")
         }))
         .unwrap();
-        assert!(project(&req, &instances("", instance).unwrap()).is_ok());
-        assert!(project(&req, &instances(instance, "").unwrap()).is_err());
-        let req = Request {
-            provider: Some(Provider::GitLabSelfManaged),
+        assert!(project(&req, &HashMap::new()).is_ok());
+        let drifted = Request {
+            source: format!("https://other.example.org/org/repo.git"),
             ..req
         };
-        assert!(project(&req, &instances("https://git.example.org", "").unwrap()).is_err());
+        assert!(project(&drifted, &HashMap::new()).is_err());
+        let req = Request {
+            provider: Some(Provider::GitLabSelfManaged),
+            source: "https://other.example.org/org/repo.git".to_owned(),
+            instance: Some(instance.to_owned()),
+            ..drifted
+        };
+        assert!(project(&req, &HashMap::new()).is_err());
     }
 
     #[test]

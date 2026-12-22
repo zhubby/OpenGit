@@ -1,5 +1,5 @@
 // [INPUT]: 临时数据库、独立进程与真实 Git 客户端
-// [OUTPUT]: 格式 5 和 7 升级到含本人语言偏好、Webhook 与路径权限的格式 17、迁移失败重试、部署隔离和托管一致性回归
+// [OUTPUT]: 格式 5 和 7 升级到含本人语言偏好、Webhook、路径权限与平台任务类型命名的格式 17、迁移失败重试、部署隔离和托管一致性回归
 // [POS]: 与发布和协议测试共享回环客户端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 

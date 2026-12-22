@@ -23,7 +23,7 @@
 
 平台按任务类型分配资源。账号用于鉴权、数据隔离和审计，不参与任务排序或执行槽分配。Rust 核心是平台调度的唯一执行入口，使用成熟的 Apalis worker 管理生命周期、并发编排和停止语义。领域模块继续负责事务、租约、幂等和业务重试。当前仍是单实例模型，Apalis 的内存 backend 只用于 worker 生命周期，不能被视为持久化任务队列。
 
-- [核心后台任务](../crates/core/src/background_tasks.rs)通过 Apalis worker 注册[合并队列](queue.md)、[Webhook 投递](webhooks.md)和已启用的[定时巡检与回收](upkeep.md)。每个 worker 由服务任务集独立监督，异常结束后单独退避重启，等待时间从 1 秒逐次翻倍，最多 30 秒，稳定运行 60 秒后重置。服务退出时取消所管理的 worker。各业务保留自己的并发限制、持久化和重试策略。
+- [核心后台任务](../crates/core/src/background_tasks.rs)通过 Apalis worker 注册[合并队列](queue.md)、[Webhook 投递](webhooks.md)和已启用的[定时巡检与回收](upkeep.md)。每个 worker 由服务任务集独立监督，异常结束后单独退避重启，等待时间从 1 秒逐次翻倍，最多 30 秒，稳定运行 60 秒后重置。服务退出时取消所管理的 worker。平台任务的并发、租约、最大尝试次数、退避和提交权限统一登记在 [platform_task_policy.rs](../crates/core/src/platform_task_policy.rs)，领域模块保留事务、审计和业务 handler，控制面不按具体任务名称写调度分支。
 - [Web 调度器](../web/lib/imports/scheduler.ts)只作为仓库导入的受控执行适配器。它使用 `OPENGIT_PLATFORM_TASK_TOKEN` 调用 Rust 的类型过滤 claim、续租、取消检查、完成和失败 RPC。Rust 任务表负责全局顺序、租约 fencing、恢复、退避和最大尝试次数，Web 不再决定平台执行槽或恢复过期任务。
 - [导入进程](../crates/cli/src/import_worker.rs)仍通过本机受限套接字执行第三方抓取、验证和推送。Web 保存加密会话与来源凭证，Rust 只接收任务 ID、账号和版本等不含凭证的引用。`maintenance.gc` 由 Rust handler 直接执行，仓库导入保留这一受控适配边界，待导入 handler 原生迁入 Rust 后可移除 Web 进程。
 
