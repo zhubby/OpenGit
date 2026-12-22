@@ -1,5 +1,5 @@
 // [INPUT]: 临时 OpenGit 实例、仓库路径规则和代码读写请求
-// [OUTPUT]: 细粒度路径 allow/deny、显式拒绝优先级、目录边界和批量提交原子性回归
+// [OUTPUT]: 可达提交和仓库身份、细粒度路径 allow/deny、显式拒绝优先级、目录边界和批量提交原子性回归
 // [POS]: 复用真实 gRPC 服务验证路径规则贯穿代码查询与提交入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -65,6 +65,21 @@ async fn path_rules_enforce_explicit_deny_and_directory_boundaries() {
         set_path_rule,
         rule(&repo, "src/private.txt", "read", "deny", 0)
     );
+    let resolved = call!(
+        c,
+        &a,
+        read_code,
+        CodeQuery {
+            repo: repo.clone(),
+            action: "resolve".into(),
+            revision: "main".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(resolved.repository_id, repo);
+    assert_eq!(resolved.owner, "alice");
+    assert_eq!(resolved.oid, second.oid);
+    assert!(resolved.data.is_empty() && !resolved.truncated);
     // The exact file rule does not bleed into a similarly named sibling.
     let sibling = call!(
         c,
@@ -78,6 +93,8 @@ async fn path_rules_enforce_explicit_deny_and_directory_boundaries() {
             ..Default::default()
         }
     );
+    assert_eq!(sibling.repository_id, repo);
+    assert_eq!(sibling.owner, "alice");
     assert_eq!(sibling.data, b"safe");
 
     // A deny applies even when a higher-priority allow also matches.

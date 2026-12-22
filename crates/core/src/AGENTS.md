@@ -12,14 +12,14 @@
 - webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny 和显式拒绝优先级。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
 - passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要、普通注册、密码登录、本人改密与一次性初始管理员，保持已有同名身份。
-- identity.rs 实例能力、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
+- identity.rs 实例能力与指纹、受限令牌的身份自查、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
 - org.rs 组织改名、历史 Git 路径保留与安全删除。
 - teams.rs 管理组织默认角色与团队继承，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。
 - git.rs 执行引用策略、导入空仓校验、引用发布前取事件锁、隔离包提升与未决写入核对。
 - transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和撤权复核。
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
-- code.rs 提供代码读取与归档。文件提交先检查分支保护。
+- code.rs 提供可达提交解析、代码读取与归档。文件提交先检查分支保护。
 - discovery.rs 基于内存三字节索引提供实时复核权限的跨仓代码搜索、版本比较、发布说明与来源证明。
 - issues.rs 管理工作项、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。

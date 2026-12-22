@@ -1,5 +1,5 @@
 // [INPUT]: 评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、代码的逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、代码的逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -130,7 +130,7 @@ impl Ctx<'_> {
             return Ok(());
         }
         let permission = match method {
-            "get_repository" | "list_repositories" => return Ok(()),
+            "get_token_identity" | "get_repository" | "list_repositories" => return Ok(()),
             "create_forum_category"
             | "delete_forum_category"
             | "create_forum_topic"

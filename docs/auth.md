@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号密码 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 登录、注册、改密、个人第三方凭证、一次性初始化、真实 Admin 门禁与安全运维契约。
+[OUTPUT]: 令牌身份自查、实例指纹、登录、注册、改密、个人第三方凭证、一次性初始化、真实 Admin 门禁与安全运维契约。
 [POS]: 1.7 开发版身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,6 +29,8 @@
 
 | 方法 | 请求 | 返回与权限 |
 | --- | --- | --- |
+| `Health` | `Empty` | 无需 Bearer，返回就绪状态和 `instance_fingerprint` |
+| `GetTokenIdentity` | `Empty` | 已认证令牌可查询自身登录名、服务标志、角色上限、权限列表、仓库范围及实例指纹 |
 | `Register` | `PasswordCredentials { login, password }` | 无需 Bearer，创建普通用户，返回一次性 `Credential` |
 | `PasswordLogin` | `PasswordCredentials { login, password }` | 无需 Bearer，验证密码后签发完整个人 Token |
 | `ChangePassword` | `PasswordChange { current_password, password }` | 需当前账号完整个人 Token 和当前密码，返回 `Empty` |
@@ -42,6 +44,14 @@
 改密会撤销当前账号的其他全部个人及服务 Token，保留本次调用 Token，使当前 Web 会话可以继续使用。其他会话下一次访问上游资源时失败。已建立的 SSE 使用既有定期鉴权机制收敛，不承诺在改密返回瞬间全部断开。SSH 公钥不随改密撤销。调用方应提前安排机器人与 Git 凭据更新。
 
 已有仅凭 Token 创建的用户没有密码，继续使用原有 Token。当前不提供忘记密码、邮件验证、密码重置或 Token 账号转密码账号流程。
+
+## 只读集成与实例绑定
+
+在已信任的 TLS 站点上先调用 `Health`，核对 `instance_fingerprint` 再发送 Bearer。指纹为实例代次加固定前缀后的 SHA-256 小写十六进制摘要，重启不变，整库恢复后需要重新核实绑定。它不能替代服务器证书校验。旧版服务的空指纹或 `UNIMPLEMENTED` 不能用于受限身份绑定。
+
+`GetTokenIdentity(Empty)` 返回 `login`、`service`、`role`、`scopes`、`repo` 和相同的 `instance_fingerprint`。它不接收用户标识，也不返回令牌、令牌 ID 或其他用户资料。撤销、过期及账号禁用按每次请求重新校验。仓库字段为空表示未限制到特定仓库，空权限列表表示没有额外的操作范围限制。访问仓库、目录和文件仍需逐项授权。
+
+面向代码浏览的集成应签发 `role=1` 且仅有 `code:read` 的令牌。服务令牌必须限定到单仓，不能代替成员的个人令牌。受限令牌仍无法访问 `Profile` 或 `ListTokens`。可以先用 `ReadCode` 的 `resolve` 操作解析可达提交，返回值仅含提交 `oid` 与仓库身份，然后按该提交读取获准的路径。每次读取均需核对响应的 `repository_id` 与 `owner`，以便识别查询之间的转移。路径限制继续适用于目录、文件、日志和归档。
 
 ## Web BFF 接口
 

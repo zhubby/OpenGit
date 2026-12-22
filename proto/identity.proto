@@ -1,0 +1,61 @@
+// [INPUT]: 登录、邀请、账号认证与令牌请求
+// [OUTPUT]: 个人资料、凭证和只读的当前令牌身份
+// [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message Login { string login = 1; }
+message Signup { string login = 1; string secret = 2; }
+message PasswordCredentials { string login = 1; string password = 2; }
+message PasswordChange { string current_password = 1; string password = 2; }
+message Credential {
+  string token = 1;
+  string id = 2;
+  int64 expires = 3;
+  ServiceTokenRotation rotation = 4;
+}
+message ServiceTokenRequest { string id = 1; int64 ttl = 2; }
+message ServiceTokenRotation {
+  string previous_id = 1;
+  string id = 2;
+  int64 expires = 3;
+  int64 confirm_before = 4;
+  string digest = 5;
+  bytes proof = 6;
+}
+message TokenSpec {
+  string repo = 1;
+  int64 role = 2;
+  int64 ttl = 3;
+  bool service = 4;
+  string name = 5;
+  repeated string scopes = 6;
+}
+message Tokens { repeated CredentialInfo tokens = 1; }
+message CredentialInfo {
+  string id = 1;
+  string repo = 2;
+  int64 role = 3;
+  int64 expires = 4;
+  bool service = 5;
+  string name = 6;
+  int64 last_used = 7;
+  repeated string scopes = 8;
+}
+message User {
+  string login = 1;
+  string display = 2;
+  bool disabled = 3;
+  bool admin = 4;
+}
+// 只描述当前调用的权限上限。repo 为空表示没有单仓限制。
+message TokenIdentity {
+  string login = 1;
+  bool service = 2;
+  int64 role = 3;
+  repeated string scopes = 4;
+  string repo = 5;
+  string instance_fingerprint = 6;
+}

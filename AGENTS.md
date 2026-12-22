@@ -21,7 +21,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
 - [.github/](.github/AGENTS.md) 在 Linux AMD64 和 ARM64 上验证并发布构建产物。
 - [docs/](docs/AGENTS.md) 保存架构决策、运维与验收记录。
-- [README.md](README.md) 提供首次安装和接入步骤。账号密码登录、注册、初始管理员与换密见[认证说明](docs/auth.md)。
+- [README.md](README.md) 提供首次安装和接入步骤。令牌身份自查、实例指纹、账号密码登录、注册、初始管理员与换密见[认证说明](docs/auth.md)。
 - [评审历史](docs/reviews.md)说明跨仓版本、批准决定和行内回复。
 - [镜像和导出](docs/mirrors.md)、[Webhook 仓库设置、自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。使用[导入指南](docs/imports.md)核对个人 Token、独立导入进程、Git/LFS 核验和协作历史续传。

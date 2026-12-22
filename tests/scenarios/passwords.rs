@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时数据库和账号密码 gRPC 客户端
-// [OUTPUT]: 初始管理员、普通注册、改密撤权、限流、重启和备份恢复回归
+// [OUTPUT]: 当前令牌身份、初始管理员、普通注册、改密撤权、限流、重启和备份恢复回归
 // [POS]: 仅使用测试自建数据目录与回环地址，不修改部署环境
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -500,5 +500,100 @@ async fn password_accounts_survive_backup_and_restore() {
             .unwrap_err()
             .code(),
         Code::Unauthenticated
+    );
+}
+
+#[tokio::test]
+async fn token_identity_is_self_only_and_is_revoked_immediately() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (server, mut c) = start(tmp.path()).await;
+    let fingerprint = c
+        .health(Empty {})
+        .await
+        .unwrap()
+        .into_inner()
+        .instance_fingerprint;
+    assert_eq!(fingerprint.len(), 64);
+    assert_eq!(
+        c.get_token_identity(Empty {}).await.unwrap_err().code(),
+        Code::Unauthenticated
+    );
+    let alice = activate(&mut c).await;
+    let bob = invite(&mut c, &alice).await;
+    let user = call!(c, &bob, get_token_identity, Empty {});
+    assert_eq!(user.login, "bob");
+    assert!(!user.service && user.repo.is_empty() && user.scopes.is_empty());
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "identity".into(),
+            ..Default::default()
+        }
+    );
+    for service in [true, false] {
+        let scoped = call!(
+            c,
+            &alice,
+            mint_token,
+            TokenSpec {
+                role: 1,
+                service,
+                repo: if service {
+                    repo.id.clone()
+                } else {
+                    String::new()
+                },
+                scopes: vec!["code:read".into()],
+                ..Default::default()
+            }
+        );
+        let identity = call!(c, &scoped.token, get_token_identity, Empty {});
+        assert_eq!(identity.login, "alice");
+        assert_eq!(identity.role, 1);
+        assert_eq!(identity.service, service);
+        assert_eq!(identity.repo, if service { repo.id.as_str() } else { "" });
+        assert_eq!(identity.scopes, ["code:read"]);
+        assert_eq!(identity.instance_fingerprint, fingerprint);
+        assert_eq!(
+            c.profile(req(
+                &scoped.token,
+                User {
+                    login: "bob".into(),
+                    ..Default::default()
+                }
+            ))
+            .await
+            .unwrap_err()
+            .code(),
+            Code::PermissionDenied
+        );
+        assert_eq!(
+            c.list_tokens(req(&scoped.token, Empty {}))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::PermissionDenied
+        );
+        call!(c, &alice, revoke_token, Key { id: scoped.id });
+        assert_eq!(
+            c.get_token_identity(req(&scoped.token, Empty {}))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::Unauthenticated
+        );
+    }
+    drop(c);
+    drop(server);
+    let (_server, mut c) = start(tmp.path()).await;
+    assert_eq!(
+        c.health(Empty {})
+            .await
+            .unwrap()
+            .into_inner()
+            .instance_fingerprint,
+        fingerprint
     );
 }

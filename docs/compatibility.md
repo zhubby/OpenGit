@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 令牌身份、仓库与提交绑定、账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -28,6 +28,8 @@
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
 ## 1.7 开发版接口扩展
+
+只读集成可先检查 `HealthInfo.instance_fingerprint`，再使用 `GetTokenIdentity` 校验当前令牌身份与权限，见[认证说明](auth.md#只读集成与实例绑定)。`ReadCode` 的 `resolve` 操作仅解析可达提交，结果中 `data` 为空。所有 `ReadCode` 响应通过 `repository_id` 和 `owner` 标明当前仓库授权归属。依赖此绑定的客户端应拒绝缺少这些字段的旧服务。
 
 仓库管理员使用完整个人凭证调用 `ListWebhooks`、`CreateWebhook`、`UpdateWebhook` 和 `DeleteWebhook`。更新时传入完整配置和当前 `id`、`version`，密钥留空保留旧值。删除同样要求当前版本。空 `events` 表示全部事件，响应仅返回订阅信息和最近 20 条投递，`needs_secret` 表示恢复后须重新设置密钥。见[协议](../proto/webhooks.proto)与[配置指南](webhooks.md)。已有 `og webhook` 客户端不依赖这四个方法。
 

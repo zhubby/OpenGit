@@ -1,5 +1,5 @@
 // [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,6 +11,7 @@ import "forum.proto";
 import "wiki.proto";
 import "snippets.proto";
 import "history.proto";
+import "identity.proto";
 import "imports.proto";
 import "reviews.proto";
 import "upkeep.proto";
@@ -27,6 +28,8 @@ service OpenGit {
   rpc Invite(Login) returns (Credential);
   rpc AcceptInvite(Signup) returns (Credential);
   rpc Profile(User) returns (User);
+  // 所有已认证令牌均可查询自身身份，不能指定其他账号。
+  rpc GetTokenIdentity(Empty) returns (TokenIdentity);
   // 仅完整个人身份可读写本人设置，不接受其他账号标识。
   rpc GetUserPreferences(Empty) returns (UserPreferences);
   rpc UpdateUserPreferences(UserPreferences) returns (UserPreferences);
@@ -230,50 +233,6 @@ message SshKey {
 }
 message SshKeys { repeated SshKey keys = 1; }
 message Key { string id = 1; }
-message Login { string login = 1; }
-message Signup { string login = 1; string secret = 2; }
-message PasswordCredentials { string login = 1; string password = 2; }
-message PasswordChange { string current_password = 1; string password = 2; }
-message Credential {
-  string token = 1;
-  string id = 2;
-  int64 expires = 3;
-  ServiceTokenRotation rotation = 4;
-}
-message ServiceTokenRequest { string id = 1; int64 ttl = 2; }
-message ServiceTokenRotation {
-  string previous_id = 1;
-  string id = 2;
-  int64 expires = 3;
-  int64 confirm_before = 4;
-  string digest = 5;
-  bytes proof = 6;
-}
-message TokenSpec {
-  string repo = 1;
-  int64 role = 2;
-  int64 ttl = 3;
-  bool service = 4;
-  string name = 5;
-  repeated string scopes = 6;
-}
-message Tokens { repeated CredentialInfo tokens = 1; }
-message CredentialInfo {
-  string id = 1;
-  string repo = 2;
-  int64 role = 3;
-  int64 expires = 4;
-  bool service = 5;
-  string name = 6;
-  int64 last_used = 7;
-  repeated string scopes = 8;
-}
-message User {
-  string login = 1;
-  string display = 2;
-  bool disabled = 3;
-  bool admin = 4;
-}
 // language 为 auto、zh-CN 或 en；auto 跟随当前浏览器，不保存推导结果。
 message UserPreferences { string language = 1; }
 message Users { repeated User users = 1; }
@@ -376,7 +335,7 @@ message Frame {
   bool ready = 4;
   bool protocol_v2 = 5;
 }
-// action 支持 refs/log/tree/file/diff/blame/search/security。revision 为分支、标签或可达提交。
+// action 支持 refs/resolve/log/tree/file/diff/blame/search/security。resolve 只返回可达提交及仓库身份，不读取内容。revision 为分支、标签或可达提交。
 message CodeQuery {
   string repo = 1;
   string action = 2;
@@ -387,7 +346,14 @@ message CodeQuery {
   string query = 7;
   int64 skip = 8;
 }
-message CodeData { bytes data = 1; bool truncated = 2; string oid = 3; }
+message CodeData {
+  bytes data = 1;
+  bool truncated = 2;
+  string oid = 3;
+  // 与本次代码授权使用同一个仓库快照，允许客户端识别查询间发生的转移。
+  string repository_id = 4;
+  string owner = 5;
+}
 message FileChange {
   string repo = 1;
   string branch = 2;
@@ -632,6 +598,8 @@ message HealthInfo {
   // 支持在写入事务内核对导入目标版本和空仓状态。
   bool import_empty_guard = 17;
   bool repository_import = 18;
+  // 非机密的实例代次摘要，整库恢复后变化。
+  string instance_fingerprint = 19;
 }
 
 // 规则叠加执行。pattern 为 refs/heads/* 或 refs/tags/* 下的引用匹配式。

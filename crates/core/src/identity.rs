@@ -1,10 +1,26 @@
 // [INPUT]: 用户、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
 use ring::hmac;
+
+fn instance_fingerprint(c: &Ctx) -> R<String> {
+    Ok(hash(format!("opengit.v1:{}", setting(c.db, "epoch")?)))
+}
+
+pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
+    ensure!(!c.token.is_empty(), unauth());
+    Ok(TokenIdentity {
+        login: c.user.clone(),
+        service: c.service,
+        role: c.cap,
+        scopes: c.permissions.clone(),
+        repo: c.scope.clone(),
+        instance_fingerprint: instance_fingerprint(c)?,
+    })
+}
 
 pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
     Ok(HealthInfo {
@@ -14,6 +30,7 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         schema_version: crate::migrations::CURRENT,
         import_empty_guard: true,
         repository_import: true,
+        instance_fingerprint: instance_fingerprint(c)?,
         ..Default::default()
     })
 }

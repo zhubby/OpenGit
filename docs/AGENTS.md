@@ -1,7 +1,7 @@
 # docs/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- [auth.md](auth.md) 说明账号密码登录、注册、改密、初始管理员、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
+- [auth.md](auth.md) 说明受限令牌身份、实例指纹、账号密码登录、注册、改密、初始管理员、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 多人指派、子任务、依赖与跨仓关联。

@@ -1,5 +1,5 @@
 // [INPUT]: 授权仓库、提交和相对路径
-// [OUTPUT]: 代码查询、维护期间受保护的归档流和文件与引用写入
+// [OUTPUT]: 可达提交解析、附带仓库身份的代码查询、维护期间受保护的归档流和文件与引用写入
 // [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -39,6 +39,16 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
         resolve(&dir, &x.revision)?
     };
     match x.action.as_str() {
+        // 路径规则可以禁止整仓 log。仅解析可达提交，无需读取提交内容或目录。
+        "resolve" => {
+            ensure!(x.path.is_empty(), bad("resolve does not accept a path"));
+            return Ok(CodeData {
+                oid: rev,
+                repository_id: r.id,
+                owner: r.owner,
+                ..Default::default()
+            });
+        }
         "file" | "blame" => valid(&x.path)?,
         "search" => ensure!(!x.query.is_empty() && x.query.len() < 512, bad("query")),
         "refs" | "log" | "tree" | "security" | "diff" => (),
@@ -77,6 +87,8 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
         data,
         truncated,
         oid: rev,
+        repository_id: r.id,
+        owner: r.owner,
     })
 }
 pub fn commit_file(c: &Ctx, x: FileChange) -> R<Commit> {
