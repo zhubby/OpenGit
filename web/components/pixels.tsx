@@ -1,5 +1,5 @@
 /**
- * [INPUT]: OpenGit 分支标志、当前语言与演示用户名称。
+ * [INPUT]: OpenGit 像素提示符标志、当前语言与演示用户名称。
  * [OUTPUT]: 品牌图形、带本地化名称的首页链接和像素头像。
  * [POS]: 顶栏、页脚、个人设置与认证页面共用的图形。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

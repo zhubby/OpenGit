@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 品牌首页导航、仓库排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 品牌首页导航、浏览器图标尺寸和透明圆角、仓库排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,7 +12,29 @@ test("the OpenGit logo links home and matches the tab icon", async ({ page }) =>
   const mark = "/brand/opengit-logo.svg";
   const home = page.getByRole("link", { name: "OpenGit home", exact: true });
   await page.goto("/login");
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", mark);
+  await expect(page.locator('link[rel="icon"][sizes="any"]')).toHaveAttribute("href", mark);
+  for (const size of [64, 128]) {
+    const icon = page.locator(`link[rel="icon"][type="image/png"][sizes="${size}x${size}"]`);
+    await expect(icon).toHaveAttribute("href", `/brand/opengit-logo-${size}.png`);
+    const pixels = await icon.evaluate(async (link: HTMLLinkElement) => {
+      const image = new Image();
+      image.src = link.href;
+      await image.decode();
+      const { naturalWidth: width, naturalHeight: height } = image;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const alpha = (x: number, y: number) => context.getImageData(x, y, 1, 1).data[3];
+      return {
+        width, height,
+        corners: [alpha(0, 0), alpha(width - 1, 0), alpha(0, height - 1), alpha(width - 1, height - 1)],
+        top: alpha(width / 2, 0),
+      };
+    });
+    expect(pixels).toEqual({ width: size, height: size, corners: [0, 0, 0, 0], top: 255 });
+  }
   const logo = home.locator("img");
   await expect(logo).toHaveAttribute("src", mark);
   await logo.evaluate((image: HTMLImageElement) => image.decode());
