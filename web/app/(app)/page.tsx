@@ -49,11 +49,11 @@ export default async function HomePage() {
 
   return <>
     <WorkspaceBanner repoCount={repos.length} issueCount={openIssues.length} login={account?.login} display={account ? account.display || account.login : undefined} />
-    <div className="mb-5 grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,.8fr)] lg:gap-6">
+    <div className="mb-5 grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-6">
       <WorkspaceStats repoCount={repos.length} issueCount={openIssues.length} mergeRequestCount={mergeRequests.filter(item => item.state.toLowerCase() === "open" && !item.draft).length} contributionDays={contributionDays} />
       <WorkspaceMergeRequests items={mergeRequests} />
     </div>
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-6">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-6">
       <div className="grid gap-5 lg:gap-6">
         <section className="panel" id="repositories" aria-label={t("recent_repositories")}>
           <div className="panel-heading">

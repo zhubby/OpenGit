@@ -8,6 +8,7 @@
 
 import { useTranslations } from "next-intl";
 import { Activity, CircleDot, GitMerge } from "lucide-react";
+import { PixelIcon } from "@/components/pixel-icons";
 
 export function WorkspaceStats({ repoCount, issueCount, mergeRequestCount, contributionDays }: { repoCount: number; issueCount: number; mergeRequestCount: number; contributionDays: number[] }) {
   const t = useTranslations("workspace");
@@ -19,7 +20,7 @@ export function WorkspaceStats({ repoCount, issueCount, mergeRequestCount, contr
     { label: t("merge_requests_stat"), value: mergeRequestCount, icon: GitMerge },
   ];
   return <section className="panel" aria-label={t("activity_statistics")}>
-    <div className="panel-heading"><h2 className="section-label">{t("activity_statistics")}</h2><span className="text-xs text-muted-foreground">{t("last_90_days")}</span></div>
+    <div className="panel-heading"><h2 className="section-label"><PixelIcon name="feed" />{t("activity_statistics")}</h2><span className="text-xs text-muted-foreground">{t("last_90_days")}</span></div>
     <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
       {stats.map(({ icon: Icon, label, value }) => <div key={label} className="border border-border bg-background/40 p-3"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon size={14} className="text-primary" aria-hidden />{label}</div><p className="mt-2 font-pixel text-2xl text-primary">{value}</p></div>)}
     </div>
