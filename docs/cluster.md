@@ -219,6 +219,14 @@ Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，
 
 集群验收临时令牌已撤销，临时 SSH 公钥已删除，原管理员令牌保留。临时仓库 `admin/cluster-acceptance-20261219` 已软删除，不再出现在普通列表中。OpenGit 的七天回收保留期仍有效，未通过直接修改数据库绕过保留期。
 
+## README 渲染、源码高亮与克隆菜单部署
+
+2026-12-22 将 Web 提交 `107831c3b744c2111a66f5b41885986edb954a27` 和部署清单提交 `6b2a9d673cba2de48ae1af5cc9080042b0135a62` 推送到 `main`，并部署到 `codehub-release/opengit`。Web 镜像为 `10.169.1.237:32345/opengit/opengit-web:code-107831c@sha256:2e9aae34d452561d135f2a94136578e3f1d98c4e0500f8540f0126efa6954ac9`。Web Helm revision 为 27，核心 revision 为 19，数据库 revision 为 1，数据库格式保持 17。Web 与导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod 重启数为 0。原有三个 PVC、运行时 Secret 和服务端镜像保持不变。
+
+`deploy/cluster.sh --deploy` 完成 Helm 等待、Chart lint、Web PVC 回读、live/ready 探针和 Tailscale `/api/ready` 检查。部署后通过临时仓库 `admin/deploy-check-107831c` 验证 README Markdown 标题、链接、代码页面和分支归档。代码页展示 HTTPS 地址 `https://macbook-pro.civet-beta.ts.net:30443/admin/deploy-check-107831c.git` 与 SSH 地址 `ssh://git@macbook-pro.civet-beta.ts.net:30222/admin/deploy-check-107831c.git`。复制按钮写入的 HTTPS 文本与输入框一致，当前分支归档包含 README 和源码文件，使用该 HTTPS 地址的真实 Git 克隆成功并回读提交 `dc5634d71fdc239e2531909513aa3b2e5a10e1fe`。临时仓库随后软删除，已从普通仓库列表消失。浏览器请求上下文登录后通过 BFF 退出，HTTP 状态为 204。
+
+源码高亮、README 渲染、HTTP(S)/SSH 克隆菜单与当前分支归档已在本地生产构建、300 项 fixture 回归和 103 项隔离真实集成测试中验证。常驻集群本轮没有运行全局事件代次、容量耗尽、慢读队列或长时压力故障注入，也没有另一台 Tailnet 设备验收证据。
+
 ## 工作区统计与个人设置恢复部署
 
 2026-12-21 首次恢复提交 `e1ab80c` 将工作区个人活动统计、打开的 MR 摘要、个人设置账户安全区块、登录方式切换和组织创建入口纳入 Web。部署清单提交 `aecfc45` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-e1ab80c@sha256:75fec9e83f7b2a280f2837542ad7bfc2f3ac1afb8fa1dd0f3498e65a010e9031`。
