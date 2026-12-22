@@ -1,16 +1,16 @@
 /**
  * [INPUT]: 当前设置页、账号公开名称与页面内容。
  * [OUTPUT]: 个人设置的账号概览、分区导航与响应式操作区。
- * [POS]: 设置、安全和第三方凭证页共用的服务端外壳，各页面独立校验会话。
+ * [POS]: 设置、安全、个人 SSH 密钥和第三方凭证页共用的服务端外壳，各页面独立校验会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, KeyRound, LayoutDashboard, ShieldCheck, Terminal } from "lucide-react";
+import { ArrowLeft, ChevronRight, KeyRound, LayoutDashboard, ShieldCheck, SquareTerminal, Terminal } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Avatar, Brand } from "@/components/pixels";
 
-type SettingsPage = "preferences" | "security" | "credentials";
+type SettingsPage = "preferences" | "security" | "ssh" | "credentials";
 
 export async function SettingsDashboard({ active, login, display, children }: {
   active: SettingsPage;
@@ -21,11 +21,12 @@ export async function SettingsDashboard({ active, login, display, children }: {
   const t = await getTranslations("account");
   const common = await getTranslations("common");
   const imports = await getTranslations("imports");
-  const titles = { preferences: t("preferences"), security: t("security"), credentials: imports("credentials") };
+  const titles = { preferences: t("preferences"), security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials") };
   const links = [
     { href: "/account/preferences", label: t("overview"), icon: LayoutDashboard, current: active === "preferences" },
     ...(login ? [
       { href: "/account/security", label: titles.security, icon: ShieldCheck, current: active === "security" },
+      { href: "/account/ssh-keys", label: titles.ssh, icon: SquareTerminal, current: active === "ssh" },
       { href: "/account/credentials", label: titles.credentials, icon: KeyRound, current: active === "credentials" },
     ] : [{ href: "/activate", label: common("activate"), icon: Terminal, current: false }]),
   ];
@@ -53,10 +54,10 @@ export async function SettingsDashboard({ active, login, display, children }: {
             <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{login ? t("signedIn", { login }) : common("demoAccount")}</p>
           </div>
         </div>
-        <nav aria-label={t("navigation")} className="grid auto-cols-fr grid-flow-col border-t border-border p-1.5 md:grid-flow-row md:gap-1 md:p-2">
+        <nav aria-label={t("navigation")} className={`grid grid-cols-2 gap-1 border-t border-border p-1.5 ${login ? "sm:grid-cols-4" : ""} md:grid-cols-1 md:p-2`}>
           {links.map(({ href, label, icon: Icon, current }) => (
             <Link key={href} href={href} aria-current={current ? "page" : undefined} prefetch={false}
-              className="group flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-1 py-2 text-center text-xs leading-4 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current]:border-primary aria-[current]:bg-muted aria-[current]:text-primary md:flex-row md:justify-start md:gap-3 md:border-b-0 md:border-l-2 md:px-3 md:text-left md:text-[13px]">
+              className="group flex min-h-11 min-w-0 items-center gap-2 border-l-2 border-transparent px-2 py-2 text-xs leading-4 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current]:border-primary aria-[current]:bg-muted aria-[current]:text-primary md:gap-3 md:px-3 md:text-[13px]">
               <Icon size={16} className="shrink-0" aria-hidden />
               {label}
               {current && <ChevronRight size={15} className="ml-auto hidden shrink-0 md:block" aria-hidden />}

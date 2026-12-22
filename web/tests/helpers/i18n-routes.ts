@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数。
- * [OUTPUT]: 导入、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
+ * [OUTPUT]: 导入、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,6 +28,7 @@ export const i18nRoutes = [
   ["(auth)/activate/page.tsx", "/activate"],
   ["(auth)/account/preferences/page.tsx", "/account/preferences"],
   ["(auth)/account/security/page.tsx", "/account/security"],
+  ["(auth)/account/ssh-keys/page.tsx", "/account/ssh-keys"],
 ] as const;
 // 写入页面在 fixture 模式拒绝访问，由真实 TLS 双语验收验证交互。
 export const liveOnlyRoutes = [

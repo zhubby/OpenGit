@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Same-origin request headers, CSRF cookie and method policy.
- * [OUTPUT]: Explicit security checks for browser-facing mutations.
- * [POS]: BFF security boundary before any upstream call.
+ * [INPUT]: 同源请求头、CSRF Cookie 与有界 JSON 请求体。
+ * [OUTPUT]: 浏览器写入校验和 JSON 内容，仅显式允许时接受空请求体。
+ * [POS]: BFF 调用上游前的共享安全边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -16,10 +16,10 @@ export class RequestBodyTooLargeError extends Error {
 }
 
 /** Read a JSON body with a byte limit that also applies to chunked requests. */
-export async function readJsonBody(request: Request, maxBytes = 8192): Promise<unknown> {
+export async function readJsonBody(request: Request, maxBytes = 8192, allowEmpty = false): Promise<unknown> {
   const declared = request.headers.get("content-length");
   if (declared && /^\d+$/.test(declared) && Number(declared) > maxBytes) throw new RequestBodyTooLargeError();
-  if (!request.body) return request.json();
+  if (!request.body) return allowEmpty ? {} : request.json();
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -37,6 +37,7 @@ export async function readJsonBody(request: Request, maxBytes = 8192): Promise<u
   } finally {
     reader.releaseLock();
   }
+  if (allowEmpty && size === 0) return {};
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -182,6 +182,10 @@ export type ReadonlyOpenGitClient = {
   profile(token: string, requestId?: string): Promise<Message>;
   getUserPreferences(token: string, requestId?: string): Promise<Message>;
   updateUserPreferences(token: string, input: Message, requestId?: string): Promise<Message>;
+  listKeyUsage(token: string, requestId?: string): Promise<Message>;
+  addSshKey(token: string, input: { title: string; publicKey: string }, requestId?: string): Promise<Message>;
+  setSshKeyExpiry(token: string, input: { id: string; expires: string }, requestId?: string): Promise<Message>;
+  deleteSshKey(token: string, input: { id: string }, requestId?: string): Promise<Message>;
   listTokens(token: string, requestId?: string): Promise<Message>;
   listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -275,6 +279,10 @@ export function openGitClient(): ReadonlyOpenGitClient {
     profile: (token, requestId) => unary(client, "profile", {}, token, requestId),
     getUserPreferences: (token, requestId) => unary(client, "getUserPreferences", {}, token, requestId),
     updateUserPreferences: (token, input, requestId) => unary(client, "updateUserPreferences", input, token, requestId),
+    listKeyUsage: (token, requestId) => unary(client, "listKeyUsage", {}, token, requestId),
+    addSshKey: (token, input, requestId) => unary(client, "addSshKey", input, token, requestId),
+    setSshKeyExpiry: (token, input, requestId) => unary(client, "setSshKeyExpiry", input, token, requestId),
+    deleteSshKey: (token, input, requestId) => unary(client, "deleteSshKey", input, token, requestId),
     listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),
     listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
     getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),

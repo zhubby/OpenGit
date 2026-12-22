@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、通知、个人设置及 SSE 故障的脱敏结果与清理。
+ * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、Playwright Chromium 与多用户验收套件。
+ * [OUTPUT]: Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -173,6 +173,7 @@ try {
     ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_GIT_HTTP_LISTEN: `127.0.0.1:${await port()}`,
+    OPENGIT_GIT_SSH_LISTEN: `127.0.0.1:${await port()}`,
     OPENGIT_WEBHOOK_ALLOWED_ORIGINS: webhookOrigin, OPENGIT_WEBHOOK_CA_FILE: path.join(tls, "ca.crt"),
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
     ...(process.argv.includes("--slow-consumer") ? { OPENGIT_RATE_PER_MINUTE: "0" } : {}),
@@ -398,12 +399,18 @@ try {
     disconnectStreams: () => { const count = proxyStreams.size; for (const response of proxyStreams) response.destroy(); return count; },
   });
   secrets.add(control.url);
+  const sshDirectory = path.join(temporary, "ssh");
+  await mkdir(sshDirectory, { mode: 0o700 });
+  await command("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "web-acceptance", "-f", "client"], { cwd: sshDirectory });
+  secrets.add((await readFile(path.join(sshDirectory, "client.pub"), "utf8")).split(" ")[1]);
   console.log("Running live API and browser acceptance against the disposable repository.");
   const result = await command("npm", ["run", "test:integration", "--", "--reporter=list,json", "--output", path.join(temporary, "test-results")], {
     cwd: web, timeout: 600_000, allowFailure: true, log: "playwright.log",
     env: {
       ...webEnv, NODE_EXTRA_CA_CERTS: path.join(tls, "ca.crt"), OPENGIT_TEST_URL: origin,
       OPENGIT_TEST_TOKEN_FILE: tokenFile, OPENGIT_TEST_REPO: report.repository,
+      OPENGIT_TEST_SSH_ADDRESS: serverEnvironment.OPENGIT_GIT_SSH_LISTEN, OPENGIT_TEST_SSH_DIRECTORY: sshDirectory,
+      OPENGIT_TEST_SSH_REPORT: reportDirectory,
       OPENGIT_TEST_WEBHOOK_REPORT: reportDirectory, OPENGIT_TEST_WEBHOOK_ORIGIN: webhookOrigin, OPENGIT_TEST_WEBHOOK_SECRET: webhookSecret,
       OPENGIT_TEST_READER_TOKEN_FILE: tokenFiles.reader, OPENGIT_TEST_WRITER_TOKEN_FILE: tokenFiles.writer,
       OPENGIT_TEST_OUTSIDER_TOKEN_FILE: tokenFiles.outsider, OPENGIT_TEST_SECOND_REPO: secondRepository,
@@ -431,13 +438,13 @@ try {
     "repositories-live.spec.ts": 8, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 5,
     "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
-    "preferences-live.spec.ts": 7,
+    "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };
   const expectedSuites = Object.keys(minimumBySuite).sort();
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 98) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 101) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {

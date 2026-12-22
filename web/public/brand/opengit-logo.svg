@@ -1,0 +1,14 @@
+<!--
+ [INPUT]: OpenGit 现有深墨 CRT 终端主题、8-bit 像素几何语言与 Git 分支语义。
+ [OUTPUT]: 基于 Git 分支图标的 OpenGit 像素品牌徽章。
+ [POS]: Web 品牌素材，适用于导航、文档和 favicon 变体。
+ [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges" role="img" aria-labelledby="title desc">
+  <title id="title">OpenGit logo</title>
+  <desc id="desc">Pixel Git branch graph inside a fluorescent green badge</desc>
+  <path fill="#93FA97" d="M8 4h48v4h4v4h4v40h-4v4h-4v4H8v-4H4v-4H0V12h4V8h4z"/>
+  <path fill="#0A130E" d="M8 12h48v40H8z"/>
+  <path fill="#93FA97" d="M30 16h4v32h-4zM30 30h16v4H30zM44 16h4v16h-4z"/>
+  <path fill="#FFC372" d="M30 12h4v2h2v4h-2v2h-4v-2h-2v-4h2zM44 12h4v2h2v4h-2v2h-4v-2h-2v-4h2zM30 28h4v2h2v4h-2v2h-4v-2h-2v-4h2zM30 44h4v2h2v4h-2v2h-4v-2h-2v-4h2z"/>
+</svg>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 固定同源 BFF 路径、创建、修改或删除所需的 JSON 数据与可选幂等键。
- * [OUTPUT]: 已验证的写响应或可翻译的固定错误类别。
+ * [OUTPUT]: JSON 数据、204 空响应或可翻译的固定错误类别。
  * [POS]: 客户端表单共享 CSRF 与失败处理，不自动重试写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,5 +16,6 @@ export async function browserWrite<T>(path: string, method: "POST" | "PATCH" | "
     body: JSON.stringify(data),
   });
   if (!response.ok) throw new WriteFailure(response.status === 409 || response.status === 412 ? "conflict" : [401, 403, 404].includes(response.status) ? "forbidden" : [400, 413].includes(response.status) ? "invalid" : "unavailable");
+  if (response.status === 204) return undefined as T;
   return (await response.json()).data as T;
 }

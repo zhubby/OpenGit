@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 账号密码 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 令牌身份自查、实例指纹、登录、注册、改密、个人第三方凭证、一次性初始化、Admin 导航与真实门禁与安全运维契约。
+[INPUT]: 账号密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
+[OUTPUT]: 令牌身份自查、实例指纹、登录、注册、改密、个人 SSH 公钥、个人第三方凭证、一次性初始化、Admin 导航与真实门禁与安全运维契约。
 [POS]: 1.7 开发版身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,9 +9,17 @@
 
 1.7 开发版提供账号密码认证。独立 Web BFF 提供 `/login`、`/register` 和 `/account/security` 界面。原有个人 Token 登录、CLI 激活和邀请继续可用。Git HTTPS 仍使用个人 Token，SSH 仍使用登记公钥。
 
+## 个人 SSH 密钥
+
+以完整个人身份登录，在「个人设置 → SSH 密钥」打开 `/account/ssh-keys`。选择「新建 SSH 密钥」，填写便于识别设备的名称，粘贴 `~/.ssh/id_ed25519.pub` 中以 `ssh-ed25519` 开头的单行 OpenSSH 公钥。名称最多 128 个 UTF-8 字节，公钥最多 4096 个字节。私钥文件 `~/.ssh/id_ed25519` 应始终留在设备上，切勿上传或粘贴。
+
+添加后可用 `ssh-keygen -lf ~/.ssh/id_ed25519.pub` 核对 SHA256 指纹。列表还会显示创建时间、最近使用时间和有效状态。新密钥默认长期有效，可单独设置未来的 UTC 到期时间，清空后保存即可恢复长期有效。到期或确认删除后，后续 SSH 认证不再接受这把密钥。设备遗失时应及时删除对应密钥。
+
+个人密钥按本人现有仓库权限访问。单仓自动化使用独立的部署密钥，详见[权限与保护策略](policy.md)和 [og 指南](cli.md)。
+
 ## 第三方代码托管凭证
 
-从账号安全进入 `/account/credentials`。只有本人以完整个人身份登录后才能保存、替换或删除 GitHub 和 GitLab 来源 Token。Web 仓库导入只引用对应实例的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限、轮换和密钥备份见[导入指南](imports.md#准备来源凭证)。
+从「个人设置 → 第三方凭证管理」进入 `/account/credentials`。只有本人以完整个人身份登录后才能保存、替换或删除 GitHub 和 GitLab 来源 Token。Web 仓库导入只引用对应实例的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限、轮换和密钥备份见[导入指南](imports.md#准备来源凭证)。
 
 ## 初始管理员
 
@@ -34,6 +42,10 @@
 | `Register` | `PasswordCredentials { login, password }` | 无需 Bearer，创建普通用户，返回一次性 `Credential` |
 | `PasswordLogin` | `PasswordCredentials { login, password }` | 无需 Bearer，验证密码后签发完整个人 Token |
 | `ChangePassword` | `PasswordChange { current_password, password }` | 需当前账号完整个人 Token 和当前密码，返回 `Empty` |
+| `ListKeyUsage` | `Empty` | 完整个人身份，返回本人密钥的 `DeployKeys` 及使用记录 |
+| `AddSshKey` | `NewSshKey { title, public_key }` | 完整个人身份，返回新登记的 `SshKey` |
+| `SetSshKeyExpiry` | `DeployKey { id, expires }` | 完整个人身份，仅修改本人密钥，返回 `DeployKey` |
+| `DeleteSshKey` | `Key { id }` | 完整个人身份，仅删除本人密钥，返回 `Empty` |
 
 用户名使用既有命名规则，长度 1 至 80 个 ASCII 字符，转换为小写。注册不能指定 admin 或角色，重名返回 `ALREADY_EXISTS`，密码不合要求返回 `INVALID_ARGUMENT`。不存在、禁用、未设置密码及错误密码返回相同的 `UNAUTHENTICATED`。
 
@@ -55,7 +67,7 @@
 
 ## Web BFF 接口
 
-所有写请求均需同源 `Origin`、CSRF Cookie 和 `x-csrf-token`，先请求 `GET /api/auth/csrf`。JSON 请求体上限 8192 字节，拒绝多余字段。
+所有写请求均需同源 `Origin`、CSRF Cookie 和 `x-csrf-token`，先请求 `GET /api/auth/csrf`。JSON 请求体上限 8192 字节，单把 SSH 密钥的修改和删除上限为 512 字节，拒绝多余字段。
 
 | 路径 | JSON 字段 | 成功响应 |
 | --- | --- | --- |
@@ -64,6 +76,10 @@
 | `POST /api/auth/password` | `currentPassword`, `password` | 204 |
 | `POST /api/auth/session` | `token` | 200，保留既有 Token 登录 |
 | `POST /api/auth/logout` | 无 | 204，删除当前 Web 会话 |
+| `GET /api/account/ssh-keys` | 无 | 200，`data.keys` 为本人的 SSH 密钥摘要列表 |
+| `POST /api/account/ssh-keys` | `title`, `publicKey` | 201，`data.key` 为新密钥摘要 |
+| `PATCH /api/account/ssh-keys/[id]` | `expires` 为未来的 Unix 秒或 0 | 200，`data.key` 为更新后的密钥摘要 |
+| `DELETE /api/account/ssh-keys/[id]` | 无 | 204，删除指定的个人密钥 |
 
 登录和注册会轮换 Web 会话与 CSRF，浏览器只接收不透明 HttpOnly Cookie。后端 Token 加密保存在服务端 SQLite，JSON 不返回 Token 或密码。Web 会话绝对期限 12 小时，闲置期限 30 分钟。登出删除 Web 会话，底层个人 Token 保留至撤销或到期，当前仍沿用默认 90 天个人 Token 生命周期。
 
@@ -89,7 +105,7 @@
 
 格式 13 追加 `passwords` 表，便携备份同时保存密码摘要、盐、参数与一次性初始化标记。密码凭据属于敏感数据，应保护整库备份。单仓恢复不回滚身份和密码。整库恢复优先给有效的原有管理员签发恢复 Token，只有初始管理员可用时才选择它。
 
-后端真实进程用例位于源码的 `tests/scenarios/passwords.rs`，双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。测试实例均为临时资源，实际集群部署验收单独记录。
+后端真实进程用例位于源码的 `tests/scenarios/passwords.rs`，双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。`web/tests/ssh-keys-live.spec.ts` 使用临时密钥和回环 SSH 服务，通过真实的 Git 请求验证登记、过期、恢复和删除。测试实例均为临时资源，实际集群部署验收单独记录。
 
 
 ## 个人语言偏好

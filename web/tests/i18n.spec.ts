@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、演示设置面板、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、演示设置与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,7 +22,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/orgs/infra/members": ["directory", "members"], "/admin/health": ["directory", "health"],
   "/admin/audit": ["admin", "audit_log"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
-  "/account/preferences": ["account", "preferences"], "/account/security": ["auth", "openTitle"],
+  "/account/preferences": ["account", "preferences"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
 };
 function expectedTitle(locale: string, route: string): string {
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
@@ -41,7 +41,7 @@ function expectedTitle(locale: string, route: string): string {
     "/admin/health": ["admin", "health"], "/admin/audit": ["admin", "audit_log"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "preferences"],
-    "/account/security": ["auth", "loginTitle"],
+    "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
   };
   const [domain, key, values] = keyByRoute[route];
   return `${translated(locale, domain, key, values)} · OpenGit`;
@@ -88,7 +88,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: route }).toBe(true);
-    if (route.startsWith("/account/") && route.endsWith("security")) await expect(page).toHaveURL(/\/login$/);
+    if (route === "/account/security" || route === "/account/ssh-keys") await expect(page).toHaveURL(/\/login$/);
     if (!route.startsWith("/account/") && !["/login", "/activate", "/register"].includes(route)) {
       await expect(page.getByRole("navigation", { name: locale === "en" ? "Primary navigation" : "主导航" })).toBeVisible();
     }
@@ -126,7 +126,7 @@ test.describe("demo language settings", () => {
     await expect(page.getByText(/Demo settings apply to this browser only/)).toBeVisible();
     const navigation = page.getByRole("navigation", { name: "Settings navigation" });
     await expect(navigation.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator('a[href="/account/credentials"], a[href="/account/security"], input[type="password"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/account/credentials"], a[href="/account/security"], a[href="/account/ssh-keys"], input[type="password"]')).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     const side = await navigation.boundingBox();
     const language = await page.locator("#language").boundingBox();

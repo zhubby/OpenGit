@@ -26,6 +26,14 @@ nginx 只绑定本机回环地址，配置保存在 `~/.config/opengit-tailnet-p
 
 原有 `30820` 属于 Artifactory，其容器、配置及 Tailscale 入口保持不变。其他既有 Tailscale 入口也保持不变。
 
+## CodeHub 只读接入验收
+
+2026-12-22 在 `codehub-release/opengit` 将后端升级至 `9ca2191`，Helm 修订版 18。镜像摘要见 [后端部署参数](../deploy/cluster-opengit.yaml)。前后两个镜像均报告 `1.7.0-dev`。旧镜像 `e854716` 的 Health 缺少实例指纹，GetTokenIdentity 返回 Unimplemented。新版支持[只读身份和版本解析](compatibility.md)。数据格式保持 17，Web、导入进程、数据库、PVC 和运行时 Secret 未变。
+
+使用 CodeHub v1.2.0（`28246d9a`）的服务层和内存数据库，通过 Tailscale 的 TLS gRPC 入口连接实际集群。集群 NodePort 与 Tailscale 返回相同的实例指纹。临时私有仓库通过单仓发现、预检、选仓、两轮同步、双用户路径隔离、个人令牌撤销、解绑和撤选检查。已软删除临时仓库，禁用两个临时账号并验证令牌失效。
+
+验收范围限于隔离进程。CodeHub 生产环境尚未启用该源。正式启用前须从目标 API 和同步进程分别验证可达性、主机名、CA 信任链及轮换，再为指定仓库配置仅含 `code:read` 的角色 1 服务令牌。集群内 DNS 名只适用于能解析并访问该服务的网络。
+
 ## 部署与核对
 
 运行以下命令回读当前环境。它不修改集群。
