@@ -242,3 +242,9 @@ Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，
 部署前通过 typecheck、lint、双语词典检查、生产构建、部署模板安全回归、Helm lint 和 96 项桌面 Playwright 回归。部署使用 `codehub-release/opengit`，保持 OpenGit、PostgreSQL、导入进程、三个 PVC 和运行时 Secret 不变。集群部署后 Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web live/ready 探针与 Tailscale `/api/ready` 回读通过，Web Pod 重启数为 0。
 
 GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` 超时未完成，远端仍需回读提交 SHA。内部 HTTP registry 镜像推送和 Kubernetes 部署已完成，源码提交与部署清单提交均保留在本地 `main`。
+
+## 登录页一体化视觉修订部署
+
+2026-12-23 将 Web 源码提交 `c4e19d2` 推送到 `main`。本次移除登录页的控制面连接装饰状态，将代码展示与认证表单收束到同一终端外壳，加入 TypeScript、Rust、Go、Python 和 Bash 的自动循环逐字打印、轻量语法高亮与无滚动条样式。镜像从该提交的干净工作区构建 Linux AMD64，固定为 `10.169.1.237:32345/opengit/opengit-web:ui-c4e19d2@sha256:31c1d6333f3e68a7558365c974456247a1587e00d570afe5812ef3ab27202d6f`。
+
+本地通过 `npm run check:i18n`、`npm run typecheck`、`npm run lint`、生产构建，以及桌面和移动端 `prototype + i18n` 共 170 项 Playwright 回归。部署清单随后更新为该镜像摘要，继续保持 OpenGit、PostgreSQL、导入进程、三个 PVC 和运行时 Secret 不变。部署后的 Helm revision、Pod imageID、探针和真实 Tailscale 登录页回读应在本次发布完成后补录。
