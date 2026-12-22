@@ -1,20 +1,20 @@
 /**
  * [INPUT]: 仓库 owner、repo、可选路径和单个 ref 参数。
- * [OUTPUT]: 当前语言的单次解码路由路径并展示分支、目录或源码，未知资源返回 404。
+ * [OUTPUT]: 分支、目录或源码、双协议克隆地址和按分支归档，未知资源返回 404。
  * [POS]: 仓库代码浏览路由，与总览共享代码树和源码展示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { ChevronRight, Download, FileText, Folder } from "lucide-react";
+import { ChevronRight, FileText, Folder } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CodeViewer } from "@/components/code-viewer";
 import { CodeRefSelector } from "@/components/code-ref-selector";
-import { Button } from "@/components/ui/button";
-import { repos } from "@/lib/fixtures";
+import { CloneDropdown } from "@/components/clone-dropdown";
+import { cloneUrls } from "@/lib/opengit/clone-urls";
 import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode } from "@/lib/opengit/data-source";
-import { findTreeNode, getRepoTree, getTreeRoot, treeHref, type TreeDirectory } from "@/lib/tree";
+import { findTreeNode, getRepoTree, getTreeRoot, treeHref, type TreeDirectory, type TreeNode } from "@/lib/tree";
 
 type TreePageProps = {
   params: Promise<{ owner: string; repo: string; path?: string[] }>;
@@ -94,24 +94,46 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
   const { ref } = await searchParams;
   if (Array.isArray(ref)) notFound();
   const remote = webDataMode() === "remote";
-  const repository = remote ? await readRepository(owner, repo) : repos.find((item) => item.owner === owner && item.name === repo);
+  const repository = await readRepository(owner, repo);
   if (!repository) notFound();
   const revision = ref ?? repository.branch;
+  const location = { owner, repo, path, revision };
+  let refs: string[];
+  let node: TreeNode | undefined;
   if (remote) {
     try {
-      const refs = await readRemoteRefs(owner, repo);
+      refs = await readRemoteRefs(owner, repo);
       if (!refs.includes(revision)) notFound();
-      const location = { owner, repo, path, revision };
-      let node: import("@/lib/tree").TreeDirectory | undefined;
-      let file: import("@/lib/tree").TreeFile | undefined;
-      try { node = getTreeRoot(await readRemoteTree(owner, repo, revision, path), revision); }
-      catch { if (path.length) file = await readRemoteFile(owner, repo, revision, path); }
-      if (!node && !file) notFound();
-      return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label={t("repository_ref")}><CodeRefSelector owner={owner} repo={repo} path={path} revision={revision} refs={refs} /></nav><Button asChild size="sm" variant="outline"><a href={`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`} download><Download aria-hidden="true" /> {t("archive")}</a></Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{file ? <CodeViewer file={file} path={path} revision={revision} /> : <DirectoryListing {...location} node={node!} />}</>;
+      try {
+        node = getTreeRoot(await readRemoteTree(owner, repo, revision, path), revision);
+      } catch {
+        if (path.length) node = await readRemoteFile(owner, repo, revision, path);
+      }
     } catch { notFound(); }
+  } else {
+    const tree = getRepoTree(owner, repo);
+    if (!tree) notFound();
+    refs = Object.keys(tree.roots);
+    const root = getTreeRoot(tree, revision);
+    node = root && findTreeNode(root, path);
   }
-  const tree = getRepoTree(owner, repo); if (!tree) notFound();
-  const root = getTreeRoot(tree, revision); const node = root && findTreeNode(root, path); if (!node) notFound();
-  const location = { owner, repo, path, revision };
-  return <><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><nav aria-label={t("repository_ref")}><CodeRefSelector owner={owner} repo={repo} path={path} revision={revision} refs={Object.keys(tree.roots)} /></nav><Button size="sm" variant="outline" disabled title={t("archive_downloads_are_unavailable_in_this_demo")}><Download aria-hidden="true" /> {t("archive")}</Button></div><div className="mb-3"><Breadcrumbs {...location} /></div>{node.kind === "directory" ? <DirectoryListing {...location} node={node} /> : <CodeViewer file={node} path={path} revision={revision} />}</>;
+  if (!node) notFound();
+  const archiveHref = remote
+    ? `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`
+    : undefined;
+  return (
+    <>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <nav className="min-w-0 max-w-64 flex-1" aria-label={t("repository_ref")}>
+          <CodeRefSelector {...location} refs={refs} />
+        </nav>
+        <CloneDropdown key={revision} urls={cloneUrls(repository.owner, repository.name)}
+          revision={revision} archiveHref={archiveHref} />
+      </div>
+      <div className="mb-3"><Breadcrumbs {...location} /></div>
+      {node.kind === "directory"
+        ? <DirectoryListing {...location} node={node} />
+        : <CodeViewer file={node} path={path} revision={revision} />}
+    </>
+  );
 }

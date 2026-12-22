@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 一次性 TLS OpenGit、两个独立账号、回环 SSH 服务及临时 Ed25519 密钥。
- * [OUTPUT]: 本人密钥管理、输入与权限边界、三视口交互和实际 Git SSH 鉴权、秒级到期与撤销回归。
+ * [INPUT]: 一次性 TLS OpenGit、两个独立账号、回环 HTTPS 和 SSH 服务及临时 Ed25519 密钥。
+ * [OUTPUT]: 本人密钥管理、三视口交互、复制代码页两种地址并真实克隆、SSH 鉴权、秒级到期与撤销回归。
  * [POS]: 仅在隔离 runner 运行，浏览器只接收临时公钥，私钥仅由本机 SSH 客户端使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,8 +9,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { PersonalSshKey } from "../lib/account/ssh-keys";
+import { captureClipboard } from "./helpers/clipboard";
 
 const api = "/api/account/ssh-keys";
 const owner = process.env.OPENGIT_TEST_TOKEN_FILE;
@@ -50,15 +51,53 @@ async function list(request: APIRequestContext): Promise<PersonalSshKey[]> {
   return (await response.json()).data.keys;
 }
 
+const sshUrl = `ssh://git@${ssh}/${repository}.git`;
+const gitEnv = {
+  PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV, LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0",
+  GIT_SSH_COMMAND: "ssh -F /dev/null -i ./client -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=./known_hosts -o ConnectTimeout=5",
+};
+
+function git(args: string[], env: NodeJS.ProcessEnv = gitEnv) {
+  return promisify(execFile)("git", args, { cwd: directory, env, timeout: 12_000 });
+}
+
 async function checkSsh(allowed: boolean) {
-  const env = {
-    PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV, LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0",
-    GIT_SSH_COMMAND: "ssh -F /dev/null -i ./client -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=./known_hosts -o ConnectTimeout=5",
-  };
-  const result = promisify(execFile)("git", ["ls-remote", "ssh://git@" + ssh + "/" + repository + ".git", "refs/heads/main"],
-    { cwd: directory, env, timeout: 12_000 });
+  const result = git(["ls-remote", sshUrl, "refs/heads/main"]);
   if (allowed) expect((await result).stdout).toMatch(/^[a-f0-9]{40}\s+refs\/heads\/main$/m);
   else await expect(result).rejects.toMatchObject({ stderr: expect.stringContaining("Permission denied") });
+}
+
+async function cloneFromCodePage(page: Page) {
+  const origin = process.env.OPENGIT_GIT_HTTP_ORIGIN;
+  if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !process.env.OPENGIT_GRPC_CA_FILE) {
+    throw new Error("Clone acceptance requires the disposable HTTPS endpoint and CA.");
+  }
+  await page.goto(`/repos/${repository}/tree`);
+  await page.getByRole("button", { name: "Clone", exact: true }).click();
+  const copied = await captureClipboard(page);
+  async function copyUrl(protocol: string) {
+    const label = protocol + " clone URL";
+    const displayed = await page.getByRole("textbox", { name: label, exact: true }).inputValue();
+    await page.getByRole("button", { name: "Copy " + label, exact: true }).click();
+    const address = await copied();
+    expect(address === displayed).toBe(true);
+    return address;
+  }
+  const https = await copyUrl("HTTPS");
+  const sshAddress = await copyUrl("SSH");
+  // 先比对回环地址，再只把令牌传给 HTTPS 克隆进程。错误日志不得带出页面中意外拼入的凭据。
+  expect(https === `${origin}/${repository}.git`).toBe(true);
+  expect(sshAddress === sshUrl).toBe(true);
+  const token = readFileSync(owner!, "utf8").trim();
+  await git(["-c", "http.followRedirects=false", "clone", "--no-checkout", "--branch", "main", https, "https-copy"], {
+    ...gitEnv, GIT_SSL_CAINFO: process.env.OPENGIT_GRPC_CA_FILE,
+    GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraHeader",
+    GIT_CONFIG_VALUE_0: "Authorization: Basic " + Buffer.from("alice:" + token).toString("base64"),
+  });
+  await git(["clone", "--no-checkout", "--branch", "main", sshAddress, "ssh-copy"]);
+  const head = (await git(["-C", "https-copy", "rev-parse", "refs/heads/main"])).stdout.trim();
+  expect(head).toMatch(/^[a-f0-9]{40}$/);
+  expect((await git(["-C", "ssh-copy", "rev-parse", "refs/heads/main"])).stdout.trim()).toBe(head);
 }
 
 test.describe("personal SSH keys", () => {
@@ -131,7 +170,7 @@ test.describe("personal SSH keys", () => {
     expect(await list(request)).toEqual([]);
   });
 
-  test("adds, uses, edits and revokes a key from the settings dashboard at three viewport widths", async ({ page, browser }) => {
+  test("manages a key at three widths and clones the code page URLs over HTTPS and SSH", async ({ page, browser }) => {
     const request = page.request;
     await login(request);
     await page.goto("/account/preferences");
@@ -161,6 +200,8 @@ test.describe("personal SSH keys", () => {
     await expect(row.locator("code")).toHaveText(fingerprint);
     expect(writes).toHaveLength(1);
     await checkSsh(true);
+    const codePage = await page.context().newPage();
+    try { await cloneFromCodePage(codePage); } finally { await codePage.close(); }
     const [key] = await list(request);
     expect(key.lastUsed).toBeGreaterThanOrEqual(key.created);
     await page.reload();

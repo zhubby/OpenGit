@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例或真实资源，列表追完递增分页，仓库展示按需读取本人星标，缺少的统计明确留空。
+ * [OUTPUT]: 演示样例或真实资源，列表追完递增分页，仓库按需读取本人星标，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -90,7 +90,7 @@ function decodeBase64(value: string): Uint8Array {
   return Uint8Array.from(Buffer.from(value, "base64"));
 }
 function textCode(code: RemoteCode): string { return Buffer.from(decodeBase64(code.dataBase64)).toString("utf8"); }
-function fileNode(code: RemoteCode): TreeFile { return { kind: "file", oid: code.oid, lines: textCode(code).split("\n") }; }
+function fileNode(code: RemoteCode): TreeFile { return { kind: "file", oid: code.oid, lines: textCode(code).split(/\r?\n/) }; }
 function parseTree(code: RemoteCode): TreeDirectory {
   const entries: Record<string, TreeNode> = {};
   for (const line of textCode(code).split("\n")) {

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
-[OUTPUT]: 个人主页、探索、星标仓库、导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库 Webhook、分类型代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 个人主页、探索、星标仓库、README 渲染、源码高亮、克隆地址与分支归档、导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库 Webhook、分类型代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,6 +20,23 @@
 在仓库页点击「星标 / Star」，再打开右上角账户菜单的「星标仓库 / Stars」即可查看。再次点击仓库页的「已星标 / Starred」取消。星标页只搜索和排序本人已标星且仍可访问的仓库。
 
 真实模式使用 `PATCH /api/repos/{owner}/{name}/preference`，只接收布尔字段 `star`，要求同源和 CSRF 校验。服务端读取本人的关注与静音设置，再将三项偏好一起写入 OpenGit。星标按账号保存，刷新或重新登录后仍然可见。原有 `PUT` 继续接受全部三项偏好。
+
+## 仓库概览与代码浏览
+
+「概览 / Overview」显示默认分支根目录的 `README.md`，优先选择这个拼写，也识别 `readme.md` 等大小写变体。没有文件、文件为空或只有初始化标题时，页面保留仓库描述。进入「代码 / Code」可查看 Markdown 源码。
+
+概览用 react-markdown 和 remark-gfm 渲染标题、表格、任务列表和代码块。内嵌 HTML 经过 rehype-sanitize 清洗，标题链接可在正文内跳转，相对文件链接保留分支和 `#L行号`。仓内图片通过 `GET /api/repos/{owner}/{name}/image?revision=...&path=...` 使用当前会话读取，支持未截断的 PNG、JPEG、GIF 和 WebP，沿用 ReadCode 的 2 MiB 上限。外部 HTTPS 图片由浏览器直接加载，不发送来源页地址。
+
+代码页按文件名和后缀识别语言，README 代码块使用围栏声明的语言。两者都在服务端用 Shiki 着色，保留缩进和跨行语法。未知语言或分词失败时显示原文。单文件或代码块超过 5,000 行、131,072 个 UTF-16 代码单元或 30,000 个词元时不着色，单行分词上限为 4,096 个代码单元。README 超过 262,144 个代码单元或解析失败时以纯文本显示。
+
+在代码目录或文件页打开「克隆 / Clone」，可以分别复制 HTTP(S) 和 SSH 地址。复制的是整个仓库的 URL，不含令牌、分支或文件路径。浏览器未提供剪贴板接口或拒绝写入时，页面会选中完整地址，提示手动复制。「下载归档 / Download archive」下载当前分支的 tar 文件，演示模式禁用下载。
+
+默认使用 `WEB_ORIGIN` 的主机名和 Git 端口 `OPENGIT_HTTPS_PORT`（默认 8443）、`OPENGIT_SSH_PORT`（默认 2222）。演示环境未设置 `WEB_ORIGIN` 时使用 localhost。若 Git 通过独立域名或端口提供服务，请将以下配置设为 Git 客户端可访问的入口。不要包含用户名、凭据、路径或查询参数。格式错误时，页面只停用相应协议的复制按钮。
+
+| Web 环境变量 | Helm 配置 | 示例 |
+| --- | --- | --- |
+| `OPENGIT_GIT_HTTP_ORIGIN` | `web.gitHttpOrigin` | `https://git.example.org:30443`，也可显式配置 `http://` 入口 |
+| `OPENGIT_GIT_SSH_ORIGIN` | `web.gitSshOrigin` | `ssh://git.example.org:30222`，页面自动添加 `git@` |
 
 ## 个人设置与账号密码
 
@@ -88,8 +105,8 @@ npm run dev -- --hostname 127.0.0.1 --port 3010
 | [代码搜索](http://127.0.0.1:3010/search?q=stream) | 搜索可见仓库源码，按仓库、分支或路径筛选，查看高亮片段并打开对应源码行 |
 | [仓库列表](http://127.0.0.1:3010/repos) | 按所有者、名称、语言或描述过滤，用键盘或触屏切换排序 |
 | [星标仓库](http://127.0.0.1:3010/stars) | 在账户菜单打开本人已标星的仓库，清空筛选仍保留星标范围 |
-| [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 星标、关注、复制仓库链接，点击 Activity 区的 Replay 逐条回放四个示例事件，Stop 恢复完整列表 |
-| [代码树](http://127.0.0.1:3010/repos/alice/demo/tree) | 逐级进入 `crates/core/src/activity.rs`，打开分支下拉并切换到 `fix/stream-retry`，对照文件内容和 OID，使用路径导航返回 |
+| [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 在 README 点击 Rust event stream 跳转至源码第 2 行。星标、关注、复制仓库链接，点击 Activity 区的 Replay 逐条回放四个示例事件，Stop 恢复完整列表 |
+| [代码树](http://127.0.0.1:3010/repos/alice/demo/tree) | 逐级进入 `crates/core/src/activity.rs`，打开分支下拉并切换到 `fix/stream-retry`，对照文件内容和 OID，打开「克隆」复制两种地址，使用路径导航返回 |
 | [Issue 列表](http://127.0.0.1:3010/repos/alice/demo/issues) 和 [详情](http://127.0.0.1:3010/repos/alice/demo/issues/42) | 筛选打开和关闭状态，查看说明与对应时间线。MR #43 不出现在 Issue 中 |
 | [通知](http://127.0.0.1:3010/notifications) | 筛选未读，单条标记或跳到来源，核对个人主页与顶栏计数 |
 
@@ -124,19 +141,19 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 在远端模式从 `/repos/new` 的导入入口进入 `/repos/import`。凭证管理和导入向导使用统一的自定义下拉菜单。粘贴仓库地址后，向导按平台类型和实例筛选本人的凭证。自建 GitLab 和 GHES 分别由 `WEB_IMPORT_GITLAB` 和 `WEB_IMPORT_GHES` 登记。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十三套，至少 102 项，覆盖账号、个人 SSH 密钥、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十三套，至少 103 项，覆盖账号、个人 SSH 密钥、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
 | `tests/auth-live.spec.ts` | 5 | 初始管理员、320 像素注册与重新登录、重复及权限注入拒绝、跨会话改密撤权、CSRF |
 | `tests/admin-live.spec.ts` | 8 | 实例管理员菜单及页面、匿名与仓库管理员拒绝、真实统计监控与审计、分页脱敏、三视口、旧会话撤权及普通注册 |
-| `tests/integration.spec.ts` | 9 | 健康、会话、仓库与事件历史、Issue、子目录、多级分支、中文路径、归档逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
+| `tests/integration.spec.ts` | 9 | 健康、会话、仓库与事件历史、Issue、子目录、多级分支、中文路径、按分支下载归档与逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
 | `tests/permissions-live.spec.ts` | 7 | 匿名拒绝、reader 浏览与协作、writer 修改他人 Issue、仓库 admin 与实例 admin 分离、outsider 隐藏资源及已有会话撤权 |
 | `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
 | `tests/preferences-live.spec.ts` | 7 | 设置导航、小屏改密与退出、本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
-| `tests/ssh-keys-live.spec.ts` | 3 | 个人公钥增删、到期与恢复、真实 Git SSH 访问、最近使用、账号隔离、输入与 CSRF 校验、中英文三视口 |
+| `tests/ssh-keys-live.spec.ts` | 3 | 个人公钥增删、到期与恢复、用测试剪贴板捕获代码页复制的 HTTPS 和 SSH 地址并实际克隆、比较提交、最近使用、账号隔离、输入与 CSRF 校验、中英文三视口 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
-| `tests/repositories-live.spec.ts` | 9 | 星标持久化与账号隔离、仓库排序、Webhook 管理、权限、真实推送至临时 HTTPS 验签接收端、个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
+| `tests/repositories-live.spec.ts` | 10 | README 渲染、私有图片权限、源码行跳转与高亮、星标持久化与账号隔离、仓库排序、Webhook 管理、权限、真实推送至临时 HTTPS 验签接收端、个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
 | `tests/issues-live.spec.ts` | 8 | 新建编辑、状态与受限元数据、多人指派、冲突保稿、未知结果幂等重试和 201 条讨论分页及 SSE |
 | `tests/mr-live.spec.ts` | 12 | 同仓与私有 Fork、版本 diff、评审与保护、可信检查、讨论分页及超 4 MiB 历史、浏览器确认合并 |
 | `tests/access-live.spec.ts` | 7 | 组织、成员团队、继承循环、默认角色、triage/maintain、引用规则与已有会话撤权 |

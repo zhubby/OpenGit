@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 从顶栏建仓、仓库排序、个人星标隔离、空仓、Webhook 管理与签名投递及越权验收。
+ * [OUTPUT]: 从顶栏建仓、README 渲染与源码高亮、仓库排序、个人星标隔离、空仓、Webhook 管理与签名投递及越权验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expect, test, type APIRequestContext, type Browser } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator } from "@playwright/test";
 import { openGitClient } from "../lib/opengit/grpc";
 
 const tokenFile = process.env.OPENGIT_TEST_TOKEN_FILE;
@@ -202,6 +202,106 @@ test("renders repository and Issue records after the first 200 without invented 
   } finally { await context.close(); }
 });
 
+function gitFixture(temporary: string, name: string) {
+  const env = {
+    ...process.env, PATH: `${path.resolve("../target/release")}${path.delimiter}${process.env.PATH}`,
+    OPENGIT_HOST: process.env.OPENGIT_GRPC_TARGET!, OPENGIT_TOKEN: readFileSync(tokenFile!, "utf8").trim(),
+    OPENGIT_CA: process.env.OPENGIT_GRPC_CA_FILE!, OPENGIT_CONFIG_DIR: path.join(temporary, "cli"),
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0",
+  };
+  const git = (args: string[], cwd = temporary) => promisify(execFile)("git", args, { cwd, env, timeout: 20000 });
+  return { git, remote: `opengit://${env.OPENGIT_HOST}/alice/${name}` };
+}
+
+// 读取有文字的节点，避免把容器默认色或具体高亮库的 CSS 类当作上色证据。
+function textColors(locator: Locator) {
+  return locator.evaluate(element => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const colors = new Set<string>();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent?.trim()) colors.add(getComputedStyle(node.parentElement!).color);
+    }
+    return Array.from(colors);
+  });
+}
+
+test("renders a private Markdown README and follows its branch and line into highlighted source", async ({ browser }) => {
+  const context = await actor(browser, tokenFile!);
+  const temporary = await mkdtemp(path.join(tmpdir(), "opengit-readme-"));
+  try {
+    const name = unique();
+    const branch = "docs/stable";
+    const created = await context.request.post("/api/repos", { headers: await csrf(context.request), data: { ...fields(name, false), branch } });
+    expect(created.status(), await created.text()).toBe(201);
+    const { git, remote } = gitFixture(temporary, name);
+    await git(["init", "--template=", "-b", branch, "source"]);
+    const source = path.join(temporary, "source");
+    const lines = ["/* first", "second */", "pub fn demo() {", '\tprintln!("<ok> & 中文");', "}"];
+    const plain = "<b>unchanged</b> & pub fn demo() {}";
+    await writeFile(path.join(source, "demo file.rs"), lines.join("\r\n"));
+    await writeFile(path.join(source, "plain.unknownext"), plain);
+    const png = await readFile("public/brand/opengit-logo.png");
+    await writeFile(path.join(source, "logo.png"), png);
+    await writeFile(path.join(source, "fake.png"), "<svg onload='alert(1)'/>");
+    await writeFile(path.join(source, "readme.md"), [
+      "# Developer guide", "", "| File |", "| --- |", "| [Rust example](./demo%20file.rs#L3) |", "",
+      "```rust", 'let name = "OpenGit";', "```", "", "- [x] Source verified", "",
+      '<p align="center"><img src="logo.png" width="96" alt="Private diagram" onload="document.documentElement.dataset.badReadme = 1"></p>', "",
+      "[unsafe](javascript:alert(1))", "", "<script>document.documentElement.dataset.badReadme = 'yes'</script>",
+    ].join("\n"));
+    await git(["add", "."], source);
+    await git(["-c", "user.name=Web acceptance", "-c", "user.email=acceptance@example.test", "commit", "-m", "Add repository guide"], source);
+    await git(["push", remote, `HEAD:refs/heads/${branch}`], source);
+
+    const page = await context.newPage();
+    const overview = `/repos/alice/${name}`;
+    await page.goto(overview);
+    const article = page.getByRole("article").filter({ hasText: "Developer guide" });
+    await expect(article.getByRole("heading", { name: "Developer guide" })).toBeVisible();
+    await expect(article.getByRole("checkbox")).toBeDisabled();
+    await expect(article.getByRole("checkbox")).toBeChecked();
+    await expect(page.getByRole("region", { name: "Source preview" })).toHaveCount(0);
+    const link = article.getByRole("table").getByRole("link", { name: "Rust example" });
+    const tree = `${overview}/tree`;
+    const target = `${tree}/demo%20file.rs?ref=${encodeURIComponent(branch)}#L3`;
+    await expect(link).toHaveAttribute("href", target);
+    await expect(article.locator('a[href^="javascript:" i], script, [onload]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.dataset.badReadme)).toBeUndefined();
+    const sample = article.locator("pre code");
+    await expect(sample).toHaveText('let name = "OpenGit";');
+    expect((await textColors(sample)).length).toBeGreaterThan(1);
+    const image = article.getByRole("img", { name: "Private diagram" });
+    await image.scrollIntoViewIfNeeded();
+    await expect(image).toHaveCSS("width", "96px");
+    await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    const imageUrl = new URL(await image.evaluate(node => (node as HTMLImageElement).currentSrc));
+    expect(imageUrl.origin).toBe(new URL(page.url()).origin);
+    const response = await context.request.get(imageUrl.href);
+    expect(response.headers()["content-type"]).toBe("image/png");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+    expect((await response.body()).equals(png)).toBe(true);
+    const outsider = await actor(browser, outsiderFile!);
+    try {
+      expect((await outsider.request.get(imageUrl.href)).status()).toBe(404);
+    } finally { await outsider.close(); }
+    imageUrl.searchParams.set("path", "fake.png");
+    expect((await context.request.get(imageUrl.href)).status()).toBe(404);
+
+    await link.click();
+    await expect(page).toHaveURL(target);
+    const code = page.getByRole("region", { name: "Source preview" }).locator("pre code");
+    await expect(code.locator("#L3")).toBeInViewport();
+    expect(await code.locator('[id^="L"]').evaluateAll(nodes => nodes.map(node => node.textContent))).toEqual(lines);
+    expect((await textColors(code.locator("#L3"))).length).toBeGreaterThan(1);
+    const comment = await textColors(code.locator("#L1"));
+    expect(await textColors(code.locator("#L2"))).toEqual(comment);
+    expect(comment).not.toEqual(await textColors(code.locator("#L5")));
+    await page.goto(`${tree}/plain.unknownext?ref=${encodeURIComponent(branch)}`);
+    await expect(code.locator("#L1")).toHaveText(plain);
+    expect(await textColors(code)).toHaveLength(1);
+  } finally { await context.close(); await rm(temporary, { recursive: true, force: true }); }
+});
 
 test("pushes and clones a repository created through the real Web API", async ({ browser }) => {
   const context = await actor(browser, tokenFile!); const temporary = await mkdtemp(path.join(tmpdir(), "opengit-web-git-"));
@@ -224,9 +324,8 @@ test("pushes and clones a repository created through the real Web API", async ({
       await expect(panel.getByText("Webhook created.")).toBeVisible();
       await expect(panel.getByText("No deliveries recorded.")).toBeVisible();
     }
-    const env = { ...process.env, PATH: `${path.resolve("../target/release")}${path.delimiter}${process.env.PATH}`, OPENGIT_HOST: process.env.OPENGIT_GRPC_TARGET!, OPENGIT_TOKEN: readFileSync(tokenFile!, "utf8").trim(), OPENGIT_CA: process.env.OPENGIT_GRPC_CA_FILE!, OPENGIT_CONFIG_DIR: path.join(temporary, "cli"), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
-    const git = (args: string[], cwd = temporary) => promisify(execFile)("git", args, { cwd, env, timeout: 20000 });
-    const remote = `opengit://${env.OPENGIT_HOST}/alice/${name}`; await git(["clone", remote, "source"]);
+    const { git, remote } = gitFixture(temporary, name);
+    await git(["clone", remote, "source"]);
     const source = path.join(temporary, "source"); await writeFile(path.join(source, "from-git.txt"), "Web-created repository accepts native Git push\n");
     await git(["add", "from-git.txt"], source); await git(["-c", "user.name=Web acceptance", "-c", "user.email=acceptance@example.test", "commit", "-m", "Verify native Git after Web create"], source); await git(["push", "origin", "HEAD:main"], source);
     if (origin) {

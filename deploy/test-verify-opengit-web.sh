@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本机 Helm 与 Web Chart，测试用 kubectl/curl 替身。
-# [OUTPUT]: 固定 NodePort、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
+# [OUTPUT]: 固定 NodePort、Git 克隆入口、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
 # [POS]: 集群验收脚本的安全回归，不连接 Kubernetes，也不替代真实集群验收。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 set -eu
@@ -74,6 +74,10 @@ cd "$root"
 "$REAL_HELM" template ports deploy/helm/opengit-web --set web.origin=https://git.example.test \
   --set service.type=NodePort --set service.nodePort=30821 > "$work/web-nodeport.yaml"
 grep -q 'nodePort: 30821' "$work/web-nodeport.yaml"
+if grep -Eq 'name: OPENGIT_GIT_(HTTP|SSH)_ORIGIN' "$work/web-nodeport.yaml"; then echo 'unset Git origins were rendered' >&2; exit 1; fi
+"$REAL_HELM" template clone deploy/helm/opengit-web -f deploy/cluster-web.yaml > "$work/web-clone.yaml"
+grep -A1 'name: OPENGIT_GIT_HTTP_ORIGIN' "$work/web-clone.yaml" | grep -Fq '"https://macbook-pro.civet-beta.ts.net:30443"'
+grep -A1 'name: OPENGIT_GIT_SSH_ORIGIN' "$work/web-clone.yaml" | grep -Fq '"ssh://macbook-pro.civet-beta.ts.net:30222"'
 "$REAL_HELM" template ports deploy/helm/opengit-web --set web.origin=https://git.example.test \
   --set service.nodePort=30821 > "$work/web-clusterip.yaml"
 if grep -q 'nodePort:' "$work/web-clusterip.yaml"; then echo 'ClusterIP rendered a nodePort' >&2; exit 1; fi

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 个人令牌登录、会话、代码、归档、评论幂等、真实 SSE 事件与退出的进程验收。
+ * [OUTPUT]: 个人令牌登录、会话、代码、克隆菜单与按分支归档、评论幂等、真实 SSE 事件与退出的进程验收。
  * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -126,7 +126,8 @@ test.describe("real OpenGit BFF integration", () => {
     await expect(page.getByRole("region", { name: "Repository activity" })).toContainText("HISTORY · OpenGit");
     await page.getByRole("link", { name: "Code", exact: true }).click();
     await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Archive", exact: true })).toHaveAttribute("href", `${apiRepository}/archive?ref=${encodeURIComponent(mainRef)}`);
+    await page.getByRole("button", { name: "Clone", exact: true }).click();
+    await expect(page.getByRole("link", { name: /^Download archive/ })).toHaveAttribute("href", `${apiRepository}/archive?ref=${encodeURIComponent(mainRef)}`);
     await page.goto(`${pageRepository}/issues`);
     const issue = page.getByRole("region", { name: "Repository issues" }).locator(`a[href="${pageRepository}/issues/${issueNumber}"]`);
     await issue.click();
@@ -150,6 +151,10 @@ test.describe("real OpenGit BFF integration", () => {
     await refNavigation.getByRole("menuitem", { name: alternateRef, exact: true }).click();
     await expect(refTrigger).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("region", { name: "Source of src/example.txt" })).toContainText("feature branch content");
+    const clone = page.getByRole("button", { name: "Clone", exact: true });
+    await clone.click();
+    await expect(page.getByRole("link", { name: /^Download archive/ })).toHaveAttribute("href", `${apiRepository}/archive?ref=${encodeURIComponent(alternateRef)}`);
+    await clone.press("Escape");
     await page.getByRole("navigation", { name: "Code path" }).getByRole("link", { name: "ROOT", exact: true }).click();
     await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^docs directory$/ }).click();
     await page.getByRole("region", { name: "Directory contents" }).getByRole("link", { name: /^中文说明\.md oid / }).click();
@@ -162,8 +167,9 @@ test.describe("real OpenGit BFF integration", () => {
     requireWritableFixture();
     await browserLogin(page);
     await page.goto(`${pageRepository}/tree?ref=${encodeURIComponent(mainRef)}`);
+    await page.getByRole("button", { name: "Clone", exact: true }).click();
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("link", { name: "Archive", exact: true }).click();
+    await page.getByRole("link", { name: /^Download archive/ }).click();
     const download = await downloadPromise;
     const archivePath = testInfo.outputPath("repository.tar");
     await download.saveAs(archivePath);

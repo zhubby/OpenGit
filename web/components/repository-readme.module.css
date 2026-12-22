@@ -1,0 +1,66 @@
+/*
+ * [INPUT]: 经清洗的仓库 Markdown 和 OpenGit 终端主题变量。
+ * [OUTPUT]: 仅限 README 的标题层级、正文、列表、表格、代码和窄屏滚动样式。
+ * [POS]: 仓库概览正文，不覆盖仓库导航及源码浏览器。
+ * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
+ */
+.body, .plain {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.body :where(p, ul, ol, dl, blockquote, pre, details, table, hr) { margin-block: 1em; }
+.body :where(h2, h3, h4, h5, h6) {
+  margin: 1.45em 0 .6em;
+  line-height: 1.4;
+  font-weight: 600;
+  scroll-margin-top: 1.5rem;
+}
+.body h2 { font-size: 1.5rem; }
+.body h3 { font-size: 1.18rem; }
+.body :where(h2, h3) { padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+.body h4 { font-size: 1rem; }
+.body h6 { color: var(--muted); }
+.body > :first-child, .body blockquote > :first-child { margin-top: 0; }
+.body > :last-child, .body blockquote > :last-child { margin-bottom: 0; }
+.body a[href] { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+.body a[href]:hover { color: var(--retro-green-hover); }
+.body strong, .body dt { font-weight: 700; }
+.body em { font-style: italic; }
+.body :where(ul, ol) { padding-inline-start: 1.6em; }
+.body ul { list-style: disc; }
+.body ol { list-style: decimal; }
+.body li :where(ul, ol) { margin-block: .2em; }
+.body li + li { margin-top: .25em; }
+.body li::marker { color: var(--muted); }
+.body :global(.task-list-item) { list-style: none; }
+.body input[type="checkbox"] { margin-inline: -1.4em .4em; accent-color: var(--green); }
+.body :where(dd, blockquote) { padding-inline-start: 1em; }
+.body blockquote { color: var(--muted); border-inline-start: 3px solid var(--green-dim); }
+.body hr { border-color: var(--line); }
+.body summary { cursor: pointer; }
+.body img { display: inline-block; max-width: 100%; height: auto; vertical-align: middle; }
+.body [align="center"] { text-align: center; }
+.body [align="right"] { text-align: right; }
+.body :where(:not(pre) > code, kbd) {
+  font-size: 12px;
+  background: var(--panel-2);
+  color: var(--amber);
+  padding: .18em .4em;
+  border-radius: 3px;
+}
+.body pre, .plain {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--ink);
+  font-size: 12px;
+  line-height: 1.8;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.body pre { border: 1px solid var(--line); padding: .85rem 1rem; }
+.body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.body :where(th, td) { border: 1px solid var(--line); padding: .4em .85em; overflow-wrap: normal; }
+.body th { background: var(--panel-2); font-weight: 600; }
+.body tr:nth-child(even) { background: var(--ink); }

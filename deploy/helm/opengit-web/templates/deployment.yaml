@@ -1,4 +1,4 @@
-# [INPUT]: Web 与可选导入镜像、自建 GitLab 与 GHES 地址及 CA、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
+# [INPUT]: Web 与可选导入镜像、Git 克隆入口、自建 GitLab 与 GHES 地址及 CA、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
 # [OUTPUT]: 单副本非 root Web Deployment，启动/存活和就绪探针相互独立。
 # [POS]: 私有 OpenGit 的浏览器入口，只通过 readiness 判断上游可用性。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -71,6 +71,14 @@ spec:
               value: {{ required "web.origin is required" .Values.web.origin | quote }}
             - name: OPENGIT_WEB_API_ORIGIN
               value: {{ .Values.web.apiOrigin | quote }}
+            {{- with .Values.web.gitHttpOrigin }}
+            - name: OPENGIT_GIT_HTTP_ORIGIN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.web.gitSshOrigin }}
+            - name: OPENGIT_GIT_SSH_ORIGIN
+              value: {{ . | quote }}
+            {{- end }}
             - name: OPENGIT_WEB_DATA_SOURCE
               value: {{ .Values.web.dataSource | quote }}
             - name: WEB_SESSION_DB

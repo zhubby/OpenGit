@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 品牌首页导航、仓库排序与个人星标、顶部通知铃铛、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 品牌首页导航、仓库排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -260,7 +260,8 @@ test("code navigation preserves path and changes content with revision", async (
   await expect(source).toContainText("cursor.confirmed_id");
   await page.getByRole("link", { name: "core", exact: true }).click();
   await expect(page).toHaveURL(repo + "/tree/crates/core?ref=fix%2Fstream-retry");
-  await expect(page.getByRole("button", { name: "Archive" })).toBeDisabled();
+  await page.getByRole("button", { name: "Clone", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Download archive" })).toBeDisabled();
 });
 
 test("top-right notification bell opens the inbox and tracks unread state", async ({ page }) => {

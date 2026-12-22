@@ -1,4 +1,4 @@
-# [INPUT]: Web 镜像、可选导入进程、自建 GitLab 与 GHES 地址及 CA、OpenGit gRPC 地址、TLS CA、既有 Secret/PVC 与可选 Ingress。
+# [INPUT]: Web 镜像、Git 克隆入口、可选导入进程、自建 GitLab 与 GHES 地址及 CA、OpenGit gRPC 地址、TLS CA、既有 Secret/PVC 与可选 Ingress。
 # [OUTPUT]: 单副本 Web BFF、可选固定 NodePort 与默认关闭的 Ingress 配置。
 # [POS]: 部署方显式提供凭据和存储，Chart 只引用现有 Secret。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -20,6 +20,9 @@ service:
 web:
   origin: ""
   apiOrigin: http://127.0.0.1:3000
+  # 供 Git 客户端访问的 http(s)://host[:port] 和 ssh://host[:port]，不含用户名、凭据或仓库路径。
+  gitHttpOrigin: ""
+  gitSshOrigin: ""
   dataSource: remote
   sessionDatabase: /var/lib/opengit-web/session.sqlite
   sessionSecret:
