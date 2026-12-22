@@ -234,3 +234,11 @@ Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，
 验收发现空仓库读取提交日志可能返回 404，且首页 MR 统计只读单页并混入关闭项。修复提交 `47730af` 对空仓库降级为空贡献记录，并按 `state=open` 追完 MR 分页。部署清单提交 `47565de` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-47730af@sha256:4a30d136dfebb75c82094a9470cd7a010747d0571a2fee942b2c2da12c6ab2ee`。当前 `opengit-web` Helm revision 为 16，Pod `opengit-web-6f5699bcff-lk7tv` 的 Web 与导入容器均 Ready、重启数为 0，核心和数据库工作负载保持原镜像、PVC 与运行时 Secret。
 
 本地 Web 闸门为 typecheck、Lint、i18n 检查、生产构建和 381 项 fixture 回归通过，285 项 live 用例按现有配置跳过。真实 Tailscale 入口回读 `/api/ready` 为 `ready=true`，浏览器确认首页显示 `PERSONAL ACTIVITY`、仓库/Issue/MR/贡献统计，`/account/preferences` 显示语言和账户安全设置。GitHub 推送通过本机 HTTP 代理完成，远端 `main` 与本地提交 `47565de` 一致。工作区中其他未提交的 Webhook/协议改动未纳入本批提交或镜像。
+
+## Admin、组织详情与登录页部署
+
+2026-12-23 完成本批 Web UI 改动。源码提交为 `19fb5cb3bdfffe9aa3c39cfc33cbcc2852d1dd3d`，Web 镜像为 `10.169.1.237:32345/opengit/opengit-web:ui-19fb5cb@sha256:d5dae9d6f8e883cb94dfc8e35cfc7e69d1b9b709b6c645c2ffd21cf01bb67e98`。本批将 Admin 入口移入管理员个人菜单，将审计日志移入个人设置 `/account/audit`，新增组织详情与组织仓库列表，并将登录页改为左右分栏、代码逐字打印和 TypeScript/Rust/Go/Python/Bash 切换。
+
+部署前通过 typecheck、lint、双语词典检查、生产构建、部署模板安全回归、Helm lint 和 96 项桌面 Playwright 回归。部署使用 `codehub-release/opengit`，保持 OpenGit、PostgreSQL、导入进程、三个 PVC 和运行时 Secret 不变。集群部署后 Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web live/ready 探针与 Tailscale `/api/ready` 回读通过，Web Pod 重启数为 0。
+
+GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` 超时未完成，远端仍需回读提交 SHA。内部 HTTP registry 镜像推送和 Kubernetes 部署已完成，源码提交与部署清单提交均保留在本地 `main`。

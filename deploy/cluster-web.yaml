@@ -4,7 +4,7 @@
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "credentials-24021b5@sha256:c9b5afe3d4d1887ca5ba14cf27a19b8ff6980ddb1306ad51cfef1a9bd311e740"
+  tag: "ui-19fb5cb@sha256:d5dae9d6f8e883cb94dfc8e35cfc7e69d1b9b709b6c645c2ffd21cf01bb67e98"
 service:
   type: NodePort
   nodePort: 30821
