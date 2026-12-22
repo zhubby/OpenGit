@@ -3,7 +3,7 @@
 # [POS]: 本工作区默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
-  repository: 10.169.1.237:32345/opengit/opengit-web
+  repository: 10.169.1.237:32345/opengit/opengit-web@sha256:2e9aae34d452561d135f2a94136578e3f1d98c4e0500f8540f0126efa6954ac9
   tag: "home-2608c61@sha256:13a436d2e35f42714c94e61ad3c9858f5ef1750ef945259dda24ad8a1f0eba75"
 service:
   type: NodePort
