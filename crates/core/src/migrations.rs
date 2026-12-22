@@ -24,6 +24,9 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("webhooks.sql"),
     include_str!("path_rules.sql"),
     include_str!("path_rules_effect.sql"),
+    include_str!("platform_tasks.sql"),
+    include_str!("platform_tasks_lease.sql"),
+    include_str!("platform_tasks_schedule.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {

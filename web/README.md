@@ -200,6 +200,7 @@ OPENGIT_GRPC_TARGET=127.0.0.1:50051 \
 OPENGIT_GRPC_TLS=true \
 OPENGIT_GRPC_SERVER_NAME=localhost \
 OPENGIT_GRPC_CA_FILE=../deploy/secrets/ca.crt \
+OPENGIT_PLATFORM_TASK_TOKEN=... \
 OPENGIT_TEST_TOKEN_FILE=/private/test/web.token \
 OPENGIT_TEST_REPO=owner/name \
 OPENGIT_TEST_URL=https://localhost:3010 \

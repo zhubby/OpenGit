@@ -109,6 +109,8 @@ const SCOPES: &[&str] = &[
     "releases:read",
     "releases:write",
     "events:read",
+    "tasks:read",
+    "tasks:write",
 ];
 pub(crate) fn validate(scopes: &[String]) -> R<()> {
     ensure!(
@@ -126,6 +128,21 @@ impl Ctx<'_> {
         Ok(())
     }
     pub(crate) fn authorize(&self, method: &str) -> R<()> {
+        if matches!(
+            method,
+            "claim_platform_task"
+                | "renew_platform_task"
+                | "complete_platform_task"
+                | "fail_platform_task"
+                | "is_platform_task_cancelled"
+        ) {
+            ensure!(
+                (self.user.is_empty() && self.token.is_empty() && !self.service)
+                    || (self.service && self.cap >= 5 && self.scope.is_empty()),
+                denied()
+            );
+            return Ok(());
+        }
         if self.permissions.is_empty() {
             return Ok(());
         }
@@ -186,6 +203,10 @@ impl Ctx<'_> {
                 "releases:write"
             }
             "list_events" => "events:read",
+            "get_platform_task" | "list_platform_tasks" => "tasks:read",
+            "submit_platform_task" | "cancel_platform_task" | "retry_platform_task" => {
+                "tasks:write"
+            }
             _ => return Err(denied()),
         };
         self.require(permission)

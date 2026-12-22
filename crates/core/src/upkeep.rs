@@ -1,6 +1,6 @@
 // [INPUT]: 管理员令牌或实例巡检计划、仓库登记表、对象库和流式访问记录
 // [OUTPUT]: 快照任务互斥、逐仓校验与可选回收、维护审计和最近一次报告
-// [POS]: 一个实例同时只运行一轮，逐仓取得写事务和独占访问权，故障不跨仓传播
+// [POS]: 实例后台任务托管定时巡检，与手动维护互斥，逐仓取得写事务和独占访问权，故障不跨仓传播
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{collaboration, lfs, maintenance, security, store::*};
@@ -222,7 +222,7 @@ fn process(app: &App, mut report: MaintenanceReport) -> R<MaintenanceReport> {
 }
 
 impl App {
-    async fn maintain(
+    pub(crate) async fn maintain(
         &self,
         digest: Option<String>,
         input: MaintenanceRequest,
@@ -275,43 +275,32 @@ impl App {
         .map_err(status)
     }
 
-    /// 启动已配置的后台任务。首轮等待完整间隔，定时巡检与 GC 逐轮串行执行。
-    pub fn schedule_maintenance(&self) {
-        let verify = self.upkeep.verify;
-        let gc = self.upkeep.gc;
-        if verify == 0 && gc == 0 {
-            return;
-        }
-        let app = self.clone();
-        tokio::spawn(async move {
-            let mut jobs = [(false, verify), (true, gc)]
-                .into_iter()
-                .filter(|(_, seconds)| *seconds > 0)
-                .map(|(gc, seconds)| {
-                    (
-                        gc,
-                        Duration::from_secs(seconds),
-                        Instant::now() + Duration::from_secs(seconds),
-                    )
-                })
-                .collect::<Vec<_>>();
-            while let Some((gc, interval, next)) = jobs.iter_mut().min_by_key(|job| job.2) {
-                tokio::time::sleep(next.saturating_duration_since(Instant::now())).await;
-                if let Err(error) = app
-                    .maintain(
-                        None,
-                        MaintenanceRequest {
-                            gc: *gc,
-                            repo: String::new(),
-                        },
-                    )
-                    .await
-                {
-                    eprintln!("scheduled maintenance: {error}");
-                }
-                *next = Instant::now() + *interval;
+    /// 首轮等待完整间隔，定时巡检与 GC 逐轮串行执行。
+    pub(crate) async fn process_maintenance(self) {
+        let mut jobs = [(false, self.upkeep.verify), (true, self.upkeep.gc)]
+            .into_iter()
+            .filter(|(_, seconds)| *seconds > 0)
+            .map(|(gc, seconds)| {
+                let interval = Duration::from_secs(seconds);
+                (gc, interval, Instant::now() + interval)
+            })
+            .collect::<Vec<_>>();
+        while let Some((gc, interval, next)) = jobs.iter_mut().min_by_key(|job| job.2) {
+            tokio::time::sleep(next.saturating_duration_since(Instant::now())).await;
+            if let Err(error) = self
+                .maintain(
+                    None,
+                    MaintenanceRequest {
+                        gc: *gc,
+                        repo: String::new(),
+                    },
+                )
+                .await
+            {
+                eprintln!("scheduled maintenance: {error}");
             }
-        });
+            *next = Instant::now() + *interval;
+        }
     }
 }
 

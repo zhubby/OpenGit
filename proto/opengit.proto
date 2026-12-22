@@ -16,6 +16,7 @@ import "imports.proto";
 import "reviews.proto";
 import "upkeep.proto";
 import "webhooks.proto";
+import "platform_tasks.proto";
 
 // 除密码登录、公开注册、激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
@@ -174,6 +175,16 @@ service OpenGit {
   rpc CreateBackup(BackupRequest) returns (BackupResult);
   rpc GetMonitoring(Empty) returns (Monitoring);
   rpc RunMaintenance(MaintenanceRequest) returns (MaintenanceReport);
+  rpc SubmitPlatformTask(PlatformTaskSubmit) returns (PlatformTask);
+  rpc GetPlatformTask(PlatformTaskKey) returns (PlatformTask);
+  rpc ListPlatformTasks(PlatformTaskQuery) returns (PlatformTasks);
+  rpc CancelPlatformTask(PlatformTaskKey) returns (PlatformTask);
+  rpc RetryPlatformTask(PlatformTaskKey) returns (PlatformTask);
+  rpc ClaimPlatformTask(PlatformTaskClaimRequest) returns (PlatformTaskClaim);
+  rpc RenewPlatformTask(PlatformTaskLease) returns (PlatformTaskMutation);
+  rpc CompletePlatformTask(PlatformTaskLease) returns (PlatformTaskMutation);
+  rpc FailPlatformTask(PlatformTaskFailure) returns (PlatformTaskMutation);
+  rpc IsPlatformTaskCancelled(PlatformTaskLease) returns (PlatformTaskMutation);
 
   rpc Git(stream Frame) returns (stream Frame);
   rpc Archive(CodeQuery) returns (stream Chunk);

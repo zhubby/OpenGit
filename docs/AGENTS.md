@@ -6,7 +6,7 @@
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
-- [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、授权、存储归属与恢复约束。
+- [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、授权、存储归属与恢复约束。
 - [compatibility.md](compatibility.md) 说明 Go SDK、协议语义、兼容范围与限制。
 - [policy.md](policy.md) 说明组织权限与团队继承、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织改名、历史 Git 地址和安全删除。
@@ -25,7 +25,7 @@
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、迁入步骤、故障恢复和运行配置。
+- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、迁入步骤、平台导入队列、预检名额、无人值守恢复和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、出站策略、恢复及独立客户端重投。

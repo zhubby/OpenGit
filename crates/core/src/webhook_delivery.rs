@@ -1,6 +1,6 @@
 // [INPUT]: 与仓库事件同事务提交的任务、当前订阅版本和实例签名密钥
 // [OUTPUT]: 签名 JSON POST、可跨重启续投的退避时间与脱敏投递结果
-// [POS]: 单实例锁下每个订阅最多一个并行请求，提交后唤醒，到期复查，网络与等待均不持有数据库事务
+// [POS]: 实例后台任务托管投递，每个订阅最多一个并行请求，提交后唤醒，到期复查，网络与等待均不持有数据库事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{activity, store::*, webhook_target, webhooks};
@@ -162,7 +162,7 @@ impl App {
         }
     }
 
-    pub async fn process_webhooks(self) {
+    pub(crate) async fn process_webhooks(self) {
         let mut pending = JoinSet::new();
         let mut busy = HashMap::new();
         loop {

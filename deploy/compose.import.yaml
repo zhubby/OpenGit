@@ -52,3 +52,4 @@ services:
       OPENGIT_WEB_DATA_SOURCE: remote
       OPENGIT_WEB_API_ORIGIN: http://127.0.0.1:3000
       OPENGIT_GRPC_TLS: "true"
+      OPENGIT_PLATFORM_TASK_TOKEN: "${OPENGIT_PLATFORM_TASK_TOKEN:?provide global role-5 service token}"

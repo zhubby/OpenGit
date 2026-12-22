@@ -71,6 +71,7 @@ imports:
   ghes: ""
   ghesCaSecret: ""
   credentialSecret: ""
+  platformTaskTokenSecret: ""
   workSize: 24Gi
   resources:
     requests:

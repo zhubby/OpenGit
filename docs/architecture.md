@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 产品分期、Git 协议、gRPC 流、SQLite、PostgreSQL 和本地磁盘约束。
-[OUTPUT]: 服务边界、资源归属、写入、Webhook 投递与恢复规则。
+[OUTPUT]: 服务边界、资源归属、平台后台任务、写入、Webhook 投递与恢复规则。
 [POS]: 为实施计划提供跨模块共用的约束。单实例独占数据卷。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -18,6 +18,14 @@
 - HTTP 采用 Git Smart HTTP v0。引用公告只查询引用。每个 POST 建立独立的无状态会话。请求和响应均流式传输。
 - SSH 仅接受 git 用户和已登记的 Ed25519 公钥。签名验证成功后解析受限命令。主机密钥和用户密钥的生命周期见[运维说明](operations.md)。
 - [Webhook](webhooks.md) 由仓库管理员通过 Web 和 gRPC 配置。仓库事件和匹配的投递任务同事务写入，提交后唤醒后台任务。在事务外检查目标、解析地址、签名并发送，另用短事务确认结果。单实例锁避免多个服务同时消费队列。接收端按实例代次和事件编号去重。
+
+### 平台后台任务
+
+平台按任务类型分配资源。账号用于鉴权、数据隔离和审计，不参与任务排序或执行槽分配。Rust 核心是平台调度的唯一执行入口，使用成熟的 Apalis worker 管理生命周期、并发编排和停止语义。领域模块继续负责事务、租约、幂等和业务重试。当前仍是单实例模型，Apalis 的内存 backend 只用于 worker 生命周期，不能被视为持久化任务队列。
+
+- [核心后台任务](../crates/core/src/background_tasks.rs)通过 Apalis worker 注册[合并队列](queue.md)、[Webhook 投递](webhooks.md)和已启用的[定时巡检与回收](upkeep.md)。每个 worker 由服务任务集独立监督，异常结束后单独退避重启，等待时间从 1 秒逐次翻倍，最多 30 秒，稳定运行 60 秒后重置。服务退出时取消所管理的 worker。各业务保留自己的并发限制、持久化和重试策略。
+- [Web 调度器](../web/lib/imports/scheduler.ts)只作为仓库导入的受控执行适配器。它使用 `OPENGIT_PLATFORM_TASK_TOKEN` 调用 Rust 的类型过滤 claim、续租、取消检查、完成和失败 RPC。Rust 任务表负责全局顺序、租约 fencing、恢复、退避和最大尝试次数，Web 不再决定平台执行槽或恢复过期任务。
+- [导入进程](../crates/cli/src/import_worker.rs)仍通过本机受限套接字执行第三方抓取、验证和推送。Web 保存加密会话与来源凭证，Rust 只接收任务 ID、账号和版本等不含凭证的引用。`maintenance.gc` 由 Rust handler 直接执行，仓库导入保留这一受控适配边界，待导入 handler 原生迁入 Rust 后可移除 Web 进程。
 
 ### 嵌入式 Git
 

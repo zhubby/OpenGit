@@ -1,6 +1,6 @@
 // [INPUT]: 仓库读写权限、合并队列、原排队凭据和当前准入规则
 // [OUTPUT]: 仓库内分页查询、失败退避、手动重试与跨仓公平轮询
-// [POS]: 退避状态写入数据库，调度每次实际合并均重新鉴权和检查
+// [POS]: 实例后台任务托管轮询，退避状态写入数据库，每次实际合并均重新鉴权和检查
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
@@ -245,7 +245,7 @@ fn run_queued(c: &Ctx, (created, repo, number): Position) -> R<bool> {
 }
 
 impl App {
-    pub async fn process_queue(self) {
+    pub(crate) async fn process_queue(self) {
         let mut after = Position::default();
         let mut end = None;
         loop {

@@ -1,0 +1,44 @@
+// [INPUT]: 平台任务类别、幂等键、执行参数和任务操作
+// [OUTPUT]: Rust 调度中心的任务提交、查询、取消与重试消息
+// [POS]: Web BFF 只提交请求和读取本人任务，执行槽、租约和恢复由 Rust 服务端管理
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message PlatformTaskSubmit {
+  string kind = 1;
+  string payload = 2;
+  string request_key = 3;
+  string task_id = 4;
+}
+message PlatformTaskKey { string id = 1; }
+message PlatformTaskQuery {
+  string after = 1;
+  int64 limit = 2;
+  string kind = 3;
+}
+message PlatformTask {
+  string id = 1;
+  string kind = 2;
+  string payload = 3;
+  string state = 4;
+  int64 attempts = 5;
+  int64 created = 6;
+  int64 updated = 7;
+  int64 lease_until = 8;
+  string error = 9;
+}
+message PlatformTasks { repeated PlatformTask tasks = 1; }
+message PlatformTaskClaimRequest { string kind = 1; }
+message PlatformTaskClaim {
+  string id = 1;
+  string actor = 2;
+  string kind = 3;
+  string payload = 4;
+  int64 attempts = 5;
+  string lease_token = 6;
+}
+message PlatformTaskLease { string id = 1; string lease_token = 2; }
+message PlatformTaskFailure { string id = 1; string lease_token = 2; string error = 3; }
+message PlatformTaskMutation { bool applied = 1; }

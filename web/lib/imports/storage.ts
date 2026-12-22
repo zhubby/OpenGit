@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 独立 Web 数据目录、当前上游实例和个人账号。
- * [OUTPUT]: 本地导入任务和加密第三方令牌的持久存储。
+ * [OUTPUT]: 本地导入任务、全局排队与租约索引和加密第三方令牌的持久存储。
  * [POS]: 仅 Web BFF 使用。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,9 @@ export function database() {
         revision INTEGER NOT NULL, lease INTEGER NOT NULL, updated INTEGER NOT NULL, state TEXT NOT NULL,
         UNIQUE(account,request_key));
       CREATE INDEX IF NOT EXISTS import_list ON imports(account,updated);
+      CREATE INDEX IF NOT EXISTS import_queued ON imports(updated) WHERE json_extract(state,'$.state')='queued';
+      CREATE INDEX IF NOT EXISTS import_ready ON imports(updated) WHERE json_extract(state,'$.state')='ready';
+      CREATE INDEX IF NOT EXISTS import_lease ON imports(lease,updated);
       CREATE TABLE IF NOT EXISTS import_actions(
         account TEXT NOT NULL, request_key TEXT NOT NULL, job TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
         digest TEXT NOT NULL, PRIMARY KEY(account,request_key));`);

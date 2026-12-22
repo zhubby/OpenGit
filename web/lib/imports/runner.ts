@@ -1,29 +1,26 @@
 /**
- * [INPUT]: 已取得执行租约的任务、来源平台与实例、当前用户会话和受保护导入套接字。
+ * [INPUT]: 待原子领取的排队任务、来源平台与实例、当前用户会话和受保护导入套接字。
  * [OUTPUT]: 确认前的冻结快照、私有仓库 ID、核验结果和可续传历史进度。
- * [POS]: 后台任务调度，写入结果不确定时按原 ID 核对，禁止接管同名仓库。
+ * [POS]: 租约失效时停止本次执行，排队取消由 API 负责。写入结果不确定时按原 ID 核对。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { status } from "@grpc/grpc-js";
-import { setTimeout as delay } from "node:timers/promises";
 import { activeSession } from "@/lib/auth/session";
 import { OpenGitGrpcError } from "@/lib/opengit/grpc";
 import { branchName } from "@/lib/api/validation";
 import { type Access } from "./access";
 import { migrate } from "./history-write";
-import { admit, digestOf, failQueued, jobById, JobError, renew, save, snapshotMs, type Job, type Snapshot } from "./jobs";
+import { admit, digestOf, failQueued, JobError, renew, save, snapshotMs, type Job, type Snapshot } from "./jobs";
 import { policy, target } from "./policy";
 import { sourceToken, isId } from "./storage";
 import { worker } from "./worker";
 import { instances } from "./instances";
 import { parseSource, sameInstance } from "./source";
-import { importTaskPool } from "./task-pool";
 
 async function revoke({ client, session }: Access, id?: string) {
   if (id) await client.revokeRepositoryImport(session.token, { id }).catch(() => undefined);
 }
 export async function stop(access: Access, job: Job) {
-  importTaskPool.cancel(job.id);
   await Promise.all([revoke(access, job.grantId), worker("cancel", { id: job.id }).catch(() => undefined)]);
   if (job.state === "cancelled") await worker("cleanup", { id: job.id }).catch(() => undefined);
 }
@@ -104,9 +101,10 @@ async function publish(access: Access, job: Job, check: () => void) {
   await worker("cleanup", { id: job.id }).catch(() => undefined);
 }
 
-export async function execute(access: Access, job: Job) {
+export async function execute(access: Access, job: Job, controller = new AbortController()) {
   const { user, session } = access;
-  const abort = new AbortController();
+  const abort = controller;
+  let stopping: Promise<void> | undefined;
   function check() {
     if (abort.signal.aborted || !activeSession(session)) throw new JobError("interrupted");
     if (job.state !== "queued" && !renew(user, job)) throw new JobError("interrupted");
@@ -116,17 +114,13 @@ export async function execute(access: Access, job: Job) {
     catch {
       clearInterval(timer);
       abort.abort();
-      void stop(access, job);
+      if (job.state !== "queued") stopping = stop(access, job);
     }
   }, 3000);
   try {
     check();
-    while (job.state === "queued" && !admit(user, job)) {
-      const latest = jobById(user, job.id);
-      if (latest.state !== "queued" || latest.version !== job.version) throw new JobError("stale");
-      await delay(250, undefined, { signal: abort.signal });
-      check();
-    }
+    // 租约未释放或版本已变时交还执行槽，由下一轮平台扫描决定是否再次领取。
+    if (!admit(user, job)) return;
     if (!sameInstance(job, parseSource(job.source, instances()))) throw new JobError("source");
     if (job.state === "downloading" && !job.creatorHash &&
         (!job.checkedAt || Date.now() - job.checkedAt > snapshotMs)) throw new JobError("expired");
@@ -149,5 +143,9 @@ export async function execute(access: Access, job: Job) {
     if (renew(user, job)) save(user, job, { state, error, grantId: undefined }, false);
     else if (job.state === "queued") failQueued(user, job, error);
     if (state === "conflict") await worker("cleanup", { id: job.id }).catch(() => undefined);
-  } finally { clearInterval(timer); }
+  } finally {
+    clearInterval(timer);
+    // 导入进程按任务 ID 取消。等旧取消请求结束再允许同 ID 的重试运行。
+    await stopping;
+  }
 }

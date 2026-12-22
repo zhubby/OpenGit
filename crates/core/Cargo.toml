@@ -15,6 +15,7 @@ opengit-git-protocol.workspace = true
 git2.workspace = true
 opengit-proto.workspace = true
 anyhow.workspace = true
+apalis.workspace = true
 hex.workspace = true
 prost.workspace = true
 tokio-postgres.workspace = true

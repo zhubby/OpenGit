@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Web 会话身份、仓库事件代次与客户端确认或上游签发的事件 ID。
- * [OUTPUT]: SQLite 持久化绑定游标、递增签发上界、空闲到期与冷初始化失败后重试。
+ * [OUTPUT]: SQLite 持久化绑定游标、递增签发上界、平台定期清理到期游标与冷初始化失败后重试。
  * [POS]: 单 Web 实例的 SSE 持久恢复边界，初始化完整成功后才缓存连接。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { platformTasks } from "../tasks/scheduler";
 
 export const EVENT_CURSOR_FILTER_VERSION = "repo-v1";
 export const EVENT_CURSOR_IDLE_TTL_MS = 30 * 60 * 1000;
@@ -52,7 +53,7 @@ type CursorRow = {
 };
 
 let database: DatabaseSync | undefined;
-let cleanupTimer: ReturnType<typeof setInterval> | undefined;
+let stopCleanup: (() => void) | undefined;
 
 function databasePath(): string {
   return process.env.WEB_SESSION_DB?.trim() || "/tmp/opengit-web-session.sqlite";
@@ -110,10 +111,7 @@ function cursorDatabase(): DatabaseSync {
     store.close();
     throw error;
   }
-  cleanupTimer = setInterval(() => {
-    try { cleanupExpired(Date.now()); } catch { /* a later request retries cleanup */ }
-  }, EVENT_CURSOR_CLEANUP_INTERVAL_MS);
-  cleanupTimer.unref?.();
+  stopCleanup = platformTasks.every("event-cursors.expire", EVENT_CURSOR_CLEANUP_INTERVAL_MS, () => cleanupExpired(Date.now())).stop;
   return database;
 }
 
@@ -248,8 +246,8 @@ export function deleteEventCursorsForRepository(sessionId: string, login: string
 
 /** Test and maintenance helper. It is intentionally server-only. */
 export function closeEventCursorStoreForTests(): void {
-  if (cleanupTimer) clearInterval(cleanupTimer);
-  cleanupTimer = undefined;
+  stopCleanup?.();
+  stopCleanup = undefined;
   database?.close();
   database = undefined;
 }

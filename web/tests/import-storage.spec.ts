@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时新旧 SQLite 凭证记录、随机测试令牌和人工快照。
- * [OUTPUT]: 四类平台与实例校验、密文绑定、旧记录兼容、重复请求、过期租约与取消恢复回归。
+ * [OUTPUT]: 四类平台与实例校验、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约与取消恢复回归。
  * [POS]: 无网络访问，测试进程使用独立的临时目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,9 @@ import { actionJob, admit, createJob, failQueued, jobById, queuedJobs, recover, 
 import { credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
 import { parseSource, sameInstance } from "../lib/imports/source";
 import { instances } from "../lib/imports/instances";
+import { availableJobs, importTaskPool } from "../lib/imports/scheduler";
+import { stop } from "../lib/imports/runner";
+import type { Access } from "../lib/imports/access";
 
 let root: string;
 const old = { db: process.env.WEB_IMPORT_DB, key: process.env.WEB_CREDENTIAL_KEY };
@@ -106,7 +109,8 @@ test("queued legacy imports keep their original provider after reconfiguration",
   const data = { ...input, ...selfManaged, source: privateUrl + "/acme/demo.git" };
   const { job } = createJob("legacy", data, "0", "old-request");
   database().prepare("UPDATE imports SET state=json_remove(state, '$.provider') WHERE id=?").run(job.id);
-  const [queued] = queuedJobs("legacy");
+  const [{ user, id }] = queuedJobs();
+  const queued = jobById(user, id);
   expect(queued.provider).toBe(selfManaged.provider);
   expect(jobById("legacy", job.id).provider).toBe(selfManaged.provider);
   expect(sameInstance(queued, parseSource(queued.source, instances("", privateUrl)))).toBe(false);
@@ -164,7 +168,7 @@ test("binds confirmation to the snapshot and protects jobs from cancellation rac
   expect(retry.state).toBe("queued");
   save("alice", jobById("alice", job.id), { state: "verifying", repoId: randomId(), creatorHash: "private" }, true);
   database().prepare("UPDATE imports SET lease=1 WHERE id=?").run(job.id);
-  recover("alice");
+  recover();
   expect(jobById("alice", job.id).state).toBe("unknown");
 });
 
@@ -173,7 +177,7 @@ test("expires stale previews and resumes failed history without repeating Git", 
   save("carol", job, { state: "ready", snapshot, checkedAt: Date.now() - snapshotMs - 1 }, false);
   expect(() => actionJob("carol", job.id, "confirm", job.version, snapshot.digest, "confirm")).toThrow("stale");
   database().prepare("UPDATE imports SET updated=? WHERE id=?").run(Date.now() - snapshotMs - 1, job.id);
-  recover("carol");
+  recover();
   const expired = jobById("carol", job.id);
   expect(expired.error).toBe("expired");
   save("carol", expired, { history: true, cursor: "page-2", gitVerified: true, repoId: randomId(), state: "failed" }, false);
@@ -224,15 +228,110 @@ test("a queued job cannot be admitted after a newer database revision", () => {
   expect(admit("stale-user", stale)).toBe(false);
 });
 
+test("stopping a stale execution cannot cancel a newer queued retry", async () => {
+  const user = "stale-executor";
+  const { job } = createJob(user, input, "0", "original");
+  save(user, job, { state: "creating", creatorHash: "bound", waitingFor: undefined }, true);
+  const cancelled = actionJob(user, job.id, "cancel", job.version, "", "cancel").job;
+  const retry = actionJob(user, job.id, "retry", cancelled.version, "", "retry").job;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const socket = process.env.WEB_IMPORT_SOCKET;
+  delete process.env.WEB_IMPORT_SOCKET;
+  let started = false;
+  try {
+    importTaskPool.enqueue(job.id, () => gate, job.version);
+    expect(importTaskPool.enqueue(job.id, async () => { started = true; }, retry.version)).toBe("queued");
+    // 模拟旧执行者的心跳检测到租约丢失。没有授予令牌或导入套接字。
+    await stop({ user } as Access, job);
+    expect(importTaskPool.has(job.id, retry.version)).toBe(true);
+  } finally {
+    if (socket !== undefined) process.env.WEB_IMPORT_SOCKET = socket;
+    release();
+    await expect.poll(() => importTaskPool.running + importTaskPool.queued).toBe(0);
+  }
+  expect(started).toBe(true);
+});
+
+test("reserves preview capacity for queued and running checks, including retries", () => {
+  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+  const user = "previews";
+  const create = (key: string) => createJob(user, input, "0", key).job;
+  const failed = create("failed");
+  failQueued(user, failed, "source");
+  const retry = () => actionJob(user, failed.id, "retry", failed.version, "", "retry").job;
+  const ready = Array.from({ length: 17 }, (_, i) => create("ready-" + i));
+  for (const job of ready) save(user, job, { state: "ready", snapshot, checkedAt: Date.now() }, false);
+  const last = create("last");
+  expect(() => createJob("other", input, "0", "overflow")).toThrow("busy");
+  expect(() => retry()).toThrow("busy");
+  save(user, last, { state: "checking", waitingFor: undefined }, true);
+  expect(() => retry()).toThrow("busy");
+  actionJob(user, last.id, "cancel", last.version, "", "cancel");
+  expect(retry().state).toBe("queued");
+  const first = ready[0];
+  actionJob(user, first.id, "confirm", first.version, snapshot.digest, "confirm");
+  expect(create("replacement").state).toBe("queued");
+});
+
 test("expired execution leases do not consume global admission capacity", () => {
   database().exec("DELETE FROM import_actions; DELETE FROM imports;");
   const expired = createJob("capacity-expired", input, "0", "capacity-expired").job;
   save("capacity-expired", expired, { state: "checking" }, true);
   database().prepare("UPDATE imports SET lease=? WHERE id=?").run(Date.now() - 1, expired.id);
   for (let index = 0; index < 17; index += 1) {
-    const user = "capacity-queued-" + index;
-    expect(createJob(user, { ...input, name: "queued-" + index }, "0", user).job.state).toBe("queued");
+    const user = "capacity-queued";
+    expect(createJob(user, { ...input, name: "queued-" + index }, "0", String(index)).job.state).toBe("queued");
   }
   expect(createJob("capacity-admitted", { ...input, name: "admitted" }, "0", "capacity-admitted").job.state).toBe("queued");
   expect(() => createJob("capacity-rejected", { ...input, name: "rejected" }, "0", "capacity-rejected")).toThrow("busy");
+});
+
+test("recovers all owners in durable FIFO order and fences interrupted publications", () => {
+  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+  const users = ["anna", "anna", "bob", "anna", "chris", "bob"];
+  const jobs = users.map((user, i) => createJob(user, input, "0", String(i)).job);
+  database().prepare("UPDATE imports SET updated=?").run(Date.now());
+  expect(queuedJobs().map(job => job.id)).toEqual(jobs.map(job => job.id));
+  for (const index of [0, 2]) {
+    expect(admit(users[index], jobs[index])).toBe(true);
+    if (index === 2) save(users[index], jobs[index], { state: "publishing", creatorHash: "private" }, true);
+  }
+  database().exec("UPDATE imports SET lease=1 WHERE lease>0");
+  recover();
+  expect(jobById("anna", jobs[0].id).state).toBe("failed");
+  expect(jobById("bob", jobs[2].id).state).toBe("unknown");
+  expect(queuedJobs().map(job => job.user)).toEqual(["anna", "anna", "chris", "bob"]);
+});
+
+test("only selects free import slots and counts overlapping process and lease records once", async () => {
+  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+  const [first, second, third] = ["one", "two", "three"].map(user => createJob(user, input, "0", "start").job);
+  expect(availableJobs([]).map(row => row.id)).toEqual([first.id, second.id]);
+  expect(availableJobs([first.id]).map(row => row.id)).toEqual([second.id]);
+  expect(availableJobs(["old-1", "old-2"])).toEqual([]);
+  expect(admit("one", first)).toBe(true);
+  expect(availableJobs([first.id]).map(row => row.id)).toEqual([second.id]);
+  expect(availableJobs(["old-1"])).toEqual([]);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  try {
+    importTaskPool.enqueue(second.id, () => gate, second.version);
+    expect(availableJobs([])).toEqual([]);
+    save("one", first, { state: "failed" }, false);
+    expect(availableJobs([second.id]).map(row => row.id)).toEqual([third.id]);
+  } finally {
+    release();
+    await expect.poll(() => importTaskPool.running).toBe(0);
+  }
+});
+
+test("an interrupted queued retry preserves an unverified repository", () => {
+  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+  const { job } = createJob("alice", input, "0", "uncertain");
+  save("alice", job, { state: "unknown", repoId: randomId(), creatorHash: "private" }, false);
+  const retry = actionJob("alice", job.id, "retry", job.version, "", "verify").job;
+  expect(failQueued("alice", retry, "interrupted")).toBe(true);
+  expect(jobById("alice", job.id)).toMatchObject({ state: "unknown", error: "interrupted", repoId: job.repoId });
+  expect(queuedJobs()).toHaveLength(0);
 });

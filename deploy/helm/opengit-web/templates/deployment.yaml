@@ -121,6 +121,13 @@ spec:
                   name: {{ . | quote }}
                   key: credential.key
             {{- end }}
+            {{- with .Values.imports.platformTaskTokenSecret }}
+            - name: OPENGIT_PLATFORM_TASK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: token
+            {{- end }}
           ports:
             - name: http
               containerPort: 3000

@@ -237,7 +237,6 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
             scopes,
         } => {
             let repo = cx.options.repo.clone().unwrap_or_default();
-            ensure!(!service || !repo.is_empty(), "服务令牌需要 -R owner/repo");
             (
                 TokenSpec {
                     name,

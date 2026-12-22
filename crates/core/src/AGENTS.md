@@ -2,6 +2,9 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - lib.rs 导出服务配置、应用和三种协议共用的受限 Git 入口。
+- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook 和已启用的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。每个 worker 独立退避重启，随服务任务集关闭。
+- scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
+- platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。
 - database.rs 统一参数绑定、事务、PostgreSQL 的 TLS 连接和按仓锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。

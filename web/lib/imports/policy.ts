@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 活跃账号、组织成员及默认权限、目标仓库不可变 ID。
- * [OUTPUT]: 可建仓主体、当前策略及待发布仓库一致性检查。
+ * [OUTPUT]: 导入进程占用、可建仓主体、当前策略及待发布仓库一致性检查。
  * [POS]: 建仓、续传与协作历史写入前的授权边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,12 +9,17 @@ import type { Access } from "./access";
 import { JobError, type Job } from "./jobs";
 import { worker } from "./worker";
 
-export async function supported({ client }: Access) {
-  if (!process.env.WEB_IMPORT_SOCKET) return false;
+export async function workerActivity(client: Access["client"]) {
+  if (!process.env.WEB_IMPORT_SOCKET) return null;
   try {
-    const [caps, processInfo] = await Promise.all([client.health(), worker<{ ready: boolean }>("health")]);
-    return caps.repositoryImport === true && caps.importEmptyGuard === true && processInfo.ready;
-  } catch { return false; }
+    const [caps, info] = await Promise.all([client.health(), worker<{ ready: boolean; active?: string[] }>("health")]);
+    if (caps.repositoryImport !== true || caps.importEmptyGuard !== true || !info.ready) return null;
+    return info.active ?? []; // 兼容只报告 ready 的旧导入进程。
+  } catch { return null; }
+}
+
+export async function supported({ client }: Access) {
+  return (await workerActivity(client)) !== null;
 }
 
 async function owns({ client, session }: Access, name: string) {

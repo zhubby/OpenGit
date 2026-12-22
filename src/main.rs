@@ -1,11 +1,12 @@
 // [INPUT]: 服务配置、libgit2 全局选项与OpenGit gRPC 服务
 // [OUTPUT]: 服务端可执行入口
-// [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH、后台 Webhook 投递、巡检与离线入口
+// [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH、实例后台任务与离线入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use opengit_core::{App, config};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
 use tonic::transport::{Identity, Server, ServerTlsConfig};
 
 fn main() -> anyhow::Result<()> {
@@ -73,9 +74,9 @@ async fn serve(app: App) -> anyhow::Result<()> {
         services.spawn(opengit_ssh::serve(ssh, app.clone(), key));
     }
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    app.schedule_maintenance();
-    tokio::spawn(app.clone().process_queue());
-    tokio::spawn(app.clone().process_webhooks());
+    let shutdown = CancellationToken::new();
+    let mut background = tokio::task::JoinSet::new();
+    app.start_background_tasks(&mut background, shutdown.clone());
     println!("{ready}");
     let grpc = server
         .add_service(opengit_proto::api::open_git_server::OpenGitServer::new(app))
@@ -85,9 +86,12 @@ async fn serve(app: App) -> anyhow::Result<()> {
                 tokio::select! { _=term.recv()=>(),_=tokio::signal::ctrl_c()=>() }
             },
         );
-    tokio::select! {
-        result=grpc=>result?,
-        Some(result)=services.join_next(),if !services.is_empty()=>result??,
-    }
-    Ok(())
+    let result = tokio::select! {
+        result = grpc => result.map_err(Into::into),
+        Some(result) = services.join_next() => result.unwrap_or_else(|error| Err(error.into())),
+        Some(result) = background.join_next() => result.unwrap_or_else(|error| Err(error.into())),
+    };
+    opengit_core::shutdown_background_tasks(&mut background, shutdown).await;
+    services.shutdown().await;
+    result
 }

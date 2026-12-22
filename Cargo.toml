@@ -29,6 +29,7 @@ opengit-http = { path = "crates/http" }
 opengit-ssh = { path = "crates/ssh" }
 opengit-remote = { path = "crates/remote" }
 anyhow = "1"
+apalis = { version = "1.5.0", default-features = false, features = ["limit", "timeout", "retry", "tracing"] }
 base64 = "0.22"
 hex = "0.4"
 prost = "0.14"
@@ -67,6 +68,7 @@ opengit-remote.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
+tokio-util.workspace = true
 tonic.workspace = true
 
 [dev-dependencies]

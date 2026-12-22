@@ -127,6 +127,16 @@ export type ReadonlyOpenGitClient = {
   createRepository(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
   authorizeRepositoryImport(token: string, input: Message, requestId?: string): Promise<Message>;
   revokeRepositoryImport(token: string, input: Message, requestId?: string): Promise<Message>;
+  submitPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  getPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  listPlatformTasks(token: string, input: Message, requestId?: string): Promise<Message>;
+  cancelPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  retryPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  claimPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  renewPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  completePlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  failPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
+  isPlatformTaskCancelled(token: string, input: Message, requestId?: string): Promise<Message>;
   importHistory(token: string, input: Message, requestId?: string): Promise<Message>;
   listHistoryMappings(token: string, input: Message, requestId?: string): Promise<Message>;
   listReviewPage(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -216,6 +226,16 @@ export function openGitClient(): ReadonlyOpenGitClient {
     createRepository: (token, input, requestId, key) => unary(client, "createRepository", input, token, requestId, key),
     authorizeRepositoryImport: (token, input, requestId) => unary(client, "authorizeRepositoryImport", input, token, requestId),
     revokeRepositoryImport: (token, input, requestId) => unary(client, "revokeRepositoryImport", input, token, requestId),
+    submitPlatformTask: (token, input, requestId) => unary(client, "submitPlatformTask", input, token, requestId),
+    getPlatformTask: (token, input, requestId) => unary(client, "getPlatformTask", input, token, requestId),
+    listPlatformTasks: (token, input, requestId) => unary(client, "listPlatformTasks", input, token, requestId),
+    cancelPlatformTask: (token, input, requestId) => unary(client, "cancelPlatformTask", input, token, requestId),
+    retryPlatformTask: (token, input, requestId) => unary(client, "retryPlatformTask", input, token, requestId),
+    claimPlatformTask: (token, input, requestId) => unary(client, "claimPlatformTask", input, token, requestId),
+    renewPlatformTask: (token, input, requestId) => unary(client, "renewPlatformTask", input, token, requestId),
+    completePlatformTask: (token, input, requestId) => unary(client, "completePlatformTask", input, token, requestId),
+    failPlatformTask: (token, input, requestId) => unary(client, "failPlatformTask", input, token, requestId),
+    isPlatformTaskCancelled: (token, input, requestId) => unary(client, "isPlatformTaskCancelled", input, token, requestId),
     importHistory: (token, input, requestId) => unary(client, "importHistory", input, token, requestId),
     listHistoryMappings: (token, input, requestId) => unary(client, "listHistoryMappings", input, token, requestId),
     listReviewPage: (token, input, requestId) => unary(client, "listReviewPage", input, token, requestId),

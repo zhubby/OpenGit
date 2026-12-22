@@ -1,5 +1,5 @@
 // [INPUT]: 受限的本机套接字、GitHub 与 GitLab 公有及自建实例登记、临时 Git 授权和可选只读来源令牌
-// [OUTPUT]: 预检清单和核验结果，错误响应仅包含固定原因
+// [OUTPUT]: 仅本机调度器可见的占用任务 ID、预检清单和核验结果，错误响应仅包含固定原因
 // [POS]: 独立导入进程。任务和凭证管理归 Web，临时目录只存放仓库快照
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -296,7 +296,9 @@ async fn execute(req: &Request, root: &Path) -> Result<Value> {
 type Jobs = Arc<Mutex<HashMap<String, Option<oneshot::Sender<()>>>>>;
 async fn dispatch(req: Request, root: &Path, jobs: &Jobs) -> Result<Value> {
     if req.action == "health" {
-        return Ok(json!({"ready":true}));
+        // Web 重启后，仍占用导入进程的旧任务可能已失去数据库租约。
+        let active = jobs.lock().await;
+        return Ok(json!({"ready":true,"active":active.keys().collect::<Vec<_>>()}));
     }
     ensure!(valid_id(&req.id), "INVALID_JOB");
     let (sender, receiver) = oneshot::channel();
@@ -390,6 +392,34 @@ pub async fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn health_reports_tasks_until_their_workers_exit() {
+        let jobs = Jobs::default();
+        let id = "a".repeat(32);
+        let health = || Request {
+            action: "health".to_owned(),
+            ..Default::default()
+        };
+        let root = Path::new(".");
+        let (tx, _rx) = oneshot::channel();
+        jobs.lock().await.insert(id.clone(), Some(tx));
+        let cancel = Request {
+            action: "cancel".to_owned(),
+            id: id.clone(),
+            ..Default::default()
+        };
+        dispatch(cancel, root, &jobs).await.unwrap();
+        assert_eq!(
+            dispatch(health(), root, &jobs).await.unwrap(),
+            json!({"ready":true,"active":[id]})
+        );
+        jobs.lock().await.remove(&id);
+        assert_eq!(
+            dispatch(health(), root, &jobs).await.unwrap(),
+            json!({"ready":true,"active":[]})
+        );
+    }
 
     fn preview(url: &str) -> Request {
         Request {

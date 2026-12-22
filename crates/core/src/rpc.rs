@@ -245,4 +245,14 @@ activity::mark_read(Inbox) -> Empty;
 security::list_access_log(Page) -> Events;
 activity::audit(EventQuery) -> Events;
 activity::stats(Empty) -> HealthInfo;
+platform_tasks::submit_platform_task(PlatformTaskSubmit) -> PlatformTask;
+platform_tasks::get_platform_task(PlatformTaskKey) -> PlatformTask;
+platform_tasks::list_platform_tasks(PlatformTaskQuery) -> PlatformTasks;
+platform_tasks::cancel_platform_task(PlatformTaskKey) -> PlatformTask;
+platform_tasks::retry_platform_task(PlatformTaskKey) -> PlatformTask;
+platform_tasks::claim_platform_task(PlatformTaskClaimRequest) -> PlatformTaskClaim;
+platform_tasks::renew_platform_task(PlatformTaskLease) -> PlatformTaskMutation;
+platform_tasks::complete_platform_task(PlatformTaskLease) -> PlatformTaskMutation;
+platform_tasks::fail_platform_task(PlatformTaskFailure) -> PlatformTaskMutation;
+platform_tasks::is_platform_task_cancelled(PlatformTaskLease) -> PlatformTaskMutation;
 }

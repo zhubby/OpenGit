@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、Playwright Chromium 与多用户验收套件。
+ * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、Playwright Chromium、支持停机期间注入会话过期的临时 Web 和多用户验收套件。
  * [OUTPUT]: 第三方凭证配置、Git/LFS/历史迁入、签名 Webhook、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号密码、探针、Admin 实例授权、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
@@ -303,8 +303,16 @@ try {
   logs.push(["web-compatible-version.log", next]);
   await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
   report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
-  console.log("Checking private repository import, LFS and history resume.");
-  report.imports = await fixture.test({ origin, alice: (await readFile(tokenFile, "utf8")).trim(), reader: (await readFile(tokenFiles.reader, "utf8")).trim() });
+  let webRestarts = 0;
+  const restartWeb = async whileStopped => {
+    await stopDaemon(next);
+    await whileStopped?.();
+    next = daemon(process.execPath, nextArguments, webEnv);
+    logs.push([`web-restart-${++webRestarts}.log`, next]);
+    await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Restarted Web BFF");
+  };
+  console.log("Checking private repository import, unattended queue recovery, expired sessions, LFS and history resume.");
+  report.imports = await fixture.test({ origin, restartWeb, alice: (await readFile(tokenFile, "utf8")).trim(), reader: (await readFile(tokenFiles.reader, "utf8")).trim() });
   console.log("Import integration passed", report.imports);
   if (process.argv.includes("--imports-only")) { report.status = "passed"; } else {
   if (process.argv.includes("--slow-consumer")) {
@@ -332,17 +340,11 @@ try {
     logs.push(["opengit-after-slow-consumer.log", server]);
     await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "OpenGit after slow-consumer fault");
   }
-  let webRestarts = 0;
   let upstreamRestarts = 0;
   upstreamStreams = integrationStreams({ target: host, caFile: path.join(tls, "ca.crt"), protoFile: path.join(root, "proto", "opengit.proto"), token: (await readFile(tokenFile, "utf8")).trim(), repository: report.repository });
   control = await integrationControl({
     og, userEnvironments, repository: report.repository, secondRepository, sessionDatabase: webEnv.WEB_SESSION_DB, upstreamStreams,
-    restartWeb: async () => {
-      await stopDaemon(next);
-      next = daemon(process.execPath, nextArguments, webEnv);
-      logs.push([`web-restart-${++webRestarts}.log`, next]);
-      await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Restarted Web BFF");
-    },
+    restartWeb,
     restartOpenGit: async () => {
       await stopDaemon(server);
       server = daemon(binary("opengit"), [], serverEnvironment);

@@ -183,10 +183,10 @@ pub fn set_disabled(c: &Ctx, x: User) -> R<Empty> {
 }
 pub fn mint_token(c: &Ctx, mut x: TokenSpec) -> R<Credential> {
     c.unrestricted()?;
-    ensure!(
-        (1..=5).contains(&x.role) && (!x.service || !x.repo.is_empty()),
-        bad("token scope")
-    );
+    ensure!((1..=5).contains(&x.role), bad("token scope"));
+    if x.service && x.repo.is_empty() {
+        ensure!(c.admin, denied());
+    }
     if !x.repo.is_empty() {
         x.repo = c.repo(&x.repo, if x.service { 5 } else { x.role })?.id;
     }

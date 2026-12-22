@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS、临时账号及本地 Git、导入进程和生产 Web。
- * [OUTPUT]: 四类凭证、键盘与触屏菜单、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
+ * [OUTPUT]: 四类凭证、键盘与触屏菜单、重启后跨账号无人值守恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
  * [POS]: 独立回环 HTTPS 来源，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
@@ -157,9 +158,10 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   };
 }
 
-async function test({ origin, token, base, ghes, ghesToken, seen, temporary, alice, reader }) {
+async function test({ origin, token, base, ghes, ghesToken, seen, temporary, alice, reader, restartWeb }) {
   const browser = await chromium.launch();
   try {
+    const sensitive = [token, ghesToken, alice, reader];
     const login = async personal => {
       const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, locale: "en-US", hasTouch: true, viewport: { width: 320, height: 800 } });
       const request = context.request;
@@ -169,11 +171,15 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
         const response = await request.fetch(url, { method: data ? method : "GET", headers, data });
         assert.equal(response.status(), status, url + " HTTP " + response.status());
         const body = await response.text();
-        assert(!body.includes(token) && !body.includes(ghesToken), "Source token returned");
+        assert(!sensitive.some(value => body.includes(value)), "Private credential returned");
+        assert(!body.includes('"taskSession"'), "Private task session returned");
         return (await response.json()).data;
       }
       await api("/api/auth/session", { token: personal });
-      return { api, context };
+      const session = (await context.cookies()).find(cookie => cookie.name === "__Host-opengit_session");
+      assert(session, "Missing disposable session");
+      sensitive.push(session.value);
+      return { api, context, sessionHash: createHash("sha256").update(session.value).digest("hex") };
     };
     const { api, context } = await login(alice);
     const other = (await login(reader)).api;
@@ -321,9 +327,89 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     const completed = await until("done", ghesUrl);
     assert(completed.gitVerified && completed.mappings === 1 && completed.imported === 1);
     for (const request of ["ghes/info/refs", "ghes/git-upload-pack", "ghes/info/lfs/objects/batch", "ghes-api/labels"]) assert(seen.includes(request));
+
+    // 浏览器不发起任何页面请求。在一次性数据库中占满两个租约，让两个账号的真实预检都排队。
+    await page.goto("about:blank");
+    const expiring = await login(alice);
+    const peerCredential = (await other(credentials, { provider: "gitlab-self-managed", instance: base, label: "reader-source", token }, 201)).credentials[0];
+    const db = new DatabaseSync(path.join(temporary, "session.sqlite.imports"));
+    const blocker = randomUUID();
+    let queued, expired, legacy, peer;
+    try {
+      db.exec("PRAGMA busy_timeout=5000");
+      for (let i = 0; i < 2; i++) {
+        db.prepare(`INSERT INTO imports(id,account,request_key,digest,revision,lease,updated,state)
+          VALUES(?,?,?,?,1,?,?,?)`).run(randomUUID(), blocker, String(i), "", Date.now() + 90000, Date.now(), '{"state":"checking"}');
+      }
+      queued = (await api(imports, { ...options, name: "restart-preview" }, 202)).job;
+      expired = (await expiring.api(imports, { ...options, name: "expired-preview" }, 202)).job;
+      peer = (await other(imports, { ...options, owner: "reader", name: "reader-preview", credentialId: peerCredential.id }, 202)).job;
+      legacy = (await api(imports, { ...options, name: "legacy-preview" }, 202)).job;
+      const stored = db.prepare("SELECT state, lease FROM imports WHERE id=?");
+      await restartWeb(() => {
+        for (const task of [queued, expired, peer, legacy]) {
+          const row = stored.get(task.id);
+          assert.equal(row.lease, 0);
+          const state = JSON.parse(row.state);
+          assert.equal(state.state, "queued");
+          assert(state.taskSession, "Missing task session binding");
+          assert(!sensitive.some(value => row.state.includes(value)), "Plaintext credential in queue");
+        }
+        // 模拟升级前未封存原会话的记录。
+        assert.equal(db.prepare("UPDATE imports SET state=json_remove(state,'$.taskSession') WHERE id=?").run(legacy.id).changes, 1);
+        // 停机期间仅让第二个会话过期，保留同一账号的首个会话和 reader 的会话。
+        const sessions = new DatabaseSync(path.join(temporary, "session.sqlite"));
+        try {
+          const update = sessions.prepare("UPDATE web_sessions SET idle_expires_at=0 WHERE id_hash=? AND login='alice'");
+          assert.equal(update.run(expiring.sessionHash).changes, 1);
+        } finally { sessions.close(); }
+      });
+      assert.equal(db.prepare("DELETE FROM imports WHERE account=?").run(blocker).changes, 2);
+      // 仅通过 SQLite 观察状态，防止读取导入 API 意外唤醒队列。
+      for (const [task, expected] of [[queued, "ready"], [expired, "failed"], [peer, "ready"], [legacy, "failed"]]) {
+        for (let n = 0; ; n++) {
+          const row = stored.get(task.id);
+          const state = JSON.parse(row.state);
+          if (n < 160 && ["queued", "checking"].includes(state.state)) {
+            await delay(150);
+            continue;
+          }
+          assert.equal(state.state, expected, "Unattended recovery of " + task.name + " reached " + state.state);
+          assert.equal(row.lease, 0);
+          assert.equal(state.attempts, 0);
+          assert(!("taskSession" in state), "Task session kept after leaving the queue");
+          if (expected === "ready") assert.equal(state.snapshot.digest, snap.digest);
+          else assert.equal(state.error, "interrupted");
+          break;
+        }
+      }
+    } finally { db.close(); }
+    const queuedUrl = imports + "/" + queued.id;
+    const expiredUrl = imports + "/" + expired.id;
+    await other(queuedUrl, undefined, 404);
+    await other(expiredUrl, undefined, 404);
+    const peerUrl = imports + "/" + peer.id;
+    await api(peerUrl, undefined, 404);
+    const peerReady = (await other(peerUrl)).job;
+    assert.equal(peerReady.state, "ready");
+    await other(peerUrl + "/cancel", { version: peerReady.version }, 202);
+    const legacyUrl = imports + "/" + legacy.id;
+    const unbound = (await api(legacyUrl)).job;
+    await api(legacyUrl + "/retry", { version: unbound.version }, 202);
+    const retried = await until("ready", legacyUrl);
+    assert.equal(retried.attempts, 1);
+    await api(legacyUrl + "/cancel", { version: retried.version }, 202);
+    const interrupted = (await api(expiredUrl)).job;
+    assert.deepEqual([interrupted.state, interrupted.error, interrupted.attempts], ["failed", "interrupted", 0]);
+    const recovered = (await api(queuedUrl)).job;
+    assert.equal(recovered.state, "ready");
+    assert.equal(recovered.snapshot.digest, snap.digest);
+    assert.equal(recovered.attempts, 0);
+    await api(queuedUrl + "/cancel", { version: recovered.version }, 202);
+    assert.equal((await api(queuedUrl)).job.state, "cancelled");
     for (const suffix of ["","-wal"]) {
       const data = await readFile(path.join(temporary,"session.sqlite.imports" + suffix)).catch(() => Buffer.alloc(0));
-      assert(!data.includes(token) && !data.includes(ghesToken), "Plaintext token at rest");
+      assert(!sensitive.some(value => data.includes(value)), "Plaintext credential at rest");
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/account/credentials");
@@ -334,6 +420,9 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     await row.waitFor({ state: "detached" });
     for (const c of saved.filter(c => c.id !== enterprise.id)) await api(credentials,{id: c.id, version: c.version, remove:true},200,"PATCH");
     assert.equal((await api(credentials)).credentials.length,0);
-    return { gitRefs: 4, lfsBytes: 512, historyMappings: done.mappings, excluded: done.excluded, resumed: true, credentialTypes: 4, ghesMappings: completed.mappings, customMenus: true };
+    return { gitRefs: 4, lfsBytes: 512, historyMappings: done.mappings, excluded: done.excluded, resumed: true,
+      queuedAfterRestart: true, unattendedRecovery: true, expiredSessionRejected: true,
+      crossAccountRecovery: true, legacyRetry: true,
+      credentialTypes: 4, ghesMappings: completed.mappings, customMenus: true };
   } finally { await browser.close(); }
 }
