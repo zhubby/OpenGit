@@ -20,17 +20,17 @@ export default async function LoginPage() {
   const t = await getTranslations("auth");
   const remote = webDataMode() === "remote";
   return (
-    <main className="crt-grid min-h-screen lg:grid lg:grid-cols-[minmax(0,1.14fr)_minmax(420px,.86fr)]">
+    <main className="login-page-shell crt-grid flex h-[100svh] min-h-0 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.14fr)_minmax(420px,.86fr)]">
       <LoginCodeShowcase labels={{
-        kicker: t("showcaseKicker"), title: t("showcaseTitle"), description: t("showcaseDescription"), live: t("showcaseLive"), language: t("showcaseLanguage"), connected: t("showcaseConnected"), branch: t("showcaseBranch"), event: t("showcaseEvent"),
+        kicker: t("showcaseKicker"), title: t("showcaseTitle"), description: t("showcaseDescription"), live: t("showcaseLive"), language: t("showcaseLanguage"), branch: t("showcaseBranch"), event: t("showcaseEvent"),
         languageNames: { typescript: t("languageTypescript"), rust: t("languageRust"), go: t("languageGo"), python: t("languagePython"), bash: t("languageBash") },
       }} />
-      <section className="flex min-h-screen min-w-0 items-center justify-center px-4 py-8 sm:px-8 sm:py-12 lg:px-10">
-        <div className="panel w-full min-w-0 max-w-[500px]">
-        <div className="h-28 border-b border-border bg-[url('/ridge.svg')] bg-cover bg-right" />
-        <div className="p-6 sm:p-9">
+      <section className="login-auth-pane flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden px-4 py-4 sm:px-8 sm:py-7 lg:px-10 lg:py-10">
+        <div className="login-auth-content w-full min-w-0 max-w-[500px]">
+        <div className="mb-5 h-16 border-y border-border/80 bg-[url('/ridge.svg')] bg-cover bg-right sm:mb-7 sm:h-20" />
+        <div className="px-1 sm:px-3">
           <Brand />
-          <h1 className="mt-5 mb-7 font-pixel text-3xl font-semibold">{t("openTitle")}</h1>
+          <h1 className="mt-4 mb-5 font-pixel text-2xl font-semibold sm:mt-5 sm:mb-7 sm:text-3xl">{t("openTitle")}</h1>
           <AuthMethodTabs
             defaultMethod={remote ? "password" : "token"}
             labels={{ password: t("passwordLogin"), token: t("tokenLogin"), methods: t("loginMethods") }}

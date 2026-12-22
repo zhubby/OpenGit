@@ -72,19 +72,22 @@ test("login is a read-only preview and activation returns to it", async ({ page 
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
 });
 
-test("login showcase switches languages and prints code without affecting authentication", async ({ page }) => {
+test("login showcase cycles highlighted code without affecting authentication", async ({ page }) => {
   await page.goto("/login");
   const showcase = page.getByTestId("login-code-showcase");
   await expect(showcase).toBeVisible();
-  const languageTabs = showcase.getByRole("tab");
-  await expect(languageTabs).toHaveCount(5);
+  await expect(showcase.getByText("TypeScript", { exact: true })).toBeVisible();
+  expect(await showcase.locator(".code-token-keyword").count()).toBeGreaterThan(0);
+  expect(await showcase.locator(".code-token-string").count()).toBeGreaterThan(0);
+  await expect(showcase).not.toContainText("Control plane connected");
   await expect(showcase).toContainText("const session");
-  await showcase.getByRole("tab", { name: "Rust", exact: true }).click();
+  await page.waitForTimeout(3700);
+  await expect(showcase.getByText("Rust", { exact: true })).toBeVisible();
   await expect(showcase).toContainText("OpenGit::connect");
-  await expect(showcase.getByRole("tab", { name: "Rust", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("heading", { name: "Open a session", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("main")!).getPropertyValue("scrollbar-width"))).toBe("none");
 });
 
 test("issue search keeps # numbers separate from ! merge requests", async ({ page }) => {
