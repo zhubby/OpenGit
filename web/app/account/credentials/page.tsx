@@ -26,7 +26,7 @@ export default async function CredentialsPage() {
     const rows = credentials(user);
     vault = { credentials: rows, instances: instances(rows) };
   } catch { /* 仅返回固定错误，不回退样例。 */ }
-  return <SettingsDashboard active="credentials" login={session.login} display={session.display}>
+  return <SettingsDashboard active="credentials" login={session.login} display={session.display} session={session}>
     <section className="panel" aria-labelledby="token-heading">
       <header className="panel-heading">
         <h2 id="token-heading" className="section-label"><KeyRound aria-hidden />{t("token")}</h2>

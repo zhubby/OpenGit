@@ -118,7 +118,8 @@ test("the Admin document link shows progress until the new page loads", async ({
     const bar = document.querySelector('[role="progressbar"][aria-hidden="false"]');
     return bar && getComputedStyle(bar).opacity === "1";
   }, undefined, { timeout: 5000 });
-  const click = page.getByRole("link", { name: "Admin", exact: true }).click();
+  await page.getByLabel("alice account", { exact: true }).click();
+  const click = page.getByRole("menuitem", { name: "Admin", exact: true }).click();
   try {
     await loading;
   } finally {

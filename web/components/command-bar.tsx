@@ -43,7 +43,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
     ...releases.map(item => ({ ...item, icon: Archive, tags: "release" })),
     { href: "/orgs", label: t("organizations"), detail: t("directory"), icon: Users, tags: "teams members" },
     ...(admin ? [{ href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
-    { href: "/admin/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" }] : []),
+    { href: "/account/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" }] : []),
   ];
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();

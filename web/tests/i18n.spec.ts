@@ -21,7 +21,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
   "/orgs/infra/members": ["directory", "members"], "/admin/health": ["directory", "health"],
-  "/admin/audit": ["admin", "audit_log"], "/login": ["auth", "openTitle"],
+  "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
   "/account/preferences": ["account", "preferences"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
 };
@@ -39,8 +39,9 @@ function expectedTitle(locale: string, route: string): string {
     "/repos/alice/demo/releases/djEuNy4wLWRldg": ["releases", "detail_title", { tag: "v1.7.0-dev" }],
     "/repos/alice/demo/access": ["directory", "access_title", { name: "alice/demo" }],
     "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
+    "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
-    "/admin/health": ["admin", "health"], "/admin/audit": ["admin", "audit_log"],
+    "/admin/health": ["admin", "health"], "/account/audit": ["common", "audit"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "preferences"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
@@ -87,6 +88,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
     else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
     else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Terminal signals");
+    else if (route === "/orgs/infra") await expect(page.locator("h1")).toHaveText("infra");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
     if (route === "/stars") {

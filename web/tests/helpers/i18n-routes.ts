@@ -21,15 +21,16 @@ export const i18nRoutes = [
   ["(app)/notifications/page.tsx", "/notifications"],
   ["(app)/(p1)/orgs/page.tsx", "/orgs"],
   ["(app)/(p1)/orgs/new/page.tsx", "/orgs/new"],
+  ["(app)/(p1)/orgs/[org]/page.tsx", "/orgs/infra"],
   ["(app)/(p1)/orgs/[org]/members/page.tsx", "/orgs/infra/members"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
-  ["(app)/(p1)/admin/audit/page.tsx", "/admin/audit"],
   ["(auth)/login/page.tsx", "/login"],
   ["(auth)/register/page.tsx", "/register"],
   ["(auth)/activate/page.tsx", "/activate"],
   ["(auth)/account/preferences/page.tsx", "/account/preferences"],
   ["(auth)/account/security/page.tsx", "/account/security"],
   ["(auth)/account/ssh-keys/page.tsx", "/account/ssh-keys"],
+  ["(auth)/account/audit/page.tsx", "/account/audit"],
 ] as const;
 // 写入页面在 fixture 模式拒绝访问，由真实 TLS 双语验收验证交互。
 export const liveOnlyRoutes = [

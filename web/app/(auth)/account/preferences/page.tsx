@@ -36,7 +36,7 @@ export default async function PreferencesPage() {
     if (isLanguagePreference(value)) initial = value;
   }
 
-  return <SettingsDashboard active="preferences" login={session?.login} display={session?.display}>
+  return <SettingsDashboard active="preferences" login={session?.login} display={session?.display} session={session ?? undefined} admin={remote ? undefined : true}>
     <section id="language" aria-labelledby="language-heading" className="panel scroll-mt-5">
       <header className="panel-heading">
         <h2 id="language-heading" className="section-label"><Globe2 aria-hidden />{t("interface")}</h2>

@@ -116,6 +116,7 @@ try {
         await page.goto("/");
         await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
         await page.locator("summary[aria-label$=' account']").click();
+        await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
         await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
         await expect(page.getByRole("menuitem", { name: "Personal settings", exact: true })).toBeVisible();
       } finally { await page.close(); }

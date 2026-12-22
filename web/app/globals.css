@@ -72,6 +72,10 @@
   svg { flex-shrink: 0; }
 }
 .crt-grid { background-image: var(--terminal-grid); background-size: 10px 10px; }
+.login-showcase { background: radial-gradient(circle at 18% 20%, #153a2c 0, transparent 34%), linear-gradient(135deg, #0b1511 0%, #0b1210 52%, #0d1915 100%); }
+.login-showcase::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .45; background: linear-gradient(90deg, transparent 0 49.8%, #93fa970a 50%, transparent 50.2%), linear-gradient(180deg, transparent 0 49.8%, #93fa9708 50%, transparent 50.2%); background-size: 88px 88px; mask-image: linear-gradient(180deg, #000, transparent 88%); }
+.login-code-cursor { animation: login-cursor 1s steps(1, end) infinite; }
+@keyframes login-cursor { 50% { opacity: 0; } }
 .crt-scanlines::after {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
   background: repeating-linear-gradient(0deg, transparent 0 3px, #b7ffc205 3px 4px);

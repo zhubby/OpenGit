@@ -7,11 +7,15 @@
 
 import { expect, test } from "@playwright/test";
 
-test("organization directory opens members and filters by name and team", async ({ page }) => {
+test("organization directory opens details and members filters by name and team", async ({ page }) => {
   await page.goto("/orgs");
   const directory = page.getByRole("region", { name: "Organization directory" });
   await expect(directory.getByRole("link")).toHaveCount(2);
   await directory.getByRole("link", { name: /infra/ }).click();
+  await expect(page).toHaveURL("/orgs/infra");
+  await expect(page.locator("main h1", { hasText: "infra" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
+  await page.getByRole("region", { name: "Organization details" }).getByRole("link", { name: "Members", exact: true }).click();
   await expect(page).toHaveURL("/orgs/infra/members");
 
   const members = page.getByRole("region", { name: "Organization members" });
@@ -73,7 +77,7 @@ test("admin health role preview exposes a simulated forbidden member view", asyn
 });
 
 test("audit log filters categories and paginates results", async ({ page }) => {
-  await page.goto("/admin/audit");
+  await page.goto("/account/audit");
   const audit = page.getByRole("region", { name: "Audit events" });
   await expect(audit).toContainText("repository.created");
   await page.getByLabel("Filter audit category").selectOption("identity");

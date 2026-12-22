@@ -11,6 +11,7 @@ import { PasswordForm } from "@/components/password-form";
 import { Brand } from "@/components/pixels";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { AuthMethodTabs } from "@/components/auth-method-tabs";
+import { LoginCodeShowcase } from "@/components/login-code-showcase";
 
 export async function generateMetadata() { return { title: (await getTranslations("auth"))("loginTitle") }; }
 export const dynamic = "force-dynamic";
@@ -19,8 +20,13 @@ export default async function LoginPage() {
   const t = await getTranslations("auth");
   const remote = webDataMode() === "remote";
   return (
-    <main className="crt-grid grid min-h-screen place-items-center px-4 py-10">
-      <section className="panel w-full min-w-0 max-w-[460px]">
+    <main className="crt-grid min-h-screen lg:grid lg:grid-cols-[minmax(0,1.14fr)_minmax(420px,.86fr)]">
+      <LoginCodeShowcase labels={{
+        kicker: t("showcaseKicker"), title: t("showcaseTitle"), description: t("showcaseDescription"), live: t("showcaseLive"), language: t("showcaseLanguage"), connected: t("showcaseConnected"), branch: t("showcaseBranch"), event: t("showcaseEvent"),
+        languageNames: { typescript: t("languageTypescript"), rust: t("languageRust"), go: t("languageGo"), python: t("languagePython"), bash: t("languageBash") },
+      }} />
+      <section className="flex min-h-screen min-w-0 items-center justify-center px-4 py-8 sm:px-8 sm:py-12 lg:px-10">
+        <div className="panel w-full min-w-0 max-w-[500px]">
         <div className="h-28 border-b border-border bg-[url('/ridge.svg')] bg-cover bg-right" />
         <div className="p-6 sm:p-9">
           <Brand />
@@ -38,6 +44,7 @@ export default async function LoginPage() {
             {t("firstTime")} <Link href="/register" className="terminal-link whitespace-nowrap">{t("createLink")}</Link>
           </p>
           <p className="mt-3 text-center text-xs text-muted-foreground"><Link href="/activate" className="terminal-link">{t("cliLink")}</Link></p>
+        </div>
         </div>
       </section>
     </main>

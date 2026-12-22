@@ -214,5 +214,11 @@
   "path_allow": "Allow",
   "path_deny": "Deny",
   "load_rules": "Load rules",
-  "refresh": "Refresh"
+  "refresh": "Refresh",
+  "organization_page_title": "{org} organization",
+  "organization_repositories": "Organization repositories",
+  "manage_organization": "Manage organization",
+  "organization_members_and_policy": "Members, teams, and default access",
+  "no_organization_repositories": "This organization has no repositories yet.",
+  "no_organization_description": "No organization description."
 }

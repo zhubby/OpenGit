@@ -63,7 +63,7 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
       <aside className="panel min-w-0 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold"><Gauge size={17} className="text-primary" aria-hidden />{t("admin_tools")}</p>
         <p className="mt-3 text-xs leading-6 text-muted-foreground">{t("instance_administrator_permission_is_checked_for_every_management_request_token_")}</p>
-        <a className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/admin/audit">{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></a>
+        <a className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/account/audit">{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></a>
         <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Database size={14} aria-hidden />{t("schema", { version: health.schemaVersion })}</p>
       </aside>
     </div>

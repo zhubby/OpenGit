@@ -16,7 +16,7 @@ export function LiveOrganizations({ organizations }: { organizations: Organizati
   const t = useTranslations("directory");
   return <section className="panel" aria-label={t("organization_directory")}>
     <h2 className="panel-heading section-label">{t("visible_organizations")} · {organizations.length}</h2>
-    {organizations.map(org => <Link key={org.name} href={`/orgs/${encodeURIComponent(org.name)}/members`} className="block border-t border-border p-5 hover:bg-muted"><p className="break-words text-sm font-semibold text-primary">{org.name}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{org.description}</p></Link>)}
+    {organizations.map(org => <Link key={org.name} href={`/orgs/${encodeURIComponent(org.name)}`} className="block border-t border-border p-5 hover:bg-muted"><p className="break-words text-sm font-semibold text-primary">{org.name}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{org.description}</p></Link>)}
     {!organizations.length && <p className="p-5 text-sm text-muted-foreground">{t("no_organizations")}</p>}
   </section>;
 }

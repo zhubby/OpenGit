@@ -17,7 +17,7 @@ export default async function SecurityPage() {
   const session = await currentSession();
   if (!session) redirect("/login");
   const auth = await getTranslations("auth");
-  return <SettingsDashboard active="security" login={session.login} display={session.display}>
+  return <SettingsDashboard active="security" login={session.login} display={session.display} session={session}>
     <section className="panel" aria-labelledby="password-heading">
       <header className="panel-heading">
         <h2 id="password-heading" className="section-label"><LockKeyhole aria-hidden />{auth("changePassword")}</h2>

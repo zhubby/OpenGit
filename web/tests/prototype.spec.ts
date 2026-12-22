@@ -52,7 +52,7 @@ test("the OpenGit logo links home and matches the tab icon", async ({ page }) =>
 
 test("login is a read-only preview and activation returns to it", async ({ page }) => {
   await page.goto("/login");
-  const tabs = page.getByRole("tab");
+  const tabs = page.getByRole("tablist", { name: "Login methods" }).getByRole("tab");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "false");
   await tabs.nth(0).click();
@@ -70,6 +70,21 @@ test("login is a read-only preview and activation returns to it", async ({ page 
   await page.getByRole("link", { name: /Back to login/ }).click();
   await page.getByRole("link", { name: /Open demo home/ }).click();
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+});
+
+test("login showcase switches languages and prints code without affecting authentication", async ({ page }) => {
+  await page.goto("/login");
+  const showcase = page.getByTestId("login-code-showcase");
+  await expect(showcase).toBeVisible();
+  const languageTabs = showcase.getByRole("tab");
+  await expect(languageTabs).toHaveCount(5);
+  await expect(showcase).toContainText("const session");
+  await showcase.getByRole("tab", { name: "Rust", exact: true }).click();
+  await expect(showcase).toContainText("OpenGit::connect");
+  await expect(showcase.getByRole("tab", { name: "Rust", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("heading", { name: "Open a session", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("issue search keeps # numbers separate from ! merge requests", async ({ page }) => {
@@ -327,15 +342,16 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await expect(page.getByText("All caught up.")).toBeVisible();
 });
 
-test("account menu keeps personal actions separate from Admin audit", async ({ page }) => {
+test("account menu places Admin behind the administrator boundary and settings expose audit", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("alice account", { exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "Personal settings", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Admin", exact: true })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Admin", exact: true }).click();
+  await expect(page).toHaveURL("/admin/health");
+  await page.goto("/account/audit");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Audit");
 });
 
 test("invalid and cross-repository resources return HTTP 404", async ({ request }) => {

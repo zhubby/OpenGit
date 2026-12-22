@@ -6,13 +6,12 @@
  */
 
 import { useTranslations } from "next-intl";
-import { Activity, ClipboardList } from "lucide-react";
+import { Activity } from "lucide-react";
 
 export function AdminNavigation({ active }: { active: "health" | "audit" }) {
   const t = useTranslations("admin");
   const links = [
     { key: "health" as const, href: "/admin/health", label: t("health"), Icon: Activity },
-    { key: "audit" as const, href: "/admin/audit", label: t("audit_log"), Icon: ClipboardList },
   ];
   return <nav aria-label={t("admin_navigation")} className="panel mb-5 flex flex-wrap gap-1 p-1">
     {links.map(({ key, href, label, Icon }) => <a key={key} href={href} aria-current={active === key ? "page" : undefined}

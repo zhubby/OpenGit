@@ -214,5 +214,11 @@
   "path_allow": "允许",
   "path_deny": "拒绝",
   "load_rules": "加载规则",
-  "refresh": "刷新"
+  "refresh": "刷新",
+  "organization_page_title": "{org} 组织",
+  "organization_repositories": "组织仓库",
+  "manage_organization": "管理组织",
+  "organization_members_and_policy": "成员、团队和默认权限",
+  "no_organization_repositories": "该组织暂无仓库。",
+  "no_organization_description": "暂无组织说明。"
 }

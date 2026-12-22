@@ -49,7 +49,7 @@ try {
   await check("anonymous denial and readiness", async () => {
     assert.equal((await anonymous.request.get("/api/ready")).status(), 200);
     for (const url of ["/api/admin/health", "/api/admin/audit"]) await publicJson(await anonymous.request.get(url), 401);
-    for (const url of ["/admin/health", "/admin/audit"]) {
+    for (const url of ["/admin/health", "/account/audit"]) {
       const response = await anonymous.request.get(url, { maxRedirects: 0 });
       assert([303, 307].includes(response.status()));
       assert.equal(new URL(response.headers().location, origin).pathname, "/login");
@@ -84,13 +84,16 @@ try {
     try {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await page.goto("/");
-      await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true }).click();
+      await page.locator("summary[aria-label$=\" account\"]").click();
+      await page.getByRole("menuitem", { name: "Admin", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Health", exact: true })).toBeVisible();
       await expect(page.getByText("ADMIN SESSION · LIVE", { exact: true })).toBeVisible();
       await expect(page.getByLabel("Admin demo role")).toHaveCount(0);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(reportDir, `health-${width}.png`), fullPage: true });
-      await page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true }).click();
+      await page.locator("summary[aria-label$=\" account\"]").click();
+      await page.getByRole("menuitem", { name: "Personal settings", exact: true }).click();
+      await page.getByRole("link", { name: "Audit log", exact: true }).click();
       const region = page.getByRole("region", { name: "Audit events", exact: true });
       await expect(region).toBeVisible();
       const ids = await region.locator("article").evaluateAll(rows => rows.map(row => row.getAttribute("data-event-id")));
@@ -112,10 +115,11 @@ try {
     const registered = await member.request.post("/api/auth/register", { headers: await csrf(member), data: { login, password: `${crypto.randomUUID()}-temporary` } });
     assert.equal((await publicJson(registered, 201)).data.admin, false);
     for (const url of ["/api/admin/health", "/api/admin/audit"]) await publicJson(await member.request.get(url), 403);
-    for (const url of ["/admin/health", "/admin/audit"]) assert.equal((await member.request.get(url)).status(), 404);
+    for (const url of ["/admin/health", "/account/audit"]) assert.equal((await member.request.get(url)).status(), 404);
     const page = await member.newPage();
     await page.goto("/");
-    await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+    await page.locator("summary[aria-label$=\" account\"]").click();
+    await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
     await page.locator("summary[aria-label$=' account']").click();
     await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
     await page.close();

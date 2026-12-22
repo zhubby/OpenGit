@@ -19,7 +19,7 @@ export default async function SshKeysPage() {
   if (!session) redirect("/login");
   const t = await getTranslations("account");
   const keys = await readSshKeys(session.token).catch(() => null);
-  return <SettingsDashboard active="ssh" login={session.login} display={session.display}>
+  return <SettingsDashboard active="ssh" login={session.login} display={session.display} session={session}>
     {keys ? <SshKeyManager keys={keys} now={Math.floor(Date.now() / 1000)} /> :
       <div className="panel space-y-3 p-5 text-sm">
         <p role="alert" className="text-destructive">{t("ssh.readFailure")}</p>

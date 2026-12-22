@@ -9,25 +9,31 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, KeyRound, LayoutDashboard, ShieldCheck, SquareTerminal, Terminal } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Avatar, Brand } from "@/components/pixels";
+import type { Session } from "@/lib/auth/session";
+import { liveProfile } from "@/lib/admin/access";
 
-type SettingsPage = "preferences" | "security" | "ssh" | "credentials";
+type SettingsPage = "preferences" | "security" | "ssh" | "credentials" | "audit";
 
-export async function SettingsDashboard({ active, login, display, children }: {
+export async function SettingsDashboard({ active, login, display, children, session, admin: adminOverride }: {
   active: SettingsPage;
   login?: string;
   display?: string;
   children: ReactNode;
+  session?: Session;
+  admin?: boolean;
 }) {
   const t = await getTranslations("account");
   const common = await getTranslations("common");
   const imports = await getTranslations("imports");
-  const titles = { preferences: t("preferences"), security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials") };
+  const titles = { preferences: t("preferences"), security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials"), audit: common("audit") };
+  const admin = adminOverride ?? (session ? (await liveProfile(session)).admin : false);
   const links = [
     { href: "/account/preferences", label: t("overview"), icon: LayoutDashboard, current: active === "preferences" },
     ...(login ? [
       { href: "/account/security", label: titles.security, icon: ShieldCheck, current: active === "security" },
       { href: "/account/ssh-keys", label: titles.ssh, icon: SquareTerminal, current: active === "ssh" },
       { href: "/account/credentials", label: titles.credentials, icon: KeyRound, current: active === "credentials" },
+      ...(admin ? [{ href: "/account/audit", label: titles.audit, icon: ShieldCheck, current: active === "audit" }] : []),
     ] : [{ href: "/activate", label: common("activate"), icon: Terminal, current: false }]),
   ];
 

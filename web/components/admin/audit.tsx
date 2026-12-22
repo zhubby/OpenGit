@@ -11,24 +11,23 @@ import type { AdminAuditPage } from "@/lib/admin/types";
 import { adminCount, adminEventTime } from "./format";
 import { AdminNavigation } from "./navigation";
 
-export function LiveAdminAudit({ audit, after }: { audit: AdminAuditPage; after: string }) {
+export function LiveAdminAudit({ audit, after, basePath = "/account/audit", navigation = true, heading = true }: { audit: AdminAuditPage; after: string; basePath?: string; navigation?: boolean; heading?: boolean }) {
   const t = useTranslations("admin");
   const locale = useLocale();
   return <>
-    <AdminNavigation active="audit" />
-    <a href="/admin/health" className="terminal-link inline-flex min-h-11 items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("control_plane_health")}</a>
-    <div className="my-5 flex flex-wrap items-end justify-between gap-4">
+    {navigation && <AdminNavigation active="audit" />}
+    {heading && <div className="my-5 flex flex-wrap items-end justify-between gap-4">
       <div>
         <p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_security")}</p>
         <h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("audit_log")}</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{t("recorded_opengit_actions_across_the_instance_ordered_by_increasing_event_id")}</p>
       </div>
       <span className="border border-primary px-2 py-1 text-xs text-primary">{t("admin_session_live")}</span>
-    </div>
+    </div>}
     <section className="panel min-w-0" aria-label={t("audit_events")}>
       <header className="panel-heading flex-wrap gap-3">
         <h2 className="section-label"><ShieldCheck aria-hidden />{t("audit_events")} <span className="text-primary">{audit.events.length}</span></h2>
-        <a href={after === "0" ? "/admin/audit" : `/admin/audit?after=${encodeURIComponent(after)}`} aria-label={t("refresh_audit_log")} className="terminal-link inline-flex min-h-11 items-center gap-2 text-xs"><RefreshCw size={14} aria-hidden />{t("refresh")}</a>
+        <a href={after === "0" ? basePath : `${basePath}?after=${encodeURIComponent(after)}`} aria-label={t("refresh_audit_log")} className="terminal-link inline-flex min-h-11 items-center gap-2 text-xs"><RefreshCw size={14} aria-hidden />{t("refresh")}</a>
       </header>
       <p className="border-b border-border px-4 py-3 text-xs leading-6 text-muted-foreground sm:px-5">{t("this_log_projects_recorded_actions_actors_and_repository_ids_raw_event_details_a")}</p>
       <div className="divide-y divide-border">
@@ -48,9 +47,9 @@ export function LiveAdminAudit({ audit, after }: { audit: AdminAuditPage; after:
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
         <p className="min-w-0 break-all text-xs text-muted-foreground">{t("after", { id: after })}</p>
         <div className="flex flex-wrap gap-4">
-          {after !== "0" && <a href="/admin/audit" aria-label={t("first_audit_page")} className="terminal-link inline-flex min-h-11 items-center gap-1 text-xs"><ArrowLeft size={14} aria-hidden />{t("first_page")}</a>}
+          {after !== "0" && <a href={basePath} aria-label={t("first_audit_page")} className="terminal-link inline-flex min-h-11 items-center gap-1 text-xs"><ArrowLeft size={14} aria-hidden />{t("first_page")}</a>}
           {audit.nextCursor !== null
-            ? <a href={`/admin/audit?after=${encodeURIComponent(audit.nextCursor)}`} aria-label={t("next_audit_page")} className="terminal-link inline-flex min-h-11 items-center gap-1 text-xs">{t("next_page")}<ChevronRight size={14} aria-hidden /></a>
+            ? <a href={`${basePath}?after=${encodeURIComponent(audit.nextCursor)}`} aria-label={t("next_audit_page")} className="terminal-link inline-flex min-h-11 items-center gap-1 text-xs">{t("next_page")}<ChevronRight size={14} aria-hidden /></a>
             : <span className="inline-flex min-h-11 items-center text-xs text-muted-foreground">{t("end_of_recorded_events")}</span>}
         </div>
       </footer>

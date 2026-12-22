@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
-import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, Star, Terminal } from "lucide-react";
+import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, ShieldCheck, Star, Terminal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
@@ -22,7 +22,6 @@ import { LogoutButton } from "./logout-button";
 
 const primaryLinks = [
   { label: "explore", href: "/repos", icon: "repo" },
-  { label: "admin", href: "/admin/health", icon: "server" },
 ] as const;
 
 function HeaderMenu({ children }: { children: ReactNode }) {
@@ -63,9 +62,9 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
         <div className="frame flex flex-wrap items-center justify-between gap-x-0 gap-y-3 pt-3 sm:gap-x-5 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
           <Brand />
           <nav aria-label={t("navigation")} className="order-3 flex w-full gap-5 xl:order-none xl:w-auto">
-            {primaryLinks.filter(({ icon }) => icon !== "server" || account.admin).map(({ label, href, icon }) => {
-              const active = path === href || path.startsWith(href + "/") || (icon === "server" && path === "/admin/audit");
-              const NavigationLink = icon === "server" ? "a" : Link;
+            {primaryLinks.map(({ label, href, icon }) => {
+              const active = path === href || path.startsWith(href + "/");
+              const NavigationLink = Link;
               return (
                 <NavigationLink key={href} href={href} aria-current={active ? "page" : undefined}
                   aria-label={t(label)}
@@ -120,6 +119,10 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
                     <Settings2 size={16} className="text-primary" aria-hidden />
                     <span>{t("preferences")}</span>
                   </Link>
+                  {account.admin && <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/admin/health" role="menuitem">
+                    <ShieldCheck size={16} className="text-primary" aria-hidden />
+                    <span>{t("admin")}</span>
+                  </Link>}
                   {account.demo ? <>
                     <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/login" role="menuitem">
                       <LogIn size={16} className="text-muted-foreground" aria-hidden />
