@@ -60,7 +60,6 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
   const user = payloadValue(task, "account");
   const jobId = payloadId(task);
   const taskVersion = payloadVersion(task);
-  console.error("IMPORT TRACE CLAIM", JSON.stringify({ platformId, actor, user, jobId, taskVersion, kind: task.kind }));
   if (!platformId || !leaseToken || !actor || !user || !jobId || !Number.isSafeInteger(taskVersion) || taskVersion < 1 || task.kind !== "repository.import") {
     if (platformId && leaseToken) await fail(client, platformId, leaseToken, "invalid repository import payload");
     return;
@@ -69,13 +68,11 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
   try {
     job = jobById(user, jobId);
     if (job.version !== taskVersion || job.state !== "queued") {
-      console.error("IMPORT TRACE STALE", JSON.stringify({ jobVersion: job.version, taskVersion, state: job.state }));
       await complete(client, platformId, leaseToken);
       return;
     }
     const session = job.taskSession && restoreTaskSession(job.taskSession, taskBinding(user, job.id, job.version));
     if (!session || session.login !== actor || account(session.login) !== user) {
-      console.error("IMPORT TRACE SESSION", JSON.stringify({ hasSession: Boolean(session), actor, login: session?.login, user }));
       failQueued(user, job, "interrupted");
       await complete(client, platformId, leaseToken);
       return;
@@ -114,12 +111,7 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
       })();
     }, 15_000);
     try {
-      const outcome = await execute(access, job, abort);
-      console.error("IMPORT TRACE OUTCOME", JSON.stringify({ jobId, outcome, state: job.state, error: job.error }));
-      if (outcome === "deferred") {
-        await client.releasePlatformTask(workerToken(), { id: platformId, leaseToken }).catch(() => undefined);
-        return;
-      }
+      await execute(access, job, abort);
       const finalState = String(job.state);
       if (["done", "ready", "unknown", "conflict"].includes(finalState)) {
         await client.completePlatformTask(workerToken(), { id: platformId, leaseToken }).catch(() => undefined);
@@ -130,7 +122,6 @@ async function dispatch(client: ReadonlyOpenGitClient, task: ClaimedTask) {
       clearInterval(timer);
     }
   } catch (error) {
-    console.error("IMPORT TRACE ERROR", JSON.stringify({ jobId, error: error instanceof Error ? error.message : String(error) }));
     await fail(client, platformId, leaseToken, error instanceof Error ? error.message : "import failed");
   }
 }
