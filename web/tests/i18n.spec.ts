@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、演示偏好、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、演示设置面板、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -124,10 +124,19 @@ test.describe("demo language settings", () => {
     await page.goto("/account/preferences?from=demo#language");
     await expect(page.getByRole("heading", { name: "Personal settings" })).toBeVisible();
     await expect(page.getByText(/Demo settings apply to this browser only/)).toBeVisible();
+    const navigation = page.getByRole("navigation", { name: "Settings navigation" });
+    await expect(navigation.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator('a[href="/account/credentials"], a[href="/account/security"], input[type="password"]')).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    const side = await navigation.boundingBox();
+    const language = await page.locator("#language").boundingBox();
+    if (page.viewportSize()!.width >= 768) expect(side!.x + side!.width).toBeLessThan(language!.x);
+    else expect(side!.y + side!.height).toBeLessThan(language!.y);
     await page.getByLabel("Language", { exact: true }).selectOption("zh-CN");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("heading", { name: "个人设置" })).toBeVisible();
+    await expect(page.getByText("当前语言 · 简体中文")).toBeVisible();
     expect(new URL(page.url()).search + new URL(page.url()).hash).toBe("?from=demo#language");
     const cookie = (await context.cookies()).find(value => value.name === "opengit_demo_language");
     expect(cookie?.value).toBe("zh-CN");

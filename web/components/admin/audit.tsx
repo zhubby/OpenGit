@@ -9,11 +9,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { ArrowLeft, ChevronRight, RefreshCw, ShieldCheck } from "lucide-react";
 import type { AdminAuditPage } from "@/lib/admin/types";
 import { adminCount, adminEventTime } from "./format";
+import { AdminNavigation } from "./navigation";
 
 export function LiveAdminAudit({ audit, after }: { audit: AdminAuditPage; after: string }) {
   const t = useTranslations("admin");
   const locale = useLocale();
   return <>
+    <AdminNavigation active="audit" />
     <a href="/admin/health" className="terminal-link inline-flex min-h-11 items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("control_plane_health")}</a>
     <div className="my-5 flex flex-wrap items-end justify-between gap-4">
       <div>

@@ -1,6 +1,6 @@
 /*
  * [INPUT]: PxlKit 主题、shadcn/ui 语义变量、Tailwind 和本地字体。
- * [OUTPUT]: 深墨终端主题、稳定的窄屏字体切换、键盘焦点和低动态效果。
+ * [OUTPUT]: 深墨终端主题、顶部导航光带、稳定的窄屏字体切换、键盘焦点和低动态效果。
  * [POS]: 全站样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,6 +76,39 @@
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
   background: repeating-linear-gradient(0deg, transparent 0 3px, #b7ffc205 3px 4px);
 }
+.navigation-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--green-dim), var(--green) 90%, #e1ffe4);
+  box-shadow: 0 1px 6px #93fa9759;
+  transform: translateX(-96%);
+  opacity: 0;
+}
+.navigation-progress[data-phase="idle"] { visibility: hidden; }
+.navigation-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(72px, 12vw);
+  background: linear-gradient(90deg, transparent, #effff1);
+  box-shadow: 0 0 10px var(--green);
+}
+.navigation-progress[data-phase="loading"] {
+  opacity: 1;
+  transform: translateX(-6%);
+  transition: transform 9s cubic-bezier(.04,.58,.08,.96);
+}
+.navigation-progress[data-phase="loading"]::after {
+  animation: navigation-glow 1.2s ease-in-out 9s infinite alternate;
+}
+@keyframes navigation-glow { to { opacity: .45; } }
+.navigation-progress[data-phase="complete"] {
+  transform: translateX(0);
+  transition: transform 160ms ease-out, opacity 150ms ease-out 150ms;
+}
 .panel { border: 1px solid var(--line); background-color: var(--panel); }
 .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .105em; }
 .section-label svg { color: var(--green); }
@@ -95,6 +128,8 @@ select.panel { min-height: 36px; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .crt-scanlines::after { display: none; }
+  .navigation-progress[data-phase] { transform: none; }
+  .navigation-progress::after { display: none; }
 }
 .frame { width: min(1240px, calc(100% - 72px)); margin-inline: auto; }
 @media (max-width: 760px) { .frame { width: calc(100% - 32px); } }

@@ -15,6 +15,7 @@ import { LiveAdminAudit } from "@/components/admin/audit";
 import { readAdminAuditPage } from "@/lib/admin/server";
 import { strictNonNegativeInt } from "@/lib/api/opengit";
 import { webDataMode } from "@/lib/opengit/data-source";
+import { AdminNavigation } from "@/components/admin/navigation";
 
 export async function generateMetadata() { return { title: (await getTranslations("admin"))("audit_log") }; }
 
@@ -27,6 +28,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
   }
   const t = await getTranslations("admin");
   return <>
+    <AdminNavigation active="audit" />
     <Link href="/admin/health" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("control_plane_health")}</Link>
     <div className="my-5 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_security")}</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("audit_log")}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{t("fixture_audit_description")}</p></div><span className="border border-[var(--amber)] px-2 py-1 text-xs text-[var(--amber)]">{t("fixture_cursor", {id: "a-1842"})}</span></div>
     <div className="mb-6"><AdminRoleSwitch /></div>

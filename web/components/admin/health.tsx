@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Activity, ArrowRight, Database, Gauge, RefreshCw, Server, ShieldCheck } from "lucide-react";
 import type { AdminHealth } from "@/lib/admin/types";
 import { adminBytes, adminCount, adminLatency, adminUptime } from "./format";
+import { AdminNavigation } from "./navigation";
 
 export function LiveAdminHealth({ health }: { health: AdminHealth }) {
   const t = useTranslations("admin");
@@ -21,6 +22,7 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
     [t("free_storage"), adminBytes(health.freeBytes, locale), t("bytesAvailable", { count: adminCount(health.freeBytes, locale) })],
   ];
   return <>
+    <AdminNavigation active="health" />
     <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
         <p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_control_plane")}</p>

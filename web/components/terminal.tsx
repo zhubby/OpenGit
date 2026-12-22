@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
-import { Bell, Building2, ChevronDown, Plus, Terminal } from "lucide-react";
+import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
@@ -62,7 +62,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
               <Bell size={20} aria-hidden />
               {unread.length > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">{unread.length > 99 ? "99+" : unread.length}</span>}
             </Link>
-            <details key={`${path}-create`} className="group relative" onKeyDown={e => {
+            <details key={`${path}-create`} className="group relative select-none" onKeyDown={e => {
               if (e.key === "Escape") {
                 e.currentTarget.open = false;
                 e.currentTarget.querySelector("summary")?.focus();
@@ -77,20 +77,41 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
                 <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/repos/new"><Terminal size={15} aria-hidden />{t("newRepository")}</Link>
               </div>
             </details>
-            <details key={path} className="group relative" onKeyDown={e => {
+            <details key={path} className="group relative select-none" onKeyDown={e => {
               if (e.key === "Escape") {
                 e.currentTarget.open = false;
                 e.currentTarget.querySelector("summary")?.focus();
               }
             }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-              <summary aria-label={t("account", { login: account.login })} className="flex cursor-pointer list-none items-center gap-2 text-sm">
+              <summary aria-label={t("account", { login: account.login })} aria-haspopup="menu" className="flex cursor-pointer list-none items-center gap-2 text-sm">
                 <Avatar name={account.login} /><ChevronDown size={15} className="text-muted-foreground group-open:rotate-180" aria-hidden />
               </summary>
-              <div className="panel absolute right-0 z-40 mt-2 w-48 p-2 text-[13px] shadow-2xl">
-                <p className="border-b border-border p-2 text-muted-foreground">{account.login} · {account.demo ? t("demoAccount") : account.display}</p>
-                <Link className="block p-2 hover:bg-muted" href="/account/preferences">{t("preferences")}</Link>
-                {account.demo ? <><Link className="block p-2 hover:bg-muted" href="/login">{t("loginPreview")}</Link><Link className="block p-2 hover:bg-muted" href="/activate">{t("activate")}</Link></> : <LogoutButton />}
-                {account.admin && <a className="block p-2 hover:bg-muted" href="/admin/audit">{t("audit")}</a>}
+              <div className="panel absolute right-0 z-40 mt-2 w-64 overflow-hidden p-0 text-[13px] shadow-2xl" role="menu">
+                <div className="border-b border-border bg-[#14201b] px-3 py-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={account.login} />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{account.login}</p>
+                      <p className="truncate text-xs text-muted-foreground">{account.demo ? t("demoAccount") : account.display}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid gap-1 p-2">
+                  <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/account/preferences" role="menuitem">
+                    <Settings2 size={16} className="text-primary" aria-hidden />
+                    <span>{t("preferences")}</span>
+                  </Link>
+                  {account.demo ? <>
+                    <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/login" role="menuitem">
+                      <LogIn size={16} className="text-muted-foreground" aria-hidden />
+                      <span>{t("loginPreview")}</span>
+                    </Link>
+                    <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/activate" role="menuitem">
+                      <PlugZap size={16} className="text-muted-foreground" aria-hidden />
+                      <span>{t("activate")}</span>
+                    </Link>
+                  </> : <div className="border-t border-border pt-1"><div className="flex min-h-11 items-center gap-3 px-3 py-2"><LogOut size={16} className="text-muted-foreground" aria-hidden /><LogoutButton /></div></div>}
+                </div>
               </div>
             </details>
           </div>

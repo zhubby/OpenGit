@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、通知、语言偏好及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、通知、个人设置及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -431,13 +431,13 @@ try {
     "repositories-live.spec.ts": 8, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 5,
     "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
-    "preferences-live.spec.ts": 6,
+    "preferences-live.spec.ts": 7,
   };
   const expectedSuites = Object.keys(minimumBySuite).sort();
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 97) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 98) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {

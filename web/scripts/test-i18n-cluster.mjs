@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权的 HTTPS 入口、0600 临时管理员令牌、管理员 CLI 和可选升级前会话。
- * [OUTPUT]: 数据格式核对、双语、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
+ * [OUTPUT]: 数据格式核对、双语、个人设置菜单、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
  * [POS]: 常驻集群非破坏性验收，不修改既有账号语言、仓库或全局运行状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -116,8 +116,8 @@ try {
         await page.goto("/");
         await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
         await page.locator("summary[aria-label$=' account']").click();
-        await expect(page.getByRole("link", { name: "Audit log", exact: true })).toHaveCount(0);
-        await expect(page.getByRole("link", { name: "Personal settings", exact: true })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("menuitem", { name: "Personal settings", exact: true })).toBeVisible();
       } finally { await page.close(); }
     }
   });

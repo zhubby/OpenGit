@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 个人设置与凭证管理导航、双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 设置面板导航、改密和退出、双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -108,6 +108,9 @@ test.describe("real personal language preferences", () => {
     const account = await register(page.request);
     await page.goto("/account/preferences?from=account#language");
     await expect(page.getByText(`Signed in as ${account.login}.`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Third-party credentials" })).toHaveAttribute("href", "/account/credentials");
+    await expect(page.locator("#account-security time")).toBeVisible();
     await page.getByLabel("Language", { exact: true }).selectOption("zh-CN");
     const response = page.waitForResponse(value => value.url().endsWith("/api/account/preferences") && value.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -118,8 +121,41 @@ test.describe("real personal language preferences", () => {
     expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe("/account/preferences?from=account#language");
     expect((await read(page.request)).language).toBe("zh-CN");
     await page.locator('a[href="/account/security"]').click();
+    await expect(page).toHaveURL(/\/account\/security$/);
     await expect(page.locator('a[href="/account/credentials"]')).toBeVisible();
-    await expect(page.getByRole("heading", { name: "账户安全", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "账户安全", level: 1, exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "第三方凭证管理" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("第三方凭证管理");
+    await expect(page.getByRole("link", { name: "第三方凭证管理" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator('input[name="token"]')).toBeVisible();
+    await page.getByRole("link", { name: "概览" }).click();
+    await expect(page.locator("#account-language")).toHaveValue("zh-CN");
+  });
+
+  test("changes the password from the compact settings overview and signs out", async ({ page }) => {
+    const account = await register(page.request);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/account/preferences");
+    const current = page.getByLabel("Current password", { exact: true });
+    const saveSettings = page.getByRole("button", { name: "Save settings" });
+    await expect(saveSettings).toBeEnabled();
+    await expect(current).toBeHidden();
+    await saveSettings.press("Tab");
+    await expect(page.locator("#account-security summary")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(current).toBeVisible();
+    const replacement = randomUUID();
+    await current.fill(account.password);
+    await page.getByLabel("New password", { exact: true }).fill(replacement);
+    await page.getByLabel("Confirm password").fill(replacement);
+    await page.getByRole("button", { name: "Change password" }).click();
+    await expect(page.getByRole("status")).toContainText("Password changed.");
+    await expect(current).toHaveValue("");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto("/account/preferences");
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test("shows real read failures and retains the selected draft until a successful retry", async ({ page }) => {

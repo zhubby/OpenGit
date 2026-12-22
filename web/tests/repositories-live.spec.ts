@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 建仓、基础设置、空仓、Webhook 管理与签名投递、越权与浏览器操作的非跳过验收。
+ * [OUTPUT]: 建仓、描述框读写、空仓、Webhook 管理与签名投递、越权与浏览器操作的非跳过验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,7 +49,7 @@ test("creates a real repository and updates version-bound settings", async ({ br
     const stale = await context.request.patch(`/api/repos/alice/${name}`, { headers, data: { version: repository.version, description: "Must not overwrite" } });
     expect(stale.status()).toBe(409);
     const page = await context.newPage(); await page.goto(`/repos/alice/${name}/settings`);
-    await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Updated description");
+    await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Updated description");
   } finally { await context.close(); }
 });
 
@@ -77,7 +77,7 @@ test("shows an empty repository and refuses outsider settings", async ({ browser
     expect((await page.goto(`/repos/alice/${name}`))?.status()).toBe(200);
     await expect(page.getByText("This repository is empty.", { exact: true })).toBeVisible();
     await page.goto(`/repos/alice/${name}/settings`);
-    await page.getByLabel("Description", { exact: true }).fill("Updated empty repository");
+    await page.getByRole("textbox", { name: "Description", exact: true }).fill("Updated empty repository");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
     const current = (await (await owner.request.get(`/api/repos/alice/${name}`)).json()).data.repository;

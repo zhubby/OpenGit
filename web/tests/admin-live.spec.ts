@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: Admin 菜单、页面、真实健康/审计接口、分页脱敏及旧会话撤权的非跳过验收。
+ * [OUTPUT]: Admin 菜单与整页导航、真实健康/审计接口、分页脱敏及旧会话撤权的非跳过验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -107,7 +107,7 @@ test.describe("real Admin authorization and data", () => {
         await page.goto("/");
         await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
         await page.locator("summary[aria-label$=' account']").click();
-        await expect(page.getByRole("link", { name: "Audit log", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
         if (token === tokens.OUTSIDER_) expect((await (await context.request.get(apiRepository)).json()).data.repository.role).toBe("5");
       });
     } finally { await control("grant", { login: "outsider", role: "remove" }); }
@@ -151,13 +151,19 @@ test.describe("real Admin authorization and data", () => {
         await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true }).click();
         await expect(page).toHaveURL(/\/admin\/health$/);
         await expect(page.getByRole("heading", { name: "Health", exact: true })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Health", exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByText("ADMIN SESSION · LIVE", { exact: true })).toBeVisible();
         await expect(page.getByLabel("Admin demo role")).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await page.getByLabel("alice account", { exact: true }).click();
-        await page.getByRole("link", { name: "Audit log", exact: true }).click();
+        const menu = page.getByRole("menu");
+        await expect(menu.getByRole("menuitem", { name: "Personal settings", exact: true })).toBeVisible();
+        await expect(menu.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true }).click();
         await expect(page).toHaveURL(/\/admin\/audit$/);
         await expect(page.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true })).toHaveAttribute("aria-current", "page");
         const auditRegion = page.getByRole("region", { name: "Audit events", exact: true });
         await expect(auditRegion).toBeVisible();
         await expect(page.getByLabel("Admin demo role")).toHaveCount(0);
@@ -235,13 +241,13 @@ test.describe("real Admin authorization and data", () => {
         for (const path of ["/admin/health", "/admin/audit"]) expect((await context.request.get(path)).status()).toBe(404);
         expect((await context.request.get("/api/session")).status()).toBe(200);
         const deniedNavigation = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === "/admin/audit");
-        await page.getByRole("link", { name: "Open audit log", exact: true }).click();
+        await page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true }).click();
         expect((await deniedNavigation).status()).toBe(404);
         await expect(page.getByRole("region", { name: "Audit events", exact: true })).toHaveCount(0);
         await page.goto("/");
         await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
         await page.getByLabel("opengit account", { exact: true }).click();
-        await expect(page.getByRole("link", { name: "Audit log", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
       } finally { await control("seed-admin", { admin: true }); }
       expect((await context.request.get("/api/admin/health")).status()).toBe(200);
       expect((await context.request.get("/api/admin/audit")).status()).toBe(200);

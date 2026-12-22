@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 当前加密会话与服务端数据源配置。
- * [OUTPUT]: 本人改密界面和凭证管理入口，未登录时跳转登录。
+ * [OUTPUT]: 个人设置侧栏中的改密界面和凭证管理入口，未登录时跳转登录。
  * [POS]: 账户安全独立页面，不加载仓库与通知。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import Link from "next/link";
+import { LockKeyhole } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/auth/session";
-import { Brand } from "@/components/pixels";
+import { SettingsDashboard } from "@/components/account/settings-dashboard";
 import { PasswordForm } from "@/components/password-form";
 export async function generateMetadata() { return { title: (await getTranslations("account"))("security") }; }
 export const dynamic = "force-dynamic";
@@ -16,14 +16,16 @@ export default async function SecurityPage() {
   const t = await getTranslations("account");
   const session = await currentSession();
   if (!session) redirect("/login");
-  return <main className="crt-grid grid min-h-screen place-items-center px-4 py-10">
-    <section className="panel w-full min-w-0 max-w-[460px] space-y-6 p-6 sm:p-9">
-      <Brand /><h1 className="font-pixel text-3xl font-semibold">{t("security")}</h1>
-      <p className="text-sm text-muted-foreground">{t("securityHelp", { login: session.login })}</p>
-      <Link href="/account/preferences" className="terminal-link">{t("preferences")}</Link>
-      {process.env.OPENGIT_WEB_DATA_SOURCE === "remote" && <Link className="terminal-link block" href="/account/credentials">{(await getTranslations("imports"))("credentials")}</Link>}
-      <PasswordForm mode="password" />
-      <Link href="/" className="terminal-link text-sm">{t("back")}</Link>
+  const auth = await getTranslations("auth");
+  return <SettingsDashboard active="security" login={session.login} display={session.display}>
+    <section className="panel" aria-labelledby="password-heading">
+      <header className="panel-heading">
+        <h2 id="password-heading" className="section-label"><LockKeyhole aria-hidden />{auth("changePassword")}</h2>
+      </header>
+      <div className="max-w-xl space-y-5 p-4 sm:p-6">
+        {session.login === "opengit" && <p className="text-sm leading-6 text-[var(--amber)]">{t("securityHelp")}</p>}
+        <PasswordForm mode="password" />
+      </div>
     </section>
-  </main>;
+  </SettingsDashboard>;
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权集群入口、英语浏览器、0600 临时管理员令牌、CLI 与可选升级前会话。
- * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图、审计翻页完成确认及临时普通账号禁用回读。
+ * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图、管理员导航与审计翻页完成确认及临时普通账号禁用回读。
  * [POS]: 常驻环境的非破坏性验收，不修改既有用户权限、仓库或全局事件状态。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -90,8 +90,7 @@ try {
       await expect(page.getByLabel("Admin demo role")).toHaveCount(0);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(reportDir, `health-${width}.png`), fullPage: true });
-      await page.locator("summary[aria-label$=' account']").click();
-      await page.getByRole("link", { name: "Audit log", exact: true }).click();
+      await page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true }).click();
       const region = page.getByRole("region", { name: "Audit events", exact: true });
       await expect(region).toBeVisible();
       const ids = await region.locator("article").evaluateAll(rows => rows.map(row => row.getAttribute("data-event-id")));
@@ -118,7 +117,7 @@ try {
     await page.goto("/");
     await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
     await page.locator("summary[aria-label$=' account']").click();
-    await expect(page.getByRole("link", { name: "Audit log", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
     await page.close();
   });
   report.status = "passed";

@@ -1,18 +1,18 @@
 /**
  * [INPUT]: 本人当前语言偏好或明确标识的演示偏好。
- * [OUTPUT]: 保留失败草稿的安全保存和当前路径语言刷新。
+ * [OUTPUT]: 设置概览中的语言选择、保存范围、失败草稿和当前路径刷新。
  * [POS]: 个人设置语言表单，真实保存由后端本人接口授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { useState, useEffect } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { Check, ChevronDown, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { isLanguagePreference, type LanguagePreference } from "@/i18n/config";
 export function LanguageForm({ initial, demo = false }: { initial: LanguagePreference; demo?: boolean }) {
   const t = useTranslations("account");
-  const locale = useLocale();
   const router = useRouter();
   const [language, setLanguage] = useState(initial);
   const [pending, setPending] = useState(false);
@@ -42,17 +42,32 @@ export function LanguageForm({ initial, demo = false }: { initial: LanguagePrefe
     } catch { setError(true); }
     finally { setPending(false); }
   }
-  return <form onSubmit={submit} className="space-y-4" aria-label={t("preferences")}>
-    <p className="text-sm leading-6 text-muted-foreground">{t("help")}</p>
-    {demo && <p className="text-xs leading-5 text-[var(--amber)]">{t("demo")}</p>}
-    <label htmlFor="account-language" className="section-label">{t("language")}</label>
-    <select id="account-language" disabled={!ready || pending} className="panel h-11 w-full px-3 text-sm" value={language}
-      onChange={event => { if (isLanguagePreference(event.target.value)) { setLanguage(event.target.value); setSaved(false); } }}>
-      <option value="auto">{t("auto")}</option><option value="zh-CN">简体中文</option><option value="en">English</option>
-    </select>
-    <p className="text-xs text-muted-foreground">{t("resolved", { language: locale === "zh-CN" ? "简体中文" : "English" })}</p>
-    {error && <p role="alert" className="text-sm text-destructive">{t("saveFailure")}</p>}
-    {saved && <p role="status" className="text-sm text-primary">{t("saved")}</p>}
-    <Button disabled={!ready || pending} type="submit" className="h-11">{t(pending ? "saving" : "save")}</Button>
+  return <form onSubmit={submit} aria-label={t("preferences")}>
+    <div className="grid items-center gap-4 p-4 sm:p-5 lg:grid-cols-[1fr_15rem] lg:gap-8">
+      <div>
+        <label htmlFor="account-language" className="text-sm font-semibold">{t("language")}</label>
+        <p id="language-help" className="mt-1 text-[13px] leading-5 text-muted-foreground">{t("help")}</p>
+      </div>
+      <div className="relative">
+        <select id="account-language" aria-describedby="language-help" disabled={!ready || pending}
+          className="h-11 w-full cursor-pointer appearance-none border border-border bg-background pl-3 pr-10 text-sm hover:border-primary disabled:cursor-wait"
+          value={language} onChange={event => {
+            if (isLanguagePreference(event.target.value)) {
+              setLanguage(event.target.value); setSaved(false); setError(false);
+            }
+          }}>
+          <option value="auto">{t("auto")}</option><option value="zh-CN">简体中文</option><option value="en">English</option>
+        </select>
+        <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-3 top-3.5 text-primary" />
+      </div>
+    </div>
+    <div className="flex flex-col items-stretch justify-between gap-4 border-t border-border px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+      <div className="min-w-0 text-xs leading-5">
+        {error ? <p role="alert" className="text-destructive">{t("saveFailure")}</p>
+          : saved ? <p role="status" className="flex items-center gap-2 text-primary"><Check size={16} aria-hidden />{t("saved")}</p>
+          : <p className={demo ? "text-[var(--amber)]" : "text-muted-foreground"}>{t(demo ? "demo" : "sync")}</p>}
+      </div>
+      <Button disabled={!ready || pending} type="submit" className="h-11"><Save aria-hidden />{t(pending ? "saving" : "save")}</Button>
+    </div>
   </form>;
 }

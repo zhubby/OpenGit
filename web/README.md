@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium。
-[OUTPUT]: 账号密码、仓库 Webhook、代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 导航反馈、个人设置面板、账号密码、仓库 Webhook、代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,15 +9,21 @@
 
 独立的 React 19、Next.js App Router、shadcn/ui 和 Tailwind CSS 4 应用。界面支持简体中文和英语，默认跟随浏览器语言。使用本地 Fusion Pixel 12px 比例字库显示界面，同系列等宽字库显示代码，字体异步下载，系统字体先展示。保留点阵背景和像素插图。开启系统的减少动态效果选项后，会关闭启动动画、事件高亮过渡和扫描线。
 
+站内页面跳转等待超过 90 毫秒时，顶部会亮起一条绿色光带。光带的长度仅用于提示仍在加载，页面切换完成后收起。它不占用布局空间，也不阻挡点击。开启减少动态效果时显示静态细条。
+
 [工作区桌面版](preview/workspace-desktop.png) · [仓库总览](preview/repository-desktop.png) · [源码预览](preview/code-desktop.png) · [工作区手机版](preview/workspace-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
 
-## 账号密码入口
+## 个人设置与账号密码
 
-远端模式的 `/login` 支持账号密码与个人 Token 登录，`/register` 创建普通用户，账户菜单的 Account security 进入 `/account/security` 改密。首次启动新增 `opengit/opengit` 初始管理员，已有同名身份保持原权限与凭据。默认密码公开，首次使用后应立即更换，当前不强制首次修改。接口、安全边界和旧 Token 账号限制见[登录与注册](../docs/auth.md)。
+远端模式的 `/login` 支持账号密码与个人 Token 登录，`/register` 创建普通用户。首次启动新增 `opengit/opengit` 初始管理员，已有同名身份保持原权限与凭据。默认密码公开，首次使用后应立即更换，当前不强制首次修改。接口、安全边界和旧 Token 账号限制见[登录与注册](../docs/auth.md)。
+
+从账户菜单选择“个人设置 / Personal settings”进入 `/account/preferences`。桌面端左侧显示账号和分区导航，手机端导航位于内容上方。概览可以设置界面语言。登录后还能展开修改密码、查看当前会话的最晚到期时间或退出登录。空闲超时可能使会话提前结束。
+
+通过设置导航可进入 `/account/security` 单独改密，或进入 `/account/credentials` 管理 GitHub、GitLab 导入用的个人 Token。演示模式只提供本地语言设置和接入指引。
 
 ## 语言与字体
 
-账户菜单的“个人设置 / Personal settings”进入 `/account/preferences`。真实账号可保存 `auto`、`zh-CN` 或 `en`，选择写入 OpenGit 本人偏好并跨会话保存。`auto` 在每次请求跟随浏览器，显式语言在不同设备登录时保持。其他标签页或设备在下一次导航或刷新时生效。演示模式使用明确标识的浏览器 Cookie，不代表真实账号保存。
+真实账号可保存 `auto`、`zh-CN` 或 `en`，选择写入 OpenGit 本人偏好并跨会话保存。`auto` 在每次请求跟随浏览器，显式语言在不同设备登录时保持。其他标签页或设备在下一次导航或刷新时生效。演示模式使用明确标识的浏览器 Cookie，不代表真实账号保存。
 
 首屏语言由服务端决定，HTML、metadata 和客户端共享同一词典与 UTC 时间设置。用户正文、代码、名称、标签和 API/SSE 机器字段保持原文。偏好读取失败时普通页面按浏览器降级，个人设置页显示重试且不覆盖已存值。
 
@@ -33,7 +39,7 @@ npm run test:fonts
 
 ## 管理员健康与审计
 
-remote 模式下 Admin 和 Audit log 入口仅向实例管理员显示。页面与 BFF 每次通过当前用户令牌重新核验管理员权限，读取真实 Stats、GetMonitoring 和 Audit，普通用户直接访问页面返回 404，管理接口返回 403。真实页面无角色演示开关，审计原始详情不返回浏览器。授权、分页和统计口径见[管理员访问](../docs/auth.md#web-管理员访问)。
+remote 模式下仅实例管理员可见顶部 Admin 入口。进入 Admin 后，可在健康状态和审计日志之间切换。页面与 BFF 每次通过当前用户令牌重新核验管理员权限，读取真实 Stats、GetMonitoring 和 Audit，普通用户直接访问页面返回 404，管理接口返回 403。真实页面无角色演示开关，审计原始详情不返回浏览器。授权、分页和统计口径见[管理员访问](../docs/auth.md#web-管理员访问)。
 
 集群发布后可用 `node scripts/test-admin-cluster.mjs` 验证现有 HTTPS 入口，需显式设置 `OPENGIT_TEST_URL`、0600 的 `OPENGIT_TEST_TOKEN_FILE` 和私有集群 CLI。可设置 `OPENGIT_ADMIN_STORAGE_STATE` 回读部署前会话，`OPENGIT_ADMIN_REPORT_DIR` 指定脱敏报告目录。该入口会创建并最终禁用一个临时普通账号，原账号不变，调用者负责撤销自己的临时管理员令牌。
 
@@ -105,7 +111,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 在远端模式从 `/repos/new` 的导入入口进入 `/repos/import`，导入 GitHub 或 GitLab，`/account/credentials` 管理本人只读 Token。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十二套，至少 97 项，覆盖账号、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十二套，至少 98 项，覆盖账号、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
@@ -114,7 +120,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 | `tests/integration.spec.ts` | 9 | 健康、会话、仓库与事件历史、Issue、子目录、多级分支、中文路径、归档逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
 | `tests/permissions-live.spec.ts` | 7 | 匿名拒绝、reader 浏览与协作、writer 修改他人 Issue、仓库 admin 与实例 admin 分离、outsider 隐藏资源及已有会话撤权 |
 | `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
-| `tests/preferences-live.spec.ts` | 6 | 本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
+| `tests/preferences-live.spec.ts` | 7 | 设置导航、小屏改密与退出、本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
 | `tests/repositories-live.spec.ts` | 8 | Webhook 管理、权限、真实推送至临时 HTTPS 验签接收端、个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
 | `tests/issues-live.spec.ts` | 8 | 新建编辑、状态与受限元数据、多人指派、冲突保稿、未知结果幂等重试和 201 条讨论分页及 SSE |

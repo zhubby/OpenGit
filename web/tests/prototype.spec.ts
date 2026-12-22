@@ -241,6 +241,17 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await expect(page.getByText("All caught up.")).toBeVisible();
 });
 
+test("account menu keeps personal actions separate from Admin audit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("alice account", { exact: true }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Personal settings", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Admin", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Audit log", exact: true })).toBeVisible();
+});
+
 test("invalid and cross-repository resources return HTTP 404", async ({ request }) => {
   for (const path of ["/repos/ghost/missing", "/repos/alice/terminal-ui/issues/42",
     ...["/issues/999", "/issues/43", "/issues/042", "/issues/4.2e1", "/tree/no/such/path",

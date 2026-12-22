@@ -9,6 +9,7 @@
   "of_8_shared_upstream_slots": "of 8 shared upstream slots",
   "free_storage": "Free storage",
   "admin_control_plane": "ADMIN / CONTROL PLANE",
+  "admin_navigation": "Admin navigation",
   "health": "Health",
   "live_opengit_instance_statistics_and_runtime_telemetry_reload_to_collect_a_new_s": "Live OpenGit instance statistics and runtime telemetry. Reload to collect a new sample.",
   "admin_session_live": "ADMIN SESSION · LIVE",
