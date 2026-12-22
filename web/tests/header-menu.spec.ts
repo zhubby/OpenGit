@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 首页新增和账户菜单、鼠标与触屏操作以及键盘焦点。
- * [OUTPUT]: 验证链接能实际跳转，菜单可关闭且在窄屏内完整显示。
+ * [OUTPUT]: 验证新增、个人设置和星标仓库入口可跳转，菜单可关闭且在窄屏内完整显示。
  * [POS]: WebKit 桌面和触屏点击失焦回归，真实建仓表单由仓库 TLS 套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,9 +11,10 @@ test.use({ browserName: "webkit" });
 for (const [trigger, label, path] of [
   ["Create new", "New organization", "/orgs/new"],
   ["Create new", "New repository", "/repos/new"],
+  ["alice account", "Stars", "/stars"],
   ["alice account", "Personal settings", "/account/preferences"],
 ]) {
-  test("opens " + label + " from the workspace", async ({ page, hasTouch }) => {
+  test("opens " + label + " from the home page", async ({ page, hasTouch }) => {
     await page.goto("/");
     const button = page.getByLabel(trigger, { exact: true });
     const item = page.getByRole(trigger === "Create new" ? "link" : "menuitem", { name: label, exact: true });
@@ -26,7 +27,7 @@ for (const [trigger, label, path] of [
     await expect(page).toHaveURL(path);
     // 演示模式没有写入权限，建仓页在真实实例中验证。
     if (path !== "/repos/new") {
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/orgs/new" ? "Create organization" : "Personal settings");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/orgs/new" ? "Create organization" : label);
     }
   });
 }
@@ -47,7 +48,7 @@ test("dismisses on outside press, focus change and Escape", async ({ page }) => 
   await create.press("Enter");
   await organization.focus();
   await expect(organization).toBeVisible();
-  await page.getByRole("textbox", { name: "Search workspace" }).focus();
+  await page.getByRole("textbox", { name: "Search OpenGit" }).focus();
   await expect(organization).toBeHidden();
   await account.press("Enter");
   await settings.press("Escape");

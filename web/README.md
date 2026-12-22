@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
-[OUTPUT]: 导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库 Webhook、代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 个人主页、探索、星标仓库、导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库 Webhook、分类型代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,15 @@
 
 站内页面跳转等待超过 90 毫秒时，顶部会亮起一条绿色光带。光带的长度仅用于提示仍在加载，页面切换完成后收起。它不占用布局空间，也不阻挡点击。开启减少动态效果时显示静态细条。
 
-[工作区桌面版](preview/workspace-desktop.png) · [仓库总览](preview/repository-desktop.png) · [源码预览](preview/code-desktop.png) · [工作区手机版](preview/workspace-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
+[个人主页桌面版](preview/workspace-desktop.png) · [仓库总览](preview/repository-desktop.png) · [源码预览](preview/code-desktop.png) · [个人主页手机版](preview/workspace-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
+
+## 个人主页与星标仓库
+
+点击左上角 OpenGit 标志返回个人主页。顶部的「探索 / Explore」列出全部可见仓库，支持关键词筛选和自定义排序。导入已有仓库请从「新增 → 新增仓库」进入。
+
+在仓库页点击「星标 / Star」，再打开右上角账户菜单的「星标仓库 / Stars」即可查看。再次点击仓库页的「已星标 / Starred」取消。星标页只搜索和排序本人已标星且仍可访问的仓库。
+
+真实模式使用 `PATCH /api/repos/{owner}/{name}/preference`，只接收布尔字段 `star`，要求同源和 CSRF 校验。服务端读取本人的关注与静音设置，再将三项偏好一起写入 OpenGit。星标按账号保存，刷新或重新登录后仍然可见。原有 `PUT` 继续接受全部三项偏好。
 
 ## 个人设置与账号密码
 
@@ -19,7 +27,7 @@
 
 从账户菜单选择“个人设置 / Personal settings”进入 `/account/preferences`。桌面端左侧显示账号和分区导航，手机端导航位于内容上方。概览可以设置界面语言。登录后还能展开修改密码、查看当前会话的最晚到期时间或退出登录。空闲超时可能使会话提前结束。
 
-通过设置导航可进入 `/account/security` 单独改密，或进入 `/account/credentials` 管理 GitHub、GitLab 导入用的个人 Token。演示模式只提供本地语言设置和接入指引。
+通过设置导航可进入 `/account/security` 单独改密，或进入 `/account/credentials` 管理 GitHub.com、GitLab.com、自建 GitLab 和 GitHub Enterprise Server（GHES）导入用的个人 Token。演示模式只提供本地语言设置和接入指引。
 
 远端模式的「个人设置 → SSH 密钥」位于 `/account/ssh-keys`，可登记本人的 Ed25519 公钥、核对 SHA256 指纹与最近使用时间、修改 UTC 到期时间或确认删除。使用方法见[个人 SSH 密钥](../docs/auth.md#个人-ssh-密钥)。页面读取失败可重试，不会显示样例密钥。
 
@@ -51,7 +59,7 @@ remote 模式下仅实例管理员可见顶部 Admin 入口。进入 Admin 后�
 
 在 remote 模式，仓库管理员从 **仓库设置 → Webhooks** 管理订阅，默认选择 `push`。可编辑事件和地址、轮换密钥、启停、确认删除及刷新投递结果。页面通过同源 `/api/repos/{owner}/{name}/webhooks` 调用四个固定 RPC。写操作要求 CSRF，编辑和删除还需当前版本。服务端负责签名与发送，网络配置和验签见 [Webhook 指南](../docs/webhooks.md)。
 
-remote 模式已接入个人或有权限组织建仓、基础设置、Issue 全流程、MR/Review、组织团队及仓库访问策略，以及 Release 列表、详情和附件下载。仓库和 Issue 列表持续追页，未知星标和评论数量显示“—”。工作区跨仓请求限制并发，保留全部可见数据。
+remote 模式已接入个人或有权限组织建仓、基础设置、Issue 全流程、MR/Review、组织团队及仓库访问策略，以及 Release 列表、详情和附件下载。仓库和 Issue 列表持续追页，未知星标和评论数量显示“—”。个人主页跨仓请求限制并发，保留全部可见数据。
 
 MR 支持同仓及私有 Fork、快照 diff、版本历史、精确提交评审、行内回复与解决、可信检查和合并预览。合并需确认当前源与目标提交，保护规则由后端复核。Release Web 支持创建、编辑、发布草稿和流式附件上传，服务端执行权限、大小、文件名、长度和 SHA-256 校验。
 
@@ -69,22 +77,23 @@ npm ci
 npm run dev -- --hostname 127.0.0.1 --port 3010
 ```
 
-打开 [工作区](http://127.0.0.1:3010/) 即可操作。页面从本地样例读取数据，不需要 OpenGit 服务、数据库或个人令牌。
+打开 [个人主页](http://127.0.0.1:3010/) 即可操作。页面从本地样例读取数据，不需要 OpenGit 服务、数据库或个人令牌。
 
 ## 体验路径
 
 | 页面 | 可以验证的操作 |
 | --- | --- |
-| [登录](http://127.0.0.1:3010/login) 和 [首次接入](http://127.0.0.1:3010/activate) | 显隐只读示例值，查看本机 og 操作说明，进入演示工作区 |
-| [工作区](http://127.0.0.1:3010/) | 用 Ctrl K 或 ⌘ K 聚焦搜索，输入 `#42` 后回车打开 Issue，点击代码搜索入口进入跨仓源码检索，Esc 清空搜索 |
+| [登录](http://127.0.0.1:3010/login) 和 [首次接入](http://127.0.0.1:3010/activate) | 显隐只读示例值，查看本机 og 操作说明，进入演示个人主页 |
+| [个人主页](http://127.0.0.1:3010/) | 用 Ctrl K 或 ⌘ K 聚焦搜索，输入 `#42` 后回车打开 Issue，点击代码搜索入口进入跨仓源码检索，Esc 清空搜索 |
 | [代码搜索](http://127.0.0.1:3010/search?q=stream) | 搜索可见仓库源码，按仓库、分支或路径筛选，查看高亮片段并打开对应源码行 |
-| [仓库列表](http://127.0.0.1:3010/repos) | 按名称、语言或描述过滤，切换排序和收藏，查看空结果并重置 |
-| [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 收藏、关注、复制仓库链接，点击 Activity 区的 Replay 逐条回放四个示例事件，Stop 恢复完整列表 |
+| [仓库列表](http://127.0.0.1:3010/repos) | 按所有者、名称、语言或描述过滤，用键盘或触屏切换排序 |
+| [星标仓库](http://127.0.0.1:3010/stars) | 在账户菜单打开本人已标星的仓库，清空筛选仍保留星标范围 |
+| [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 星标、关注、复制仓库链接，点击 Activity 区的 Replay 逐条回放四个示例事件，Stop 恢复完整列表 |
 | [代码树](http://127.0.0.1:3010/repos/alice/demo/tree) | 逐级进入 `crates/core/src/activity.rs`，打开分支下拉并切换到 `fix/stream-retry`，对照文件内容和 OID，使用路径导航返回 |
 | [Issue 列表](http://127.0.0.1:3010/repos/alice/demo/issues) 和 [详情](http://127.0.0.1:3010/repos/alice/demo/issues/42) | 筛选打开和关闭状态，查看说明与对应时间线。MR #43 不出现在 Issue 中 |
-| [通知](http://127.0.0.1:3010/notifications) | 筛选未读，单条标记或跳到来源，核对工作区与顶栏计数 |
+| [通知](http://127.0.0.1:3010/notifications) | 筛选未读，单条标记或跳到来源，核对个人主页与顶栏计数 |
 
-fixture 模式下收藏、关注和已读状态仅在当前工作区的客户端导航间保留，刷新后重置。未知仓库、分支、路径和 Issue 返回 404。fixture 模式不接收真实凭据，Issue 写操作与归档下载保持演示边界。remote 模式会通过 BFF 使用真实会话、仓库数据、Issue 评论和归档下载。
+fixture 模式下星标、关注和已读状态仅在站内切换页面时保留，刷新后重置。未知仓库、分支、路径和 Issue 返回 404。fixture 模式不接收真实凭据，Issue 写操作与归档下载保持演示边界。remote 模式会通过 BFF 使用真实会话、仓库数据、Issue 评论和归档下载。
 
 页面默认继续使用本地样例，方便视觉回归。设置 `OPENGIT_WEB_DATA_SOURCE=remote` 后，Node Route Handler 会提供真实 P0 BFF、会话存储、动态 gRPC 客户端和仓库 SSE。配置 `OPENGIT_GRPC_TARGET`、TLS/CA、`WEB_SESSION_KEY`、`WEB_SESSION_DB`、`WEB_ORIGIN` 和服务端可访问的 `OPENGIT_WEB_API_ORIGIN` 后，使用下文真实集成套件验证上游。生产镜像和 Helm 发布入口见 [`../deploy/helm/opengit-web`](../deploy/helm/opengit-web)。
 
@@ -113,9 +122,9 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ## 真实 OpenGit BFF 集成验收
 
-在远端模式从 `/repos/new` 的导入入口进入 `/repos/import`，导入 GitHub 或 GitLab，`/account/credentials` 管理本人只读 Token。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
+在远端模式从 `/repos/new` 的导入入口进入 `/repos/import`。凭证管理和导入向导使用统一的自定义下拉菜单。粘贴仓库地址后，向导按平台类型和实例筛选本人的凭证。自建 GitLab 和 GHES 分别由 `WEB_IMPORT_GITLAB` 和 `WEB_IMPORT_GHES` 登记。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十三套，至少 101 项，覆盖账号、个人 SSH 密钥、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十三套，至少 102 项，覆盖账号、个人 SSH 密钥、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
@@ -127,7 +136,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 | `tests/preferences-live.spec.ts` | 7 | 设置导航、小屏改密与退出、本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
 | `tests/ssh-keys-live.spec.ts` | 3 | 个人公钥增删、到期与恢复、真实 Git SSH 访问、最近使用、账号隔离、输入与 CSRF 校验、中英文三视口 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
-| `tests/repositories-live.spec.ts` | 8 | Webhook 管理、权限、真实推送至临时 HTTPS 验签接收端、个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
+| `tests/repositories-live.spec.ts` | 9 | 星标持久化与账号隔离、仓库排序、Webhook 管理、权限、真实推送至临时 HTTPS 验签接收端、个人建仓、版本设置、空仓、越权、中文小屏、原生 Git 推送克隆和超过 200 条的仓库及 Issue |
 | `tests/issues-live.spec.ts` | 8 | 新建编辑、状态与受限元数据、多人指派、冲突保稿、未知结果幂等重试和 201 条讨论分页及 SSE |
 | `tests/mr-live.spec.ts` | 12 | 同仓与私有 Fork、版本 diff、评审与保护、可信检查、讨论分页及超 4 MiB 历史、浏览器确认合并 |
 | `tests/access-live.spec.ts` | 7 | 组织、成员团队、继承循环、默认角色、triage/maintain、引用规则与已有会话撤权 |
@@ -135,7 +144,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修改他人 Issue 或 labels 等受限元数据返回 403。write 可以修改他人 Issue，仍不具备实例管理员身份。测试临时授予 outsider 仓库 admin，验证其权限只影响该仓库，结束后撤销。新增矩阵覆盖 triage、maintain、组织默认角色与团队继承。Issue 提供真实新建、编辑、状态、标签、里程碑和多人指派界面。
 
-通知页面每页读取 50 条，工作区和顶栏的全部未读摘要持续追页。单条已读在上游持久化，刷新页面并通过 API 回读。通知只携带稳定仓库 ID，来源跳转先解析当前可见仓库。轮询按当前页起点重读并替换整页，撤权后即使没有新增事件也移除旧记录。已读接口拒绝缺失、零和畸形 ID，不能触发全部已读。
+通知页面每页读取 50 条，个人主页和顶栏的全部未读摘要持续追页。单条已读在上游持久化，刷新页面并通过 API 回读。通知只携带稳定仓库 ID，来源跳转先解析当前可见仓库。轮询按当前页起点重读并替换整页，撤权后即使没有新增事件也移除旧记录。已读接口拒绝缺失、零和畸形 ID，不能触发全部已读。
 
 仓库 layout 共享唯一 SSE provider。断流按最后已确认 ID 自动重连，游标丢失、过期、伪造、超前或跨会话/仓库返回 409 并重新获取历史快照。签发游标上界不替代客户端确认位置。SSE 开流前以单条历史查询核对当前代次，实际 epoch 轮换后旧游标返回 409。撤权后终止流并清理旧内容，保留其他仓库和会话。遇到 429 时每 30 秒轮询历史，容量释放后恢复 `LIVE`，新事件会刷新 Issue 页面。
 

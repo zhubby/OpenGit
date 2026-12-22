@@ -1,4 +1,4 @@
-# [INPUT]: Web 和导入镜像、HTTPS 入口、OpenGit 证书域名、私有会话密钥与宿主目录。
+# [INPUT]: Web 和导入镜像、HTTPS 入口、OpenGit 证书域名、自建 GitLab 与 GHES 地址及 CA 路径、私有会话密钥与宿主目录。
 # [OUTPUT]: 可选单副本 Web 与独立 Git 导入容器，共享受保护的 Unix 套接字。
 # [POS]: 叠加 compose.yaml，绑定目录预先由 UID 1001 持有，核心无外部凭证。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,6 +15,9 @@ x-import-env: &env
   OPENGIT_GRPC_CA_FILE: /run/secrets/ca
   WEB_IMPORT_SOCKET: /run/import/worker.sock
   WEB_IMPORT_GITLAB: "${WEB_IMPORT_GITLAB:-}"
+  WEB_IMPORT_GITLAB_CA: "${WEB_IMPORT_GITLAB_CA:-}"
+  WEB_IMPORT_GHES: "${WEB_IMPORT_GHES:-}"
+  WEB_IMPORT_GHES_CA: "${WEB_IMPORT_GHES_CA:-}"
 services:
   opengit:
     networks:

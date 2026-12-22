@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已取得执行租约的任务、当前用户会话、受保护导入套接字。
+ * [INPUT]: 已取得执行租约的任务、来源平台与实例、当前用户会话和受保护导入套接字。
  * [OUTPUT]: 确认前的冻结快照、私有仓库 ID、核验结果和可续传历史进度。
  * [POS]: 后台任务调度，写入结果不确定时按原 ID 核对，禁止接管同名仓库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,7 +16,7 @@ import { policy, target } from "./policy";
 import { sourceToken, isId } from "./storage";
 import { worker } from "./worker";
 import { instances } from "./instances";
-import { parseSource } from "./source";
+import { parseSource, sameInstance } from "./source";
 import { importTaskPool } from "./task-pool";
 
 async function revoke({ client, session }: Access, id?: string) {
@@ -28,11 +28,10 @@ export async function stop(access: Access, job: Job) {
   if (job.state === "cancelled") await worker("cleanup", { id: job.id }).catch(() => undefined);
 }
 async function preview(access: Access, job: Job) {
-  if (parseSource(job.source, instances())?.instance !== job.instance) throw new JobError("source");
   let token: string;
-  try { token = sourceToken(access.user, job.credentialId, job.instance); }
+  try { token = sourceToken(access.user, job.credentialId, job); }
   catch { throw new JobError("credential"); }
-  const data = await worker<Snapshot>("preview", { id: job.id, source: job.source, branch: job.branch, token });
+  const data = await worker<Snapshot>("preview", { id: job.id, source: job.source, provider: job.provider, instance: job.instance, branch: job.branch, token });
   if (!branchName(data.branch) || !/^[a-f0-9]{64}$/.test(data.digest) || !Array.isArray(data.lfs)) throw new JobError("refs");
   return data;
 }
@@ -128,6 +127,7 @@ export async function execute(access: Access, job: Job) {
       await delay(250, undefined, { signal: abort.signal });
       check();
     }
+    if (!sameInstance(job, parseSource(job.source, instances()))) throw new JobError("source");
     if (job.state === "downloading" && !job.creatorHash &&
         (!job.checkedAt || Date.now() - job.checkedAt > snapshotMs)) throw new JobError("expired");
     if (job.state === "checking" && !job.creatorHash) {

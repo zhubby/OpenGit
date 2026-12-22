@@ -20,7 +20,7 @@
   "Unread": "Unread",
   "mark_as_read_item": "Mark as read: {text}",
   "added_reviewer": "You were added as a reviewer on a change",
-  "kicker": "WORKSPACE / INBOX",
+  "kicker": "HOME / INBOX",
   "poll": "POLL 30s",
   "demo": "DEMO",
   "instructions": "Open a notification to read its source, or use the checkmark to clear it here.",

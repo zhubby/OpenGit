@@ -1,12 +1,32 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 路由状态、顶部通知铃铛、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 品牌首页导航、仓库排序与个人星标、顶部通知铃铛、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 
 const repo = "/repos/alice/demo";
+
+test("the OpenGit logo links home and matches the tab icon", async ({ page }) => {
+  const mark = "/brand/opengit-logo.svg";
+  const home = page.getByRole("link", { name: "OpenGit home", exact: true });
+  await page.goto("/login");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", mark);
+  const logo = home.locator("img");
+  await expect(logo).toHaveAttribute("src", mark);
+  await logo.evaluate((image: HTMLImageElement) => image.decode());
+  await home.click();
+  await expect(page).toHaveURL("/");
+  await expect(page).toHaveTitle("Home · OpenGit");
+  const navigation = page.getByRole("navigation", { name: "Primary navigation" });
+  await expect(navigation.getByRole("link", { name: "Explore" })).toBeVisible();
+  await expect(navigation.locator('a[href="/"]')).toHaveCount(0);
+  await expect(navigation).not.toContainText("Workspace");
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("src", mark);
+  await expect(page.locator("footer img")).toHaveAttribute("src", mark);
+});
 
 test("login is a read-only preview and activation returns to it", async ({ page }) => {
   await page.goto("/login");
@@ -26,7 +46,7 @@ test("login is a read-only preview and activation returns to it", async ({ page 
   await page.getByRole("link", { name: /Invitation and CLI access/ }).click();
   await expect(page.getByText(/og auth accept-invite bob/)).toBeVisible();
   await page.getByRole("link", { name: /Back to login/ }).click();
-  await page.getByRole("link", { name: /Open demo workspace/ }).click();
+  await page.getByRole("link", { name: /Open demo home/ }).click();
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
 });
 
@@ -37,12 +57,12 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   const mergeRequests = page.getByRole("region", { name: "Open merge requests" });
   await expect(mergeRequests).toContainText("Fix event replay");
   await expect(mergeRequests.locator('a[href="/repos/alice/demo/pulls/43"]')).toContainText("Fix event replay");
-  const search = page.getByRole("textbox", { name: "Search workspace" });
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
   await expect(search).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await expect(search).toBeFocused();
   await search.fill("#43");
-  await expect(page.getByText("No workspace results.")).toBeVisible();
+  await expect(page.getByText("No results found.")).toBeVisible();
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await search.fill("reconnect");
@@ -67,12 +87,37 @@ test("code search filters visible source and links to the matching line", async 
   await expect(page.getByText("No matching code was found.")).toBeVisible();
 });
 
-test("repository filter, sort, star and empty state agree across routes", async ({ page }) => {
+test("Explore filters repositories and uses a custom sort menu with keyboard and pointer input", async ({ page, hasTouch }) => {
   await page.goto("/repos");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: "Starred", exact: true })).toHaveCount(0);
+  await expect(main.locator('a[href="/repos/import"], select')).toHaveCount(0);
   const results = page.getByRole("region", { name: "Repository results" });
   const rows = results.getByRole("link");
-  await page.getByLabel("Sort repositories").selectOption("stars");
+  const sort = main.getByRole("combobox", { name: "Sort repositories" });
+  await expect(sort).toHaveText("Recently updated");
+  await sort.press("Space");
+  await expect(sort).toHaveAttribute("aria-expanded", "true");
+  await sort.press("End");
+  await sort.press("Escape");
+  await expect(sort).toHaveAttribute("aria-expanded", "false");
+  await expect(sort).toBeFocused();
+  await expect(sort).toHaveText("Recently updated");
+  if (hasTouch) await sort.tap();
+  else await sort.click();
+  const mostStars = main.getByRole("option", { name: "Most stars" });
+  await expect(mostStars).toBeInViewport({ ratio: 1 });
+  if (hasTouch) await mostStars.tap();
+  else await mostStars.click();
+  await expect(sort).toHaveText("Most stars");
   await expect(rows.first()).toContainText("opengit-docs");
+  await sort.press("Enter");
+  await expect(mostStars).toHaveAttribute("aria-selected", "true");
+  await sort.press("Home");
+  await sort.press("ArrowDown");
+  await sort.press("Enter");
+  await expect(sort).toHaveText("Name A–Z");
+  await expect(rows.nth(1)).toContainText("opengit-docs");
   const filter = page.getByLabel("Filter repositories", { exact: true });
   await filter.fill("unknown");
   await expect(rows).toHaveCount(0);
@@ -83,16 +128,34 @@ test("repository filter, sort, star and empty state agree across routes", async 
   await expect(page.getByRole("region", { name: "Source preview" })).toContainText("terminal.tsx");
   await expect(page.getByText("refs/heads/trunk")).toBeVisible();
   await expect(page.getByRole("link", { name: /Issues\s*0/ })).toBeVisible();
+});
+
+test("Stars in the account menu only lists repositories the user has starred", async ({ page }) => {
+  await page.goto("/repos/alice/terminal-ui");
+  const openStars = async () => {
+    await page.getByLabel("alice account", { exact: true }).click();
+    await page.getByRole("menuitem", { name: "Stars", exact: true }).click();
+    await expect(page).toHaveURL("/stars");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Stars");
+  };
   await page.getByRole("button", { name: /Star 8/ }).click();
   await expect(page.getByRole("button", { name: /Starred 9/ })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("link", { name: /All repositories/ }).click();
-  await expect(page).toHaveURL("/repos");
-  const starred = page.getByRole("button", { name: "Starred", exact: true });
-  await starred.click();
-  await expect(starred).toHaveAttribute("aria-pressed", "true");
+  await openStars();
+  const rows = page.getByRole("link", { name: /^Open repository / });
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("terminal-ui");
   await expect(rows.first()).toContainText("9");
+  await page.getByLabel("Filter repositories", { exact: true }).fill("demo");
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+  await expect(page).toHaveURL("/repos/alice/terminal-ui");
+  await page.getByRole("button", { name: /Starred 9/ }).click();
+  await expect(page.getByRole("button", { name: /Star 8/ })).toHaveAttribute("aria-pressed", "false");
+  await openStars();
+  await expect(page.getByText("You haven’t starred any repositories yet.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
 });
 
 test("issue counts, state filter, wrapping and closed detail", async ({ page }) => {
@@ -202,7 +265,7 @@ test("code navigation preserves path and changes content with revision", async (
 
 test("top-right notification bell opens the inbox and tracks unread state", async ({ page }) => {
   await page.goto("/");
-  const summary = page.getByRole("region", { name: "Workspace summary" });
+  const summary = page.getByRole("region", { name: "Home summary" });
   const header = page.getByRole("banner");
   const bell = header.getByRole("link", { name: /^Notifications(?: \d+)?$/ });
   await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /Notifications/ })).toHaveCount(0);
@@ -232,7 +295,7 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await expect(inbox.getByRole("link")).toHaveCount(1);
   await inbox.getByRole("link", { name: /mika opened Issue #42/ }).click();
   await expect(page).toHaveURL(repo + "/issues/42");
-  await page.getByRole("link", { name: "Workspace", exact: true }).click();
+  await page.getByRole("link", { name: "OpenGit home", exact: true }).click();
   await expect(page).toHaveURL("/");
   await expect(summary).toContainText("0 unread");
   await expect(bell).toHaveAccessibleName("Notifications");
@@ -264,7 +327,7 @@ test("invalid and cross-repository resources return HTTP 404", async ({ request 
 test("routes fit the viewport and render with reduced motion", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
-  for (const path of ["/", "/login", "/activate", "/notifications", "/repos", repo, repo + "/issues",
+  for (const path of ["/", "/login", "/activate", "/notifications", "/repos", "/stars", repo, repo + "/issues",
     repo + "/issues/42", repo + "/tree/crates/core/src/activity.rs", "/repos/infra/opengit-docs"]) {
     expect((await page.goto(path))?.status(), path).toBe(200);
     await page.evaluate(() => document.fonts.ready);

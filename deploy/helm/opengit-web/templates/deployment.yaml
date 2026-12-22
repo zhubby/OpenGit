@@ -1,4 +1,4 @@
-# [INPUT]: Web 与可选导入镜像、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
+# [INPUT]: Web 与可选导入镜像、自建 GitLab 与 GHES 地址及 CA、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
 # [OUTPUT]: 单副本非 root Web Deployment，启动/存活和就绪探针相互独立。
 # [POS]: 私有 OpenGit 的浏览器入口，只通过 readiness 判断上游可用性。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -8,6 +8,9 @@
 {{- if and .Values.imports.enabled (or (not .Values.opengit.tls) (not (hasPrefix "https://" .Values.imports.lfsOrigin))) }}
 {{- fail "Repository imports require TLS and an HTTPS imports.lfsOrigin" }}
 {{- end }}
+{{- $sources := list
+    (dict "name" "gitlab" "url" .Values.imports.gitlab "ca" .Values.imports.gitlabCaSecret)
+    (dict "name" "ghes" "url" .Values.imports.ghes "ca" .Values.imports.ghesCaSecret) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -94,11 +97,13 @@ spec:
             {{- if .Values.imports.enabled }}
             - name: WEB_IMPORT_SOCKET
               value: /run/import/worker.sock
-            - name: WEB_IMPORT_GITLAB
-              value: {{ .Values.imports.gitlab | quote }}
-            {{- if .Values.imports.gitlabCaSecret }}
-            - name: WEB_IMPORT_GITLAB_CA
-              value: /etc/gitlab-ca/ca.crt
+            {{- range $sources }}
+            - name: WEB_IMPORT_{{ .name | upper }}
+              value: {{ .url | quote }}
+            {{- if .ca }}
+            - name: WEB_IMPORT_{{ .name | upper }}_CA
+              value: /etc/{{ .name }}-ca/ca.crt
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- with .Values.imports.credentialSecret }}
@@ -145,10 +150,12 @@ spec:
         {{- if .Values.imports.enabled }}
             - name: import-socket
               mountPath: /run/import
-            {{- if .Values.imports.gitlabCaSecret }}
-            - name: gitlab-ca
-              mountPath: /etc/gitlab-ca
+            {{- range $sources }}
+            {{- if .ca }}
+            - name: {{ .name }}-ca
+              mountPath: /etc/{{ .name }}-ca
               readOnly: true
+            {{- end }}
             {{- end }}
         - name: importer
           image: {{ required "imports.image is required" .Values.imports.image | quote }}
@@ -161,11 +168,13 @@ spec:
           env:
             - name: WEB_IMPORT_SOCKET
               value: /run/import/worker.sock
-            - name: WEB_IMPORT_GITLAB
-              value: {{ .Values.imports.gitlab | quote }}
-            {{- if .Values.imports.gitlabCaSecret }}
-            - name: WEB_IMPORT_GITLAB_CA
-              value: /etc/gitlab-ca/ca.crt
+            {{- range $sources }}
+            - name: WEB_IMPORT_{{ .name | upper }}
+              value: {{ .url | quote }}
+            {{- if .ca }}
+            - name: WEB_IMPORT_{{ .name | upper }}_CA
+              value: /etc/{{ .name }}-ca/ca.crt
+            {{- end }}
             {{- end }}
             - name: WEB_IMPORT_DIR
               value: /work/jobs
@@ -185,10 +194,12 @@ spec:
           volumeMounts:
             - name: import-socket
               mountPath: /run/import
-            {{- if .Values.imports.gitlabCaSecret }}
-            - name: gitlab-ca
-              mountPath: /etc/gitlab-ca
+            {{- range $sources }}
+            {{- if .ca }}
+            - name: {{ .name }}-ca
+              mountPath: /etc/{{ .name }}-ca
               readOnly: true
+            {{- end }}
             {{- end }}
             - name: ca
               mountPath: /etc/opengit/ca
@@ -210,14 +221,16 @@ spec:
         - name: import-tmp
           emptyDir:
             sizeLimit: 32Mi
-        {{- with .Values.imports.gitlabCaSecret }}
-        - name: gitlab-ca
+        {{- range $sources }}
+        {{- if .ca }}
+        - name: {{ .name }}-ca
           secret:
-            secretName: {{ . | quote }}
+            secretName: {{ .ca | quote }}
             defaultMode: 0440
             items:
               - key: ca.crt
                 path: ca.crt
+        {{- end }}
         {{- end }}
         {{- end }}
         - name: ca

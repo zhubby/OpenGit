@@ -1,9 +1,9 @@
-// [INPUT]: 受限的本机套接字、规范来源、临时 Git 授权和可选只读来源令牌
+// [INPUT]: 受限的本机套接字、GitHub 与 GitLab 公有及自建实例登记、临时 Git 授权和可选只读来源令牌
 // [OUTPUT]: 预检清单和核验结果，错误响应仅包含固定原因
 // [POS]: 独立导入进程。任务和凭证管理归 Web，临时目录只存放仓库快照
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::import_git::{self, Snapshot, Source, Target};
+use crate::import_git::{self, Provider, Snapshot, Source, Target};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,6 +29,8 @@ struct Request {
     action: String,
     id: String,
     source: String,
+    instance: Option<String>,
+    provider: Option<Provider>,
     token: String,
     branch: String,
     repo: String,
@@ -59,37 +61,79 @@ fn public(addr: IpAddr) -> bool {
         }
     }
 }
-fn project(value: &str, registered: &str) -> Result<(reqwest::Url, bool)> {
+fn https(value: &str) -> Result<reqwest::Url> {
     ensure!(
         value.starts_with("https://")
             && value.len() <= 1024
             && !value.contains(['@', '?', '#', '%', '\\'])
-            && !value.chars().any(char::is_whitespace)
-            && !value.contains("/./")
-            && !value.contains(".."),
+            && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+            && !value.split('/').any(|part| matches!(part, "." | "..")),
         "SOURCE_URL"
     );
-    let u = reqwest::Url::parse(value)?;
+    let url = reqwest::Url::parse(value).context("SOURCE_URL")?;
     ensure!(
-        u.username().is_empty() && u.password().is_none() && u.host_str().is_some(),
+        url.username().is_empty() && url.password().is_none() && url.host_str().is_some(),
         "SOURCE_URL"
     );
-    let cloud = matches!(u.host_str(), Some("github.com" | "gitlab.com")) && u.port().is_none();
-    let path = if cloud {
-        u.path().trim_start_matches('/')
-    } else {
-        registered
-            .split(',')
-            .filter_map(|base| {
-                let base = base.trim().trim_end_matches('/');
-                if base.is_empty() {
-                    return None;
-                }
-                value.strip_prefix(base)?.strip_prefix('/')
-            })
-            .min_by_key(|s| s.len())
-            .context("SOURCE_URL")?
-    };
+    Ok(url)
+}
+
+fn instances(gitlab: &str, ghes: &str) -> Result<HashMap<String, Provider>> {
+    let mut registered = HashMap::from([
+        ("https://github.com".to_owned(), Provider::GitHub),
+        ("https://gitlab.com".to_owned(), Provider::GitLab),
+    ]);
+    for (list, provider) in [
+        (gitlab, Provider::GitLabSelfManaged),
+        (ghes, Provider::Ghes),
+    ] {
+        for input in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let url = https(input)?;
+            ensure!(
+                !matches!(
+                    url.domain().map(|d| d.trim_end_matches('.')),
+                    Some("github.com" | "gitlab.com")
+                ),
+                "SOURCE_URL"
+            );
+            let base = url.as_str().trim_end_matches('/').to_owned();
+            ensure!(
+                registered
+                    .insert(base, provider)
+                    .is_none_or(|old| old == provider),
+                "SOURCE_URL"
+            );
+        }
+    }
+    Ok(registered)
+}
+
+fn project(
+    req: &Request,
+    registered: &HashMap<String, Provider>,
+) -> Result<(reqwest::Url, Provider)> {
+    let value = req.source.as_str();
+    let url = https(value)?;
+    ensure!(url.as_str() == value, "SOURCE_URL");
+    let (base, path, provider) = registered
+        .iter()
+        .filter_map(|(base, provider)| {
+            Some((
+                base,
+                value.strip_prefix(base)?.strip_prefix('/')?,
+                *provider,
+            ))
+        })
+        .max_by_key(|(base, _, _)| base.len())
+        .context("SOURCE_URL")?;
+    // 旧版 Web 只发送来源地址，新版还要求导入进程独立核对凭证绑定的实例与类型。
+    ensure!(
+        req.instance
+            .as_ref()
+            .is_none_or(|instance| instance == base)
+            && req.provider.is_none_or(|expected| expected == provider),
+        "SOURCE_URL"
+    );
     let parts = path
         .trim_end_matches('/')
         .strip_suffix(".git")
@@ -98,21 +142,25 @@ fn project(value: &str, registered: &str) -> Result<(reqwest::Url, bool)> {
         .collect::<Vec<_>>();
     ensure!(
         parts.len() >= 2
-            && (u.host_str() != Some("github.com") || parts.len() == 2)
+            && (!provider.is_github() || parts.len() == 2)
             && parts.iter().all(|s| !s.is_empty()
                 && !s.starts_with('.')
+                && !s.contains("..")
                 && *s != "-"
                 && s.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))),
         "SOURCE_URL"
     );
-    Ok((u, cloud))
+    Ok((url, provider))
 }
+
 async fn source(req: &Request) -> Result<Source> {
-    let (u, cloud) = project(
-        &req.source,
+    let registered = instances(
         &env::var("WEB_IMPORT_GITLAB").unwrap_or_default(),
+        &env::var("WEB_IMPORT_GHES").unwrap_or_default(),
     )?;
+    let (u, provider) = project(req, &registered)?;
+    let cloud = matches!(provider, Provider::GitHub | Provider::GitLab);
     let host = u.host_str().context("SOURCE_URL")?.trim_matches(['[', ']']);
     let mut ips = lookup_host((host, u.port_or_known_default().context("SOURCE_URL")?))
         .await?
@@ -130,11 +178,14 @@ async fn source(req: &Request) -> Result<Source> {
         url: req.source.clone(),
         token: req.token.clone(),
         addr,
-        ca: if cloud {
-            None
-        } else {
-            env::var_os("WEB_IMPORT_GITLAB_CA").map(PathBuf::from)
-        },
+        provider,
+        ca: match provider {
+            Provider::GitHub | Provider::GitLab => None,
+            Provider::GitLabSelfManaged => env::var_os("WEB_IMPORT_GITLAB_CA"),
+            Provider::Ghes => env::var_os("WEB_IMPORT_GHES_CA"),
+        }
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from),
     })
 }
 fn target(req: &Request) -> Result<Target> {
@@ -339,10 +390,109 @@ pub async fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn preview(url: &str) -> Request {
+        Request {
+            source: url.to_owned(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn scoped_preview_rejects_configuration_drift() {
+        let instance = "https://git.example.org/enterprise";
+        let req: Request = serde_json::from_value(json!({
+            "action": "preview", "instance": instance, "provider": "ghes",
+            "source": format!("{instance}/org/repo.git")
+        }))
+        .unwrap();
+        assert!(project(&req, &instances("", instance).unwrap()).is_ok());
+        assert!(project(&req, &instances(instance, "").unwrap()).is_err());
+        let req = Request {
+            provider: Some(Provider::GitLabSelfManaged),
+            ..req
+        };
+        assert!(project(&req, &instances("https://git.example.org", "").unwrap()).is_err());
+    }
+
+    #[test]
+    fn longest_instance_selects_provider_and_project_layout() {
+        let registered = instances(
+            " https://git.example.org:8443, https://other.example.org/git/ ",
+            "https://GIT.example.org:8443/enterprise/,https://enterprise.example.org:443/",
+        )
+        .unwrap();
+        for (url, provider) in [
+            ("https://github.com/org/repo.git", Provider::GitHub),
+            ("https://gitlab.com/group/team/repo.git", Provider::GitLab),
+            (
+                "https://git.example.org:8443/enterprise/org/repo.git",
+                Provider::Ghes,
+            ),
+            (
+                "https://enterprise.example.org/org/repo.git",
+                Provider::Ghes,
+            ),
+            (
+                "https://git.example.org:8443/enterprise2/team/repo.git",
+                Provider::GitLabSelfManaged,
+            ),
+            (
+                "https://other.example.org/git/group/team/repo.git",
+                Provider::GitLabSelfManaged,
+            ),
+        ] {
+            assert_eq!(project(&preview(url), &registered).unwrap().1, provider);
+        }
+        for invalid in [
+            "https://git.example.org:8443/enterprise/org/team/repo.git",
+            "https://git.example.org:8443/enterprise/repo.git",
+            "https://git.example.org/enterprise/org/repo.git",
+            "https://other.example.org/git2/org/repo.git",
+            "https://enterprise.example.org.evil.org/org/repo.git",
+        ] {
+            assert!(
+                project(&preview(invalid), &registered).is_err(),
+                "{invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn reject_ambiguous_or_invalid_instances() {
+        assert!(
+            instances(
+                "https://git.example.org/prefix/",
+                "https://GIT.example.org:443/prefix"
+            )
+            .is_err()
+        );
+        for input in [
+            "https://github.com",
+            "https://GITLAB.com:443/prefix",
+            "https://github.com./prefix",
+            "http://example.org",
+            "https://user:pass@example.org",
+            "https://example.org?query",
+            "https://example.org#fragment",
+            "https://example.org/../path",
+            "https://example.org/%2e%2e/path",
+        ] {
+            assert!(instances(input, "").is_err(), "{input}");
+            assert!(instances("", input).is_err(), "{input}");
+        }
+    }
+
     #[test]
     fn exact_instances_and_public_routes() {
-        let base = "https://example.org:8443/git";
-        assert!(project("https://example.org:8443/git/a/b/c.git", base).is_ok());
+        let registered = instances("https://example.org:8443/git", "").unwrap();
+        assert!(
+            project(
+                &preview("https://example.org:8443/git/a/b/c.git"),
+                &registered
+            )
+            .is_ok()
+        );
         for url in [
             "https://github.com/a/b/extra.git",
             "https://github.com@host/a/b.git",
@@ -350,7 +500,7 @@ mod tests {
             "https://gitlab.com/g/../x.git",
             "https://github.com/a/b.git?token",
         ] {
-            assert!(project(url, base).is_err());
+            assert!(project(&preview(url), &registered).is_err());
         }
         for ip in [
             "127.0.0.1",

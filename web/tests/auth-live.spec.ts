@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员及凭证管理入口、注册、登录、改密、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员及凭证管理入口、注册后个人主页、登录、改密、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -66,7 +66,7 @@ test.describe("real password authentication", () => {
     const response = await registration;
     expect(response.status()).toBe(201);
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("region", { name: "Workspace summary" })).toContainText(login);
+    await expect(page.getByRole("region", { name: "Home summary" })).toContainText(login);
     await page.getByLabel(`${login} account`).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);

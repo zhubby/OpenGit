@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 配置的数据源与当前账号可见的仓库、Issue 和通知。
- * [OUTPUT]: 当前语言的工作区概览与最近活动。
- * [POS]: P0 工作区首页。
+ * [INPUT]: 配置的数据源与当前账号可见的仓库、本人星标、Issue 和通知。
+ * [OUTPUT]: 当前语言的个人主页、仓库概览与最近活动。
+ * [POS]: 点击 OpenGit 标志返回的个人主页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { getTranslations } from "next-intl/server";
@@ -12,16 +12,16 @@ import { ArrowRight, MessageSquare } from "lucide-react";
 import { ActivityStream, RepoRow } from "@/components/app-shell";
 import { NotificationList } from "@/components/notification-list";
 import { WorkspaceBanner } from "@/components/workspace-banner";
-import { readAcrossRepositories, readCommitLog, readEvents, readIssues, readMergeRequests, readRepositories, webDataMode } from "@/lib/opengit/data-source";
+import { readAcrossRepositories, readCommitLog, readEvents, readIssues, readMergeRequests, readRepositoriesWithStars, webDataMode } from "@/lib/opengit/data-source";
 import { currentSession } from "@/lib/auth/session";
 import { WorkspaceStats } from "@/components/workspace-stats";
 import { WorkspaceMergeRequests } from "@/components/workspace-merge-requests";
 
-export async function generateMetadata() { return { title: (await getTranslations("common"))("workspace") }; }
+export async function generateMetadata() { return { title: (await getTranslations("common"))("home") }; }
 
 export default async function HomePage() {
   const t = await getTranslations("workspace");
-  const repos = await readRepositories();
+  const repos = await readRepositoriesWithStars();
   const remote = webDataMode() === "remote";
   const account = remote ? await currentSession() : null;
   const open = !remote

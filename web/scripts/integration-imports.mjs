@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 一次性 TLS、临时账号及本地 Git、导入进程和生产 Web。
- * [OUTPUT]: 真实 Git、LFS、GitBeaker 与历史断点恢复断言，不回显凭证。
- * [POS]: 独立回环 HTTPS 来源，模拟自建 GitLab，不访问第三方私有项目。
+ * [OUTPUT]: 四类凭证、键盘与触屏菜单、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
+ * [POS]: 独立回环 HTTPS 来源，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from "node:assert/strict";
@@ -13,9 +13,40 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
+export async function checkUnregisteredHosts(origin, token) {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, locale: "zh-CN",
+      viewport: { width: 390, height: 844 }, hasTouch: true });
+    const { request } = context;
+    const csrf = (await (await request.get("/api/auth/csrf")).json()).data.token;
+    const login = await request.post("/api/auth/session", { headers: { origin, "x-csrf-token": csrf }, data: { token } });
+    assert.equal(login.status(), 200);
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    await page.goto("/account/credentials");
+    const platform = page.getByRole("combobox", { name: "托管平台" });
+    const save = page.getByRole("button", { name: "保存令牌" });
+    for (const name of ["自建 GitLab", "GitHub Enterprise Server (GHES)"]) {
+      await platform.tap();
+      await page.getByRole("option", { name, exact: true }).tap();
+      await page.getByText("尚未登记 " + name + " 实例，请联系管理员添加。").waitFor();
+      assert(await save.isDisabled());
+      assert(await page.locator("input[name=token]").isDisabled());
+      assert.equal(await page.getByRole("combobox", { name: "托管实例" }).count(), 0);
+    }
+    await platform.press("Home");
+    await platform.press("Enter");
+    assert(await save.isEnabled());
+    assert(await page.locator("input[name=token]").isEnabled());
+  } finally { await browser.close(); }
+}
+
 export async function importFixture({ tls, temporary, daemon, binary, ready, env, host, git, secrets }) {
   const token = randomBytes(32).toString("hex");
+  const ghesToken = randomBytes(32).toString("hex");
   secrets.add(token);
+  secrets.add(ghesToken);
   const dir = path.join(temporary, "project");
   await mkdir(dir);
   const isolated = { ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
@@ -40,8 +71,20 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
     const json = data => { res.setHeader("Content-Type","application/json"); res.end(JSON.stringify(data)); };
     const fail = status => { res.writeHead(status); res.end(); };
     const api = "/gitlab/api/v4/projects/";
-    const repo = "/gitlab/group/sub/repo.git";
+    const enterprise = url.pathname.startsWith("/ghes/");
+    const repo = enterprise ? "/ghes/example/demo.git" : "/gitlab/group/sub/repo.git";
+    const ghesApi = "/ghes/api/v3/repos/example/demo";
     try {
+      if (url.pathname.startsWith(ghesApi)) {
+        if (req.method !== "GET" || req.headers.authorization !== "token " + ghesToken) return fail(403);
+        const route = url.pathname.slice(ghesApi.length);
+        seen.push("ghes-api" + route);
+        if (!route) return json({ id: 53, full_name: "example/demo" });
+        if (url.searchParams.get("per_page") !== "10") return fail(400);
+        if (route === "/labels") return json([{ id: 1, name: "enterprise", color: "123456" }]);
+        if (["/milestones", "/issues", "/pulls", "/issues/comments"].includes(route)) return json([]);
+        return fail(404);
+      }
       if (url.pathname.startsWith(api)) {
         if (req.method !== "GET" || req.headers["private-token"] !== token) return fail(403);
         const route = url.pathname.slice(api.length);
@@ -71,9 +114,9 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
         }
         return fail(404);
       }
-      if (!url.pathname.startsWith(repo + "/") || req.headers.authorization !== "Basic " + Buffer.from("oauth2:" + token).toString("base64")) return fail(401);
+      if (!url.pathname.startsWith(repo + "/") || req.headers.authorization !== "Basic " + Buffer.from(enterprise ? "x-access-token:" + ghesToken : "oauth2:" + token).toString("base64")) return fail(401);
       const suffix = url.pathname.slice(repo.length);
-      seen.push(suffix);
+      seen.push(enterprise ? "ghes" + suffix : suffix);
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const input = Buffer.concat(chunks);
@@ -99,31 +142,34 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   const socketDir = await mkdtemp("/tmp/og-import-");
   await new Promise((resolve,reject) => { upstream.once("error", reject); upstream.listen(0,"127.0.0.1",resolve); });
   base = "https://127.0.0.1:" + upstream.address().port + "/gitlab";
-  const config = { WEB_IMPORT_SOCKET: path.join(socketDir,"worker.sock"), WEB_IMPORT_GITLAB: base, WEB_IMPORT_GITLAB_CA: path.join(tls,"ca.crt") };
+  const ghes = new URL("/ghes", base).href;
+  const config = { WEB_IMPORT_SOCKET: path.join(socketDir,"worker.sock"), WEB_IMPORT_GITLAB: base + "," + base + "-other",
+    WEB_IMPORT_GHES: ghes, WEB_IMPORT_GITLAB_CA: path.join(tls,"ca.crt"), WEB_IMPORT_GHES_CA: path.join(tls,"ca.crt") };
   const worker = daemon(binary("opengit-import"), [], { PATH: env.PATH, ...config, OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_CA_FILE: config.WEB_IMPORT_GITLAB_CA,
     WEB_IMPORT_LFS_ORIGIN: "https://" + git, WEB_IMPORT_DIR: path.join(temporary,"worker") });
   return {
     worker, config, ready: () => ready(async () => (await stat(config.WEB_IMPORT_SOCKET)).isSocket(), worker,"Import worker"),
     test: async args => {
-      try { return await test({ ...args, token, base, temporary }); }
+      try { return await test({ ...args, token, base, ghes, ghesToken, seen, temporary }); }
       catch (e) { console.error("Import fixture requests", seen); throw e; }
     },
     async close() { upstream.closeAllConnections(); await new Promise(resolve => upstream.close(resolve)); await rm(socketDir,{ recursive: true, force: true }); },
   };
 }
 
-async function test({ origin, token, base, temporary, alice, reader }) {
+async function test({ origin, token, base, ghes, ghesToken, seen, temporary, alice, reader }) {
   const browser = await chromium.launch();
   try {
     const login = async personal => {
-      const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, locale: "en-US", viewport: { width: 320, height: 800 } });
+      const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, locale: "en-US", hasTouch: true, viewport: { width: 320, height: 800 } });
       const request = context.request;
       async function api(url, data, status = 200, method = "POST", key = randomUUID()) {
         const headers = data ? { origin, "x-csrf-token": (await (await request.get("/api/auth/csrf")).json()).data.token } : {};
         if (data && url.startsWith("/api/imports")) headers["idempotency-key"] = key;
         const response = await request.fetch(url, { method: data ? method : "GET", headers, data });
         assert.equal(response.status(), status, url + " HTTP " + response.status());
-        assert(!(await response.text()).includes(token), "Source token returned");
+        const body = await response.text();
+        assert(!body.includes(token) && !body.includes(ghesToken), "Source token returned");
         return (await response.json()).data;
       }
       await api("/api/auth/session", { token: personal });
@@ -136,16 +182,74 @@ async function test({ origin, token, base, temporary, alice, reader }) {
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     await page.goto("/account/credentials");
-    await page.locator("select[name=instance]").selectOption(base);
-    await page.locator("input[name=label]").fill("read-only");
-    await page.locator("input[name=token]").fill(randomUUID());
-    await page.locator("form:has(input[name=token]) button[type=submit]").click();
-    await page.getByText("read-only", { exact: true }).waitFor();
-    const [{ id, version }] = (await api(credentials)).credentials;
+    const combo = name => page.getByRole("combobox", { name, exact: true });
+    const option = name => page.getByRole("option", { name, exact: true });
+    const platform = combo("Hosting platform");
+    const instance = combo("Hosting instance");
+    const secret = page.locator("input[name=token]");
+    const submitToken = page.locator("form:has(input[name=token]) button[type=submit]");
+    const providers = ["GitHub.com", "GitLab.com", "Self-managed GitLab", "GitHub Enterprise Server (GHES)"];
+    const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    async function add(label, value) {
+      await page.locator("input[name=label]").fill(label);
+      await secret.fill(value);
+      await submitToken.click();
+      await page.getByText(label, { exact: true }).waitFor();
+      assert.equal(await secret.inputValue(), "");
+    }
+    assert.equal(await page.locator("select").count(), 0);
+    await platform.press("Space");
+    await option(providers[0]).waitFor();
+    assert.deepEqual(await page.getByRole("option").allTextContents(), providers);
+    assert(await noOverflow(), "Provider menu exceeds 320px");
+    await platform.press("End");
+    await platform.press("Escape");
+    assert.equal(await platform.textContent(), providers[0]);
+    assert(await platform.evaluate(el => document.activeElement === el));
+    await platform.click();
+    await page.getByRole("heading", { level: 1 }).click();
+    assert.equal(await platform.getAttribute("aria-expanded"), "false");
+    await add("github-cloud", randomUUID());
+    await platform.press("Enter");
+    await platform.press("ArrowDown");
+    await platform.press("Enter");
+    assert.equal(await platform.textContent(), providers[1]);
+    assert.equal(await instance.count(), 0);
+    await add("gitlab-cloud", randomUUID());
+    await secret.fill(randomUUID());
+    await platform.tap();
+    await option(providers[2]).tap();
+    assert.equal(await secret.inputValue(), "");
+    assert.equal(await instance.textContent(), base);
+    await secret.fill(randomUUID());
+    await instance.tap();
+    await option(base + "-other").tap();
+    assert.equal(await secret.inputValue(), "");
+    await instance.press("Home");
+    await instance.press("Enter");
+    await add("read-only", randomUUID());
+    const { id, version } = (await api(credentials)).credentials.find(c => c.label === "read-only");
     assert.equal((await other(credentials)).credentials.length,0);
     await other(credentials, { id, version, remove: true },404,"PATCH");
-    const changed = await api(credentials, { id, version, token },200,"PATCH");
+    await page.getByRole("listitem").filter({hasText: "read-only"}).getByRole("button", {name:"Replace token"}).click();
+    await secret.fill(token);
+    await submitToken.click();
+    await platform.waitFor();
     await api(credentials, { id, version, remove: true },409,"PATCH");
+    await platform.press("End");
+    await platform.press("Enter");
+    assert.equal(await instance.textContent(), ghes);
+    await add("enterprise", ghesToken);
+    const saved = (await api(credentials)).credentials;
+    const enterprise = saved.find(c => c.label === "enterprise");
+    assert.deepEqual(saved.map(c => c.provider).sort(), ["ghes", "github", "gitlab", "gitlab-self-managed"]);
+    assert.equal(saved.find(c => c.id === id).version, version + 1);
+    assert(await noOverflow(), "Credential list exceeds 320px");
+    for (const site of [{ provider: "ghes", instance: base }, { provider: "gitlab-self-managed", instance: ghes },
+      { provider: "github", instance: "https://gitlab.com" }, { provider: "ghes", instance: ghes + "-other" }, { instance: base }]) {
+      await api(credentials, { ...site, label: "invalid", token: randomUUID() }, 400);
+    }
+    await api(credentials, { id, version: version + 1, provider: "ghes", token: randomUUID() }, 400, "PATCH");
     const source = base + "/group/sub/repo";
     const options = { source, owner: "alice", name: "repo", credentialId: id, history: true };
     await api(imports,{ ...options, token },400);
@@ -153,18 +257,34 @@ async function test({ origin, token, base, temporary, alice, reader }) {
     await other(imports,options,400);
     assert.equal((await api(imports)).enabled,true);
     await page.goto("/repos/import");
-    await page.locator("input[type=url]").fill(source);
-    await page.locator("select[name=credentialId]").selectOption(id);
+    assert.equal(await page.locator("form select").count(), 0);
+    const sourceInput = page.locator("input[type=url]");
+    const credential = combo("Source credential");
+    const anonymous = "Anonymous access for public repositories";
+    for (const [address, label] of [["https://github.com/example/demo", "github-cloud"],
+      ["https://gitlab.com/group/sub/demo", "gitlab-cloud"], [ghes + "/example/demo", "enterprise"], [source, "read-only"]]) {
+      await sourceInput.fill(address);
+      assert.equal(await credential.textContent(), anonymous);
+      await credential.tap();
+      await option(label).waitFor();
+      assert.deepEqual(await page.getByRole("option").allTextContents(), [anonymous, label]);
+      await option(label).tap();
+      assert.equal(await credential.textContent(), label);
+    }
+    await api(imports, { ...options, source: ghes + "/example/demo" }, 400);
+    await api(imports, { ...options, source: base + "-other/group/sub/repo" }, 400);
+    await combo("Destination owner").tap();
+    await option("alice").tap();
     await page.locator("input[name=history]").check();
     const created = page.waitForResponse(r => r.url().endsWith(imports) && r.request().method() === "POST");
     await page.locator("form:has(input[type=url]) button[type=submit]").click();
     const job = (await (await created).json()).data.job;
     const url = imports + "/" + job.id;
     await other(url,undefined,404);
-    const until = async state => {
+    const until = async (state, path = url) => {
       let j;
       for (let n = 0; n < 160; n++) {
-        j = (await api(url)).job;
+        j = (await api(path)).job;
         if (j.state === state) return j;
         if (["done","failed","unknown","conflict","cancelled"].includes(j.state)) break;
         await delay(150);
@@ -193,12 +313,27 @@ async function test({ origin, token, base, temporary, alice, reader }) {
     await page.goto("/repos/alice/repo/pulls/2");
     await page.getByText("Historical change", {exact:true}).first().waitFor();
     assert((await page.locator("body").innerText()).includes("merge note"));
+    const ghesJob = (await api(imports, { ...options, name: "enterprise-demo", source: ghes + "/example/demo", credentialId: enterprise.id }, 202)).job;
+    const ghesUrl = imports + "/" + ghesJob.id;
+    const ready = await until("ready", ghesUrl);
+    assert.equal(ready.snapshot.lfsBytes, "512");
+    await api(ghesUrl + "/confirm", { version: ready.version, digest: ready.snapshot.digest }, 202);
+    const completed = await until("done", ghesUrl);
+    assert(completed.gitVerified && completed.mappings === 1 && completed.imported === 1);
+    for (const request of ["ghes/info/refs", "ghes/git-upload-pack", "ghes/info/lfs/objects/batch", "ghes-api/labels"]) assert(seen.includes(request));
     for (const suffix of ["","-wal"]) {
       const data = await readFile(path.join(temporary,"session.sqlite.imports" + suffix)).catch(() => Buffer.alloc(0));
-      assert(!data.includes(token), "Plaintext token at rest");
+      assert(!data.includes(token) && !data.includes(ghesToken), "Plaintext token at rest");
     }
-    await api(credentials,{id,version:changed.credentials[0].version,remove:true},200,"PATCH");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/account/credentials");
+    const row = page.getByRole("listitem").filter({hasText: "enterprise"});
+    await row.getByRole("button", { name: "Delete" }).click();
+    await row.getByText("Delete this token?").waitFor();
+    await row.getByRole("button", { name: "Delete" }).click();
+    await row.waitFor({ state: "detached" });
+    for (const c of saved.filter(c => c.id !== enterprise.id)) await api(credentials,{id: c.id, version: c.version, remove:true},200,"PATCH");
     assert.equal((await api(credentials)).credentials.length,0);
-    return { gitRefs: 4, lfsBytes: 512, historyMappings: done.mappings, excluded: done.excluded, resumed: true, credentials: true };
+    return { gitRefs: 4, lfsBytes: 512, historyMappings: done.mappings, excluded: done.excluded, resumed: true, credentialTypes: 4, ghesMappings: completed.mappings, customMenus: true };
   } finally { await browser.close(); }
 }

@@ -1,10 +1,10 @@
 <!--
  [INPUT]: OpenGit 现有深墨底、荧光绿与暖金品牌色，以及 Git 分支图标语义。
- [OUTPUT]: 现代、可缩放的 OpenGit Git 分支标志。
- [POS]: Web 品牌素材，适用于导航、文档和 favicon 变体。
+ [OUTPUT]: 在正方形画布上居中的 OpenGit 分支标志。
+ [POS]: 网页品牌标志、浏览器图标与 README 透明 PNG 的源文件。
  [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="23.5 8 80 80" role="img" aria-labelledby="title desc">
   <title id="title">OpenGit logo</title>
   <desc id="desc">Modern Git branch mark with rounded commit nodes</desc>
   <g fill="none" stroke="#93FA97" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">

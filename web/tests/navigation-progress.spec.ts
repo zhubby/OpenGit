@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产构建的演示页面与可控延迟的导航请求。
+ * [INPUT]: 生产构建的演示页面、OpenGit 搜索和可控延迟的导航请求。
  * [OUTPUT]: 顶部光带的进度、结束、连续跳转和减少动态效果回归。
  * [POS]: Web 导航反馈验收，覆盖客户端和整页跳转。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -53,7 +53,7 @@ test("a second navigation keeps the light on when the older search returns", asy
   const releaseSearch = await hold(page, url => url.pathname === "/repos/alice/demo/issues/42");
   const releaseInbox = await hold(page, url => url.pathname === "/notifications");
   await page.goto("/");
-  const search = page.getByRole("textbox", { name: "Search workspace" });
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
   const bar = page.getByRole("progressbar", { name: "Loading…" });
   try {
     await search.fill("reconnect");

@@ -1,5 +1,5 @@
 {
-  "kicker": "工作区 / 代码搜索",
+  "kicker": "OpenGit / 代码搜索",
   "page_title": "搜索代码",
   "page_description": "按内容、分支或路径搜索当前可见的仓库。",
   "form_label": "代码搜索表单",

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 页面内容、当前路由、已复核管理员权限的账户和共享未读通知状态。
- * [OUTPUT]: 按账户权限显示管理入口的主导航、通知铃铛、新增与账户下拉菜单和状态栏。
- * [POS]: Web 工作区外壳，管理入口的服务端授权由管理页面和 BFF 独立执行。
+ * [OUTPUT]: 标志返回个人主页，导航提供探索和授权管理入口，账户菜单提供星标仓库和个人设置。
+ * [POS]: Web 共享外壳，管理入口的服务端授权由管理页面和 BFF 独立执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -10,20 +10,19 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
-import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, Terminal } from "lucide-react";
+import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, Star, Terminal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
 import { CommandBar } from "./command-bar";
 import { useDemo } from "./demo-state";
-import { Avatar, Brand } from "./pixels";
+import { Avatar, Brand, BrandMark } from "./pixels";
 import { PxlBadge } from "./pxlkit";
 import { LogoutButton } from "./logout-button";
 
 const primaryLinks = [
-  { label: "workspace", short: "home", href: "/", icon: "home" },
-  { label: "explore", short: "explore", href: "/repos", icon: "repo" },
-  { label: "admin", short: "admin", href: "/admin/health", icon: "server" },
+  { label: "explore", href: "/repos", icon: "repo" },
+  { label: "admin", href: "/admin/health", icon: "server" },
 ] as const;
 
 function HeaderMenu({ children }: { children: ReactNode }) {
@@ -63,16 +62,16 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
       <header className="border-b border-border bg-[#0d1412]">
         <div className="frame flex flex-wrap items-center justify-between gap-x-0 gap-y-3 pt-3 sm:gap-x-5 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
           <Brand />
-          <nav aria-label={t("navigation")} className="order-3 flex w-full justify-between gap-1 xl:order-none xl:w-auto xl:gap-5">
-            {primaryLinks.filter(({ icon }) => icon !== "server" || account.admin).map(({ label, short, href, icon }) => {
-              const active = path === href || (href !== "/" && path.startsWith(href + "/")) || (icon === "server" && path === "/admin/audit");
+          <nav aria-label={t("navigation")} className="order-3 flex w-full gap-5 xl:order-none xl:w-auto">
+            {primaryLinks.filter(({ icon }) => icon !== "server" || account.admin).map(({ label, href, icon }) => {
+              const active = path === href || path.startsWith(href + "/") || (icon === "server" && path === "/admin/audit");
               const NavigationLink = icon === "server" ? "a" : Link;
               return (
                 <NavigationLink key={href} href={href} aria-current={active ? "page" : undefined}
                   aria-label={t(label)}
-                  className="flex h-14 flex-col items-center justify-center gap-1 sm:flex-row sm:h-11 border-b-2 border-transparent text-[11px] text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary sm:gap-2 sm:text-[13px] xl:h-[72px]">
+                  className="flex h-11 items-center justify-center gap-2 border-b-2 border-transparent text-[13px] text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary xl:h-[72px]">
                   <PixelIcon name={icon} active={active} />
-                  <span><span className="sm:hidden">{t(short)}</span><span className="hidden sm:inline">{t(label)}</span></span>
+                  <span>{t(label)}</span>
                 </NavigationLink>
               );
             })}
@@ -113,6 +112,10 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
                   </div>
                 </div>
                 <div className="grid gap-1 p-2">
+                  <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/stars" role="menuitem" aria-current={path === "/stars" ? "page" : undefined}>
+                    <Star size={16} className="text-[var(--amber)]" aria-hidden />
+                    <span>{t("stars")}</span>
+                  </Link>
                   <Link className="flex min-h-11 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/account/preferences" role="menuitem">
                     <Settings2 size={16} className="text-primary" aria-hidden />
                     <span>{t("preferences")}</span>
@@ -136,7 +139,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
       <main id="main-content" tabIndex={-1} className="frame boot min-w-0 flex-1 py-6 sm:py-8">{children}</main>
       <footer className="border-t border-border bg-background">
         <div className="frame flex flex-wrap items-center justify-between gap-3 py-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-2"><Terminal size={16} className="text-primary" aria-hidden />OpenGit 1.7.0-dev</span>
+          <span className="flex items-center gap-2"><BrandMark size={16} />OpenGit 1.7.0-dev</span>
           <a href="https://github.com/joangeldelarosa/pxlkit" className="hover:text-primary">{t("uiCredit")}</a>
           <Link href="/login" className="hover:text-primary">{t("demoLogin")}</Link>
         </div>

@@ -1,6 +1,6 @@
 #!/bin/sh
-# [INPUT]: 目标平台的 release 输出、protoc、Go SDK 说明和离线使用文档
-# [OUTPUT]: 带独立导入进程、导入与认证和集群指南、独立协议、协作与运维文档、部署模板与 SHA-256 校验清单的离线包
+# [INPUT]: 目标平台的 release 输出、protoc、Go SDK 与 Web 指南、OpenGit 标志和离线使用文档
+# [OUTPUT]: 含 README 配图、独立导入进程、协议、协作与运维文档、部署模板及 SHA-256 校验清单的离线包
 # [POS]: 从项目根目录执行，排除运行数据与用户凭证
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -eu
@@ -44,6 +44,12 @@ cp packaging/opengit-archive.sh "$tmp/$name/bin/"
 cp docs/metrics.md docs/archive.md docs/concurrency.md docs/queue.md "$tmp/$name/docs/"
 cp packaging/Containerfile packaging/Containerfile.import README.md "$tmp/$name/"
 cp sdk/go/README.md "$tmp/$name/sdk/go/"
-(cd "$tmp/$name" && shasum -a 256 bin/* proto/* docs/* sdk/go/README.md Containerfile Containerfile.import README.md deploy/*.yaml deploy/*.sh "$chart"/*.yaml "$chart"/.helmignore "$chart"/templates/*.yaml "$webchart"/*.yaml "$webchart"/.helmignore "$webchart"/templates/*.yaml > SHA256SUMS)
+mkdir -p "$tmp/$name/web/public/brand"
+cp web/README.md "$tmp/$name/web/"
+cp web/public/brand/opengit-logo.png "$tmp/$name/web/public/brand/"
+(cd "$tmp/$name" && shasum -a 256 bin/* proto/* docs/* sdk/go/README.md web/README.md web/public/brand/opengit-logo.png \
+    Containerfile Containerfile.import README.md deploy/*.yaml deploy/*.sh \
+    "$chart"/*.yaml "$chart"/.helmignore "$chart"/templates/*.yaml \
+    "$webchart"/*.yaml "$webchart"/.helmignore "$webchart"/templates/*.yaml > SHA256SUMS)
 COPYFILE_DISABLE=1 tar -C "$tmp" -czf "target/$name.tar.gz" "$name"
 printf '%s\n' "target/$name.tar.gz"

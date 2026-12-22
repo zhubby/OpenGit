@@ -1,16 +1,22 @@
 /**
- * [INPUT]: 管理员配置的 GitLab HTTPS 地址。
- * [OUTPUT]: 凭证管理和迁入向导允许选择的来源。
- * [POS]: 只将站点 URL 传给浏览器，私有 CA、网络配置仅由导入进程使用。
+ * [INPUT]: 管理员配置的自建 GitLab 与 GHES 站点。
+ * [OUTPUT]: 两个公有平台和去重后的自建实例，拒绝跨平台重复登记。
+ * [POS]: 仅向浏览器传送类型和 HTTPS 地址。私有 CA 和网络配置留在服务端。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export function instances() {
-  const origins = new Set(["https://github.com", "https://gitlab.com"]);
-  for (const input of (process.env.WEB_IMPORT_GITLAB || "").split(",")) {
-    if (!input.trim()) continue;
-    const value = new URL(input.trim());
-    if (value.protocol !== "https:" || value.username || value.password || value.search || value.hash) throw new Error("Invalid import instance");
-    origins.add(value.origin + value.pathname.replace(/\/$/, ""));
+import { httpsUrl, type Instance, type Provider } from "./source";
+
+export function instances(gitlab = process.env.WEB_IMPORT_GITLAB, ghes = process.env.WEB_IMPORT_GHES): Instance[] {
+  const sites = new Map<string, Provider>([["https://github.com", "github"], ["https://gitlab.com", "gitlab"]]);
+  for (const [provider, list] of [["gitlab-self-managed", gitlab], ["ghes", ghes]] as const) {
+    for (const raw of (list || "").split(",")) {
+      if (!raw.trim()) continue;
+      const url = httpsUrl(raw.trim());
+      if (!url || ["github.com", "gitlab.com"].includes(url.hostname.replace(/\.+$/, ""))) throw new Error("Invalid import instance");
+      const instance = url.origin + url.pathname.replace(/\/+$/, "");
+      if (sites.has(instance) && sites.get(instance) !== provider) throw new Error("Conflicting import providers");
+      sites.set(instance, provider);
+    }
   }
-  return [...origins];
+  return Array.from(sites, ([instance, provider]) => ({ instance, provider }));
 }

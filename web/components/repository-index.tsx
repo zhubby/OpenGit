@@ -1,8 +1,8 @@
 /**
- * [INPUT]: 服务器提供的仓库投影与本地演示状态。
- * [OUTPUT]: 当前语言的仓库筛选、排序、收藏和远端仓库导入入口。
- * [POS]: P0 仓库列表的客户端交互。
- * [PROTOCOL]: Update this header, then check AGENTS.md
+ * [INPUT]: 当前账号可见的仓库、星标状态和展示范围。
+ * [OUTPUT]: 探索与星标仓库共用的筛选、主题化排序菜单和结果计数。
+ * [POS]: 仓库索引交互，清空筛选不会改变星标范围。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
@@ -14,35 +14,52 @@ import type { Repo } from "@/lib/fixtures";
 import { RepoRow } from "@/components/app-shell";
 import { useDemo } from "@/components/demo-state";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 
-export function RepositoryIndex({ repos }: { repos: Repo[] }) {
+export function RepositoryIndex({ repos, starsOnly = false }: { repos: Repo[]; starsOnly?: boolean }) {
   const t = useTranslations("repository");
-  const { starred, remote } = useDemo();
-  const imp = useTranslations("imports");
+  const common = useTranslations("common");
+  const { isStarred, remote } = useDemo();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("recent");
-  const [savedOnly, setSavedOnly] = useState(false);
-  const visible = repos.filter((repo) => {
-    const key = `${repo.owner}/${repo.name}`;
-    return (!savedOnly || starred.includes(key)) && [key, repo.language, repo.description].join(" ").toLowerCase().includes(filter.trim().toLowerCase());
-  });
+  const scope = starsOnly ? repos.filter(isStarred) : repos;
+  const term = filter.trim().toLowerCase();
+  const visible = scope.filter(repo =>
+    [repo.owner + "/" + repo.name, repo.language, repo.description].join(" ").toLowerCase().includes(term));
+  const starCount = (repo: Repo) => (repo.stars ?? 0) + Number(isStarred(repo));
   if (sort === "name") visible.sort((a, b) => a.name.localeCompare(b.name));
-  if (sort === "stars") visible.sort((a, b) => (b.stars ?? -1) - (a.stars ?? -1));
+  if (sort === "stars") visible.sort((a, b) => starCount(b) - starCount(a));
 
+  if (starsOnly && !scope.length) return (
+    <section className="panel flex flex-col items-center gap-4 px-4 py-12 text-center" aria-label={t("repository_results")}>
+      <Star className="text-[var(--amber)]" size={28} aria-hidden />
+      <p role="status" className="text-sm">{t("stars_empty")}</p>
+      <Button asChild variant="outline"><Link href="/repos">{common("explore")}</Link></Button>
+    </section>
+  );
+
+  const hasCounts = !remote && repos.every(repo => repo.stars !== null);
+  const options = [
+    { value: "recent", label: t(hasCounts ? "recently_updated" : "repository_order") },
+    { value: "name", label: t("name_a_z") },
+    ...(hasCounts ? [{ value: "stars", label: t("most_stars") }] : []),
+  ];
   return <>
-    <div className="mb-5 flex flex-wrap gap-3">
-      <label className="panel flex h-10 min-w-0 flex-[1_0_100%] items-center gap-3 px-3 focus-within:border-primary sm:flex-1">
+    <div className="mb-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_13rem]">
+      <label className="panel flex min-h-11 min-w-0 items-center gap-3 px-3 focus-within:border-primary">
         <ListFilter size={17} className="text-primary" aria-hidden />
-        <input type="search" aria-label={t("filter_repositories")} value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("owner_name_or_language")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none" />
+        <input type="search" aria-label={t("filter_repositories")} value={filter} onChange={event => setFilter(event.target.value)}
+          placeholder={t("owner_name_or_language")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none" />
       </label>
-      {remote && <Button asChild variant="outline"><Link href="/repos/import">{imp("title")}</Link></Button>}
-      <Button variant={savedOnly ? "default" : "outline"} aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}><Star aria-hidden /> {t("starred")}</Button>
-      <select aria-label={t("sort_repositories")} className="panel px-3 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">{t(repos.some(repo => repo.stars === null) ? "repository_order" : "recently_updated")}</option><option value="name">{t("name_a_z")}</option>{repos.every(repo => repo.stars !== null) && <option value="stars">{t("most_stars")}</option>}</select>
+      <Select compact label={t("sort_repositories")} options={options} value={sort} onChange={setSort} />
     </div>
     <section className="panel" aria-label={t("repository_results")}>
-      <p role="status" className="panel-heading text-xs text-muted-foreground">{t("repository_count", {count: visible.length, total: repos.length})}</p>
-      {visible.map((repo) => <RepoRow key={`${repo.owner}/${repo.name}`} repo={repo} />)}
-      {!visible.length && <div className="flex flex-wrap items-center gap-3 p-5 text-sm">{t("no_matching_repositories")}<Button variant="outline" onClick={() => { setFilter(""); setSavedOnly(false); }}>{t("reset_filters")}</Button></div>}
+      <p role="status" className="panel-heading text-xs text-muted-foreground">{t("repository_count", { count: visible.length, total: scope.length })}</p>
+      {visible.map(repo => <RepoRow key={repo.owner + "/" + repo.name} repo={repo} />)}
+      {!visible.length && <div className="flex flex-wrap items-center gap-3 p-5 text-sm">
+        {t("no_matching_repositories")}
+        <Button variant="outline" onClick={() => setFilter("")}>{t("reset_filters")}</Button>
+      </div>}
     </section>
   </>;
 }

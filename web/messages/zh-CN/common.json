@@ -1,6 +1,6 @@
 {
-  "workspace": "工作空间",
-  "home": "首页",
+  "home": "个人主页",
+  "stars": "星标仓库",
   "repositories": "仓库",
   "repos": "仓库",
   "explore": "探索",
@@ -27,7 +27,7 @@
   "uiCredit": "界面由 PxlKit 提供 ↗",
   "demoLogin": "本地演示 · 登录 ↗",
   "resourceUnavailable": "资源不可用",
-  "back": "返回工作空间",
+  "back": "返回个人主页",
   "viewFailure": "无法加载此页面。",
   "retry": "重试",
   "loading": "加载中…",

@@ -1,9 +1,9 @@
-// [INPUT]: 已校验的 HTTPS 来源、用户凭证、LFS 指针清单与限时目标授权
+// [INPUT]: 已核准的平台与 HTTPS 来源、用户凭证、LFS 指针清单与限时目标授权
 // [OUTPUT]: 逐对象校验的下载缓存、补传和远程回读
 // [POS]: Git 引用发布前完成 LFS Basic 传输。忽略仓库提供的替代服务器，不转发跨站凭证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::import_git::{DEFAULT_QUOTA, Snapshot, Source, Target, check_space, username};
+use crate::import_git::{DEFAULT_QUOTA, Provider, Snapshot, Source, Target, check_space};
 use anyhow::{Context, Result, ensure};
 use reqwest::{
     Client, Url,
@@ -30,7 +30,7 @@ struct Endpoint<'a> {
     url: Url,
     user: &'a str,
     token: &'a str,
-    source: bool,
+    source: Option<Provider>,
 }
 
 #[derive(Deserialize)]
@@ -93,9 +93,9 @@ impl<'a> Endpoint<'a> {
         Ok(Self {
             url: url.clone(),
             client: client(source.ca.as_deref(), Some((domain, source.addr)))?,
-            user: username(&source.url),
+            user: source.provider.username(),
             token: &source.token,
-            source: true,
+            source: Some(source.provider),
         })
     }
     fn target(target: &'a Target) -> Result<Self> {
@@ -104,7 +104,7 @@ impl<'a> Endpoint<'a> {
             client: client(target.ca.as_deref(), None)?,
             user: &target.login,
             token: &target.token,
-            source: false,
+            source: None,
         })
     }
     fn object_prefix(&self) -> String {
@@ -172,13 +172,12 @@ impl<'a> Endpoint<'a> {
         );
         let same = url.origin() == self.url.origin();
         let project_object = same
-            && [
-                format!("{}/info/lfs/objects/{}", self.url.path(), item.oid),
-                format!("{}/gitlab-lfs/objects/{}", self.url.path(), item.oid),
-            ]
-            .contains(&url.path().to_string());
+            && (url.path() == format!("{}/info/lfs/objects/{}", self.url.path(), item.oid)
+                || (self.source.is_some_and(|provider| !provider.is_github())
+                    && url.path()
+                        == format!("{}/gitlab-lfs/objects/{}", self.url.path(), item.oid)));
         let client = if same {
-            if !self.source {
+            if self.source.is_none() {
                 ensure!(
                     url.as_str() == format!("{}/{}", self.object_prefix(), item.oid),
                     "LFS_ACTION"
@@ -186,8 +185,8 @@ impl<'a> Endpoint<'a> {
             }
             self.client.clone()
         } else {
-            ensure!(self.source && op == "download", "LFS_ACTION");
-            storage_client(&self.url, &url).await?
+            ensure!(op == "download", "LFS_ACTION");
+            storage_client(self.source.context("LFS_ACTION")?, &self.url, &url).await?
         };
         let mut request = if op == "upload" {
             client.put(url)
@@ -207,7 +206,7 @@ impl<'a> Endpoint<'a> {
                 request = request.header(CONTENT_TYPE, value);
             }
         }
-        if same && !authenticated && self.source && !self.token.is_empty() && project_object {
+        if !authenticated && self.source.is_some() && !self.token.is_empty() && project_object {
             request = request.basic_auth(self.user, Some(self.token));
         }
         Ok(request)
@@ -249,13 +248,13 @@ impl<'a> Endpoint<'a> {
 }
 
 // SaaS 的签名下载地址只允许对应的存储域名和公网 IPv4，使用独立根证书和 DNS 绑定。
-async fn storage_client(origin: &Url, url: &Url) -> Result<Client> {
+async fn storage_client(provider: Provider, origin: &Url, url: &Url) -> Result<Client> {
     let domain = url.domain().context("LFS_ACTION")?;
-    let allowed = match origin.domain() {
-        Some("github.com") => {
+    let allowed = match (provider, origin.domain()) {
+        (Provider::GitHub, Some("github.com")) => {
             domain.ends_with(".githubusercontent.com") || domain.ends_with(".amazonaws.com")
         }
-        Some("gitlab.com") => {
+        (Provider::GitLab, Some("gitlab.com")) => {
             domain == "storage.googleapis.com"
                 || domain.ends_with(".storage.googleapis.com")
                 || domain.ends_with(".gitlab-static.net")
@@ -388,19 +387,13 @@ pub(super) async fn verify_target(target: &Target, snapshot: &Snapshot) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{Engine, engine::general_purpose::STANDARD};
 
-    #[tokio::test]
-    async fn token_only_on_canonical_project_object() {
-        let source = Source {
-            url: "https://git.example.org/group/project.git".into(),
-            addr: "127.0.0.1:443".parse().unwrap(),
-            token: "test-only".into(),
-            ca: None,
-        };
-        let endpoint = Endpoint::source(&source).unwrap();
-        let oid = "a".repeat(64);
-        let item = |href: String| Record {
-            oid: oid.clone(),
+    const OID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn item(href: String) -> Record {
+        Record {
+            oid: OID.to_owned(),
             size: 1,
             error: None,
             actions: BTreeMap::from([(
@@ -410,13 +403,58 @@ mod tests {
                     header: BTreeMap::new(),
                 },
             )]),
+        }
+    }
+
+    #[tokio::test]
+    async fn ghes_auth_is_scoped_to_its_own_lfs_objects() {
+        let source = Source {
+            url: "https://git.example.org:8443/ghes/group/project.git".into(),
+            provider: Provider::Ghes,
+            addr: "127.0.0.1:8443".parse().unwrap(),
+            token: "test-only".into(),
+            ca: None,
         };
+        let endpoint = Endpoint::source(&source).unwrap();
+        let download = item(format!("{}/{OID}", endpoint.object_prefix()));
+        let request = endpoint
+            .action(&download, "download")
+            .await
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(
+            request.headers()[AUTHORIZATION],
+            format!("Basic {}", STANDARD.encode("x-access-token:test-only"))
+        );
+        let gitlab = item(format!("{}/gitlab-lfs/objects/{OID}", source.url));
+        let request = endpoint
+            .action(&gitlab, "download")
+            .await
+            .unwrap()
+            .build()
+            .unwrap();
+        assert!(!request.headers().contains_key(AUTHORIZATION));
+        let other = item(format!("https://objects.githubusercontent.com/{OID}"));
+        assert!(endpoint.action(&other, "download").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn token_only_on_canonical_project_object() {
+        let source = Source {
+            url: "https://git.example.org/group/project.git".into(),
+            provider: Provider::GitLabSelfManaged,
+            addr: "127.0.0.1:443".parse().unwrap(),
+            token: "test-only".into(),
+            ca: None,
+        };
+        let endpoint = Endpoint::source(&source).unwrap();
         let prefix = endpoint.object_prefix();
         for (path, auth) in [
-            (format!("{prefix}/{oid}"), true),
-            (format!("{}/gitlab-lfs/objects/{oid}", source.url), true),
-            (format!("{prefix}/../other/{oid}"), false),
-            (format!("{prefix}/%2e%2e/other/{oid}"), false),
+            (format!("{prefix}/{OID}"), true),
+            (format!("{}/gitlab-lfs/objects/{OID}", source.url), true),
+            (format!("{prefix}/../other/{OID}"), false),
+            (format!("{prefix}/%2e%2e/other/{OID}"), false),
             (format!("{prefix}/{}", "b".repeat(64)), false),
         ] {
             let request = endpoint
@@ -427,7 +465,7 @@ mod tests {
                 .unwrap();
             assert_eq!(request.headers().contains_key(AUTHORIZATION), auth);
         }
-        let other = item(format!("https://elsewhere.example.org/{oid}"));
+        let other = item(format!("https://elsewhere.example.org/{OID}"));
         assert!(endpoint.action(&other, "download").await.is_err());
     }
 }

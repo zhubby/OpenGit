@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 仓库、历史或实时共享活动、本地收藏状态。
+ * [INPUT]: 仓库、历史或实时共享活动、当前账号的星标状态。
  * [OUTPUT]: 当前语言的可导航仓库列表和实时活动，fixture单仓保留手动示例回放。
- * [POS]: 工作区及仓库总览通用内容，复用布局的唯一订阅。
+ * [POS]: 个人主页、探索、星标仓库及仓库总览通用内容，复用布局的唯一订阅。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -70,9 +70,9 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
 
 export function RepoRow({ repo }: { repo: Repo }) {
   const t = useTranslations("workspace");
-  const { starred } = useDemo();
+  const { isStarred } = useDemo();
   const name = repo.owner + "/" + repo.name;
-  const saved = starred.includes(name);
+  const saved = isStarred(repo);
   const color = repo.language === "Rust" ? "var(--amber)" : repo.language === "TypeScript" ? "var(--blue)" : "var(--green)";
   const Privacy = repo.visibility === "PRIVATE" ? LockKeyhole : Users;
   return <Link href={"/repos/" + name} aria-label={t("open_repository", {name})}

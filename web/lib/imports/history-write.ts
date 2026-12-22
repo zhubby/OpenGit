@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已验证的 Git 目标、用户凭证引用、已提交的分页位置。
+ * [INPUT]: 已验证的 Git 目标、绑定平台和实例的凭证引用、已提交的分页位置。
  * [OUTPUT]: 按页面恢复的协作历史、已核对映射和跳过数量。
  * [POS]: 原始记录仅留在当前批次。写入响应丢失时按外部 ID 安全重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -39,7 +39,7 @@ export async function migrate(access: Access, job: Job, check: () => void, signa
   do {
     check();
     const page = await historyPage({ source: job.source, cursor: job.cursor,
-      token: sourceToken(user, job.credentialId, job.instance), signal }).catch(stop);
+      token: sourceToken(user, job.credentialId, job), signal }).catch(stop);
     check();
     if (job.projectId && job.projectId !== page.projectId) stop();
     if (!job.projectId) save(user, job, { projectId: page.projectId }, true);

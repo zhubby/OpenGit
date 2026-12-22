@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 本人命名空间、请求摘要、目标版本和预检快照。
+ * [INPUT]: 本人命名空间、来源平台与实例、请求摘要、目标版本和预检快照。
  * [OUTPUT]: 任务幂等登记、有界排队、执行租约、取消、过期回收和脱敏结果。
  * [POS]: SQLite 比较版本后写入，进程退出后先核验目标，禁止自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createHash } from "node:crypto";
 import { atomic, database, randomId } from "./storage";
+import { legacyProvider, type Instance } from "./source";
 
 export type Stage = "queued" | "checking" | "ready" | "downloading" | "creating" | "publishing" | "verifying" | "history"
   | "done" | "failed" | "conflict" | "cancelled" | "unknown";
@@ -13,7 +14,7 @@ export type Snapshot = {
   branch: string; digest: string; objects: number; bytes: string; submodules: number;
   branches: number; tags: number; notes: number; lfs: { oid: string; size: string }[];
 };
-export type Source = { owner: string; name: string; branch: string; credentialId: string; source: string; instance: string; history: boolean };
+export type Source = Instance & { owner: string; name: string; branch: string; credentialId: string; source: string; history: boolean };
 export type Job = Source & {
   id: string; version: number; state: Stage; updated: number; orgRole: string;
   waitingFor?: Stage; snapshot?: Snapshot; checkedAt?: number; repoId?: string; repoVersion?: string;
@@ -31,6 +32,12 @@ export class JobError extends Error {
   constructor(readonly reason: string, readonly status = 409) { super(reason); }
 }
 
+function readJob(state: unknown): Job {
+  const job = JSON.parse(String(state)) as Job;
+  job.provider ??= legacyProvider(job.instance);
+  return job;
+}
+
 export function report(job: Job) {
   const { id, source, owner, name, version, history, state, updated, checkedAt, repoId, error, snapshot, orgRole, gitVerified, imported, skipped, excluded, mappings, attempts, pages, projectId, historyStarted, historyEnded } = job;
   const { branch, digest, branches, tags, notes, submodules, objects, bytes } = snapshot ?? {} as Snapshot;
@@ -42,11 +49,11 @@ export type Report = ReturnType<typeof report>;
 export function jobById(user: string, id: string) {
   const row = database().prepare("SELECT state FROM imports WHERE account=? AND id=?").get(user, id);
   if (!row) throw new JobError("missing", 404);
-  return JSON.parse(String(row.state)) as Job;
+  return readJob(row.state);
 }
 export function reports(user: string) {
   return database().prepare("SELECT state FROM imports WHERE account=? ORDER BY updated DESC LIMIT 50")
-    .all(user).map(row => report(JSON.parse(String(row.state))));
+    .all(user).map(row => report(readJob(row.state)));
 }
 export function save(user: string, job: Job, change: Partial<Job>, leased: boolean) {
   const now = Date.now();
@@ -78,7 +85,7 @@ export function recover(user: string) {
     const rows = db.prepare("SELECT state,lease FROM imports WHERE account=? AND json_extract(state,'$.state') <> 'queued' AND ((lease>0 AND lease<=?) OR (lease=0 AND updated<? AND json_extract(state,'$.state')='ready'))")
       .all(user, now, now - snapshotMs);
     for (const row of rows) {
-      const job = JSON.parse(String(row.state)) as Job;
+      const job = readJob(row.state);
       const state = (job.creatorHash || job.repoId) && !job.gitVerified ? "unknown" : "failed";
       save(user, job, { state, error: row.lease ? "interrupted" : "expired" }, false);
     }
@@ -91,14 +98,14 @@ function capacity(user: string) {
 // 每个账号最多占五个执行或等待位置。按入队顺序竞争两个执行槽，进程中断会自动失去租约。
 export function queuedJobs(user: string) {
   return database().prepare("SELECT state FROM imports WHERE account=? AND json_extract(state,'$.state')='queued' ORDER BY updated,rowid")
-    .all(user).map(row => JSON.parse(String(row.state)) as Job);
+    .all(user).map(row => readJob(row.state));
 }
 
 export function admit(user: string, job: Job) {
   return atomic(db => {
     const row = db.prepare("SELECT revision,state FROM imports WHERE account=? AND id=?").get(user, job.id) as { revision?: number; state?: string } | undefined;
     if (!row || row.revision !== job.version) return false;
-    const current = JSON.parse(String(row.state)) as Job;
+    const current = readJob(row.state);
     if (!current.waitingFor || current.state !== "queued") return false;
     const running = db.prepare("SELECT COUNT(*) AS n FROM imports WHERE lease>? AND json_extract(state,'$.state') <> 'queued'").get(Date.now());
     if (Number(running?.n) >= 2) return false;
@@ -107,12 +114,14 @@ export function admit(user: string, job: Job) {
   });
 }
 export function createJob(user: string, input: Source, orgRole: string, key: string) {
-  const digest = digestOf(input);
+  // 原有平台沿用旧请求摘要，重新登记为 GHES 的地址必须产生不同的摘要。
+  const { provider, ...legacy } = input;
+  const digest = digestOf(provider === legacyProvider(input.instance) ? legacy : input);
   return atomic(db => {
     const previous = db.prepare("SELECT digest,state FROM imports WHERE account=? AND request_key=?").get(user, key);
     if (previous) {
       if (previous.digest !== digest) throw new JobError("stale");
-      return { job: JSON.parse(String(previous.state)) as Job, start: false };
+      return { job: readJob(previous.state), start: false };
     }
     capacity(user);
     const count = db.prepare("SELECT COUNT(*) AS n FROM imports WHERE account=? AND json_extract(state,'$.state')='ready'").get(user);

@@ -1,19 +1,21 @@
 /**
- * [INPUT]: 演示用户名称。
- * [OUTPUT]: 当前语言的 OpenGit 字标和无外部依赖的像素头像。
- * [POS]: 顶栏、活动和认证页面共用的品牌图形。
+ * [INPUT]: OpenGit 分支标志、当前语言与演示用户名称。
+ * [OUTPUT]: 品牌图形、带本地化名称的首页链接和像素头像。
+ * [POS]: 顶栏、页脚、个人设置与认证页面共用的图形。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useTranslations } from "next-intl";
+import Image from "next/image";
 import Link from "next/link";
+
+export function BrandMark({ size = 32 }: { size?: number }) {
+  return <Image src="/brand/opengit-logo.svg" alt="" width={size} height={size} unoptimized loading="eager" className="shrink-0" />;
+}
 
 export function Brand() {
   const t = useTranslations("workspace");
-  return <Link href="/" aria-label={t("opengit_home")} className="inline-flex items-center gap-2.5 font-pixel text-[28px] font-semibold tracking-tight text-primary">
-    <svg viewBox="0 0 32 32" className="size-8" shapeRendering="crispEdges" aria-hidden>
-      <path fill="currentColor" d="M4 0h24v4h4v24h-4v4H4v-4H0V4h4z"/>
-      <path fill="#0a130e" d="M6 7h4v4h4v4h4v3h-4v4h-4v4H6v-5h4v-3h3v-3h-3v-3H6zm11 15h10v4H17z"/>
-    </svg>
+  return <Link href="/" aria-label={t("opengit_home")} className="inline-flex items-center gap-1.5 font-pixel text-[28px] font-semibold tracking-tight text-primary">
+    <BrandMark />
     OpenGit
   </Link>;
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 顶部铃铛未读摘要、通知分页、轮询、单条已读持久化、来源跳转和完成客户端初始化后的可见性刷新验收。
+ * [OUTPUT]: 个人主页与铃铛未读摘要、通知分页、轮询、单条已读持久化、来源跳转和客户端初始化后的可见性刷新验收。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,7 +42,7 @@ async function show(page: Page) {
 }
 async function visibleRefresh(page: Page) {
   // 首屏通知来自 SSR，先验证 React 已处理输入，再发送不可重放的原生事件。
-  const search = page.getByRole("textbox", { name: "Search workspace" });
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
   const clear = page.getByRole("button", { name: "Clear search", exact: true });
   await expect.poll(async () => {
     await search.fill("");
@@ -170,7 +170,7 @@ test.describe("real OpenGit notifications", () => {
     const firstPageIds = new Set(firstPage.map(notice => notice.event.id));
     for (const notice of remaining) expect(firstPageIds.has(notice.event.id)).toBe(false);
     await page.goto("/");
-    const summary = page.getByRole("region", { name: "Workspace summary" });
+    const summary = page.getByRole("region", { name: "Home summary" });
     const compact = page.getByRole("region", { name: "Unread notifications" });
     await expect(summary).toContainText(`${remaining.length} unread`);
     const bell = page.getByRole("banner").getByRole("link", { name: `Notifications ${remaining.length}`, exact: true });

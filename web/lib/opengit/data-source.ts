@@ -1,12 +1,16 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例或真实资源，列表追完递增分页，缺少的统计明确留空。
+ * [OUTPUT]: 演示样例或真实资源，列表追完递增分页，仓库展示按需读取本人星标，缺少的统计明确留空。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { status } from "@grpc/grpc-js";
 import { cache } from "react";
+import { currentSession } from "@/lib/auth/session";
+import { openGitClient, OpenGitGrpcError } from "./grpc";
 import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
@@ -74,7 +78,7 @@ async function readAll<T>(path: string, field: string, pageSize = 200): Promise<
 }
 
 function mapRepository(repository: RemoteRepository): Repo {
-  return { owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars: null, updated: "", language: "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
+  return { id: repository.id, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars: null, updated: "", language: "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
 }
 
 function mapIssue(item: RemoteIssue): Issue {
@@ -116,9 +120,35 @@ export async function readAcrossRepositories<T>(repositories: Repo[], read: (rep
   }));
   return result;
 }
+
+/** 只在展示仓库行时查询偏好，顶栏搜索和单仓页面无需遍历偏好。 */
+export async function readRepositoriesWithStars(): Promise<Repo[]> {
+  if (webDataMode() === "fixtures") return fixtureRepos;
+  const session = await currentSession();
+  if (!session) redirect("/login");
+  const client = openGitClient();
+  const rows = await readAcrossRepositories(await readRepositories(), async repo => {
+    try {
+      const preference = await client.getPreference(session.token, { repo: repo.id });
+      return { ...repo, starred: preference.star === true };
+    } catch (error) {
+      // 列表读取后被删除或撤权的仓库不再显示。
+      if (error instanceof OpenGitGrpcError && [status.PERMISSION_DENIED, status.NOT_FOUND].includes(error.code)) return null;
+      throw error;
+    }
+  });
+  return rows.filter(row => row !== null);
+}
+
 export async function readRepository(owner: string, name: string): Promise<Repo | undefined> {
   if (webDataMode() === "fixtures") return fixtureRepos.find((item) => item.owner === owner && item.name === name);
-  try { const data = await bffJson<{ repository: RemoteRepository }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`); return mapRepository(data.repository); } catch (error) { if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return undefined; throw error; }
+  try {
+    const data = await bffJson<{ repository: RemoteRepository; preference: { star: boolean } }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+    return { ...mapRepository(data.repository), starred: data.preference.star };
+  } catch (error) {
+    if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return undefined;
+    throw error;
+  }
 }
 export async function readIssues(repo: string): Promise<Issue[]> {
   if (webDataMode() === "fixtures") return fixtureIssuesForRepo(repo);

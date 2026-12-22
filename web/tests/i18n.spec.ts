@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、演示设置与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、星标空态、演示设置与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ function translated(locale: string, domain: string, key: string, values: Record<
 }
 const routeHeadings: Record<string, [string, string]> = {
   "/": ["workspace", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
+  "/stars": ["common", "stars"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
@@ -26,7 +27,8 @@ const routeHeadings: Record<string, [string, string]> = {
 };
 function expectedTitle(locale: string, route: string): string {
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
-    "/": ["common", "workspace"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
+    "/": ["common", "home"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
+    "/stars": ["common", "stars"],
     "/repos/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
     "/repos/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
     "/repos/alice/demo/issues": ["issues", "issues"],
@@ -87,6 +89,13 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Terminal signals");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
+    if (route === "/stars") {
+      await expect(page.getByText(translated(locale, "repository", "stars_empty"))).toBeVisible();
+      await page.getByLabel(translated(locale, "common", "account", { login: "alice" }), { exact: true }).click();
+      const stars = page.getByRole("menuitem", { name: translated(locale, "common", "stars"), exact: true });
+      await expect(stars).toHaveAttribute("href", "/stars");
+      await expect(stars).toBeInViewport({ ratio: 1 });
+    }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: route }).toBe(true);
     if (route === "/account/security" || route === "/account/ssh-keys") await expect(page).toHaveURL(/\/login$/);
     if (!route.startsWith("/account/") && !["/login", "/activate", "/register"].includes(route)) {

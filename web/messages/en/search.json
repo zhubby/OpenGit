@@ -1,5 +1,5 @@
 {
-  "kicker": "WORKSPACE / CODE SEARCH",
+  "kicker": "OPENGIT / CODE SEARCH",
   "page_title": "Search code",
   "page_description": "Search visible repositories by content, revision, and path.",
   "form_label": "Code search form",

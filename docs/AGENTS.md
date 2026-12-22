@@ -1,7 +1,7 @@
 # docs/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- [auth.md](auth.md) 说明受限令牌身份、实例指纹、账号密码登录、注册、改密、个人 SSH 公钥、初始管理员、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
+- [auth.md](auth.md) 说明受限令牌身份、实例指纹、账号密码登录、注册、改密、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 多人指派、子任务、依赖与跨仓关联。
@@ -25,7 +25,7 @@
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明个人第三方凭证、迁入步骤、故障恢复和运行配置。
+- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、迁入步骤、故障恢复和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、出站策略、恢复及独立客户端重投。

@@ -1,10 +1,10 @@
 /**
- * [INPUT]: 纯演示仓库、活动、工作项和通知。
- * [OUTPUT]: 可筛选的样例和结构化系统活动，展示层按当前语言翻译。
- * [POS]: 不与服务端共享的静态数据。
+ * [INPUT]: 演示仓库、活动、工作项和通知。
+ * [OUTPUT]: 可筛选的样例及共用展示类型，远端仓库可携带稳定 ID 和本人星标。
+ * [POS]: Web 展示数据和静态样例，缺失的远端统计不使用样例填充。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export type Repo = { owner: string; name: string; description: string; branch: string; stars: number | null; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "INTERNAL" };
+export type Repo = { id?: string; owner: string; name: string; description: string; branch: string; stars: number | null; starred?: boolean; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "INTERNAL" };
 export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; count?: number; created: string; tone?: "green" | "amber" | "blue" };
 export type Issue = { repo: string; number: number | string; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number | null; kind?: "issue" | "mr" };
 export type Notification = { id: string; text: string; time: string; unread: boolean; href: string; activity?: Pick<Event, "actor" | "action" | "number" | "branch" | "count"> };

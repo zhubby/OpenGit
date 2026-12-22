@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 本人任务摘要、可用凭证描述、允许的实例和目标主体。
+ * [INPUT]: 本人任务摘要、可用凭证描述、允许的平台与实例和目标主体。
  * [OUTPUT]: 导入、确认、重试、取消与已核验结果。
- * [POS]: 导入页面仅提交凭证 ID，当前用户令牌由个人凭证管理单独处理。
+ * [POS]: 按平台与实例过滤来源凭证，导入页面仅提交凭证 ID，当前用户令牌由个人凭证管理单独处理。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -11,7 +11,8 @@ import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import { Button } from "@/components/ui/button";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
-import { parseSource } from "@/lib/imports/source";
+import { Select } from "@/components/ui/select";
+import { parseSource, sameInstance } from "@/lib/imports/source";
 import type { dashboard } from "@/lib/imports/api";
 import type { Report, JobAction } from "@/lib/imports/jobs";
 import { CredentialManager } from "./credential-manager";
@@ -28,6 +29,8 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const t = useTranslations("imports");
   const [rows, setRows] = useState(initial.jobs);
   const [credentials, setCredentials] = useState(initial.credentials);
+  const [credentialId, setCredentialId] = useState("");
+  const [owner, setOwner] = useState(initial.owners[0]);
   const [source, setSource] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -37,6 +40,7 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const locks = useRef(new Set<string>());
   const last = useRef(new Map<string, { request: string; key: string }>());
   const parsed = parseSource(source, initial.instances);
+  const matching = credentials.filter(c => sameInstance(c, parsed));
   const activeIds = rows.filter(running).map(row => row.id).join(",");
   useEffect(() => {
     const ids = activeIds ? activeIds.split(",") : [];
@@ -97,15 +101,19 @@ export function ImportPanel({ initial }: { initial: Initial }) {
     <form className="panel grid min-w-0 gap-4 p-4 text-xs sm:p-6" method="post" onSubmit={submit}>
       <label className="grid min-w-0 gap-2">{t("source")}
         <input required type="url" className={field} value={source} autoComplete="off" maxLength={1024}
-          placeholder="https://github.com/acme/demo" onChange={e => setSource(e.target.value.trim())} /></label>
+          placeholder="https://github.com/acme/demo" onChange={e => {
+            const next = e.target.value.trim();
+            if (!parsed || !sameInstance(parsed, parseSource(next, initial.instances))) setCredentialId("");
+            setSource(next);
+          }} /></label>
       {source && !parsed && <p className="text-destructive">{t("url_help")}</p>}
-      <label className="grid min-w-0 gap-2">{t("credential")}
-        <select key={parsed?.instance} name="credentialId" className={field}>
-          <option value="">{t("anonymous")}</option>
-          {credentials.filter(c => c.instance === parsed?.instance).map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select></label>
+      {parsed && <p className="text-muted-foreground"><span className="text-primary">{t("provider_" + parsed.provider)}</span>
+        {parsed.provider !== "github" && parsed.provider !== "gitlab" && <> · {parsed.instance}</>}</p>}
+      <Select name="credentialId" label={t("credential")} value={credentialId} onChange={setCredentialId}
+        options={[{ value: "", label: t("anonymous") }, ...matching.map(c => ({ value: c.id, label: c.label }))]} />
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-2">{t("owner")}<select className={field} name="owner">{initial.owners.map(o => <option key={o}>{o}</option>)}</select></label>
+        <Select name="owner" label={t("owner")} value={owner} onChange={setOwner}
+          options={initial.owners.map(value => ({ value, label: value }))} />
         <label className="grid min-w-0 gap-2">{t("name")}<input name="name" className={field} required maxLength={80}
           value={name ?? parsed?.name ?? ""} onChange={e => setName(e.target.value)} /></label>
       </div>
@@ -117,7 +125,10 @@ export function ImportPanel({ initial }: { initial: Initial }) {
     <details className="panel min-w-0 p-4">
       <summary className="cursor-pointer text-sm text-primary">{t("credentials")}</summary>
       <div className="mt-4 grid min-w-0 gap-4">
-        <CredentialManager initial={initial} onChange={setCredentials} />
+        <CredentialManager initial={initial} onChange={rows => {
+          setCredentials(rows);
+          if (!rows.some(row => row.id === credentialId)) setCredentialId("");
+        }} />
         <Link className="terminal-link text-xs" href="/account/credentials">{t("open_credentials")}</Link>
       </div>
     </details>

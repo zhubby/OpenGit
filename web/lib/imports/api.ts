@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 固定任务操作、同源会话、请求键和预检摘要。
  * [OUTPUT]: 仅本人可见的导入报告、候选主体与凭证描述。
- * [POS]: 导入 API 边界，拒绝在导入请求中夹带令牌、选项或任意 RPC。
+ * [POS]: 导入 API 核对凭证的平台和实例，拒绝在导入请求中夹带令牌、选项或任意 RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
@@ -12,7 +12,7 @@ import { credentials, isId } from "./storage";
 import { actionJob, createJob, digestOf, jobById, JobError, queuedJobs, recover, report, reports } from "./jobs";
 import { instances } from "./instances";
 import { owners, policy, supported } from "./policy";
-import { parseSource } from "./source";
+import { parseSource, sameInstance } from "./source";
 import { execute, stop } from "./runner";
 import { importTaskPool } from "./task-pool";
 
@@ -66,7 +66,7 @@ export async function imports(request: Request, id?: string, operation?: string)
       const name = typeof body.name === "string" && pathPart(body.name);
       const { branch = "", history = false, credentialId = "" } = body;
       if (!parsed || !owner || !name || (branch !== "" && !branchName(branch)) || typeof history !== "boolean" ||
-          credentialId !== "" && (!isId(credentialId) || !credentials(user).some(c => c.id === credentialId && c.instance === parsed.instance))) return invalid();
+          credentialId !== "" && (!isId(credentialId) || !credentials(user).some(c => c.id === credentialId && sameInstance(c, parsed)))) return invalid();
       if (!await supported(access)) throw new JobError("unavailable", 503);
       result = createJob(user, { ...parsed, owner, name, branch, history, credentialId }, await policy(access, owner), key);
     }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前设置页、账号公开名称与页面内容。
- * [OUTPUT]: 个人设置的账号概览、分区导航与响应式操作区。
+ * [OUTPUT]: 个人设置的账号概览、分区导航、个人主页返回链接与响应式操作区。
  * [POS]: 设置、安全、个人 SSH 密钥和第三方凭证页共用的服务端外壳，各页面独立校验会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,7 @@ export async function SettingsDashboard({ active, login, display, children }: {
         <Link href="/" prefetch={false} className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-primary sm:text-sm">
           <ArrowLeft size={16} aria-hidden />
           <span className="hidden sm:inline">{common("back")}</span>
-          <span className="sm:hidden">{common("workspace")}</span>
+          <span className="sm:hidden">{common("home")}</span>
         </Link>
       </div>
     </header>

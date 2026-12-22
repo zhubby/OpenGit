@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、Playwright Chromium 与多用户验收套件。
- * [OUTPUT]: Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: 第三方凭证配置、Git/LFS/历史迁入、签名 Webhook、账号密码、探针、Admin 实例授权、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -15,7 +15,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { importFixture } from "./integration-imports.mjs";
+import { importFixture, checkUnregisteredHosts } from "./integration-imports.mjs";
 import { integrationControl } from "./integration-control.mjs";
 import { integrationStreams } from "./integration-streams.mjs";
 import { slowConsumerAcceptance } from "./integration-slow-consumer.mjs";
@@ -274,7 +274,7 @@ try {
     OPENGIT_WEB_API_ORIGIN: `http://127.0.0.1:${backendPort}`,
   };
   const nextArguments = [path.join(web, "node_modules", "next", "dist", "bin", "next"), "start", "--hostname", "127.0.0.1", "--port", String(backendPort)];
-  next = daemon(process.execPath, nextArguments, webEnv);
+  next = daemon(process.execPath, nextArguments, { ...webEnv, WEB_IMPORT_GITLAB: "", WEB_IMPORT_GHES: "" });
   logs.push(["web.log", next]);
   await ready(async () => (await fetch(`http://127.0.0.1:${backendPort}/api/health`)).status === 200, next, "Web BFF");
   const probeResponse = async pathname => {
@@ -286,6 +286,8 @@ try {
   if (liveProbe.status !== 200 || liveProbe.body.data?.live !== true || readyProbe.status !== 200 || readyProbe.body.data?.ready !== true) {
     throw new Error("The disposable Web live/ready probes did not become healthy.");
   }
+  await checkUnregisteredHosts(origin, (await readFile(tokenFile, "utf8")).trim());
+  report.unregisteredHosts = true;
   await stopDaemon(next);
   next = daemon(process.execPath, nextArguments, { ...webEnv, OPENGIT_COMPATIBLE_VERSION: "incompatible-acceptance-version" });
   logs.push(["web-incompatible-version.log", next]);
@@ -435,7 +437,7 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
-    "repositories-live.spec.ts": 8, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 5,
+    "repositories-live.spec.ts": 9, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 5,
     "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
@@ -444,7 +446,7 @@ try {
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 101) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 102) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {

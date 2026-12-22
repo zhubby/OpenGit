@@ -1,6 +1,6 @@
 {
-  "workspace": "Workspace",
   "home": "Home",
+  "stars": "Stars",
   "repositories": "Repositories",
   "repos": "Repos",
   "explore": "Explore",
@@ -27,7 +27,7 @@
   "uiCredit": "UI by PxlKit ↗",
   "demoLogin": "Local demo · Login ↗",
   "resourceUnavailable": "Resource unavailable",
-  "back": "Back to workspace",
+  "back": "Back to home",
   "viewFailure": "Could not load this view.",
   "retry": "Try again",
   "loading": "Loading…",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 未匹配的路径或资源。
- * [OUTPUT]: 统一、可返回工作区的缺失页。
+ * [OUTPUT]: 提供返回个人主页链接的缺失页。
  * [POS]: App Router 的 404 界面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

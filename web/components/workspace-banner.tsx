@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数。
  * [OUTPUT]: 当前语言的按真实账号显示的终端欢迎栏和像素风景。
- * [POS]: 首页摘要，插图不承载业务信息。
+ * [POS]: 个人主页摘要，终端提示符使用主目录，插图不承载业务信息。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -21,7 +21,7 @@ export function WorkspaceBanner({ repoCount, issueCount, login = "alice", displa
   return (
     <section className="workspace-banner panel relative mb-6 isolate overflow-hidden" aria-label={t("workspace_summary")}>
       <div className="relative z-10 px-5 py-6 sm:px-8 sm:py-8">
-        <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~/workspace</span> $</p>
+        <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~</span> $</p>
         <h1 className="my-3 font-pixel text-[clamp(1.95rem,4.2vw,3.6rem)] leading-[1.08] font-semibold tracking-tight">
           {t("welcome_back")} <span className="break-all text-primary">{display}</span><span aria-hidden className="text-primary">_</span>
         </h1>

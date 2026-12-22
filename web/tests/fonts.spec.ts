@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Web 静态字体、已提交的完整 Unicode 分片及受控浏览器下载故障。
- * [OUTPUT]: 回退先绘制/可操作、成功选字、等宽格、原文选择、缩放和 CLS 证据。
+ * [OUTPUT]: 字体回退时搜索与探索导航可操作、成功选字、等宽格、原文选择、缩放和 CLS 证据。
  * [POS]: 可在普通 Chromium 回归或独立多引擎字体配置下运行，不需要真实账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,7 +28,7 @@ async function evidence(page: Page, info: TestInfo, label: string) {
 
 async function installSamples(page: Page) {
   // Prove React handles input before inserting the test-only sample.
-  const search = page.getByRole("textbox", { name: "Search workspace" });
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
   const clear = page.getByRole("button", { name: "Clear search", exact: true });
   await expect.poll(async () => {
     await search.fill("");
@@ -107,7 +107,7 @@ test("delayed fonts paint fallback and allow search before successful swap", asy
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await installSamples(page);
-    const search = page.getByRole("textbox", { name: "Search workspace" });
+    const search = page.getByRole("textbox", { name: "Search OpenGit" });
     await expect(search).toBeEditable();
     await search.fill("font-download-check");
     await expect(search).toHaveValue("font-download-check");
@@ -135,13 +135,13 @@ test("font request failure keeps text visible and navigation usable", async ({ p
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await installSamples(page);
   await expect(page.locator("[data-font-sample=mono]")).toContainText("中文注释");
-  const search = page.getByRole("textbox", { name: "Search workspace" });
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
   await search.fill("test");
   await expect(search).toHaveValue("test");
   await expect.poll(() => page.evaluate(() => Array.from(document.fonts).filter(font => font.family.includes("OpenGit Fusion") && font.status === "error").length)).toBeGreaterThan(0);
   await search.press("Escape");
   await expect(page.getByRole("listbox")).toBeHidden();
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Repositories", exact: true }).click();
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Explore", exact: true }).click();
   await expect(page).toHaveURL(/\/repos$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await evidence(page, info, "font-failure-fallback");

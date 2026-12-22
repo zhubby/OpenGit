@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 初始通知、数据源模式和跨页面的单条操作。
- * [OUTPUT]: 演示状态或真实通知轮询、持久化已读与共享摘要，错误为受控种类。
- * [POS]: 工作区状态层，真实模式不把通知写入浏览器持久存储。
+ * [INPUT]: 初始通知、仓库偏好、数据源模式和跨页面的单条操作。
+ * [OUTPUT]: 演示状态或真实星标与通知写入、轮询及共享摘要。
+ * [POS]: 按账号隔离的客户端状态层，远端星标按仓库 ID 共享已确认的变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { notifications as fixtureNotifications } from "@/lib/fixtures";
+import { notifications as fixtureNotifications, type Repo } from "@/lib/fixtures";
+import { browserWrite } from "@/lib/api/browser-write";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type WorkspaceNotification } from "@/lib/notifications";
 
 type DemoState = {
@@ -18,15 +19,15 @@ type DemoState = {
   markRead: (id: string) => Promise<void>;
   refreshNotifications: () => Promise<void>;
   removeNotification: (id: string) => void;
-  starred: string[];
-  toggleStar: (repo: string) => void;
+  isStarred: (repo: Repo) => boolean;
+  setStar: (repo: Repo, star: boolean) => Promise<void>;
   watched: string[];
   toggleWatch: (repo: string) => void;
 };
 
 const DemoContext = createContext<DemoState | null>(null);
 
-function useRepoPreference() {
+function useWatchedRepositories() {
   const [items, setItems] = useState<string[]>([]);
   function toggle(repo: string) {
     setItems(current => current.includes(repo) ? current.filter(item => item !== repo) : [...current, repo]);
@@ -52,8 +53,19 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
   const [revision, setRevision] = useState(0);
   const sequence = useRef(0);
   const mounted = useRef(true);
-  const [starred, toggleStar] = useRepoPreference();
-  const [watched, toggleWatch] = useRepoPreference();
+  const [starChanges, setStarChanges] = useState(new Map<string, boolean>());
+  const [watched, toggleWatch] = useWatchedRepositories();
+  function isStarred(repo: Repo) {
+    return starChanges.get(repo.id ?? repo.owner + "/" + repo.name) ?? repo.starred ?? false;
+  }
+  async function setStar(repo: Repo, star: boolean) {
+    const name = repo.owner + "/" + repo.name;
+    if (remote) {
+      const result = await browserWrite<{ preference: { star: boolean } }>(`/api/repos/${name}/preference`, "PATCH", { star });
+      if (result.preference.star !== star) throw new Error("Unexpected star state");
+    }
+    setStarChanges(current => new Map(current).set(repo.id ?? name, star));
+  }
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; sequence.current += 1; };
@@ -105,7 +117,7 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
     setRevision(value => value + 1);
   }
   const unread = notifications.filter(item => item.unread).map(item => item.id);
-  return <DemoContext.Provider value={{ remote, notifications, unread, revision, markRead, refreshNotifications, removeNotification, starred, toggleStar, watched, toggleWatch }}>
+  return <DemoContext.Provider value={{ remote, notifications, unread, revision, markRead, refreshNotifications, removeNotification, isStarred, setStar, watched, toggleWatch }}>
     {children}
   </DemoContext.Provider>;
 }

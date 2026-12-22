@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 已匹配仓库、当前路由和本地演示偏好。
- * [OUTPUT]: 当前语言的仓库标题、窄屏字体切换稳定的操作栏、分区导航、基础设置与完整 Issue 数。
+ * [INPUT]: 已匹配仓库、当前路由和当前账号的仓库偏好。
+ * [OUTPUT]: 本地化的仓库标题、星标写入与失败反馈、分区导航、基础设置与完整 Issue 数。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,11 +20,12 @@ import { Button } from "./ui/button";
 export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCount?: number; children: React.ReactNode }) {
   const t = useTranslations("repository");
   const path = usePathname();
-  const { starred, toggleStar, watched, toggleWatch } = useDemo();
+  const { isStarred, setStar, watched, toggleWatch } = useDemo();
+  const [starStatus, setStarStatus] = useState<"idle" | "saving" | "failed">("idle");
   const [copyStatus, setCopyStatus] = useState("");
   const name = repo.owner + "/" + repo.name;
   const base = "/repos/" + name;
-  const saved = starred.includes(name);
+  const saved = isStarred(repo);
   const watching = watched.includes(name);
   const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
   const links: { label: string; href: string; icon: Glyph; count?: number }[] = [
@@ -36,6 +37,16 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
     { label: t("access"), href: base + "/access", icon: "access" },
   ];
   if (Number(repo.role) >= 4) links.push({ label: t("settings"), href: base + "/settings", icon: "access" });
+  async function toggleStar() {
+    if (starStatus === "saving") return;
+    setStarStatus("saving");
+    try {
+      await setStar(repo, !saved);
+      setStarStatus("idle");
+    } catch {
+      setStarStatus("failed");
+    }
+  }
   async function copyAddress() {
     const address = window.location.origin + base;
     try {
@@ -63,12 +74,13 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
           <Bell className={watching ? "text-primary" : ""} aria-hidden />
           {watching ? t("watching") : t("watch")}
         </Button>
-        <Button variant="outline" aria-pressed={saved} onClick={() => toggleStar(name)}>
+        <Button variant="outline" aria-pressed={saved} disabled={starStatus === "saving"} onClick={toggleStar}>
           <Star className="text-[var(--amber)]" fill={saved ? "currentColor" : "none"} aria-hidden />
           {saved ? t("starred") : t("star")} {repo.stars === null ? "" : repo.stars + Number(saved)}
         </Button>
       </div>
     </div>
+    {starStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("star_failed")}</p>}
     <p role="status" className="mb-3 break-all text-xs text-primary empty:hidden">{copyStatus}</p>
     <nav aria-label={t("repository_navigation")} className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
       {links.map(({ label, href, icon, count }) => {

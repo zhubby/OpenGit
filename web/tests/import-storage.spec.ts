@@ -1,22 +1,29 @@
 /**
- * [INPUT]: 临时 SQLite 库、随机测试凭证、两名用户和人工快照。
- * [OUTPUT]: 站点规范化、密文绑定、重复请求、过期租约与取消恢复回归。
+ * [INPUT]: 临时新旧 SQLite 凭证记录、随机测试令牌和人工快照。
+ * [OUTPUT]: 四类平台与实例校验、密文绑定、旧记录兼容、重复请求、过期租约与取消恢复回归。
  * [POS]: 无网络访问，测试进程使用独立的临时目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createHmac, randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { actionJob, admit, createJob, failQueued, jobById, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
+import { actionJob, admit, createJob, failQueued, jobById, queuedJobs, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
 import { credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
-import { parseSource } from "../lib/imports/source";
+import { parseSource, sameInstance } from "../lib/imports/source";
+import { instances } from "../lib/imports/instances";
 
 let root: string;
 const old = { db: process.env.WEB_IMPORT_DB, key: process.env.WEB_CREDENTIAL_KEY };
 const instance = "https://github.com";
-const input = { owner: "alice", source: instance + "/acme/demo.git", instance, name: "demo", history: false, branch: "", credentialId: "" };
+const github = { instance, provider: "github" } as const;
+const privateUrl = "https://git.test/base";
+const selfManaged = { instance: privateUrl, provider: "gitlab-self-managed" } as const;
+const enterprise = { instance: privateUrl, provider: "ghes" } as const;
+const originalToken = randomBytes(32).toString("hex");
+const input = { owner: "alice", source: instance + "/acme/demo.git", ...github, name: "demo", history: false, branch: "", credentialId: "" };
 const snapshot: Snapshot = {
   digest: "0".repeat(64), branch: "trunk", objects: 8, bytes: "1450", submodules: 0, branches: 2, notes: 0, tags: 1,
   lfs: [{ oid: "a".repeat(64), size: "9007199254740993" }, { oid: "b".repeat(64), size: "2" }],
@@ -24,7 +31,23 @@ const snapshot: Snapshot = {
 test.beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "opengit-import-test-"));
   process.env.WEB_IMPORT_DB = join(root, "db");
-  process.env.WEB_CREDENTIAL_KEY = randomBytes(32).toString("base64");
+  const key = randomBytes(32);
+  process.env.WEB_CREDENTIAL_KEY = key.toString("base64");
+  // 按升级前的表结构和绑定字段准备密文，启动时由生产代码追加平台列。
+  const oldDB = new DatabaseSync(process.env.WEB_IMPORT_DB);
+  try {
+    oldDB.exec(`CREATE TABLE source_tokens(
+      id TEXT PRIMARY KEY, account TEXT NOT NULL, instance TEXT NOT NULL, label TEXT NOT NULL,
+      version INTEGER NOT NULL, secret BLOB NOT NULL, UNIQUE(account,instance,label))`);
+    const iv = randomBytes(12);
+    const id = randomId();
+    const vault = createHmac("sha256", key).update("opengit/source-token/v1").digest();
+    const cipher = createCipheriv("aes-256-gcm", vault, iv);
+    cipher.setAAD(Buffer.from(JSON.stringify(["legacy", id, privateUrl, "original", 1])));
+    const encrypted = Buffer.concat([cipher.update(originalToken), cipher.final()]);
+    oldDB.prepare("INSERT INTO source_tokens VALUES(?,?,?,?,?,?)")
+      .run(id, "legacy", privateUrl, "original", 1, Buffer.concat([iv, cipher.getAuthTag(), encrypted]));
+  } finally { oldDB.close(); }
 });
 test.afterAll(() => {
   database().close();
@@ -33,38 +56,88 @@ test.afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("accepts only registered projects and separates nested GitLab instances", () => {
-  const allow = [instance, "https://gl.test", "https://gl.test/base"];
-  expect(parseSource(instance + "/Org/Demo.git/", allow)).toEqual({ source: instance + "/Org/Demo.git", instance, name: "demo" });
-  expect(parseSource("https://gl.test/base/g/s/n", allow)?.instance).toBe("https://gl.test/base");
+test("accepts only registered projects and selects the longest matching provider path", () => {
+  const allow = instances("https://gl.test, https://gl.test/base/", "https://gl.test/base/ghes, https://ghes.test:8443");
+  expect(parseSource(instance + "/Org/Demo.git/", allow)).toEqual({ source: instance + "/Org/Demo.git", ...github, name: "demo" });
+  expect(parseSource("https://gitlab.com/g/s/n", allow)?.provider).toBe("gitlab");
+  expect(parseSource("https://gl.test/base/g/s/n", allow)).toMatchObject({ provider: "gitlab-self-managed", instance: "https://gl.test/base" });
+  expect(parseSource("https://gl.test/base/ghes/g/n", allow)?.provider).toBe("ghes");
+  expect(parseSource("https://ghes.test:8443/g/n.git", allow)?.provider).toBe("ghes");
   for (const invalid of ["https://token@github.com/org/demo", "https://github.com.evil.test/a/b", "http://github.com/a/b",
     instance + "/a/b/tree", instance + "/org/../x/demo", instance + "/org/a%2Fb", instance + "/org/demo?token=hint",
-    "https://gl.test/base/g/-/issues", "https://gl.test/base/solo"]) expect(parseSource(invalid, allow)).toBeNull();
+    "https://gl.test/base/g/-/issues", "https://gl.test/base/solo", "https://ghes.test/g/n",
+    "https://gl.test/base/ghes/g/s/n", "https://ghes.test:8443/g/n/tree"]) expect(parseSource(invalid, allow)).toBeNull();
+});
+
+test("normalizes equivalent instance addresses and rejects conflicting provider registrations", () => {
+  expect(instances("", "https://GIT.test:443/base/," + privateUrl)).toEqual([
+    github, { instance: "https://gitlab.com", provider: "gitlab" }, enterprise,
+  ]);
+  expect(() => instances(privateUrl, privateUrl + "/")).toThrow("Conflicting import providers");
+  for (const invalid of ["http://git.test", "https://user@git.test", "https://github.com/base", "https://gitlab.com:8443",
+    "https://git.test/x/../y", "https://git.test/x?y", "https://git.test/x#y"]) {
+    expect(() => instances("", invalid)).toThrow("Invalid import instance");
+  }
+});
+
+test("legacy self-managed credentials survive migration and cannot be reassigned to GHES", () => {
+  const [row] = credentials("legacy");
+  expect(row).toMatchObject({ ...selfManaged, label: "original", version: 1 });
+  expect(sourceToken("legacy", row.id, selfManaged)).toBe(originalToken);
+  expect(() => sourceToken("legacy", row.id, enterprise)).toThrow();
+  expect(saveCredential("legacy", { ...row, ...enterprise }, "wrong-platform")).toBe(false);
+  expect(saveCredential("legacy", row, "replacement")).toBe(true);
+  expect(sourceToken("legacy", row.id, selfManaged)).toBe("replacement");
+  expect(database().prepare("SELECT provider FROM source_tokens WHERE id=?").get(row.id)?.provider).toBe(selfManaged.provider);
+  database().prepare("UPDATE source_tokens SET provider=? WHERE id=?").run(enterprise.provider, row.id);
+  expect(() => sourceToken("legacy", row.id, enterprise)).toThrow();
+});
+
+test("GHES credentials require an exact platform and instance match", () => {
+  const row = { id: randomId(), label: "read-only", ...enterprise, version: 0 };
+  const token = randomBytes(32).toString("hex");
+  expect(saveCredential("owner", row, token)).toBe(true);
+  expect(sourceToken("owner", row.id, enterprise)).toBe(token);
+  expect(() => sourceToken("owner", row.id, selfManaged)).toThrow();
+  expect(() => sourceToken("owner", row.id, { ...enterprise, instance: privateUrl + "/other" })).toThrow();
+});
+
+test("queued legacy imports keep their original provider after reconfiguration", () => {
+  const data = { ...input, ...selfManaged, source: privateUrl + "/acme/demo.git" };
+  const { job } = createJob("legacy", data, "0", "old-request");
+  database().prepare("UPDATE imports SET state=json_remove(state, '$.provider') WHERE id=?").run(job.id);
+  const [queued] = queuedJobs("legacy");
+  expect(queued.provider).toBe(selfManaged.provider);
+  expect(jobById("legacy", job.id).provider).toBe(selfManaged.provider);
+  expect(sameInstance(queued, parseSource(queued.source, instances("", privateUrl)))).toBe(false);
+  expect(createJob("legacy", data, "0", "old-request").start).toBe(false);
+  expect(() => createJob("legacy", { ...data, ...enterprise }, "0", "old-request")).toThrow("stale");
+  actionJob("legacy", job.id, "cancel", job.version, "", "cancel-old");
 });
 
 test("encrypts tokens, binds account and metadata, and rejects stale rotations", () => {
   const id = randomId();
   const secret = randomBytes(48).toString("hex");
-  const value = { id, label: "read only", instance, version: 0 };
+  const value = { id, label: "read only", ...github, version: 0 };
   expect(saveCredential("alice", value, secret)).toBe(true);
   const [saved] = credentials("alice");
   expect(Object.getPrototypeOf(saved)).toBe(Object.prototype);
   expect(saved).toEqual({ ...value, version: 1 });
   expect(credentials("bob")).toEqual([]);
-  expect(sourceToken("alice", id, instance)).toBe(secret);
-  expect(() => sourceToken("alice", id, "https://gitlab.com")).toThrow();
-  expect(() => sourceToken("bob", id, instance)).toThrow();
+  expect(sourceToken("alice", id, github)).toBe(secret);
+  expect(() => sourceToken("alice", id, { instance: "https://gitlab.com", provider: "gitlab" })).toThrow();
+  expect(() => sourceToken("bob", id, github)).toThrow();
   for (const file of readdirSync(root)) expect(readFileSync(join(root, file)).includes(secret)).toBeFalsy();
   database().prepare("UPDATE source_tokens SET label=? WHERE id=?").run("changed", id);
-  expect(() => sourceToken("alice", id, instance)).toThrow();
+  expect(() => sourceToken("alice", id, github)).toThrow();
   database().prepare("UPDATE source_tokens SET label=? WHERE id=?").run(value.label, id);
   expect(saveCredential("alice", saved, "replacement")).toBe(true);
   expect(saveCredential("alice", saved, secret)).toBe(false);
-  expect(sourceToken("alice", id, instance)).toBe("replacement");
+  expect(sourceToken("alice", id, github)).toBe("replacement");
   expect(removeCredential("bob", id, 2)).toBe(false);
   expect(removeCredential("alice", id, 1)).toBe(false);
   expect(removeCredential("alice", id, 2)).toBe(true);
-  expect(() => sourceToken("alice", id, instance)).toThrow();
+  expect(() => sourceToken("alice", id, github)).toThrow();
 });
 
 test("binds confirmation to the snapshot and protects jobs from cancellation races", () => {

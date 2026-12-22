@@ -1,7 +1,7 @@
 # deploy/helm/opengit-web/templates/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- `deployment.yaml` requires one non-root Web BFF replica, optionally shares a local socket with an isolated Git import container, mounts existing Secrets and uses process-only startup/liveness plus dependency-aware readiness.
+- `deployment.yaml` requires one non-root Web BFF replica, optionally shares a local socket with an isolated Git import container, provides both containers with matching GitLab and GHES instance lists and separate read-only CA mounts, and uses process-only startup/liveness plus dependency-aware readiness.
 - `service.yaml` exposes the HTTP port inside the cluster.
 - `ingress.yaml` is opt-in and disables NGINX buffering for the SSE response while setting bounded read/send timeouts.
 

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 受信托管实例、当前用户的只读 Token 和服务端生成的分页位置。
+ * [INPUT]: GitHub.com、GHES、GitLab.com 或自建 GitLab 实例、只读 Token 和服务端分页位置。
  * [OUTPUT]: Octokit / GitBeaker 采集的有界 HistoryRecord 批次与排除数量。
- * [POS]: 按外部 ID 和父项类别迁移，拒绝跨域跳转，不向客户端返回原始响应。
+ * [POS]: 按平台选用 API 与私有 CA，限制请求和父项链接的实例路径，按来源隔离历史映射。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Octokit } from "@octokit/rest";
@@ -51,7 +51,11 @@ function advance(c: Cursor, hub: boolean, more: boolean, parents: number[]) {
   return cursor(stage && { id: c.id, stage, page: 1, parents: [] });
 }
 
-function mapRecord(v: Row, c: Cursor, hub: boolean, path: string): Row | undefined {
+function withinApi(url: URL, base: URL) {
+  return url.origin === base.origin && url.pathname.startsWith(base.pathname) && !url.username && !url.password;
+}
+
+function mapRecord(v: Row, c: Cursor, hub: boolean, path: string, base: URL): Row | undefined {
   const { stage } = c;
   const isLabel = stage === "labels";
   const meta = isLabel || stage === "milestones";
@@ -74,9 +78,12 @@ function mapRecord(v: Row, c: Cursor, hub: boolean, path: string): Row | undefin
     let number = c.parents[0];
     if (hub) {
       const parent = new URL(text(review ? v.pull_request_url : v.issue_url));
-      const prefix = "/repos/" + path + (review ? "/pulls/" : "/issues/");
-      if (parent.origin !== "https://api.github.com" || !parent.pathname.toLowerCase().startsWith(prefix.toLowerCase())) throw new Error("HISTORY_PARENT");
-      const parsed = positive(Number(parent.pathname.slice(prefix.length)));
+      const prefix = "repos/" + path + (review ? "/pulls/" : "/issues/");
+      const resource = parent.pathname.slice(base.pathname.length);
+      const id = resource.slice(prefix.length);
+      if (!withinApi(parent, base) || parent.search || parent.hash ||
+        !resource.toLowerCase().startsWith(prefix.toLowerCase()) || !/^[1-9]\d*$/.test(id)) throw new Error("HISTORY_PARENT");
+      const parsed = positive(Number(id));
       if (review && parsed !== number) throw new Error("HISTORY_PARENT");
       number = parsed;
     } else if (v.noteable_iid != null && v.noteable_iid !== number) throw new Error("HISTORY_PARENT");
@@ -97,7 +104,7 @@ function mapRecord(v: Row, c: Cursor, hub: boolean, path: string): Row | undefin
 function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
   return async (input: string | URL, headers: Record<string, string>) => {
     const url = new URL(input);
-    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.username || url.password) throw new Error("HISTORY_ORIGIN");
+    if (!withinApi(url, base)) throw new Error("HISTORY_ORIGIN");
     for (let attempt = 0; ; attempt++) {
       signal?.throwIfAborted();
       const result = await request(url, { dispatcher: agent, method: "GET", headers, signal,
@@ -126,13 +133,23 @@ function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
     }
   };
 }
-export async function collect(input: Input, agent: Dispatcher) {
-  const parsed = parseSource(input.source, instances());
+
+function historySource(source: string) {
+  const parsed = parseSource(source, instances());
   if (!parsed) throw new Error("HISTORY_SOURCE");
-  const { instance, source: repository } = parsed;
+  return parsed;
+}
+
+export async function collect(input: Input, agent: Dispatcher) {
+  return collectPage(input, agent, historySource(input.source));
+}
+
+async function collectPage(input: Input, agent: Dispatcher, parsed: ReturnType<typeof historySource>) {
+  const { provider, instance, source: repository } = parsed;
   const path = repository.slice(instance.length + 1, -4);
-  const hub = instance === "https://github.com";
-  const base = new URL(hub ? "https://api.github.com/" : instance + "/api/v4/");
+  const hub = provider === "github" || provider === "ghes";
+  const baseUrl = provider === "github" ? "https://api.github.com" : instance + (hub ? "/api/v3" : "/api/v4");
+  const base = new URL(baseUrl + "/");
   const get = transport(base, agent, input.signal);
   const c: Cursor = input.cursor ? JSON.parse(Buffer.from(input.cursor, "base64url").toString()) : { id: 0, stage: "labels", page: 1, parents: [] };
   const first = !input.cursor;
@@ -140,7 +157,7 @@ export async function collect(input: Input, agent: Dispatcher) {
   let more = false;
   if (hub) {
     const [owner, repo] = path.split("/");
-    const api = new Octokit({ auth: input.token || undefined, request: { fetch: async (url: string, init: RequestInit) => {
+    const api = new Octokit({ baseUrl, auth: input.token || undefined, request: { fetch: async (url: string, init: RequestInit) => {
       const r = await get(url, Object.fromEntries(new Headers(init.headers)));
       return new Response(r.data, { status: r.status, headers: r.headers });
     } }, log: { debug() {}, info() {}, warn() {}, error() {} } });
@@ -198,14 +215,16 @@ export async function collect(input: Input, agent: Dispatcher) {
   for (const item of data) {
     const v = row(item);
     if (!hub && v.project_id != null && v.project_id !== c.id) throw new Error("HISTORY_PROJECT");
-    const mapped = mapRecord(v,c,hub,path);
+    const mapped = mapRecord(v, c, hub, path, base);
     if (!mapped) continue;
     if (mapped.kind === "mr" || !hub && mapped.kind === "issue") parents.push(positive(Number(mapped.number)));
     records.push(mapped);
   }
   const suffix = c.resume || c.stage;
   const instanceId = createHash("sha256").update(instance).digest("hex").slice(0,24);
-  const source = hub ? "github.com/" + path : "gl/" + instanceId + "/" + c.id + (suffix === "issues" ? "/issues" : suffix === "pulls" ? "/mrs" : "");
+  const source = provider === "github" ? "github.com/" + path
+    : provider === "ghes" ? "ghes/" + instanceId + "/" + c.id
+    : "gl/" + instanceId + "/" + c.id + (suffix === "issues" ? "/issues" : suffix === "pulls" ? "/mrs" : "");
   return { source, projectId: c.id, records, next: advance(c, hub, more, parents), skipped: data.length - records.length };
 }
 
@@ -219,11 +238,10 @@ for (const [ip, bits] of [
 ] as const) excluded.addSubnet(ip, bits);
 
 export async function historyPage(input: Input) {
-  const parsed = parseSource(input.source, instances());
-  if (!parsed) throw new Error("HISTORY_SOURCE");
-  const { instance } = parsed;
-  const ca = process.env.WEB_IMPORT_GITLAB_CA;
-  const custom = instance !== "https://github.com" && instance !== "https://gitlab.com";
+  const parsed = historySource(input.source);
+  const { provider } = parsed;
+  const ca = provider === "ghes" ? process.env.WEB_IMPORT_GHES_CA : process.env.WEB_IMPORT_GITLAB_CA;
+  const custom = provider === "ghes" || provider === "gitlab-self-managed";
   const agent = new Agent({ connect: custom ? { timeout: 12000, ...(ca ? { ca: await readFile(ca) } : {}) } : {
     timeout: 12000,
     lookup(host, options, callback) {
@@ -236,7 +254,7 @@ export async function historyPage(input: Input) {
       });
     },
   } });
-  try { return await collect(input, agent); }
+  try { return await collectPage(input, agent, parsed); }
   catch { throw new Error("HISTORY_UNAVAILABLE"); }
   finally { await agent.destroy(); }
 }

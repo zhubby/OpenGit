@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 从顶栏建仓、描述框读写、空仓、Webhook 管理与签名投递、越权与浏览器操作的非跳过验收。
+ * [OUTPUT]: 从顶栏建仓、仓库排序、个人星标隔离、空仓、Webhook 管理与签名投递及越权验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -87,6 +87,77 @@ test("shows an empty repository and refuses outsider settings", async ({ browser
     const denied = await outsider.request.patch(`/api/repos/alice/${name}`, { headers: await csrf(outsider.request), data: { version: (await result.json()).data.repository.version, description: "Forbidden" } });
     expect(denied.status()).toBe(404);
   } finally { await owner.close(); await outsider.close(); }
+});
+
+test("keeps Stars personal across reloads and preserves watch and mute when toggling", async ({ browser }) => {
+  const owner = await actor(browser, tokenFile!);
+  const other = await actor(browser, outsiderFile!);
+  const name = unique();
+  const repo = `alice/${name}`;
+  const api = `/api/repos/${repo}`;
+  const preference = `${api}/preference`;
+  const setRole = async (role: string) => {
+    const response = await owner.request.patch(`${api}/access/collaborators`, {
+      headers: await csrf(owner.request), data: { login: "outsider", role },
+    });
+    expect(response.status()).toBe(204);
+  };
+  try {
+    const headers = await csrf(owner.request);
+    expect((await owner.request.post("/api/repos", { headers, data: fields(name) })).status()).toBe(201);
+    const initial = { star: false, watch: true, mute: true };
+    expect((await owner.request.put(preference, { headers, data: initial })).status()).toBe(200);
+    expect((await owner.request.patch(preference, { data: { star: true } })).status()).toBe(403);
+    expect((await owner.request.patch(preference, { headers, data: { star: true, mute: false } })).status()).toBe(400);
+
+    const page = await owner.newPage();
+    await page.goto("/repos");
+    const link = page.getByRole("link", { name: `Open repository ${repo}`, exact: true });
+    await expect(link).toBeVisible();
+    await expect(page.getByRole("button", { name: "Starred", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Import repository", exact: true })).toHaveCount(0);
+    await expect(page.locator("main select")).toHaveCount(0);
+    const sort = page.getByRole("combobox", { name: "Sort repositories" });
+    await sort.click();
+    await expect(page.getByRole("option", { name: "Most stars" })).toHaveCount(0);
+    await page.getByRole("option", { name: "Name A–Z" }).click();
+    await expect(sort).toHaveText("Name A–Z");
+
+    async function toggle(star: boolean) {
+      await link.click();
+      const button = page.getByRole("button", { name: star ? "Star" : "Starred", exact: true });
+      await expect(button).toHaveAttribute("aria-pressed", String(!star));
+      const saved = page.waitForResponse(response => response.url().endsWith(preference) && response.request().method() === "PATCH");
+      await button.click();
+      expect((await saved).status()).toBe(200);
+      await expect(page.getByRole("button", { name: star ? "Starred" : "Star", exact: true })).toHaveAttribute("aria-pressed", String(star));
+      expect((await (await owner.request.get(api)).json()).data.preference).toEqual({ ...initial, star });
+      await page.getByLabel("alice account", { exact: true }).click();
+      await page.getByRole("menuitem", { name: "Stars", exact: true }).click();
+      await expect(page).toHaveURL("/stars");
+    }
+
+    await toggle(true);
+    await expect(link).toBeVisible();
+    await page.reload();
+    await expect(link).toBeVisible();
+    // 双方都能读取同一个私有仓库，另一账号仍应看到自己的空星标列表。
+    await setRole("1");
+    try {
+      const shared = await other.request.get(api);
+      expect(shared.status()).toBe(200);
+      expect((await shared.json()).data.preference.star).toBe(false);
+      const second = await other.newPage();
+      await second.goto("/stars");
+      await expect(second.getByText("You haven’t starred any repositories yet.")).toBeVisible();
+      await expect(second.getByRole("link", { name: `Open repository ${repo}`, exact: true })).toHaveCount(0);
+    } finally { await setRole("0"); }
+    await toggle(false);
+    await expect(page.getByText("You haven’t starred any repositories yet.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("You haven’t starred any repositories yet.")).toBeVisible();
+    await expect(link).toHaveCount(0);
+  } finally { await owner.close(); await other.close(); }
 });
 
 test("creates a repository through the compact Chinese browser form", async ({ browser }) => {

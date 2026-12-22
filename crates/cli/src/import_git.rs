@@ -1,4 +1,4 @@
-// [INPUT]: 受信客户端的 Git 来源、隔离空目录、凭证管理提供的来源 Token 与临时目标授权
+// [INPUT]: 受信客户端的 Git 来源、已核准的平台类型与 Token、隔离空目录和临时目标授权
 // [OUTPUT]: 完整引用与 LFS 清单、预检统计、受保护的原子推送和按引用核验
 // [POS]: 导入进程与 og 共用，不检出仓库、不执行钩子、不递归访问子模块
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,8 +20,35 @@ use tokio::{io::AsyncReadExt, process::Command};
 
 pub use crate::import_lfs::download_lfs;
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+pub enum Provider {
+    #[serde(rename = "github")]
+    GitHub,
+    #[serde(rename = "gitlab")]
+    GitLab,
+    #[serde(rename = "gitlab-self-managed")]
+    GitLabSelfManaged,
+    #[serde(rename = "ghes")]
+    Ghes,
+}
+
+impl Provider {
+    pub(crate) fn is_github(self) -> bool {
+        matches!(self, Self::GitHub | Self::Ghes)
+    }
+
+    pub(crate) fn username(self) -> &'static str {
+        if self.is_github() {
+            "x-access-token"
+        } else {
+            "oauth2"
+        }
+    }
+}
+
 pub struct Source {
     pub url: String,
+    pub provider: Provider,
     pub token: String,
     pub ca: Option<PathBuf>,
     pub addr: SocketAddr,
@@ -241,13 +268,6 @@ fn isolated(protocol: &str) -> Result<Command> {
     Ok(git)
 }
 
-pub(crate) fn username(url: &str) -> &'static str {
-    if url.starts_with("https://github.com/") {
-        "x-access-token"
-    } else {
-        "oauth2"
-    }
-}
 fn upstream(source: &Source) -> Result<Command> {
     let mut cmd = isolated("https")?;
     let url = reqwest::Url::parse(&source.url)?;
@@ -273,7 +293,7 @@ fn upstream(source: &Source) -> Result<Command> {
         cmd.env("GIT_SSL_CAINFO", ca);
     }
     if !source.token.is_empty() {
-        let encoded = STANDARD.encode(format!("{}:{}", username(&source.url), source.token));
+        let encoded = STANDARD.encode(format!("{}:{}", source.provider.username(), source.token));
         cmd.env("OG_IMPORT_AUTH", format!("Authorization: Basic {encoded}"))
             .arg("--config-env=http.extraHeader=OG_IMPORT_AUTH");
     }
