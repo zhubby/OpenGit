@@ -7,7 +7,7 @@
 - [relations.md](relations.md) 说明 Issue 多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、授权、存储归属与恢复约束。
-- [compatibility.md](compatibility.md) 说明协议语义、兼容范围与限制。
+- [compatibility.md](compatibility.md) 说明 Go SDK、协议语义、兼容范围与限制。
 - [policy.md](policy.md) 说明组织权限与团队继承、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。

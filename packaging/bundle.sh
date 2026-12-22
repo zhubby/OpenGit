@@ -1,5 +1,5 @@
 #!/bin/sh
-# [INPUT]: 目标平台的 release 输出、protoc 和离线使用文档
+# [INPUT]: 目标平台的 release 输出、protoc、Go SDK 说明和离线使用文档
 # [OUTPUT]: 带独立导入进程、导入与认证和集群指南、独立协议、协作与运维文档、部署模板与 SHA-256 校验清单的离线包
 # [POS]: 从项目根目录执行，排除运行数据与用户凭证
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 name="opengit-$version-$platform"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/$name/bin" "$tmp/$name/docs" "$tmp/$name/proto"
+mkdir -p "$tmp/$name/bin" "$tmp/$name/docs" "$tmp/$name/proto" "$tmp/$name/sdk/go"
 cp "$dir/opengit-import" "$dir/og" "$dir/opengit" "$dir/git-remote-opengit" "$tmp/$name/bin/"
 # 在包中展开同包消息，保持单文件下载和编译。构建描述符时只使用交付物。
 awk -F '"' '
@@ -43,6 +43,7 @@ cp docs/auth.md docs/cluster.md "$tmp/$name/docs/"
 cp packaging/opengit-archive.sh "$tmp/$name/bin/"
 cp docs/metrics.md docs/archive.md docs/concurrency.md docs/queue.md "$tmp/$name/docs/"
 cp packaging/Containerfile packaging/Containerfile.import README.md "$tmp/$name/"
-(cd "$tmp/$name" && shasum -a 256 bin/* proto/* docs/* Containerfile Containerfile.import README.md deploy/*.yaml deploy/*.sh "$chart"/*.yaml "$chart"/.helmignore "$chart"/templates/*.yaml "$webchart"/*.yaml "$webchart"/.helmignore "$webchart"/templates/*.yaml > SHA256SUMS)
+cp sdk/go/README.md "$tmp/$name/sdk/go/"
+(cd "$tmp/$name" && shasum -a 256 bin/* proto/* docs/* sdk/go/README.md Containerfile Containerfile.import README.md deploy/*.yaml deploy/*.sh "$chart"/*.yaml "$chart"/.helmignore "$chart"/templates/*.yaml "$webchart"/*.yaml "$webchart"/.helmignore "$webchart"/templates/*.yaml > SHA256SUMS)
 COPYFILE_DISABLE=1 tar -C "$tmp" -czf "target/$name.tar.gz" "$name"
 printf '%s\n' "target/$name.tar.gz"

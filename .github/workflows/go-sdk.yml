@@ -1,0 +1,43 @@
+# [INPUT]: OpenGit 完整协议、独立 Go 模块、固定版本的 protoc 与 Go 插件。
+# [OUTPUT]: 比对已提交的协议绑定并执行 SDK 测试。
+# [POS]: 只读验证独立 SDK 标签、主分支和拉取请求，无发布权限。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+name: Go SDK
+on:
+  pull_request:
+    paths: ['proto/**', 'sdk/go/**', '.github/workflows/go-sdk.yml']
+  push:
+    branches: [main]
+    tags: ['sdk/go/v*']
+    paths: ['proto/**', 'sdk/go/**', '.github/workflows/go-sdk.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+      - name: Check generated Go bindings
+        run: |
+          export GOBIN="$RUNNER_TEMP/sdk-tools"
+          mkdir -p "$GOBIN"
+          export PATH="$GOBIN:$PATH"
+          curl -fsSL --retry 3 -o "$GOBIN/protoc" \
+            https://repo.maven.apache.org/maven2/com/google/protobuf/protoc/3.25.3/protoc-3.25.3-linux-x86_64.exe
+          echo "e718992c5733ece01264f160c0890229770791e51c9612a2b34dc17f83ab3773  $GOBIN/protoc" | sha256sum -c -
+          chmod +x "$GOBIN/protoc"
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.31.0
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+          bash sdk/go/generate.sh --check
+      - name: Test standalone Go SDK
+        working-directory: sdk/go
+        run: go test -mod=readonly ./...

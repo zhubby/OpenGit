@@ -13,6 +13,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 
 - [src/](src/AGENTS.md) 装配服务、Webhook 后台投递、og 与 Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
+- [sdk/](sdk/AGENTS.md) 提供独立版本的 Go SDK，包含完整协议生成代码、连接管理和逐请求令牌。
 - [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
 - [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。请求级中英双语、跨设备本人语言设置、异步 Fusion Pixel 字体、账号密码、真实 Admin 门禁与统计审计已落地，此前七套 57 项真实 TLS 及集群双语、Admin 与基础 P0 验收通过，P0.5 另验证真实慢读队列溢出、重新快照和恢复。此前新增建仓、Issue 全流程、MR/Review、组织权限与 Release 创建编辑发布、附件上传下载，十二套 94 项真实 TLS、集群 13 组协作、6 组 Admin 与原 9 项 P0 已通过，部署与长时压力边界见对应版本记录。
 - [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 15 增加仓库 Webhook 和投递记录。

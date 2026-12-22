@@ -1,13 +1,13 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 令牌身份、仓库与提交绑定、账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: Go SDK、令牌身份、仓库与提交绑定、账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 接口约定
 
-使用 [opengit.v1.OpenGit](../proto/opengit.proto)。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
+使用 [opengit.v1.OpenGit](../proto/opengit.proto)。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。Go 项目可使用 [OpenGit Go SDK](../sdk/go/README.md)，模块路径为 `github.com/zhubby/OpenGit/sdk/go`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
 
 仅支持 OpenGit 服务名和 opengit:// 适配器。源码构建需保留整个 `proto/` 目录，以 `opengit.proto` 为入口。离线包提供已展开的独立 `opengit.proto` 和 `opengit.protoset`，两者可分别使用。
 

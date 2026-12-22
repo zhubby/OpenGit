@@ -1,6 +1,7 @@
 # .github/workflows/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
+- go-sdk.yml 在协议、SDK 或工作流变更及独立的 `sdk/go/v*` 标签推送时，用固定版本工具核对生成文件并运行独立模块测试。
 - ci.yml 在两个原生 Linux 运行器测试离线包、归档脚本权限与语法、容器、Compose 启动、备份与 Helm 渲染。版本标签核对镜像提交和版本、双平台清单与 latest 摘要，发布 GHCR 镜像、离线包、独立 Protobuf 文件和部署提示。
 - Web 任务验证类型、Lint、双语词典与 ICU 参数、生产构建、探针故障、三个视口的 fixture 回归、独立 Chromium/Firefox/WebKit 与 DPR2 字体检查、容器及 Helm 验收工具的离线安全回归。
 

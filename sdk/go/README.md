@@ -1,0 +1,69 @@
+# OpenGit Go SDK
+
+模块 `github.com/zhubby/OpenGit/sdk/go` 使用 Go 1.25 或更高版本。根包 `opengit` 提供连接和请求身份管理，`opengit/v1` 包提供完整的消息类型、gRPC 客户端和服务端接口。使用者无需安装 Rust、protoc 或生成器。
+
+## 引用与版本
+
+SDK 使用独立的子目录标签。首版目标为 `sdk/go/v0.1.0`。该标签推送后，消费项目可执行 `go get github.com/zhubby/OpenGit/sdk/go@v0.1.0`。开发时可以从消费项目所在目录用临时 Go 工作区同时加载本项目的 `sdk/go` 与消费模块，避免把本机路径写入依赖清单。
+
+SDK 版本和服务端版本分别维护。使用 `GetTokenIdentity`、实例指纹和 `ReadCode` 的 `resolve` 动作时，需要支持这些接口的 OpenGit 1.7 开发版或兼容服务。对缺少所需能力的实例应停止操作。
+
+## 查询当前令牌身份
+
+传入形如 `git.example.org:8443` 的 gRPC 地址、已核实的实例指纹和来自凭据存储的令牌。客户端默认使用系统根证书和 TLS。建立客户端后，首次 RPC 才会尝试连接。
+
+```go
+package example
+
+import (
+    "context"
+    "errors"
+    "time"
+
+    opengit "github.com/zhubby/OpenGit/sdk/go"
+    v1 "github.com/zhubby/OpenGit/sdk/go/opengit/v1"
+)
+
+func Login(ctx context.Context, target, fingerprint, token string) (string, error) {
+    client, err := opengit.NewClient(target)
+    if err != nil {
+        return "", err
+    }
+    defer client.Close()
+    ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+    defer cancel()
+    health, err := client.Health(ctx, &v1.Empty{})
+    if err != nil {
+        return "", err
+    }
+    if !health.Ready || fingerprint == "" || health.InstanceFingerprint != fingerprint {
+        return "", errors.New("OpenGit instance unavailable or unexpected")
+    }
+    auth, err := opengit.WithToken(ctx, token)
+    if err != nil {
+        return "", err
+    }
+    id, err := client.GetTokenIdentity(auth, &v1.Empty{})
+    if err != nil {
+        return "", err
+    }
+    if id.InstanceFingerprint != fingerprint {
+        return "", errors.New("OpenGit instance changed")
+    }
+    return id.Login, nil
+}
+```
+
+连接可并发复用。每次调用从干净的上下文创建授权上下文。WithToken 会替换出站 authorization，保留其他元数据。不要转发不可信的元数据，勿记录令牌。Health 应使用未携带凭据的上下文。私有 CA 可通过 `grpc.WithTransportCredentials` 传入，保留主机名验证。已有连接可直接传给 `v1.NewOpenGitClient`，由调用方负责关闭。
+
+## 维护协议
+
+在 OpenGit 仓库根目录执行以下命令。生成工具固定为 protoc 25.3、protoc-gen-go v1.31.0 和 protoc-gen-go-grpc v1.5.1。可用环境变量 `PROTOC` 选择 protoc 的绝对路径。
+
+```sh
+bash sdk/go/generate.sh
+bash sdk/go/generate.sh --check
+(cd sdk/go && go test -mod=readonly ./...)
+```
+
+生成器读取根目录 `proto/*.proto`，通过命令行映射 Go 包名，保留服务名 `opengit.v1.OpenGit`。将协议与生成文件一起提交。CI 检查缺失、多余或变更的生成文件并运行模块测试。发布时使用新的 `sdk/go/vX.Y.Z` 标签，不要移动已发布标签。

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、opengit.v1、原生 Git 与可选适配器。
-[OUTPUT]: 安装、账号密码、初始管理员、默认集群入口、激活、GitHub/GitLab 导入、镜像、协作、Webhook、备份、队列、指标和独立 Web 入口。
+[OUTPUT]: Go SDK、安装、账号密码、初始管理员、默认集群入口、激活、GitHub/GitLab 导入、镜像、协作、Webhook、备份、队列、指标和独立 Web 入口。
 [POS]: 源码和离线包的共同使用说明。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +13,8 @@ Rust 私有代码托管服务。正式部署使用 PostgreSQL，单机快速部�
 1.7 开发版支持[从 GitHub 或 GitLab 导入仓库](docs/imports.md)。管理员启用导入进程后，从仓库列表进入导入页，检查分支、标签、notes 和历史 LFS 对象，再确认创建私有仓库。可选迁移 Issue、PR/MR 和评论。私有来源只支持保存在本人凭证管理中的 Token。
 
 ## 1.7 开发版
+
+Go 项目可使用独立的 [OpenGit Go SDK](sdk/go/README.md)。SDK 提供完整的 gRPC 接口，默认启用 TLS，支持按请求指定令牌。
 
 本工作区默认部署到 `codehub-release` 集群的 `opengit` 命名空间，Web 通过 Tailscale 访问。入口与运维命令见[默认集群环境](docs/cluster.md)，本机测试实例和数据已清理。
 
