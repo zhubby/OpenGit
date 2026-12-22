@@ -16,7 +16,7 @@
 - [instrumentation-client.ts](instrumentation-client.ts) 和 [components/navigation-progress.tsx](components/navigation-progress.tsx) 为站内路由和整页跳转提供顶部加载光带。[tests/navigation-progress.spec.ts](tests/navigation-progress.spec.ts) 验证慢请求、连续跳转、切换分支和减少动态效果。
 - [components/workspace-banner.tsx](components/workspace-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
 - [components/workspace-stats.tsx](components/workspace-stats.tsx) 和 [components/workspace-merge-requests.tsx](components/workspace-merge-requests.tsx) 提供工作区活动统计网格与打开的 MR 卡片。
-- [components/terminal.tsx](components/terminal.tsx) 提供工作区顶栏、主导航与账户菜单，通知入口位于顶部右侧铃铛，显示共享未读计数并链接收件箱。远端模式下仅实例管理员可见 Admin 入口。[components/admin/navigation.tsx](components/admin/navigation.tsx) 在健康状态和审计日志之间整页跳转，重新校验权限。
+- [components/terminal.tsx](components/terminal.tsx) 提供工作区顶栏和主导航。新增与账户菜单共用关闭逻辑，在菜单外按下、焦点移到外部或按 Escape 时收起。[tests/header-menu.spec.ts](tests/header-menu.spec.ts) 验证 WebKit 桌面和触屏下的实际跳转、窄屏布局与键盘操作。右上角铃铛显示共享未读计数并链接收件箱。远端模式下仅实例管理员可见 Admin 入口。[components/admin/navigation.tsx](components/admin/navigation.tsx) 在健康状态和审计日志之间整页跳转，重新校验权限。
 - [components/auth-method-tabs.tsx](components/auth-method-tabs.tsx) 将密码和个人令牌登录切换为单选标签页。
 - [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌入口保留。
 - [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，`app/api/auth/` 提供显式登录、注册和改密 BFF。

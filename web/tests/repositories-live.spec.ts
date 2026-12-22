@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 建仓、描述框读写、空仓、Webhook 管理与签名投递、越权与浏览器操作的非跳过验收。
+ * [OUTPUT]: 从顶栏建仓、描述框读写、空仓、Webhook 管理与签名投递、越权与浏览器操作的非跳过验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -90,11 +90,14 @@ test("shows an empty repository and refuses outsider settings", async ({ browser
 });
 
 test("creates a repository through the compact Chinese browser form", async ({ browser }) => {
-  const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, locale: "zh-CN", viewport: { width: 320, height: 700 }, ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, locale: "zh-CN", viewport: { width: 320, height: 700 }, hasTouch: true, ignoreHTTPSErrors: true });
   try {
     const response = await context.request.post("/api/auth/session", { headers: await csrf(context.request), data: { token: readFileSync(tokenFile!, "utf8").trim() } });
     expect(response.status()).toBe(200);
-    const page = await context.newPage(); await page.goto("/repos/new");
+    const page = await context.newPage(); await page.goto("/");
+    await page.getByLabel("新增", { exact: true }).tap();
+    await page.getByRole("link", { name: "新增仓库", exact: true }).tap();
+    await expect(page).toHaveURL("/repos/new");
     await expect(page.getByRole("link", { name: "导入仓库", exact: true })).toHaveAttribute("href", "/repos/import");
     const name = unique(); await page.getByLabel("仓库名称", { exact: true }).fill(name);
     await page.getByLabel("描述", { exact: true }).fill("真实中文建仓");

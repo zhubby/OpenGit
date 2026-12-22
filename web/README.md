@@ -1,5 +1,5 @@
 <!--
-[INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium。
+[INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
 [OUTPUT]: 导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库 Webhook、代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -90,10 +90,10 @@ fixture 模式下收藏、关注和已读状态仅在当前工作区的客户端
 
 ## 验证
 
-在 `web/` 下运行。首次使用 Playwright 时需安装对应的 Chromium。
+在 `web/` 下运行。首次使用 Playwright 时需安装 Chromium 和 WebKit。
 
 ```sh
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run typecheck
 npm run lint
 npm run build
@@ -101,7 +101,7 @@ npm run test:probes
 npm test -- --workers=2
 ```
 
-默认测试会使用生产构建，在 `127.0.0.1:3110` 临时启动并关闭服务。每个场景覆盖 1440 × 900 桌面视口以及 390 × 844、320 × 640 两种触控视口，包含跨仓资源、非法路径、重复分支参数、未读计数和减少动态效果等检查。手机项目使用 Chromium 视口模拟。
+默认测试会使用生产构建，在 `127.0.0.1:3110` 临时启动并关闭服务。测试覆盖 1440 × 900 桌面视口以及 390 × 844、320 × 640 两种触控视口，包含跨仓资源、非法路径、重复分支参数、未读计数和减少动态效果等检查。顶栏菜单回归使用 WebKit，实际点击或轻点新增组织、新增仓库和个人设置，检查跳转和菜单边界。其余用例默认使用 Chromium。
 
 `/api/live` 只检查 Web 进程，供 startup/liveness 使用。`/api/ready` 检查会话密钥、SQLite 完整性和可回滚写事务，再检查 OpenGit 健康及可选的 `OPENGIT_COMPATIBLE_VERSION`。故障仅返回固定脱敏 503。会话与游标 SQLite 初始化成功后才缓存连接，临时冷启动锁释放后允许下次操作重试。`test:probes` 在独立临时进程中覆盖九类负向和锁恢复场景，真实上游的就绪、版本拒绝与恢复由完整集成入口检查，协议回归另验证游标冷启动锁恢复。
 

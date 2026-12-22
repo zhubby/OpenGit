@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 页面内容、当前路由、已复核管理员权限的账户和共享未读通知状态。
- * [OUTPUT]: 按账户权限显示管理入口的主导航、通知铃铛、账户菜单与状态栏。
+ * [OUTPUT]: 按账户权限显示管理入口的主导航、通知铃铛、新增与账户下拉菜单和状态栏。
  * [POS]: Web 工作区外壳，管理入口的服务端授权由管理页面和 BFF 独立执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { PixelIcon } from "./pixel-icons";
 import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, Terminal } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
 import { CommandBar } from "./command-bar";
@@ -25,6 +25,32 @@ const primaryLinks = [
   { label: "explore", short: "explore", href: "/repos", icon: "repo" },
   { label: "admin", short: "admin", href: "/admin/health", icon: "server" },
 ] as const;
+
+function HeaderMenu({ children }: { children: ReactNode }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const root = menu.current;
+    if (!root) return;
+    // WebKit 点击链接时会先让 summary 失焦，且没有下一个焦点。只在菜单外按下或聚焦时收起。
+    function dismissOutside(event: Event) {
+      if (root?.open && event.target instanceof Node && !root.contains(event.target)) root.open = false;
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside, true);
+    };
+  }, []);
+
+  return <details ref={menu} className="group relative select-none" onKeyDown={event => {
+    if (event.key === "Escape" && event.currentTarget.open) {
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }
+  }}>{children}</details>;
+}
 
 export function TerminalFrame({ children, releases, searchRepos, account = { login: "alice", display: "Demo account", demo: true, admin: true } }: { children: ReactNode; releases: ReleaseLink[]; searchRepos?: Repo[]; account?: { login: string; display: string; demo: boolean; admin: boolean } }) {
   const t = useTranslations("common");
@@ -62,27 +88,17 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
               <Bell size={20} aria-hidden />
               {unread.length > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">{unread.length > 99 ? "99+" : unread.length}</span>}
             </Link>
-            <details key={`${path}-create`} className="group relative select-none" onKeyDown={e => {
-              if (e.key === "Escape") {
-                e.currentTarget.open = false;
-                e.currentTarget.querySelector("summary")?.focus();
-              }
-            }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+            <HeaderMenu key={`${path}-create`}>
               <summary aria-label={t("createMenu")} className="flex size-11 cursor-pointer list-none items-center justify-center border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground group-open:border-primary group-open:text-primary">
                 <Plus size={20} aria-hidden />
               </summary>
-              <div className="panel absolute left-0 right-auto z-40 mt-2 w-52 p-2 text-[13px] shadow-2xl sm:left-auto sm:right-0">
+              <div className="panel absolute right-0 z-40 mt-2 w-52 p-2 text-[13px] shadow-2xl">
                 <p className="border-b border-border p-2 text-muted-foreground">{t("createMenu")}</p>
                 <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/orgs/new"><Building2 size={15} aria-hidden />{t("newOrganization")}</Link>
                 <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/repos/new"><Terminal size={15} aria-hidden />{t("newRepository")}</Link>
               </div>
-            </details>
-            <details key={path} className="group relative select-none" onKeyDown={e => {
-              if (e.key === "Escape") {
-                e.currentTarget.open = false;
-                e.currentTarget.querySelector("summary")?.focus();
-              }
-            }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+            </HeaderMenu>
+            <HeaderMenu key={path}>
               <summary aria-label={t("account", { login: account.login })} aria-haspopup="menu" className="flex cursor-pointer list-none items-center gap-2 text-sm">
                 <Avatar name={account.login} /><ChevronDown size={15} className="text-muted-foreground group-open:rotate-180" aria-hidden />
               </summary>
@@ -113,7 +129,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
                   </> : <div className="border-t border-border pt-1"><div className="flex min-h-11 items-center gap-3 px-3 py-2"><LogOut size={16} className="text-muted-foreground" aria-hidden /><LogoutButton /></div></div>}
                 </div>
               </div>
-            </details>
+            </HeaderMenu>
           </div>
         </div>
       </header>

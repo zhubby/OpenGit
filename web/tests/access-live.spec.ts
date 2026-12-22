@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 组织、团队继承、分诊/维护角色、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 顶栏创建组织、团队继承、分诊/维护角色、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -40,7 +40,10 @@ test.describe("real OpenGit organization and access management", () => {
   test("creates an organization through the UI and persists its real member list", async ({ browser }) => {
     const owner = await actor(browser, "owner");
     try {
-      const page = await owner.newPage(); await page.goto("/orgs"); const name = unique();
+      const page = await owner.newPage(); await page.goto("/"); const name = unique();
+      await page.getByLabel("Create new", { exact: true }).click();
+      await page.getByRole("link", { name: "New organization", exact: true }).click();
+      await expect(page).toHaveURL("/orgs/new");
       const form = page.getByRole("form", { name: "Create organization" }); await form.getByLabel("Organization name").fill(name); await form.getByLabel("Description").fill("UI created organization"); await form.getByRole("button", { name: "Create organization" }).click();
       await expect(page).toHaveURL(`/orgs/${name}/members`); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
       const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(members.getByRole("status")).toContainText("Changes saved");
