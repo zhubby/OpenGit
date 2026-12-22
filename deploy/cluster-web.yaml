@@ -1,10 +1,10 @@
-# [INPUT]: 7cfd095 个人设置仪表盘、顶部进度条与管理员导航，使用原 TLS gRPC、会话密钥和 CA Secret。
+# [INPUT]: ab7ab39 个人 SSH 密钥管理和品牌素材，使用原 TLS gRPC、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale HTTPS origin。
 # [POS]: 本工作区默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "settings-7cfd095@sha256:45da175945b79c377bcf4935141f74e7d143e507752f06aab18e7a220c5c3ffd"
+  tag: "ssh-keys-ab7ab39@sha256:39e618ace4ed2b105ef1434afd592a56eea4e4de34e42738fbabd2232cf59e59"
 service:
   type: NodePort
   nodePort: 30821
