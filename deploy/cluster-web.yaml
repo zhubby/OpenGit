@@ -16,7 +16,7 @@ web:
 opengit:
   grpcTarget: opengit.opengit.svc.cluster.local:50051
   serverName: opengit.opengit.svc.cluster.local
-  compatibleVersion: 1.7.0
+  compatibleVersion: 1.7.1
   caSecret:
     existingSecret: opengit-web-ca
 persistence:

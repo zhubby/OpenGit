@@ -7,5 +7,5 @@ apiVersion: v2
 name: opengit
 description: 单实例 OpenGit 私有代码托管
 type: application
-version: 0.6.0
-appVersion: "1.7.0"
+version: 0.6.1
+appVersion: "1.7.1"
