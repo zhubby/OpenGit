@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS OpenGit、真实 gRPC 发布与上传接口及 Web BFF。
- * [OUTPUT]: 含斜杠标签、草稿可见性、附件字节摘要与真实浏览器下载验收。
+ * [OUTPUT]: 概览只列已发布版本、含斜杠标签跳转、草稿可见性、附件字节摘要与真实浏览器下载验收。
  * [POS]: 自有临时仓库发布读取回归，不修改已有集群数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -65,6 +65,14 @@ test("lists real published releases and restricts drafts by role", async ({ brow
     expect((await reader.request.get(`/api/repos/${repository}/releases/${key(draft)}`)).status()).toBe(404);
     expect((await reader.request.get(`/api/repos/${repository}/releases/${key(draft)}/assets/${key(filename)}`)).status()).toBe(404);
     expect((await reader.request.get(`/api/repos/${repository}/releases?after=0`)).status()).toBe(400);
+    const page = await owner.newPage();
+    await page.goto(`/repos/${repository}`);
+    const sidebar = page.getByRole("complementary", { name: "Repository information" });
+    await expect(sidebar).toContainText(published);
+    await expect(sidebar).not.toContainText(draft);
+    await sidebar.getByRole("link").filter({ hasText: published }).click();
+    await expect(page).toHaveURL(`/repos/${repository}/releases/${key(published)}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Real ${published}`);
   } finally { await owner.close(); await reader.close(); }
 });
 test("downloads exact bytes with a safe filename and full digest", async ({ browser }) => {

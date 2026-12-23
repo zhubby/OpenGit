@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 仓库、历史或实时共享活动、当前账号的星标状态。
- * [OUTPUT]: 当前语言的可导航仓库列表和实时活动，fixture单仓保留手动示例回放。
- * [POS]: 个人主页、探索、星标仓库及仓库总览通用内容，复用布局的唯一订阅。
+ * [INPUT]: 仓库、个人主页活动快照、当前账号的星标状态。
+ * [OUTPUT]: 当前语言的可导航仓库列表和最近活动。
+ * [POS]: 个人主页活动与仓库列表、星标仓库共用的仓库行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -9,50 +9,21 @@
 import { useTranslations } from "next-intl";
 import { DisplayTime, EventAction } from "@/components/localized-data";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { PixelIcon } from "./pixel-icons";
-import { ArrowUpRight, GitBranch, LockKeyhole, Play, Square, Star, Users } from "lucide-react";
-import { events as fixtureEvents, type Event, type Repo } from "@/lib/fixtures";
+import { ArrowUpRight, GitBranch, LockKeyhole, Star, Users } from "lucide-react";
+import type { Event, Repo } from "@/lib/fixtures";
 import { Avatar } from "./pixels";
 import { useDemo } from "./demo-state";
-import { useRepositoryEvents } from "./repository-events";
 
-export function ActivityStream({ repo, items = fixtureEvents, history = false }: { repo?: string; items?: Event[]; history?: boolean }) {
+export function ActivityStream({ items }: { items: Event[] }) {
   const t = useTranslations("home");
-  const live = useRepositoryEvents();
-  const liveEvents: Event[] | undefined = live && live.repo === repo ? live.events.map(event => ({ ...event, repo: live.repo, number: event.number === "0" ? undefined : event.number, created: new Date(Number(event.created) * 1000).toISOString() })) : undefined;
-  const visibleEvents = (liveEvents ?? items).filter(event => !repo || event.repo === repo);
-  const [pending, setPending] = useState<number | null>(null);
-  const replaying = pending !== null;
-  useEffect(() => {
-    if (pending === null) return;
-    const timer = window.setTimeout(() => setPending(pending > 0 ? pending - 1 : null), 900);
-    return () => window.clearTimeout(timer);
-  }, [pending]);
-
-  return <section className="panel" aria-label={repo ? t("repository_activity") : t("recent_activity")}>
+  return <section className="panel" aria-label={t("recent_activity")}>
     <div className="panel-heading">
       <h2 className="section-label"><PixelIcon name="feed" />{t("activity")}</h2>
-      <div className="flex items-center gap-3">
-        <span role="status" className="text-[11px] text-muted-foreground">
-          {history ? `${t("history")} · OpenGit${live ? ` · ${t("stream_status", {status: live.status.replaceAll(" ", "_")})}` : ""}` : repo ? t("sse_demo") : t("poll_30s_demo")}
-          {replaying && ` ${visibleEvents.length - pending}/${visibleEvents.length}`}
-        </span>
-        {repo && !history && visibleEvents.length > 1 && (
-          <button type="button" onClick={() => setPending(replaying ? null : visibleEvents.length - 1)}
-            className="terminal-link -my-2 flex min-h-9 items-center gap-1"
-            aria-label={replaying ? t("stop_replay") : t("replay_sample_events")}>
-            {replaying ? <><Square size={12} aria-hidden />{t("stop")}</> : <><Play size={12} aria-hidden />{t("replay")}</>}
-          </button>
-        )}
-      </div>
     </div>
     <ol className="flex flex-col px-4 sm:px-5">
-      {/* 保留待播放行的高度，窄屏滚到底部时回放不会改变页面高度。 */}
-      {visibleEvents.map((event, index) => (
-        <li key={event.id} data-event-id={event.id} className={`border-b border-border last:border-b-0 ${
-          index < (pending ?? 0) ? "invisible order-last" : index === pending ? "event-arrival" : ""
-        }`}>
+      {items.map(event => (
+        <li key={event.id} data-event-id={event.id} className="border-b border-border last:border-b-0">
           <Link href={"/repos/" + event.repo + (event.number ? "/issues/" + event.number : "/tree" + (event.branch ? "?ref=" + encodeURIComponent(event.branch) : ""))}
             className="group flex items-start gap-3 py-4 text-[13px] leading-5">
             <Avatar name={event.actor} />
@@ -64,7 +35,7 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
         </li>
       ))}
     </ol>
-    {!visibleEvents.length && <p className="p-5 text-sm text-muted-foreground">{t("no_recent_activity")}</p>}
+    {!items.length && <p className="p-5 text-sm text-muted-foreground">{t("no_recent_activity")}</p>}
   </section>;
 }
 

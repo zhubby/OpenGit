@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人及 reader/outsider 身份与真实 Web BFF。
- * [OUTPUT]: 建单、编辑、状态、指派、版本冲突、权限及双语移动端交互验收。
+ * [OUTPUT]: 建单、编辑、实时同步、状态、指派、版本冲突、权限及双语移动端交互验收。
  * [POS]: 只修改 runner 自有临时实例，缺少完整配置时不伪称真实验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -157,7 +157,7 @@ test("paginates large Issue discussions, preserves drafts and refreshes the late
     expect((await context.request.post(`${path}/comments`, { headers: { ...headers, "idempotency-key": crypto.randomUUID() }, data: { body: raced } })).status()).toBe(201);
     releaseHistory();
     await expect(page.getByText(raced, { exact: true })).toBeVisible({ timeout: 12_000 });
-    await expect(page.getByRole("status", { name: "Repository live status", exact: true })).toHaveText("LIVE · OpenGit");
+    await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
     await expect(page.getByText("Paged Issue comment 0", { exact: true })).toBeVisible();
     await expect(page.getByText("Paged Issue comment 200", { exact: true })).toBeVisible();
     await expect(page.getByText("Paged Issue comment 100", { exact: true })).toHaveCount(0);

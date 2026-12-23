@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 已匹配仓库、当前路由和当前账号的仓库偏好。
- * [OUTPUT]: 本地化的仓库标题、星标保存后的像素火花与失败反馈、分区导航、基础设置与完整 Issue 数。
+ * [INPUT]: 已匹配仓库、当前路由、仓库订阅状态和当前账号的仓库偏好。
+ * [OUTPUT]: 以仓库名和关注、星标操作开头的仓库页，含保存反馈、分区导航和完整 Issue 数。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,12 +15,14 @@ import { Bell, BookMarked, Star } from "lucide-react";
 import { issuesForRepo } from "@/lib/issues";
 import type { Repo } from "@/lib/fixtures";
 import { useDemo } from "./demo-state";
+import { useRepositoryEvents } from "./repository-events";
 import { ClickSpark } from "./react-bits/click-spark";
 import { Button } from "./ui/button";
 
 export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCount?: number; children: React.ReactNode }) {
   const t = useTranslations("repository");
   const path = usePathname();
+  const live = useRepositoryEvents();
   const { isStarred, setStar, watched, toggleWatch } = useDemo();
   const [starStatus, setStarStatus] = useState<"idle" | "saving" | "added" | "failed">("idle");
   const name = repo.owner + "/" + repo.name;
@@ -52,15 +54,12 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
   const Heading = path === base || path.startsWith(base + "/tree") ? "h1" : "div";
   return <>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <Link href="/repos" className="terminal-link">{t("all_repositories")}</Link>
-        <Heading className="mt-2 flex items-center gap-3 text-xl font-semibold sm:text-2xl">
-          <BookMarked className="text-primary" aria-hidden />
-          <Link href={base} className="break-all hover:text-primary">
-            <span className="font-normal text-muted-foreground">{repo.owner}/</span>{repo.name}
-          </Link>
-        </Heading>
-      </div>
+      <Heading className="flex min-w-0 items-center gap-3 text-xl font-semibold sm:text-2xl">
+        <BookMarked className="shrink-0 text-primary" aria-hidden />
+        <Link href={base} className="break-all hover:text-primary">
+          <span className="font-normal text-muted-foreground">{repo.owner}/</span>{repo.name}
+        </Link>
+      </Heading>
       <div className="repo-actions flex flex-wrap items-center gap-2 max-sm:[&_button]:px-2">
         <Button variant="outline" aria-pressed={watching} onClick={() => toggleWatch(name)}>
           <Bell className={watching ? "text-primary" : ""} aria-hidden />
@@ -76,7 +75,9 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
       </div>
     </div>
     {starStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("star_failed")}</p>}
-    <nav aria-label={t("repository_navigation")} className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
+    <nav aria-label={t("repository_navigation")} data-stream-status={live?.status}
+      data-event-ids={live?.events.map(event => event.id).join(" ")}
+      className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
       {links.map(({ label, href, icon, count }) => {
         const active = path === href || (href !== base && path.startsWith(href + "/"));
         return <Link key={href} href={href} aria-current={active ? "page" : undefined}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、持久化 Web 会话、多用户令牌和临时故障控制端。
- * [OUTPUT]: 真实 SSE 代次恢复、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
+ * [OUTPUT]: 仓库导航同步状态、真实 SSE 代次恢复、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
  * [POS]: 扩展 live 套件，仅通过一次性 runner 启用，不替代页面自动恢复验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -226,14 +226,16 @@ test.describe("real SSE recovery", () => {
     page.on("request", request => { if (new URL(request.url()).pathname === `${api}/events`) connections += 1; });
     try {
       await page.goto(`/repos/${repository}`);
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit");
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
+      await expect(page.getByRole("status", { name: "Repository live status" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: /All repositories/ })).toHaveCount(0);
       const started = connections;
       expect(started).toBe(1);
       await page.getByRole("link", { name: "Code", exact: true }).click();
       await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
       await page.getByRole("navigation", { name: "Repository navigation" }).getByRole("link", { name: /^Issues/ }).click();
       await page.getByRole("region", { name: "Repository issues" }).locator(`a[href="/repos/${repository}/issues/${issueNumber}"]`).click();
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit");
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       expect(connections).toBe(started);
       const comment = `Automatic Issue refresh ${crypto.randomUUID()}`;
       await control("comment", { body: comment });
@@ -247,21 +249,21 @@ test.describe("real SSE recovery", () => {
     page.on("response", response => { if (new URL(response.url()).pathname === `${api}/events` && response.status() === 409) resyncs += 1; });
     try {
       await page.goto(`/repos/${repository}`);
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit");
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       const initial = await snapshot(context.request);
       await control("disconnect-streams");
       await control("comment", { body: `Automatic reconnect ${crypto.randomUUID()}` });
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit", { timeout: 12_000 });
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE", { timeout: 12_000 });
       const expected = await snapshot(context.request);
       const newId = expected.ids.find(id => BigInt(id) > BigInt(initial.after))!;
-      await expect(page.locator(`[data-event-id="${newId}"]`)).toHaveCount(1);
+      await expect(page.locator(`[data-event-ids~="${newId}"]`)).toHaveCount(1);
       await control("cursor", { action: "delete", login: "reader", repo: repository });
       await control("disconnect-streams");
       await expect.poll(() => resyncs, { timeout: 12_000 }).toBeGreaterThan(0);
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit", { timeout: 12_000 });
-      await expect(page.locator(`[data-event-id="${newId}"]`)).toHaveCount(1);
-      expect(await page.locator("[data-event-id]").count()).toBeLessThanOrEqual(200);
-      const ids = await page.locator("[data-event-id]").evaluateAll(elements => elements.map(element => element.getAttribute("data-event-id")));
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE", { timeout: 12_000 });
+      await expect(page.locator(`[data-event-ids~="${newId}"]`)).toHaveCount(1);
+      const ids = (await page.locator("nav[data-event-ids]").getAttribute("data-event-ids"))!.split(" ");
+      expect(ids.length).toBeLessThanOrEqual(200);
       expect(new Set(ids).size).toBe(ids.length);
     } finally { await context.close(); }
   });
@@ -270,13 +272,13 @@ test.describe("real SSE recovery", () => {
     const { context, page } = await session(browser);
     try {
       await page.goto(`/repos/${repository}`);
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit");
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       await control("grant", { login: "reader", role: "remove" });
-      await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0, { timeout: 12_000 });
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveCount(0, { timeout: 12_000 });
       expect((await context.request.get("/api/session")).status()).toBe(200);
       await page.goto(`/repos/${secondRepository}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(secondRepository);
-      await expect(page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit");
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
     } finally { await control("grant", { login: "reader", role: "read" }); await context.close(); }
   });
 
@@ -287,18 +289,18 @@ test.describe("real SSE recovery", () => {
       const initial = await snapshot(held.context.request);
       expect((await openStream(held.page, api, initial.epoch, initial.after)).status).toBe(200);
       await client.page.goto(`/repos/${repository}`);
-      await expect(client.page.getByLabel("Repository live status")).toContainText("LIVE_UNAVAILABLE · OpenGit");
+      await expect(client.page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE_UNAVAILABLE");
       await control("comment", { body: `Capacity fallback ${crypto.randomUUID()}` });
       const expected = await snapshot(client.context.request);
       const newId = expected.ids.find(id => BigInt(id) > BigInt(initial.after))!;
       expect(newId).toBeTruthy();
-      await expect(client.page.locator(`[data-event-id="${newId}"]`)).toHaveCount(1, { timeout: 38_000 });
-      await expect(client.page.getByLabel("Repository live status")).toContainText("LIVE_UNAVAILABLE · OpenGit");
+      await expect(client.page.locator(`[data-event-ids~="${newId}"]`)).toHaveCount(1, { timeout: 38_000 });
+      await expect(client.page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE_UNAVAILABLE");
       await stopStream(held.page);
       // 容量响应的 Retry-After 仍须遵守，页面可见不能提前重试。
       await client.page.waitForTimeout(15_100);
       await client.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await expect(client.page.getByLabel("Repository live status")).toContainText("LIVE · OpenGit", { timeout: 12_000 });
+      await expect(client.page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE", { timeout: 12_000 });
       expect((await client.context.request.get("/api/notifications")).status()).toBe(200);
     } finally { await held.context.close(); await client.context.close(); }
   });

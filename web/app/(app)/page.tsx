@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 配置的数据源与当前账号可见的仓库、本人星标、Issue 和通知。
- * [OUTPUT]: 当前语言的个人主页、仓库概览与最近活动。
+ * [OUTPUT]: 当前语言的个人主页、仓库概览与最近活动快照。
  * [POS]: 点击 OpenGit 标志返回的个人主页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -79,7 +79,7 @@ export default async function HomePage() {
       </div>
       <div className="grid gap-5 lg:gap-6">
         <NotificationList compact />
-        <ActivityStream items={activities} history={remote} />
+        <ActivityStream items={activities} />
       </div>
     </div>
   </>;

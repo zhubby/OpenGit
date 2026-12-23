@@ -1,12 +1,11 @@
 /**
  * [INPUT]: 已鉴权仓库路径、真实历史页、SSE 字节流和页面可见性。
- * [OUTPUT]: 共享实时状态、最近 200 条去重活动与确认游标恢复，初始追赶后刷新 Issue 快照。
+ * [OUTPUT]: 通过上下文共享实时状态、最近 200 条去重活动与确认游标，初始追赶后刷新 Issue 快照。
  * [POS]: 仓库 layout 唯一订阅，初始历史与 SSR 间隙收敛、断流恢复和容量降级轮询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useTranslations } from "next-intl";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { PublicEvent } from "@/lib/events";
@@ -22,7 +21,6 @@ class EventResponseError extends Error {
 }
 
 export function RepositoryEventsProvider({ repo, children }: { repo: string; children: ReactNode }) {
-  const t = useTranslations("home");
   const [events, setEvents] = useState<PublicEvent[]>([]);
   const [status, setStatus] = useState<LiveStatus>("RESYNC REQUIRED");
   const [ready, setReady] = useState(false);
@@ -186,10 +184,6 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
   }, [repo, router]);
 
   return <EventsContext.Provider value={{ repo, events, status, ready }}>
-    <p role="status" aria-label={t("repository_live_status")} className="sr-only">{t("stream_status", {status: status.replaceAll(" ", "_")})} · OpenGit</p>
-    <ol aria-hidden="true" className="sr-only">
-      {events.map(event => <li key={event.id} data-event-id={event.id} />)}
-    </ol>
     {status === "ACCESS REVOKED" || status === "SESSION EXPIRED" ? null : children}
   </EventsContext.Provider>;
 }

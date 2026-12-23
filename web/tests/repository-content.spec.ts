@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: Markdown 语义、锚点和相对链接、源码按行选择、语法色与窄屏布局断言。
+ * [OUTPUT]: README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -22,8 +22,11 @@ test("renders GFM, links to a heading and opens TSX on the default branch", asyn
   const article = page.getByRole("article");
   await expect(page.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0);
-  await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("About");
-  await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("Releases");
+  const sidebar = page.getByRole("complementary", { name: "Repository information" });
+  await expect(sidebar).toContainText("About");
+  await expect(sidebar).toContainText("No file found");
+  await expect(sidebar).toContainText("No releases yet.");
+  await expect(sidebar).not.toContainText("MIT");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(article.getByRole("heading", { name: "terminal-ui", level: 2 })).toBeVisible();
   await expect(article.locator("strong")).toHaveText("React components");
@@ -34,6 +37,19 @@ test("renders GFM, links to a heading and opens TSX on the default branch", asyn
   await expect(article.locator('pre [id^="L"]')).toHaveCount(0);
   await expect(page.locator("#L2")).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
+  const body = (await article.boundingBox())!;
+  const rail = (await sidebar.boundingBox())!;
+  const nav = (await page.getByRole("navigation", { name: "Repository navigation" }).boundingBox())!;
+  expect(body.x).toBeCloseTo(nav.x);
+  expect(rail.x + rail.width).toBeCloseTo(nav.x + nav.width);
+  if (page.viewportSize()!.width >= 1024) {
+    expect(body.y).toBeCloseTo(rail.y);
+    expect(body.width).toBeGreaterThan(nav.width * 0.7);
+    expect(rail.width).toBeLessThanOrEqual(280);
+  } else {
+    expect(body.width).toBeCloseTo(nav.width);
+    expect(rail.y).toBeGreaterThanOrEqual(body.y + body.height);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await info.attach("readme", { body: await article.screenshot(), contentType: "image/png" });
 
@@ -45,6 +61,14 @@ test("renders GFM, links to a heading and opens TSX on the default branch", asyn
   await expectHighlighted(code);
   await expect(code.locator("#L2")).toHaveText('return <main data-mode="pixel" />;');
   await expect(code.locator("main")).toHaveCount(0);
+});
+
+test("opens a recent release from the overview sidebar", async ({ page }) => {
+  await page.goto("/repos/alice/demo");
+  const sidebar = page.getByRole("complementary", { name: "Repository information" });
+  await expect(sidebar.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/repos/alice/demo/releases");
+  await sidebar.getByRole("link", { name: /Resource explorer/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Resource explorer");
 });
 
 test("follows a README line link and preserves the selectable source across branch changes", async ({ page }, info) => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 从顶栏建仓、README 和源码高亮、仓库排序与星标写入反馈、空仓、设置切换与草稿、Webhook 管理与签名投递及权限验收。
+ * [OUTPUT]: 从顶栏建仓、仓库导航同步状态、许可证与 README 跳转、源码高亮、仓库排序与星标写入反馈、空仓、设置切换与草稿、Webhook 管理与签名投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -68,7 +68,7 @@ test("creates a real repository and updates version-bound settings", async ({ br
     const content = await page.getByRole("tabpanel").boundingBox();
     expect(sidebar!.x + sidebar!.width).toBeLessThanOrEqual(content!.x);
     if (process.env.OPENGIT_TEST_WEBHOOK_REPORT) {
-      await expect(page.getByLabel("Repository live status")).toHaveText("LIVE · OpenGit");
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       await page.screenshot({
         path: path.join(process.env.OPENGIT_TEST_WEBHOOK_REPORT, "repository-settings.png"), fullPage: true,
       });
@@ -115,6 +115,7 @@ test("shows an empty repository and refuses outsider settings", async ({ browser
     const page = await owner.newPage();
     expect((await page.goto(`/repos/alice/${name}`))?.status()).toBe(200);
     await expect(page.getByText("This repository is empty.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText(fields(name).description);
     await page.goto(`/repos/alice/${name}/settings`);
     await page.getByRole("textbox", { name: "Description", exact: true }).fill("Updated empty repository");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
@@ -281,6 +282,8 @@ test("renders a private Markdown README and follows its branch and line into hig
     const plain = "<b>unchanged</b> & pub fn demo() {}";
     await writeFile(path.join(source, "demo file.rs"), lines.join("\r\n"));
     await writeFile(path.join(source, "plain.unknownext"), plain);
+    await writeFile(path.join(source, "license.ts"), "export const check = true;");
+    await writeFile(path.join(source, "LICENCE.txt"), "SPDX-License-Identifier: Apache-2.0");
     const png = await readFile("public/brand/opengit-logo.png");
     await writeFile(path.join(source, "logo.png"), png);
     await writeFile(path.join(source, "fake.png"), "<svg onload='alert(1)'/>");
@@ -297,6 +300,13 @@ test("renders a private Markdown README and follows its branch and line into hig
     const page = await context.newPage();
     const overview = `/repos/alice/${name}`;
     await page.goto(overview);
+    const sidebar = page.getByRole("complementary", { name: "Repository information" });
+    await expect(sidebar).not.toContainText("license.ts");
+    const license = sidebar.getByRole("link", { name: "LICENCE.txt" });
+    await expect(license).toHaveAttribute("href", `${overview}/tree/LICENCE.txt?ref=${encodeURIComponent(branch)}`);
+    await license.click();
+    await expect(page.getByRole("region", { name: "Source of LICENCE.txt" })).toContainText("Apache-2.0");
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
     const article = page.getByRole("article").filter({ hasText: "Developer guide" });
     await expect(article.getByRole("heading", { name: "Developer guide" })).toBeVisible();
     await expect(article.getByRole("checkbox")).toBeDisabled();
@@ -406,7 +416,7 @@ test("manages webhook filters, activation and deletion in a compact Chinese view
     const content = await panel.boundingBox();
     expect(navigation!.y + navigation!.height).toBeLessThanOrEqual(content!.y);
     if (process.env.OPENGIT_TEST_WEBHOOK_REPORT) {
-      await expect(page.getByLabel("仓库实时状态")).toHaveText("实时 · OpenGit");
+      await expect(page.getByRole("navigation", { name: "仓库导航" })).toHaveAttribute("data-stream-status", "LIVE");
       await expect(panel).toHaveAttribute("aria-busy", "false");
       await page.screenshot({
         path: path.join(process.env.OPENGIT_TEST_WEBHOOK_REPORT, "repository-settings-mobile-zh.png"), fullPage: true,

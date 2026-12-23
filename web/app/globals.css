@@ -203,8 +203,6 @@
 select.panel { min-height: 36px; max-width: 100%; }
 .boot { animation: boot .36s steps(6, end) both; }
 @keyframes boot { from { opacity: .42; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-.event-arrival { animation: event-arrival .5s ease-out; }
-@keyframes event-arrival { from { background-color: #93fa9724; } to { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .crt-scanlines::after { display: none; }

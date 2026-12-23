@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 品牌首页导航、浏览器图标尺寸和透明圆角、仓库排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 品牌首页导航、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -267,11 +267,13 @@ test("issue counts, state filter, wrapping and closed detail", async ({ page }) 
 
 test("repository overview replaces activity and copy controls with repository information", async ({ page }) => {
   await page.goto(repo);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("alice/demo");
+  await expect(page.getByRole("link", { name: /All repositories/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("About");
   await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("Releases");
-  await expect(page.getByRole("status", { name: "Repository live status" })).toBeHidden();
+  await expect(page.getByRole("status", { name: "Repository live status" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "OpenGit demo", level: 2 })).toBeVisible();
 });
 
@@ -284,8 +286,11 @@ test("watch preference is local to a repository and resets on reload", async ({ 
   await page.getByRole("link", { name: "Code", exact: true }).click();
   await expect(page.getByRole("region", { name: "Directory contents" })).toBeVisible();
   await expect(watching).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("link", { name: /All repositories/ }).click();
-  await page.getByRole("link", { name: "Open repository alice/terminal-ui" }).click();
+  await expect(page.getByRole("link", { name: /All repositories/ })).toHaveCount(0);
+  const search = page.getByRole("search");
+  await search.getByRole("textbox").fill("terminal-ui");
+  await search.locator('a[href="/repos/alice/terminal-ui"]').click();
+  await expect(page).toHaveURL("/repos/alice/terminal-ui");
   await expect(watch).toHaveAttribute("aria-pressed", "false");
   await watch.click();
   await expect(watching).toBeVisible();

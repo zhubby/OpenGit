@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库所有者、名称、默认分支与配置的 Web 数据源。
- * [OUTPUT]: 当前语言的仓库总览、Markdown README、可选的独立源码预览和仓库辅助信息。
+ * [OUTPUT]: 默认分支 README、可选源码预览、根目录许可证链接与最近发布信息，空仓保留简介。
  * [POS]: 仓库总览路由，真实和演示仓库共用正文及缺省展示。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -14,7 +14,7 @@ import { findTreeNode, getRepoTree, getTreeRoot } from "@/lib/tree";
 import {
   WebDataSourceError, readRemoteRefs, readRemoteFile, readRemoteTree, readRepository, webDataMode,
 } from "@/lib/opengit/data-source";
-import { readLiveReleases } from "@/lib/releases-live/read";
+import { readRecentReleases } from "@/lib/releases-live/read";
 import { releasesForRepo } from "@/lib/releases";
 
 type Props = { params: Promise<{ owner: string; repo: string }> };
@@ -30,6 +30,9 @@ async function overview(owner: string, repo: string, revision: string, remote: b
     if (!tree) notFound();
     const root = getTreeRoot(tree, revision);
     if (!root) notFound();
+    const licenses = Object.keys(root.entries).filter(name =>
+      root.entries[name].kind === "file" && /^(?:licen[cs]e|copying|unlicense)(?:-[a-z0-9][a-z0-9-]*(?:\.\d+)*)?(?:\.(?:txt|md|markdown|rst|adoc|mit|apache|bsd|gpl|lgpl))?$/i.test(name)
+    );
     const filename = root.entries["README.md"]?.kind === "file" ? "README.md"
       : Object.keys(root.entries).find(name => name.toLowerCase() === "readme.md" && root.entries[name].kind === "file");
     const readme = filename && (remote
@@ -37,6 +40,7 @@ async function overview(owner: string, repo: string, revision: string, remote: b
       : root.entries[filename]);
     const preview = tree.previewPath.length ? findTreeNode(root, tree.previewPath) : undefined;
     return {
+      licenses,
       filename,
       source: readme && readme.kind === "file" ? readme.lines.join("\n") : "",
       preview: preview?.kind === "file" ? preview : undefined,
@@ -56,43 +60,40 @@ export default async function RepoPage({ params }: Props) {
   if (!repository) notFound();
   const revision = repository.branch;
 
-  if (remote && !(await readRemoteRefs(owner, repo)).length) {
-    return (
-      <section className="panel p-5">
+  const empty = remote && !(await readRemoteRefs(owner, repo)).length;
+  const [content, releases] = await Promise.all([
+    empty ? null : overview(owner, repo, revision, remote),
+    remote ? readRecentReleases(owner, repo) : releasesForRepo(`${owner}/${repo}`).slice(0, 3),
+  ]);
+  return (
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(248px,22%)]">
+      {!content ? <section className="panel p-5 [overflow-wrap:anywhere]">
         <h2 className="text-lg font-semibold">{t("empty_repository")}</h2>
         <p className="mt-3 text-sm text-muted-foreground">{t("empty_repository_hint")}</p>
         <p className="mt-3 font-mono text-sm">{owner}/{repo} · {revision}</p>
-      </section>
-    );
-  }
-
-  const { filename, source, preview, previewPath } = await overview(owner, repo, revision, remote);
-  const releases = remote ? await readLiveReleases(owner, repo) : releasesForRepo(`${owner}/${repo}`);
-  return (
-    <div className="mx-auto grid max-w-[1120px] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-      <div className="min-w-0 space-y-6">
+      </section> : <div className="min-w-0 space-y-6">
         <article className="panel">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3 text-xs">
-            {filename ? (
+            {content.filename ? (
               <span className="flex items-center gap-2">
-                <BookOpen aria-hidden="true" className="size-4 text-[var(--green)]" /> {filename}
+                <BookOpen aria-hidden="true" className="size-4 text-[var(--green)]" /> {content.filename}
               </span>
             ) : <span>{t("overview")}</span>}
             <span className="flex min-w-0 items-center gap-2 break-all text-[var(--muted)]">
-              <GitBranch aria-hidden="true" className="size-4" /> {revision}
+              <GitBranch aria-hidden="true" className="size-4 shrink-0" /> <span>{revision}</span>
             </span>
           </header>
-          {filename && source.trim() ? (
-            <RepositoryReadme owner={owner} repo={repo} revision={revision} filename={filename} source={source} />
+          {content.filename && content.source.trim() ? (
+            <RepositoryReadme owner={owner} repo={repo} revision={revision} filename={content.filename} source={content.source} />
           ) : (
             <div className="space-y-4 p-5">
-              <h2 className="text-xl font-semibold">{repo}</h2>
+              <h2 className="break-all text-xl font-semibold">{repo}</h2>
             </div>
           )}
         </article>
-        {preview && <CodeViewer file={preview} path={previewPath} revision={revision} />}
-      </div>
-      <RepositoryOverviewSidebar repo={repository} releases={releases} />
+        {content.preview && <CodeViewer file={content.preview} path={content.previewPath} revision={revision} />}
+      </div>}
+      <RepositoryOverviewSidebar repo={repository} licenses={content?.licenses ?? []} releases={releases} />
     </div>
   );
 }
