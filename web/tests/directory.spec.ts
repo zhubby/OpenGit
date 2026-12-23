@@ -15,7 +15,10 @@ test("organization directory opens details and members filters by name and team"
   await expect(page).toHaveURL("/orgs/infra");
   await expect(page.locator("main h1", { hasText: "infra" }).first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
-  await page.getByRole("region", { name: "Organization details" }).getByRole("link", { name: "Members", exact: true }).click();
+  const overviewMembers = page.getByRole("region", { name: "Organization members" });
+  await expect(overviewMembers).toContainText("Alice Chen");
+  await expect(overviewMembers).toContainText("Bob Reyes");
+  await page.getByRole("region", { name: "Organization details" }).locator('a[href="/orgs/infra/members"]').first().click();
   await expect(page).toHaveURL("/orgs/infra/members");
 
   const members = page.getByRole("region", { name: "Organization members" });
