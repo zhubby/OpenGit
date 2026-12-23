@@ -1,10 +1,10 @@
-# [INPUT]: f2b12fa 的顶栏搜索与组织页 Web 镜像，沿用 1.7.4 核心、导入进程、TLS、会话密钥和 CA Secret。
+# [INPUT]: a314ebb 的 1.7.6 Web 镜像，沿用 1.7.4 核心、导入进程、TLS、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.7.5-f2b12fa@sha256:940b5f41583288f5b9ac12ada3c5ccd70783fc4282203bc4d499b947433ad4d5"
+  tag: "1.7.6-a314ebb@sha256:b157ef0466f3fe55b54a0390df87ad8329f16e27e21610488a2c8b4a005a286a"
 service:
   type: NodePort
   nodePort: 30821
