@@ -359,7 +359,7 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 
 ## OpenGit 1.7.6 Web-only patch 部署
 
-2026-12-24 发布 [v1.7.6](https://github.com/zhubby/OpenGit/releases/tag/v1.7.6)，版本提交为 `a314ebb`，Web 镜像清单提交为 `653a775`，标签流水线见 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51424191184)。本次版本提交补齐了 v1.7.5 标签遗漏的 Web-only 部署脚本、部署目录地图、Chart 版本元数据、导入示例、发布说明和运行中摘要记录。部署仍只更新 Web，核心协议和数据库格式没有变化。
+2026-12-24 发布 [v1.7.6](https://github.com/zhubby/OpenGit/releases/tag/v1.7.6)，版本提交为 `a314ebb`，Web 镜像清单提交为 `653a775`，标签流水线见 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51424191184)，Linux AMD64、Linux ARM64、Web、Web live integration 和 publish 全部成功。正式多架构核心镜像 `ghcr.io/zhubby/opengit:1.7.6` 的 manifest digest 为 `sha256:ca66174a79acab8889ba7780b0ec2817a7341ae57960173cc5a4ad26fe93a972`。本次版本提交补齐了 v1.7.5 标签遗漏的 Web-only 部署脚本、部署目录地图、Chart 版本元数据、导入示例、发布说明和运行中摘要记录。部署仍只更新 Web，核心协议和数据库格式没有变化。
 
 | 组件 | 运行镜像 |
 | --- | --- |
