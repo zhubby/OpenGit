@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已匹配仓库、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 以仓库名和关注、星标操作开头的仓库页，含保存反馈、分区导航和完整 Issue 数。
+ * [OUTPUT]: 仓库名、关注和星标操作、分区导航和 Issue 数，提交历史与详情沿用代码分区。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -79,7 +79,8 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
       data-event-ids={live?.events.map(event => event.id).join(" ")}
       className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
       {links.map(({ label, href, icon, count }) => {
-        const active = path === href || (href !== base && path.startsWith(href + "/"));
+        const active = path === href || (href !== base && path.startsWith(href + "/"))
+          || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
         return <Link key={href} href={href} aria-current={active ? "page" : undefined}
           className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary md:text-sm">
           <span className="hidden md:flex"><PixelIcon name={icon} active={active} /></span>{label}

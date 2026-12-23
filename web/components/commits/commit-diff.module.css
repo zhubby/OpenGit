@@ -1,0 +1,52 @@
+/*
+ * [INPUT]: react-diff-view 表格、行类型与全站主题。
+ * [OUTPUT]: 增删行、行号、区块标记和局部滚动，区分两种差异布局。
+ * [POS]: 提交差异私有样式。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.viewer {
+  --diff-background-color: var(--ink);
+  --diff-text-color: var(--text);
+  --diff-font-family: var(--font-mono);
+  --diff-code-insert-background-color: #123722;
+  --diff-code-delete-background-color: #401e23;
+  --diff-code-insert-edit-background-color: #215e37;
+  --diff-code-delete-edit-background-color: #773237;
+  --diff-omit-gutter-line-color: var(--line);
+  --diff-gutter-insert-background-color: #19502e;
+  --diff-gutter-delete-background-color: #59292e;
+  --diff-gutter-insert-text-color: #a6ecbb;
+  --diff-gutter-delete-text-color: #ffc2bd;
+  --diff-selection-background-color: var(--green);
+  --diff-selection-text-color: var(--ink);
+  overflow: auto;
+  font: 12px/1.65 var(--font-mono);
+  font-variant-ligatures: none;
+  tab-size: 4;
+}
+.viewer :global(.diff-split) { min-width: 44rem; }
+.viewer :global(.diff-gutter-col) { width: 6ch; }
+.viewer :global(.diff-gutter) { cursor: default; padding-inline: .5ch; }
+.viewer :global(.diff-gutter-normal) { color: var(--muted); }
+.viewer :global(.diff-code) { padding-inline: 2.6ch 1ch; position: relative; }
+.viewer :global(.diff-code)::before {
+  position: absolute;
+  left: .7ch;
+  user-select: none;
+}
+.viewer :global(.diff-code-insert)::before { content: "+"; color: var(--green); }
+.viewer :global(.diff-code-delete)::before { content: "−"; color: var(--red); }
+.viewer :global(.diff-line) { line-height: 1.75; }
+.viewer :global(.diff-split .diff-line td:nth-child(3)) { border-left: 1px solid var(--line); }
+.header {
+  display: block;
+  padding: .4rem .8rem;
+  background: #102530;
+  color: #9bc8e2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.add { color: var(--green); }
+.delete { color: var(--red); }
+.modify { color: var(--amber); }
+.rename, .copy { color: var(--blue); }

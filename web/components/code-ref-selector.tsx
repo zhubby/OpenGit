@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前代码 ref、可用分支和切换链接。
- * [OUTPUT]: 可访问的分支下拉选择器。
- * [POS]: 代码浏览页顶部的分支导航。
+ * [OUTPUT]: 保留当前路径、切换分支时重置分页的下拉选择器。
+ * [POS]: 代码浏览和提交历史共用的分支导航。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -12,13 +12,15 @@ import { ChevronDown, GitBranch } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { treeHref } from "@/lib/tree";
+import { historyHref } from "@/lib/commit-links";
 
-export function CodeRefSelector({ owner, repo, path, revision, refs }: {
+export function CodeRefSelector({ owner, repo, path, revision, refs, view = "tree" }: {
   owner: string;
   repo: string;
   path: string[];
   revision: string;
   refs: string[];
+  view?: "tree" | "history";
 }) {
   const t = useTranslations("repository");
   const [open, setOpen] = useState(false);
@@ -63,7 +65,8 @@ export function CodeRefSelector({ owner, repo, path, revision, refs }: {
       <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
     </button>
     {open && <div id={menuId} className="panel absolute left-0 top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto p-1 shadow-2xl" role="menu" aria-label={t("branches")}>
-      {refs.map(ref => <Link key={ref} href={treeHref(owner, repo, path, ref)} role="menuitem" aria-current={revision === ref ? "page" : undefined}
+      {refs.map(ref => <Link key={ref} role="menuitem" aria-current={revision === ref ? "page" : undefined}
+        href={view === "history" ? historyHref(owner, repo, ref, path.join("/")) : treeHref(owner, repo, path, ref)}
         onClick={() => setOpen(false)} onKeyDown={event => {
           if (event.key === "ArrowDown") { event.preventDefault(); moveMenuItem(event.currentTarget, 1); }
           if (event.key === "ArrowUp") { event.preventDefault(); moveMenuItem(event.currentTarget, -1); }

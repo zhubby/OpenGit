@@ -36,6 +36,7 @@
     "next-intl": "4.17.4",
     "p-queue": "10.0.0",
     "react": "^19.1.0",
+    "react-diff-view": "3.3.3",
     "react-dom": "^19.1.0",
     "react-markdown": "10.1.0",
     "rehype-raw": "7.0.0",

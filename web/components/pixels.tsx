@@ -1,5 +1,5 @@
 /**
- * [INPUT]: OpenGit 像素提示符标志、当前语言与演示用户名称。
+ * [INPUT]: OpenGit 像素提示符标志、当前语言与用户或 Git 作者名称。
  * [OUTPUT]: 品牌图形、登录页终端 logo 区域、带本地化名称的首页链接和像素头像。
  * [POS]: 顶栏、页脚、个人设置与认证页面共用的图形。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -40,7 +40,7 @@ const portrait = [
 ];
 
 export function Avatar({ name }: { name: string }) {
-  const palette = palettes[name] ?? palettes.alice;
+  const palette = Object.hasOwn(palettes, name) ? palettes[name] : palettes.alice;
   return <svg viewBox="0 0 12 12" shapeRendering="crispEdges" className="size-8" aria-hidden>
     {palette.map((fill, i) => <path key={fill} fill={fill} d={portrait.map((row, y) =>
       Array.from(row, (cell, x) => Number(cell) === i ? "M" + x + " " + y + "h1v1h-1z" : "").join("")
