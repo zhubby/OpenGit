@@ -4,7 +4,7 @@
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "credentials-24021b5@sha256:77559ae49d1698711a12d675f866491edb33b9440fa5fba0b7927c173217e600"
+  tag: "1.7.1-1ddc392@sha256:df7f0c248eddf1b76d37e4c6677e9ac41e9fac8041ea9a5ff11be2ee4881e267"
 database:
   mode: postgres
   existingSecret: opengit-postgres
