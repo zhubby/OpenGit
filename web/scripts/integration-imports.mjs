@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 一次性 TLS、临时账号及本地 Git、导入进程和生产 Web。
+ * [INPUT]: 一次性 TLS、临时平台任务库、临时账号及本地 Git、导入进程和生产 Web。
  * [OUTPUT]: 四类凭证、键盘与触屏菜单、重启后跨账号无人值守恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
  * [POS]: 独立回环 HTTPS 来源，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -314,19 +314,21 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     assert(completed.gitVerified && completed.mappings === 1 && completed.imported === 1);
     for (const request of ["ghes/info/refs", "ghes/git-upload-pack", "ghes/info/lfs/objects/batch", "ghes-api/labels"]) assert(seen.includes(request));
 
-    // 浏览器不发起任何页面请求。在一次性数据库中占满两个租约，让两个账号的真实预检都排队。
+    // 浏览器不发起任何页面请求。在一次性 Rust 平台任务库中占满两个导入槽位，让两个账号的真实预检都排队。
     await page.goto("about:blank");
     const expiring = await login(alice);
     const peerCredential = (await other(credentials, { provider: "gitlab-self-managed", instance: base, label: "reader-source", token }, 201)).credentials[0];
     const db = new DatabaseSync(path.join(temporary, "session.sqlite.imports"));
-    const blocker = randomUUID();
+    const platform = new DatabaseSync(path.join(temporary, "data", "meta.db"));
+    const blockers = [randomUUID(), randomUUID()];
     let queued, expired, legacy, peer;
     try {
       db.exec("PRAGMA busy_timeout=5000");
-      for (let i = 0; i < 2; i++) {
-        db.prepare(`INSERT INTO imports(id,account,request_key,digest,revision,lease,updated,state)
-          VALUES(?,?,?,?,1,?,?,?)`).run(randomUUID(), blocker, String(i), "", Date.now() + 90000, Date.now(), '{"state":"checking"}');
-      }
+      platform.exec("PRAGMA busy_timeout=5000");
+      const now = Math.floor(Date.now() / 1000);
+      const occupy = platform.prepare(`INSERT INTO platform_tasks(id,actor,kind,payload,state,attempts,created,updated,lease_until,lease_token)
+        VALUES(?,'alice','repository.import','{}','running',1,?,?,?,?)`);
+      for (const id of blockers) occupy.run(id, now, now, now + 90, randomUUID());
       queued = (await api(imports, { ...options, name: "restart-preview" }, 202)).job;
       expired = (await expiring.api(imports, { ...options, name: "expired-preview" }, 202)).job;
       peer = (await other(imports, { ...options, owner: "reader", name: "reader-preview", credentialId: peerCredential.id }, 202)).job;
@@ -350,7 +352,7 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
           assert.equal(update.run(expiring.sessionHash).changes, 1);
         } finally { sessions.close(); }
       });
-      assert.equal(db.prepare("DELETE FROM imports WHERE account=?").run(blocker).changes, 2);
+      assert.equal(platform.prepare("DELETE FROM platform_tasks WHERE id IN (?,?)").run(...blockers).changes, 2);
       // 仅通过 SQLite 观察状态，防止读取导入 API 意外唤醒队列。
       for (const [task, expected] of [[queued, "ready"], [expired, "failed"], [peer, "ready"], [legacy, "failed"]]) {
         for (let n = 0; ; n++) {
@@ -369,7 +371,7 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
           break;
         }
       }
-    } finally { db.close(); }
+    } finally { platform.close(); db.close(); }
     const queuedUrl = imports + "/" + queued.id;
     const expiredUrl = imports + "/" + expired.id;
     await other(queuedUrl, undefined, 404);
@@ -399,7 +401,7 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/account/credentials");
-    const row = page.getByRole("listitem").filter({hasText: "enterprise"});
+    const row = page.getByRole("listitem").filter({ has: page.getByText("enterprise", { exact: true }) });
     await row.getByRole("button", { name: "Delete" }).click();
     await row.getByText("Delete this credential?").waitFor();
     await row.getByRole("button", { name: "Delete" }).click();

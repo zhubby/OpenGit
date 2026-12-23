@@ -1,6 +1,13 @@
 # docs/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
+- [SUMMARY.md](SUMMARY.md) 编排 mdBook 章节，[introduction.md](introduction.md) 是按任务导航的首页。新增正文须登记在目录中，目录地图 `AGENTS.md` 不收录。
+- [diagrams/](diagrams/AGENTS.md) 保存与 Mermaid 原图对应的离线插图。
+
+在仓库根目录运行 `mdbook build` 和 `python3 packaging/check-mdbook.py`。本地预览用 `mdbook serve`，安装方法见 [README](../README.md#documentation)。保留原有 Markdown 路径，书内使用相对链接，指向仓库源码的相对链接在生成 HTML 时转到 GitHub 主分支。
+
+## 章节地图
+
 - [auth.md](auth.md) 说明受限令牌身份、实例指纹、账号密码登录、注册、改密、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
@@ -12,7 +19,7 @@
 - [org.md](org.md) 说明组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、CodeHub 只读接入隔离验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，另记仓库导入上线核对和公网限制。
-- [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web live/ready 探针、Ingress SSE 与隔离集群回读流程。
+- [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web 手册打包、live/ready 探针、Ingress SSE 与隔离集群回读流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
 - [validation.md](validation.md) 记录账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。

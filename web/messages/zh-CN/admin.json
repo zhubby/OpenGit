@@ -10,6 +10,7 @@
   "free_storage": "可用存储",
   "admin_control_plane": "管理 / 控制平面",
   "admin_navigation": "管理导航",
+  "handbook": "使用与运维指南",
   "health": "健康状态",
   "live_opengit_instance_statistics_and_runtime_telemetry_reload_to_collect_a_new_s": "实时 OpenGit 实例统计和运行监控，刷新可获取新采样。",
   "admin_session_live": "管理员会话 · 实时",

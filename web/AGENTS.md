@@ -1,10 +1,11 @@
 # web/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
+- [app/docs/](app/docs/) 从 Web 镜像中的独立目录提供 mdBook 手册，真实 Admin 健康页提供入口。章节、索引及资源均由 [Admin 门禁](lib/admin/api.ts) 逐次鉴权，[真实用例](tests/admin-live.spec.ts)覆盖匿名、普通账号和管理员撤权。
 - [app/account/credentials/](app/account/credentials/) 和 [app/api/account/credentials/](app/api/account/credentials/) 管理 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的个人 Token。新增时密文绑定账号、平台、实例、配置名称和版本，保存后只允许删除，旧自建凭证保留 GitLab 类型。
 - [app/(app)/repos/import/](app/(app)/repos/import/)、[components/imports/](components/imports/) 和 [app/api/imports/](app/api/imports/) 提供双语预检、确认、取消、核验和重试。远端[新建仓库页](app/(app)/repos/new/)提供第三方仓库导入入口。[lib/imports/](lib/imports/) 管理 Web SQLite 业务快照、Rust 本地导入进程、Octokit 和 GitBeaker 历史分页和映射回读。导入任务由 Rust 核心 Apalis 平台入口领取，Web 仅作为第三方执行适配器。
 - [instrumentation.ts](instrumentation.ts) 注册 Web 侧 Rust claim 适配器。[平台调度器](lib/imports/scheduler.ts)通过内部 RPC 领取 `repository.import`，不维护平台级租约恢复、退避或执行槽。旧的 [lib/imports/task-pool.ts](lib/imports/task-pool.ts) 仅保留测试和调用兼容面。
-- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证旧凭证升级、平台和实例隔离、幂等确认、预检名额、取消和恢复。[tests/import-history.spec.ts](tests/import-history.spec.ts) 验证四类来源的 API 路径、父项归属与历史映射。[tests/task-pool.spec.ts](tests/task-pool.spec.ts) 验证有界并发、全局 FIFO、周期唤醒、跨版本重试和排队取消。[任务会话测试](tests/task-session.spec.ts) 验证原会话绑定、撤销与到期。[隔离导入验收](scripts/integration-imports.mjs) 验证 Web 重启后跨账号自动恢复、过期会话和旧任务重试。
+- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证旧凭证升级、平台和实例隔离、幂等确认、预检名额、取消和恢复。[tests/import-history.spec.ts](tests/import-history.spec.ts) 验证四类来源的 API 路径、父项归属与历史映射。[tests/task-pool.spec.ts](tests/task-pool.spec.ts) 验证有界并发、全局 FIFO、周期唤醒、跨版本重试和排队取消。[任务会话测试](tests/task-session.spec.ts) 验证原会话绑定、撤销与到期。[隔离导入验收](scripts/integration-imports.mjs) 通过一次性 Rust 平台任务库占用导入槽位，验证 Web 重启后跨账号自动恢复、过期会话和旧任务重试。
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
 - [i18n/](i18n/) 提供请求级语言、浏览器协商、受控表单错误与领域词典装配，`messages/en/` 和 `messages/zh-CN/` 提供同键 ICU 消息，根布局统一首屏语言与客户端上下文。
 - [components/account/settings-dashboard.tsx](components/account/settings-dashboard.tsx) 为[个人设置概览](app/(auth)/account/preferences/)、[账户安全](app/(auth)/account/security/)、[个人 SSH 密钥](app/(auth)/account/ssh-keys/)、[第三方凭证管理](app/account/credentials/)和管理员[审计日志](app/(auth)/account/audit/)提供账号信息与响应式导航。概览支持展开改密、查看会话期限和退出登录。
@@ -15,6 +16,7 @@
 - [playwright.fonts.config.ts](playwright.fonts.config.ts) 独立运行 Chromium/Firefox/WebKit 及小屏 DPR 专项，[tests/fonts.spec.ts](tests/fonts.spec.ts) 验证延迟回退、失败可操作、真实选字、等宽、选区、布局缩放，以及冷缓存和受控延迟换字的 CLS。[tests/fonts-native-zoom.spec.ts](tests/fonts-native-zoom.spec.ts) 验证 Chromium 原生页面缩放，Firefox/WebKit 原生 zoom 与系统剪贴板另列验收边界。
 - [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密、管理员审计日志和激活指引，`(app)` 提供个人主页、星标仓库、探索、仓库、代码、Issue、通知和真实 Admin 页面，`(app)/(p1)/orgs/` 提供组织目录、组织详情和独立组织创建入口。
 - [instrumentation-client.ts](instrumentation-client.ts) 和 [components/navigation-progress.tsx](components/navigation-progress.tsx) 为站内路由和整页跳转提供顶部加载光带。[tests/navigation-progress.spec.ts](tests/navigation-progress.spec.ts) 验证慢请求、连续跳转、切换分支和减少动态效果。
+- [components/react-bits/](components/react-bits/) 适配 React Bits 的首页山景星光、统计卡片指针光效、星标保存成功反馈和登录与仓库设置面板切换。[动效回归](tests/react-bits.spec.ts) 覆盖桌面、触屏和减少动态效果。上游来源见 [README](README.md#react-bits-动效)，[许可](public/licenses/react-bits.md)随 Web 静态资源分发。
 - [components/workspace-banner.tsx](components/workspace-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
 - [components/workspace-stats.tsx](components/workspace-stats.tsx) 和 [components/workspace-merge-requests.tsx](components/workspace-merge-requests.tsx) 提供个人主页活动统计网格与打开的 MR 卡片。
 - [components/terminal.tsx](components/terminal.tsx) 提供顶栏和主导航。点击 OpenGit 标志回到个人主页，账户菜单包含星标仓库和个人设置。新增与账户菜单共用关闭逻辑，在菜单外按下、焦点移到外部或按 Escape 时收起。[tests/header-menu.spec.ts](tests/header-menu.spec.ts) 验证 WebKit 桌面和触屏下的实际跳转、窄屏布局与键盘操作。右上角铃铛显示共享未读计数并链接收件箱。远端模式下仅实例管理员可见 Admin 入口。[components/admin/navigation.tsx](components/admin/navigation.tsx) 在健康状态和审计日志之间整页跳转，重新校验权限。
@@ -23,7 +25,7 @@
 - [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，`app/api/auth/` 提供显式登录、注册和改密 BFF。
 - [lib/admin/](lib/admin/) 共用实时 Profile 管理员门禁和固定 Stats/GetMonitoring/Audit 投影，页面与 BFF 各自重新验证身份，计数与审计游标保持字符串，不回退样例。
 - [components/admin/](components/admin/) 展示真实健康及审计游标分页，保留独立 fixture 预览。
-- [tests/admin-live.spec.ts](tests/admin-live.spec.ts) 覆盖八项真实管理权限、数据、脱敏、三视口和旧会话撤权恢复，[admin-projection.spec.ts](tests/admin-projection.spec.ts) 回归大整数投影和显示。
+- [tests/admin-live.spec.ts](tests/admin-live.spec.ts) 覆盖九项手册访问、真实管理权限、数据、脱敏、三视口和旧会话撤权恢复，[admin-projection.spec.ts](tests/admin-projection.spec.ts) 回归大整数投影和显示。
 - [tests/auth-live.spec.ts](tests/auth-live.spec.ts) 通过临时真实 TLS 实例验证默认管理员、普通注册、改密撤权与 CSRF。
 - [components/](components/) 包含终端外壳、搜索、仓库导航、活动回放和源码预览。[repository.tsx](components/repository.tsx) 的窄屏操作栏保留完整按钮文案，并在系统回退与 Fusion 字体间保持稳定行数。[demo-state.tsx](components/demo-state.tsx) 共享 fixture 偏好或真实通知轮询、持久化已读与完整未读摘要。[repository-events.tsx](components/repository-events.tsx) 是仓库 layout 唯一的 SSE provider，负责确认游标、自动重连、重新快照、撤权清理和容量降级轮询。
 - [components/code-search.tsx](components/code-search.tsx) 与 [app/(app)/search/](app/(app)/search/) 提供跨可见仓库的代码搜索、仓库/引用/路径筛选、片段高亮、分页续读和源码行链接。顶部 [command-bar.tsx](components/command-bar.tsx) 保留导航搜索并提供代码搜索入口。

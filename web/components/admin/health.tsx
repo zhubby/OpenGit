@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已经服务端授权和脱敏的真实健康统计与运行监控。
- * [OUTPUT]: 实际就绪状态、实例规模、流量计数、磁盘和采样信息。
+ * [OUTPUT]: 实际就绪状态、实例规模、流量计数、磁盘、采样信息与手册入口。
  * [POS]: 真实 Admin 健康页面，不含演示角色切换和样例指标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,7 +22,7 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
     [t("free_storage"), adminBytes(health.freeBytes, locale), t("bytesAvailable", { count: adminCount(health.freeBytes, locale) })],
   ];
   return <>
-    <AdminNavigation active="health" />
+    <AdminNavigation active="health" handbook />
     <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
         <p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_control_plane")}</p>

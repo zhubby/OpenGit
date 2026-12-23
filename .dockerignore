@@ -1,5 +1,6 @@
 .git
-target
+target/*
+!target/mdbook/
 **/node_modules
 **/.next
 **/.next-dev

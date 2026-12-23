@@ -1,0 +1,38 @@
+/*
+ * [INPUT]: ClickSpark 提供的相对星标中心偏移与按钮主题色。
+ * [OUTPUT]: 仅在允许动态效果时，金色像素向外扩散并消隐。
+ * [POS]: 仓库星标成功反馈，装饰层不占位、不接收点击。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.burst > span {
+  position: absolute;
+  top: calc(50% - 1px);
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0;
+}
+
+.burst > span:nth-child(odd) {
+  color: #ffebae;
+  box-shadow: 0 0 4px var(--amber);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .burst > span {
+    animation: spark 460ms cubic-bezier(.22, .7, .28, 1);
+  }
+}
+
+@keyframes spark {
+  from { opacity: 1; transform: scale(1.5); }
+  56% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--x), var(--y)); }
+}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 从顶栏建仓、README 和源码高亮、仓库排序与星标隔离、空仓、设置分栏和草稿、Webhook 管理与签名投递及权限验收。
+ * [OUTPUT]: 从顶栏建仓、README 和源码高亮、仓库排序与星标写入反馈、空仓、设置切换与草稿、Webhook 管理与签名投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,7 +54,9 @@ test("creates a real repository and updates version-bound settings", async ({ br
     expect((await updated.json()).data.repository.description).toBe("Updated description");
     const stale = await context.request.patch(`/api/repos/alice/${name}`, { headers, data: { version: repository.version, description: "Must not overwrite" } });
     expect(stale.status()).toBe(409);
-    const page = await context.newPage(); await page.goto(`/repos/alice/${name}/settings`);
+    const page = await context.newPage();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(`/repos/alice/${name}/settings`);
     const tabs = page.getByRole("tablist");
     const general = tabs.getByRole("tab", { name: "General" });
     const webhooks = tabs.getByRole("tab", { name: "Webhooks" });
@@ -76,9 +78,12 @@ test("creates a real repository and updates version-bound settings", async ({ br
     await expect(webhooks).toBeFocused();
     await expect(webhooks).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("region", { name: "Webhooks" })).toBeVisible();
+    await expect(page.getByRole("tabpanel")).not.toHaveCSS("animation-name", "none");
     await expect(description).toBeHidden();
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await webhooks.press("ArrowUp");
     await expect(general).toBeFocused();
+    await expect(page.getByRole("tabpanel")).toHaveCSS("animation-name", "none");
     await expect(description).toHaveValue("Unsaved description");
     await page.goBack();
     await expect(webhooks).toHaveAttribute("aria-selected", "true");
@@ -155,6 +160,14 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
       await link.click();
       const button = page.getByRole("button", { name: star ? "Star" : "Starred", exact: true });
       await expect(button).toHaveAttribute("aria-pressed", String(!star));
+      if (star) {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await page.route(`**${preference}`, route => route.abort("failed"), { times: 1 });
+        await button.click();
+        await expect(page.getByRole("main").getByRole("alert")).toContainText("Could not update this star");
+        await expect(button).toHaveAttribute("aria-pressed", "false");
+        await expect(page.locator("[data-click-spark]")).toHaveCount(0);
+      }
       const saved = page.waitForResponse(response => response.url().endsWith(preference) && response.request().method() === "PATCH");
       await button.click();
       expect((await saved).status()).toBe(200);

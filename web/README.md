@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
-[OUTPUT]: 个人主页、探索、星标仓库、README 渲染、源码高亮、克隆地址与分支归档、导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 个人主页、探索、星标仓库、README 渲染、源码高亮、克隆地址与分支归档、导航反馈与 React Bits 动效、个人设置面板、个人 SSH 公钥、账号密码、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员手册与健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,6 +12,18 @@
 站内页面跳转等待超过 90 毫秒时，顶部会亮起一条绿色光带。光带的长度仅用于提示仍在加载，页面切换完成后收起。它不占用布局空间，也不阻挡点击。开启减少动态效果时显示静态细条。
 
 [个人主页桌面版](preview/workspace-desktop.png) · [仓库总览](preview/repository-desktop.png) · [源码预览](preview/code-desktop.png) · [个人主页手机版](preview/workspace-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
+
+## 管理员手册
+
+从源码根目录运行 `mdbook build` 和 `python3 packaging/check-mdbook.py`，再构建 Web 镜像或运行完整 TLS 验收。开发时默认读取 `target/mdbook`，独立运行时可用 `OPENGIT_HANDBOOK_DIR` 指向构建产物。镜像内使用 `/app/handbook`。实例管理员从个人菜单进入管理面板，点击「使用与运维指南」打开 `/docs/index.html`。手册含集群记录，所有资源逐次校验权限，禁止共享缓存。
+
+## React Bits 动效
+
+进入个人主页时，山景中的星光从夕阳上方散开，流星划过一次。鼠标经过个人活动统计时，卡片边缘和背景会随指针亮起。触屏上保留静态卡片。仓库星标保存成功后，星形图标周围会闪出金色像素。取消星标和写入失败时不播放。
+
+登录方式和仓库设置的标签切换共用 190 毫秒的淡入效果，表单保持挂载。系统开启「减少动态效果」时，以上动效均停用，当前标签和星标状态仍可辨认。
+
+[本地组件](components/react-bits/)依据 [React Bits 的 TypeScript 源码](https://github.com/DavidHDev/react-bits/tree/eb662562d78650b5515a3101fc6ad55164a9f48c/src/ts-default)适配。PixelCard 的距离延时用于原有山景插图，SpotlightCard 只计算当前卡片内的光源坐标，ClickSpark 使用星形图标中心作为起点，AnimatedContent 的短距离淡入使用 CSS 关键帧实现。无需新增运行时依赖。上游版权与使用条件见[随 Web 分发的许可文件](public/licenses/react-bits.md)。
 
 ## 个人主页与星标仓库
 
@@ -147,7 +159,7 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 在远端模式从 `/repos/new` 的导入入口进入 `/repos/import`。凭证管理和导入向导使用统一的自定义下拉菜单。粘贴仓库地址后，向导按平台类型和实例筛选本人的凭证。自建 GitLab 和 GHES 的地址、配置名称与 Token 在个人凭证管理的添加弹窗中保存，部署环境只提供导入进程和可选 CA 信任材料。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十三套，至少 103 项，覆盖账号、个人 SSH 密钥、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十三套，至少 104 项，覆盖账号、个人 SSH 密钥、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
@@ -193,7 +205,7 @@ npm run test:integration:p05 -- --skip-build
 
 生产 Next.js 通过仅监听回环地址的 HTTPS 反代提供入口，保留 Secure Cookie。gRPC 校验临时 CA 与 `localhost` 主机名，Chromium 仅在本次临时 Web 证书验收中允许未受系统信任的证书。独立 runner 创建随机秘密路径的回环控制服务，仅操作自有进程、临时 SQLite 和上述测试仓库，注入断流、进程重启、实际 OpenGit epoch 轮换、游标丢失/过期、未来十秒的会话绝对 deadline 与授权变化。八流故障由八条真实 gRPC Subscribe 触发，大 ID 通过停服后调整临时 SQLite 序号、重启并调用真实评论 RPC 生成。控制服务不进入 Web 产品路由，也不向已有实例开放。
 
-已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销四个测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读十三套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
+已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销本次创建的测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读十三套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
 
 `npm run test:integration` 运行全部十三套。完整入口会设置 `OPENGIT_TEST_REQUIRE_EXTENDED=1`，缺少必要身份、第二仓库、写入许可、临时密码账号许可或 runner 私有控制入口时直接失败。不要用仅运行基础用例或跳过扩展用例的结果声明完整验收。
 

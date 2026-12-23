@@ -1,6 +1,8 @@
 # packaging/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
+- [mdbook.py](mdbook.py) 在渲染 HTML 前处理书外源码链接、计划元数据与离线流程图，保留原始 Markdown。
+- [check-mdbook.py](check-mdbook.py) 在构建后检查手册章节覆盖、链接、锚点和静态资源。
 - Containerfile 使用预编译产物创建无 Git 的非特权容器。
 - Containerfile.import 单独打包导入进程、Git 和 Git 适配器，使用 UID 1001。
 - bundle.sh 汇总 OpenGit 服务、og、独立导入进程、Git 适配器、归档脚本、展开的单文件协议、描述符、部署模板和离线使用说明，包含 Go SDK 使用指南、账号密码、仓库导入、默认集群指南和 Web Chart。根 README 引用的 OpenGit 标志 PNG 和 Web 指南按原路径打包，纳入 SHA-256 校验。

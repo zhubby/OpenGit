@@ -1,0 +1,32 @@
+/*
+ * [INPUT]: React Bits SpotlightCard 的局部光源位置和终端主题主色。
+ * [OUTPUT]: 渐隐的绿色光斑和一像素边框高光。
+ * [POS]: 个人活动统计卡片的装饰层，不覆盖文字或捕获点击。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card {
+    position: relative;
+    isolation: isolate;
+    --light-center: var(--light-x, 50%) var(--light-y, 50%);
+  }
+  .card::before, .card::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 300ms ease-out;
+  }
+  .card::before {
+    background: radial-gradient(circle 155px at var(--light-center), var(--green), transparent);
+  }
+  .card::after {
+    padding: 1px;
+    background: radial-gradient(circle 105px at var(--light-center), var(--green), transparent);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .card:hover::before { opacity: .14; transition-duration: 110ms; }
+  .card:hover::after { opacity: .85; transition-duration: 110ms; }
+}

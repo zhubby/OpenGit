@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端按仓库权限提供的常规设置、可选 Webhooks 面板与当前 URL。
- * [OUTPUT]: 桌面左侧、窄屏顶部的设置标签，切换时保留表单草稿与浏览历史。
+ * [OUTPUT]: 响应式设置标签与淡入面板，切换时保留表单草稿与浏览历史。
  * [POS]: 仓库设置页的客户端导航，权限由页面和各写入接口独立校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import { ChevronRight, SlidersHorizontal, Webhook } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import styles from "./react-bits/animated-content.module.css";
 
 export function RepositorySettingsTabs({ general, webhooks }: { general: ReactNode; webhooks: ReactNode }) {
   const t = useTranslations("repository");
@@ -74,7 +75,7 @@ export function RepositorySettingsTabs({ general, webhooks }: { general: ReactNo
     </aside>
     {tabs.map(({ key, content }) => (
       <div key={key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}
-        hidden={key !== active.key} className="min-w-0">
+        hidden={key !== active.key} className={`${styles.panel} min-w-0`}>
         {content}
       </div>
     ))}

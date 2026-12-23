@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: Compose 与 Helm 部署、默认远端集群入口、导入进程、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: Compose 与 Helm 部署、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -149,7 +149,16 @@ docker compose -f deploy/compose.yaml up -d --wait
 
 ### Web BFF Helm 发布
 
-Web BFF 使用独立 Chart 和单副本 PVC。先构建并推送 `web/Dockerfile` 镜像，再在目标命名空间创建会话密钥 Secret。OpenGit CA 可以复用服务端 TLS Secret 中的 `ca.crt`，也可以使用单独的 CA Secret。Chart 不会创建或生成任何凭据。
+Web BFF 使用独立 Chart 和单副本 PVC。在源码根目录使用 mdBook 0.5.4 与 Python 3.9+ 构建手册，检查通过后将同一份产物打入 Web 镜像。手册包含集群部署记录，镜像应存放在受控仓库。实例管理员可从管理面板打开 `/docs`。章节、图表和搜索索引均逐请求校验权限。
+
+```sh
+mdbook build
+python3 packaging/check-mdbook.py
+docker build -f web/Dockerfile -t registry.example.test/opengit-web:0.1.0 .
+docker push registry.example.test/opengit-web:0.1.0
+```
+
+在目标命名空间创建会话密钥 Secret。OpenGit CA 可以复用服务端 TLS Secret 中的 `ca.crt`，也可以使用单独的 CA Secret。Chart 不会创建或生成任何凭据。
 
 ```sh
 kubectl -n git create secret generic opengit-web-session \

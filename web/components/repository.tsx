@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已匹配仓库、当前路由和当前账号的仓库偏好。
- * [OUTPUT]: 本地化的仓库标题、星标写入与失败反馈、分区导航、基础设置与完整 Issue 数。
+ * [OUTPUT]: 本地化的仓库标题、星标保存后的像素火花与失败反馈、分区导航、基础设置与完整 Issue 数。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,13 +15,14 @@ import { Bell, BookMarked, Copy, Star } from "lucide-react";
 import { issuesForRepo } from "@/lib/issues";
 import type { Repo } from "@/lib/fixtures";
 import { useDemo } from "./demo-state";
+import { ClickSpark } from "./react-bits/click-spark";
 import { Button } from "./ui/button";
 
 export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCount?: number; children: React.ReactNode }) {
   const t = useTranslations("repository");
   const path = usePathname();
   const { isStarred, setStar, watched, toggleWatch } = useDemo();
-  const [starStatus, setStarStatus] = useState<"idle" | "saving" | "failed">("idle");
+  const [starStatus, setStarStatus] = useState<"idle" | "saving" | "added" | "failed">("idle");
   const [copyStatus, setCopyStatus] = useState("");
   const name = repo.owner + "/" + repo.name;
   const base = "/repos/" + name;
@@ -42,10 +43,12 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
     setStarStatus("saving");
     try {
       await setStar(repo, !saved);
-      setStarStatus("idle");
     } catch {
       setStarStatus("failed");
+      return;
     }
+    const animate = !saved && window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches;
+    setStarStatus(animate ? "added" : "idle");
   }
   async function copyAddress() {
     const address = window.location.origin + base;
@@ -75,7 +78,10 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
           {watching ? t("watching") : t("watch")}
         </Button>
         <Button variant="outline" aria-pressed={saved} disabled={starStatus === "saving"} onClick={toggleStar}>
-          <Star className="text-[var(--amber)]" fill={saved ? "currentColor" : "none"} aria-hidden />
+          <span className="relative inline-flex shrink-0 text-[var(--amber)]" aria-hidden>
+            <Star fill={saved ? "currentColor" : "none"} />
+            {saved && starStatus === "added" && <ClickSpark onComplete={() => setStarStatus("idle")} />}
+          </span>
           {saved ? t("starred") : t("star")} {repo.stars === null ? "" : repo.stars + Number(saved)}
         </Button>
       </div>

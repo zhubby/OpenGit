@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区可见资源计数和近期活动数量。
- * [OUTPUT]: 个人工作区统计摘要与像素贡献网格。
+ * [OUTPUT]: 带指针光效的个人统计卡片与像素贡献网格。
  * [POS]: 工作区首页统计卡片，展示层不写入业务数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@
 import { useTranslations } from "next-intl";
 import { Activity, CircleDot, GitMerge } from "lucide-react";
 import { PixelIcon } from "@/components/pixel-icons";
+import { SpotlightCard } from "./react-bits/spotlight-card";
 
 export function WorkspaceStats({ repoCount, issueCount, mergeRequestCount, contributionDays }: { repoCount: number; issueCount: number; mergeRequestCount: number; contributionDays: number[] }) {
   const t = useTranslations("workspace");
@@ -22,7 +23,14 @@ export function WorkspaceStats({ repoCount, issueCount, mergeRequestCount, contr
   return <section className="panel" aria-label={t("activity_statistics")}>
     <div className="panel-heading"><h2 className="section-label"><PixelIcon name="feed" />{t("activity_statistics")}</h2><span className="text-xs text-muted-foreground">{t("last_90_days")}</span></div>
     <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
-      {stats.map(({ icon: Icon, label, value }) => <div key={label} className="border border-border bg-background/40 p-3"><div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon size={14} className="text-primary" aria-hidden />{label}</div><p className="mt-2 font-pixel text-2xl text-primary">{value}</p></div>)}
+      {stats.map(({ icon: Icon, label, value }) => (
+        <SpotlightCard key={label}>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Icon size={14} className="text-primary" aria-hidden />{label}
+          </div>
+          <p className="mt-2 font-pixel text-2xl text-primary">{value}</p>
+        </SpotlightCard>
+      ))}
     </div>
     <div className="border-t border-border px-4 py-4 sm:px-5">
       <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>{t("contributions")}</span><span>{t("contribution_total", { count: total })}</span></div>

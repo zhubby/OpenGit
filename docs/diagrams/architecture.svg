@@ -1,0 +1,70 @@
+<!--
+[INPUT]: docs/architecture.md 中「部署单元」的 Mermaid 图。
+[OUTPUT]: 三种访问入口、鉴权、业务模块与持久化路径的离线图。
+[POS]: mdBook 技术设计章节使用的可缩放插图。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+mermaid-sha256: a0d1773f44b72676f8d9a94220ebbf267ab745809e8b55186e2ca0651d377269
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 580" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">Git 传输、权限检查与存储</title>
+  <desc id="desc">Git 通过 Smart HTTP、SSH 或本地适配器访问服务。适配器和自动化客户端共用 gRPC 入口。三个入口经过身份、授权与配额检查后调用业务模块。进程内任务也调用业务模块。业务模块访问数据库、Git 对象存储与附件目录。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0 6 3 0 6Z" fill="#2d805b"/>
+    </marker>
+    <style>
+      text { font: 500 17px system-ui, sans-serif; fill: #12392d; text-anchor: middle }
+      .nodes rect, .nodes path { fill: white; stroke: #93bbab; stroke-width: 1.5 }
+      .nodes .main { fill: #d5f8de; stroke: #388962 }
+      .links { stroke: #2d805b; stroke-width: 1.8; fill: none; marker-end: url(#arrow) }
+      .label { font-size: 15px; fill: #276749 }
+    </style>
+  </defs>
+  <rect width="760" height="580" rx="15" fill="#f4f9f6"/>
+  <g class="links">
+    <path id="Git-HTTP" d="M197 42H132Q122 42 122 52V173"/>
+    <path id="Git-SSH" d="M277 64V173"/>
+    <path id="Git-Helper" d="M357 42H424Q434 42 434 52V77"/>
+    <path id="Helper-RPC" d="M434 124V140Q434 150 444 150H492Q502 150 502 160V173"/>
+    <path id="Client-RPC" d="M648 124V140Q648 150 638 150H586Q576 150 576 160V173"/>
+    <path id="RPC-Policy" d="M539 220V236Q539 246 529 246H459Q449 246 449 256V271"/>
+    <path id="HTTP-Policy" d="M122 220V236Q122 246 132 246H291Q301 246 301 256V271"/>
+    <path id="SSH-Policy" d="M326 220V226Q326 234 334 234H372Q380 234 380 242V271"/>
+    <path id="Policy-App" d="M380 318V351"/>
+    <path id="Worker-App" d="M564 376H483"/>
+    <path id="App-DB" d="M327 398V411Q327 421 317 421H138Q128 421 128 431V443"/>
+    <path id="App-GitOps" d="M380 398V447"/>
+    <path id="GitOps-Repos" d="M380 494V519"/>
+    <path id="App-Blobs" d="M433 398V411Q433 421 443 421H622Q632 421 632 431V443"/>
+  </g>
+  <g class="nodes">
+    <rect x="197" y="20" width="160" height="44" rx="8"/>
+    <text id="Git" x="277" y="48">开发者的 Git</text>
+    <rect x="321" y="80" width="226" height="44" rx="8"/>
+    <text id="Helper" x="434" y="108">本地 Rust remote helper</text>
+    <rect x="560" y="80" width="176" height="44" rx="8"/>
+    <text id="Client" x="648" y="108">SDK / IDE / 自动化</text>
+    <text class="label" x="398" y="155">双向流</text>
+    <text class="label" x="683" y="155">TLS</text>
+    <rect x="18" y="176" width="208" height="44" rx="8"/>
+    <text id="HTTP" x="122" y="204">Smart HTTP / HTTPS</text>
+    <rect x="250" y="176" width="152" height="44" rx="8"/>
+    <text id="SSH" x="326" y="204">SSH 公钥</text>
+    <rect x="433" y="176" width="212" height="44" rx="8"/>
+    <text id="RPC" x="539" y="204">gRPC 入口</text>
+    <rect class="main" x="280" y="274" width="200" height="44" rx="8"/>
+    <text id="Policy" x="380" y="302">身份、授权、配额</text>
+    <rect class="main" x="280" y="354" width="200" height="44" rx="8"/>
+    <text id="App" x="380" y="382">业务模块</text>
+    <rect x="564" y="354" width="152" height="44" rx="8"/>
+    <text id="Worker" x="640" y="382">进程内任务</text>
+    <path d="M18 454a110 8 0 0 1 220 0v38a110 8 0 0 1-220 0Z M18 454a110 8 0 0 0 220 0"/>
+    <text id="DB" x="128" y="484">PostgreSQL 或 SQLite</text>
+    <rect x="264" y="450" width="232" height="44" rx="8"/>
+    <text id="GitOps" x="380" y="478">嵌入式 git2 与对象存储</text>
+    <path d="M280 530a100 8 0 0 1 200 0v24a100 8 0 0 1-200 0Z M280 530a100 8 0 0 0 200 0"/>
+    <text id="Repos" x="380" y="556">独立裸仓库</text>
+    <path d="M544 454a88 8 0 0 1 176 0v38a88 8 0 0 1-176 0Z M544 454a88 8 0 0 0 176 0"/>
+    <text id="Blobs" x="632" y="484">附件目录</text>
+  </g>
+</svg>

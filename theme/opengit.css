@@ -1,0 +1,81 @@
+/*
+[INPUT]: mdBook 主题变量和 OpenGit 品牌色。
+[OUTPUT]: 中文手册的标题层级、表格、导航和移动端排版。
+[POS]: 保留 mdBook 内置主题切换和代码块滚动。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+*/
+:root {
+    --content-max-width: 780px;
+    --sidebar-target-width: 278px;
+}
+
+html {
+    font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.light {
+    --fg: #1c3029;
+    --sidebar-bg: #f4f8f5;
+    --sidebar-fg: #324a40;
+    --sidebar-active: #086342;
+    --sidebar-header-border-color: #9ac9b6;
+    --links: #006b50;
+    --table-header-bg: #e8f1eb;
+    --table-border-color: #dce7df;
+    --table-alternate-bg: #f8faf9;
+    --quote-bg: #eff9f1;
+}
+
+.ayu {
+    --fg: #d4e3d9;
+    --links: #7ce4ae;
+    --sidebar-active: #93fa97;
+    --sidebar-header-border-color: #38664e;
+    --table-header-bg: #1e332c;
+    --table-border-color: #30443b;
+    --quote-bg: #14261e;
+}
+
+.menu-title { font-size: 1.6rem; font-weight: 500; }
+.sidebar .sidebar-scrollbox { padding: 8px 18px; }
+.chapter .part-title { margin: 1.35rem 0 .35rem; color: var(--fg); }
+.chapter li.chapter-item { margin-top: 0; }
+.chapter li.chapter-item > a,
+.chapter-link-wrapper > a {
+    display: block;
+    flex: 1;
+    padding: .52rem 1rem;
+    border-radius: 6px;
+}
+.chapter li a.active {
+    font-weight: 650;
+    background: color-mix(in srgb, var(--sidebar-active) 10%, transparent);
+}
+
+.content main { overflow-wrap: anywhere; }
+.content main :is(p, ol, ul) { line-height: 1.8; }
+.content main h1 { font-size: clamp(2.4rem, 4vw, 3.2rem); }
+.content main :is(h2, h3) { margin: 1.6em 0 .55em; }
+.content main h2 { font-size: 2.2rem; }
+.content main li::marker { color: var(--links); }
+.content main blockquote {
+    border: none;
+    border-inline-start: 3px solid var(--links);
+    padding: .1rem 1.5rem;
+}
+.content main table {
+    width: 100%;
+    line-height: 1.65;
+    font-size: 1.5rem;
+    text-align: start;
+}
+.content main :is(th, td) { padding: .7rem 1.1rem; vertical-align: top; }
+.content main th { text-align: start; }
+.content main img[src*="diagrams/"] { display: block; width: 760px; }
+.content main a:has(> img) { max-width: 100%; }
+.searchresults-outer { line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+    .menu-title { display: none; }
+    .content main :is(ol, ul) { padding-inline-start: 1.5em; }
+    .content main :is(td, th) { padding: .55rem .7rem; }
+}

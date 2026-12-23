@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: Admin 菜单与整页导航、真实健康/审计接口、分页脱敏及旧会话撤权的非跳过验收。
+ * [OUTPUT]: Admin 菜单、手册与搜索索引权限、真实健康/审计接口、分页脱敏及旧会话撤权的非跳过验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 const extended = process.env.OPENGIT_TEST_REQUIRE_EXTENDED === "1";
 const controlUrl = process.env.OPENGIT_TEST_CONTROL_URL;
@@ -82,15 +82,26 @@ async function audit(request: APIRequestContext, after = "0", limit = "50"): Pro
   return body.data as AuditPage;
 }
 
+// 个人设置共用流式加载边界，先发送的页面外壳可能为 200。核验浏览器最终显示的 404 和受保护内容。
+async function unavailable(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "Resource unavailable" })).toBeVisible();
+  await expect(page.locator("article[data-event-id]")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Handbook" })).toHaveCount(0);
+}
+
 test.describe("real Admin authorization and data", () => {
   test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   test.skip(!extended, "Run the isolated complete integration runner.");
   test.beforeEach(() => test.skip(test.info().project.name !== "desktop", "Live administration runs once."));
   test.setTimeout(90_000);
 
-  test("requires authentication for Admin APIs and redirects anonymous pages to login", async ({ request }) => {
+  test("requires authentication for Admin APIs and redirects anonymous pages to login", async ({ request, page }) => {
     for (const path of ["/api/admin/health", "/api/admin/audit"]) await failure(await request.get(path), 401, "UNAUTHORIZED");
-    for (const path of ["/admin/health", "/account/audit"]) {
+    await failure(await request.get("/docs/searchindex.js"), 401, "UNAUTHORIZED");
+    await page.goto("/account/audit");
+    await expect(page).toHaveURL(/\/login$/);
+    for (const path of ["/admin/health", "/docs", "/docs/index.html"]) {
       const response = await request.get(path, { maxRedirects: 0 });
       expect([303, 307]).toContain(response.status());
       expect(new URL(response.headers().location, response.url()).pathname).toBe("/login");
@@ -101,17 +112,36 @@ test.describe("real Admin authorization and data", () => {
     await control("grant", { login: "outsider", role: "admin" });
     try {
       for (const token of [tokens.READER_, tokens.WRITER_, tokens.OUTSIDER_]) await asToken(browser, token, async context => {
-        for (const path of ["/api/admin/health", "/api/admin/audit"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
-        for (const path of ["/admin/health", "/account/audit"]) expect((await context.request.get(path)).status()).toBe(404);
+        for (const path of ["/api/admin/health", "/api/admin/audit", "/docs/index.html", "/docs/cluster.html", "/docs/searchindex.js"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
         const page = await context.newPage();
+        expect((await context.request.get("/admin/health")).status()).toBe(404);
+        await unavailable(page, "/account/audit");
         await page.goto("/");
-        await page.getByLabel("alice account", { exact: true }).click();
-        await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
         await page.locator("summary[aria-label$=' account']").click();
+        await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
         await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
         if (token === tokens.OUTSIDER_) expect((await (await context.request.get(apiRepository)).json()).data.repository.role).toBe("5");
       });
     } finally { await control("grant", { login: "outsider", role: "remove" }); }
+  });
+
+  test("opens the protected handbook and searches Chinese chapters", async ({ page }) => {
+    await login(page.request);
+    const landing = await page.request.get("/docs");
+    expect(new URL(landing.url()).pathname).toBe("/docs/index.html");
+    expect(landing.headers()["cache-control"]).toContain("no-store");
+    await page.goto("/admin/health");
+    await page.getByRole("link", { name: "Handbook", exact: true }).click();
+    await expect(page).toHaveURL(/\/docs\/index\.html$/);
+    await page.locator('[id$="search-toggle"]').click();
+    await page.locator('input[name="searchbar"]').fill("合并队列");
+    const result = page.locator('[id$="searchresults"] a').first();
+    await expect(result).toHaveAttribute("href", /queue\.html/);
+    await result.click();
+    await expect(page).toHaveURL(/\/docs\/queue\.html/);
+    for (const path of ["missing.html", "SUMMARY.md", "plans%2F..%2Findex.html"]) {
+      expect((await page.request.get(`/docs/${path}`)).status()).toBe(404);
+    }
   });
 
   test("projects genuine Stats and GetMonitoring values for the initial administrator", async ({ request }) => {
@@ -176,6 +206,7 @@ test.describe("real Admin authorization and data", () => {
         expect(firstIds).toHaveLength(50);
         await page.getByRole("link", { name: "Next audit page", exact: true }).click();
         await expect(page).toHaveURL(/\/account\/audit\?after=\d+$/);
+        await expect(auditRegion.locator("article[data-event-id]").first()).toBeVisible();
         const secondIds = await auditRegion.locator("article[data-event-id]").evaluateAll(rows => rows.map(row => row.getAttribute("data-event-id")));
         expect(secondIds.length).toBeGreaterThan(0);
         expect(secondIds.some(id => firstIds.includes(id))).toBe(false);
@@ -222,13 +253,14 @@ test.describe("real Admin authorization and data", () => {
     expect(terminal.nextCursor).toBeNull();
   });
 
-  test("rejects malformed, duplicate and unknown Admin query parameters", async ({ request }) => {
+  test("rejects malformed, duplicate and unknown Admin query parameters", async ({ page }) => {
+    const request = page.request;
     await login(request);
     for (const query of ["after=-1", "after=abc", "after=1.5", "after=9223372036854775808", "after=1&after=2", "limit=0", "limit=101", "limit=201", "limit=2&limit=3", "role=admin", "token=forbidden"]) {
       await failure(await request.get(`/api/admin/audit?${query}`), 400, "BAD_REQUEST");
     }
     for (const query of ["role=admin", "token=forbidden"]) await failure(await request.get(`/api/admin/health?${query}`), 400, "BAD_REQUEST");
-    for (const query of ["after=-1", "after=9223372036854775808", "after=1&after=2"]) expect((await request.get(`/account/audit?${query}`)).status()).toBe(404);
+    for (const query of ["after=-1", "after=9223372036854775808", "after=1&after=2"]) await unavailable(page, `/account/audit?${query}`);
   });
 
   test("rechecks existing administrator sessions after instance privilege revocation and recovery", async ({ browser }) => {
@@ -239,29 +271,33 @@ test.describe("real Admin authorization and data", () => {
       const page = await context.newPage();
       await page.goto("/admin/health");
       await expect(page.getByRole("heading", { name: "Health", exact: true })).toBeVisible();
+      const index = (await (await context.request.get("/docs/index.html")).text()).match(/searchindex[-.\w]*\.js/)?.[0];
+      expect(index).toBeTruthy();
+      const search = await context.request.get(`/docs/${index}`);
+      expect(search.status()).toBe(200);
+      expect(search.headers()["cache-control"]).toContain("no-store");
       await control("seed-admin", { admin: false });
       try {
-        for (const path of ["/api/admin/health", "/api/admin/audit"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
-        for (const path of ["/admin/health", "/account/audit"]) expect((await context.request.get(path)).status()).toBe(404);
+        for (const path of ["/api/admin/health", "/api/admin/audit", "/docs/index.html", "/docs/cluster.html", "/docs/searchindex.js"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
+        expect((await context.request.get("/admin/health")).status()).toBe(404);
         expect((await context.request.get("/api/session")).status()).toBe(200);
-        const deniedNavigation = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === "/account/audit");
-        await page.getByLabel("opengit account", { exact: true }).click();
-        await page.getByRole("menuitem", { name: "Personal settings", exact: true }).click();
-        await page.getByRole("link", { name: "Audit log", exact: true }).click();
-        expect((await deniedNavigation).status()).toBe(404);
+        await failure(await context.request.get(`/docs/${index}`), 403, "FORBIDDEN");
+        await page.locator('a[href="/account/audit"]').click();
+        await expect(page.getByRole("heading", { name: "Resource unavailable" })).toBeVisible();
         await expect(page.getByRole("region", { name: "Audit events", exact: true })).toHaveCount(0);
         await page.goto("/");
-        await page.getByLabel("alice account", { exact: true }).click();
-        await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
         await page.getByLabel("opengit account", { exact: true }).click();
-        await expect(page.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("menuitem", { name: "Admin", exact: true })).toHaveCount(0);
+        await page.getByRole("menuitem", { name: "Personal settings", exact: true }).click();
+        await expect(page.getByRole("link", { name: "Audit log", exact: true })).toHaveCount(0);
       } finally { await control("seed-admin", { admin: true }); }
       expect((await context.request.get("/api/admin/health")).status()).toBe(200);
       expect((await context.request.get("/api/admin/audit")).status()).toBe(200);
     } finally { await context.close(); }
   });
 
-  test("keeps newly registered accounts outside Admin without client-side role escalation", async ({ request }) => {
+  test("keeps newly registered accounts outside Admin without client-side role escalation", async ({ page }) => {
+    const request = page.request;
     const loginName = `admin-denial-${crypto.randomUUID().slice(0, 12)}`;
     const registered = await request.post("/api/auth/register", {
       headers: await proof(request), data: { login: loginName, password: `${crypto.randomUUID()}-private` },
@@ -271,6 +307,7 @@ test.describe("real Admin authorization and data", () => {
     for (const path of ["/api/admin/health", "/api/admin/audit"]) {
       await failure(await request.get(path, { headers: { "x-opengit-admin": "true", "x-admin": "true" } }), 403, "FORBIDDEN");
     }
-    for (const path of ["/admin/health?role=admin", "/account/audit?role=admin"]) expect((await request.get(path)).status()).toBe(404);
+    expect((await request.get("/admin/health?role=admin")).status()).toBe(404);
+    await unavailable(page, "/account/audit?role=admin");
   });
 });

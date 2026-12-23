@@ -1,0 +1,33 @@
+/*
+ * [INPUT]: 登录与仓库设置标签页的选中、隐藏状态和系统动效偏好。
+ * [OUTPUT]: 选中面板短距离淡入，登录方式下划线同步滑动。
+ * [POS]: 参考 React Bits AnimatedContent，仅动画展示层，不卸载表单。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .panel:not([hidden]) {
+    animation: enter 190ms cubic-bezier(.2, .75, .3, 1);
+  }
+
+  @supports selector(:has(*)) {
+    .methods { position: relative; }
+    .methods > button[aria-selected] { border-bottom-color: transparent; }
+    .methods::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 50%;
+      height: 2px;
+      background: var(--green);
+      pointer-events: none;
+      transition: transform 190ms cubic-bezier(.2, .75, .3, 1);
+    }
+    .methods:has(> :last-child[aria-selected="true"])::after { transform: translateX(100%); }
+  }
+}
+
+@keyframes enter {
+  from { opacity: .5; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}

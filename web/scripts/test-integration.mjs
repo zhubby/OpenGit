@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、Playwright Chromium、支持停机期间注入会话过期的临时 Web 和多用户验收套件。
+ * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持停机期间注入会话过期的临时 Web 和多用户验收套件。
  * [OUTPUT]: 第三方凭证配置、Git/LFS/历史迁入、签名 Webhook、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号密码、探针、Admin 实例授权、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
@@ -272,6 +272,7 @@ try {
   const webEnv = {
     ...fixture.config,
     ...env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", OPENGIT_WEB_DATA_SOURCE: "remote",
+    OPENGIT_HANDBOOK_DIR: path.join(root, "target", "mdbook"),
     OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_TLS: "true", OPENGIT_GRPC_SERVER_NAME: "localhost",
     OPENGIT_GRPC_CA_FILE: path.join(tls, "ca.crt"), OPENGIT_PROTO_FILE: path.join(root, "proto", "opengit.proto"),
     OPENGIT_PLATFORM_TASK_TOKEN: (await readFile(platformTokenFile, "utf8")).trim(),
@@ -452,7 +453,7 @@ try {
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
     "repositories-live.spec.ts": 10, "issues-live.spec.ts": 8, "mr-live.spec.ts": 12, "access-live.spec.ts": 7, "releases-live.spec.ts": 5,
-    "auth-live.spec.ts": 5, "admin-live.spec.ts": 8, "integration.spec.ts": 9,
+    "auth-live.spec.ts": 5, "admin-live.spec.ts": 9, "integration.spec.ts": 9,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };
@@ -460,7 +461,7 @@ try {
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 103) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 104) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {
@@ -473,9 +474,9 @@ try {
     if (receiver) { receiver.closeAllConnections(); await new Promise(resolve => receiver.close(resolve)); }
     try { await fixture?.close(); } catch (error) { cleanupFailure(error); }
     try { await control?.close(); } catch (error) { cleanupFailure(error); }
-    try { await upstreamStreams?.close(); } catch (error) { cleanupFailure(error); }
     // 先停止 Web BFF，避免浏览器测试留下的 SSE 自动重连重新占满隔离 OpenGit 流名额。
     try { await stopDaemon(next); next = undefined; } catch (error) { cleanupFailure(error); }
+    try { await upstreamStreams?.close(); } catch (error) { cleanupFailure(error); }
     if (process.argv.includes("--slow-consumer") && server) {
       // 慢读故障会刻意触发资源耗尽。清理前重启一次隔离进程，确保所有传输信号量和来源限流计数归零。
       try {

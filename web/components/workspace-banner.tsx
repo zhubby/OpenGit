@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数。
- * [OUTPUT]: 当前语言的按真实账号显示的终端欢迎栏和像素风景。
+ * [OUTPUT]: 按当前语言和账号显示的终端欢迎栏、像素山景与一次性星光。
  * [POS]: 个人主页摘要，终端提示符使用主目录，插图不承载业务信息。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useDemo } from "./demo-state";
+import { PixelSky } from "./react-bits/pixel-sky";
 
 export function WorkspaceBanner({ repoCount, issueCount, login = "alice", display = "Alice" }: { repoCount: number; issueCount: number; login?: string; display?: string }) {
   const t = useTranslations("workspace");
@@ -20,6 +21,7 @@ export function WorkspaceBanner({ repoCount, issueCount, login = "alice", displa
   ];
   return (
     <section className="workspace-banner panel relative mb-6 isolate overflow-hidden" aria-label={t("workspace_summary")}>
+      <PixelSky />
       <div className="relative z-10 px-5 py-6 sm:px-8 sm:py-8">
         <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~</span> $</p>
         <h1 className="my-3 font-pixel text-[clamp(1.95rem,4.2vw,3.6rem)] leading-[1.08] font-semibold tracking-tight">

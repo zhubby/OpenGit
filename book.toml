@@ -1,0 +1,30 @@
+# [INPUT]: docs/SUMMARY.md、原有 Markdown、图表和主题。
+# [OUTPUT]: 可离线阅读的中文 HTML 手册。
+# [POS]: 从仓库根目录执行 mdbook build 或 mdbook serve。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+[book]
+title = "OpenGit 使用与运维指南"
+language = "zh-CN"
+src = "docs"
+
+[build]
+build-dir = "target/mdbook"
+create-missing = false
+
+[preprocessor.opengit]
+command = "python3 packaging/mdbook.py"
+renderers = ["html"]
+
+[output.html]
+git-repository-url = "https://github.com/zhubby/OpenGit"
+no-section-label = true
+preferred-dark-theme = "ayu"
+additional-css = ["theme/opengit.css"]
+additional-js = ["theme/search-zh.js"]
+
+[output.html.search]
+use-boolean-and = true
+heading-split-level = 3
+
+[output.html.print]
+enable = false
