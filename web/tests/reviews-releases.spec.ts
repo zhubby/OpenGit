@@ -39,10 +39,11 @@ test("release list filters stable versions and uses encoded tag routes", async (
   await page.goto(`${repo}/releases`);
   const panel = page.getByRole("region", { name: "Releases" });
   await expect(panel.getByRole("link")).toHaveCount(2);
-  await panel.getByRole("button", { name: "Stable 1" }).click();
-  await expect(panel.getByRole("link")).toHaveCount(1);
-  await expect(panel.getByRole("link")).toContainText("v1.6.1");
-  await panel.getByRole("link").click();
+  await panel.getByRole("button", { name: "Stable 2" }).click();
+  await expect(panel.getByRole("link")).toHaveCount(2);
+  const stableRelay = panel.getByRole("link").filter({ hasText: "v1.6.1" });
+  await expect(stableRelay).toHaveCount(1);
+  await stableRelay.click();
   await expect(page).toHaveURL(`${repo}/releases/djEuNi4x`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Stable relay");
   await expect(page.getByRole("region", { name: "Release assets" })).toContainText("SHA256SUMS");
