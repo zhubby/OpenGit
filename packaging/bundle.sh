@@ -14,7 +14,7 @@ mkdir -p "$tmp/$name/bin" "$tmp/$name/docs" "$tmp/$name/proto" "$tmp/$name/sdk/g
 cp "$dir/opengit-import" "$dir/og" "$dir/opengit" "$dir/git-remote-opengit" "$tmp/$name/bin/"
 # 在包中展开同包消息，保持单文件下载和编译。构建描述符时只使用交付物。
 awk -F '"' '
-    /^import "[a-z]+[.]proto";$/ {
+    /^import "[^" ]+[.]proto";$/ {
         file = "proto/" $2
         while ((status = getline line < file) > 0)
             if (line !~ /^(syntax |package )/) print line
