@@ -64,7 +64,7 @@ ingress:
 
 imports:
   enabled: false
-  image: opengit-import:1.7.0-dev
+  image: opengit-import:1.7.0
   lfsOrigin: ""
   gitlabCaSecret: ""
   ghesCaSecret: ""

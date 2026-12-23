@@ -36,7 +36,7 @@ function expectedTitle(locale: string, route: string): string {
     "/repos/alice/demo/pulls": ["reviews", "merge_requests_title"],
     "/repos/alice/demo/pulls/43": ["reviews", "detail_title", { number: "43" }],
     "/repos/alice/demo/releases": ["releases", "releases"],
-    "/repos/alice/demo/releases/djEuNy4wLWRldg": ["releases", "detail_title", { tag: "v1.7.0-dev" }],
+    "/repos/alice/demo/releases/djEuNy4w": ["releases", "detail_title", { tag: "v1.7.0" }],
     "/repos/alice/demo/access": ["directory", "access_title", { name: "alice/demo" }],
     "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
     "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],

@@ -31,15 +31,15 @@ export const releaseKey = (tag: string) => Buffer.from(tag, "utf8").toString("ba
 const releases: Release[] = [
   {
     repo: "alice/demo",
-    tag: "v1.7.0-dev",
-    key: releaseKey("v1.7.0-dev"),
-    title: "Terminal signals",
+    tag: "v1.7.0",
+    key: releaseKey("v1.7.0"),
+    title: "Resource explorer",
     author: "alice",
     created: "2 days ago",
-    prerelease: true,
-    body: "A development preview with repository activity, resumable event cursors, and the first Web client prototype.",
+    prerelease: false,
+    body: "A stable release with the OpenGit terminal login, bilingual Web workflows, and a resource explorer powered by the header search.",
     assets: [
-      { name: "opengit-v1.7.0-dev-aarch64-apple-darwin.tar.gz", size: "18.4 MiB", sha256: "3a8b…ef11", mediaType: "application/gzip" },
+      { name: "opengit-v1.7.0-aarch64-unknown-linux-gnu.tar.gz", size: "18.4 MiB", sha256: "3a8b…ef11", mediaType: "application/gzip" },
       { name: "SHA256SUMS", size: "1.2 KiB", sha256: "b02c…a77d", mediaType: "text/plain" },
     ],
   },

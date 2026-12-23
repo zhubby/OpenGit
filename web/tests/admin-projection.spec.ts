@@ -10,7 +10,7 @@ import { projectAdminHealth } from "../lib/admin/data";
 import { adminBytes, adminCount, adminEventTime, adminLatency } from "../components/admin/format";
 
 test("preserves large administrator counters and exposes only selected health fields", () => {
-  const value = projectAdminHealth({ version: "1.7.0-dev", ready: true, database: "postgres", users: "9007199254740993", bytes: "9223372036854775807", epoch: "private", sqlite: "internal" }, {
+  const value = projectAdminHealth({ version: "1.7.0", ready: true, database: "postgres", users: "9007199254740993", bytes: "9223372036854775807", epoch: "private", sqlite: "internal" }, {
     requests: "18446744073709551615", errors: "9007199254740993", sampledUnixNano: "1797760000123456789", freeBytes: "18446744073709551615", lastVerify: { issues: [{ detail: "private path" }] },
   });
   expect(value.users).toBe("9007199254740993");
@@ -29,8 +29,8 @@ test("rejects malformed counters and leaves absent upstream samples unknown", ()
   try {
     delete process.env.OPENGIT_COMPATIBLE_VERSION;
     expect(projectAdminHealth({}, {})).toMatchObject({ sampledAt: null, compatible: null });
-    process.env.OPENGIT_COMPATIBLE_VERSION = "1.7.0-dev";
-    expect(projectAdminHealth({ version: "1.7.0-dev" }, {}).compatible).toBe(true);
+    process.env.OPENGIT_COMPATIBLE_VERSION = "1.7.0";
+    expect(projectAdminHealth({ version: "1.7.0" }, {}).compatible).toBe(true);
     expect(projectAdminHealth({ version: "old" }, {}).compatible).toBe(false);
     for (const users of ["-1", "1.5", "1e3", "18446744073709551616", "01"]) expect(() => projectAdminHealth({ users }, {})).toThrow("Invalid OpenGit counter");
   } finally {

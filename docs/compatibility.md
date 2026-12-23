@@ -27,13 +27,13 @@
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
-## 1.7 开发版接口扩展
+## 1.7.0 接口扩展
 
 只读集成可先检查 `HealthInfo.instance_fingerprint`，再使用 `GetTokenIdentity` 校验当前令牌身份与权限，见[认证说明](auth.md#只读集成与实例绑定)。`ReadCode` 的 `resolve` 操作仅解析可达提交，结果中 `data` 为空。所有 `ReadCode` 响应通过 `repository_id` 和 `owner` 标明当前仓库授权归属。依赖此绑定的客户端应拒绝缺少这些字段的旧服务。
 
 仓库管理员使用完整个人凭证调用 `ListWebhooks`、`CreateWebhook`、`UpdateWebhook` 和 `DeleteWebhook`。更新时传入完整配置和当前 `id`、`version`，密钥留空保留旧值。删除同样要求当前版本。空 `events` 表示全部事件，响应仅返回订阅信息和最近 20 条投递，`needs_secret` 表示恢复后须重新设置密钥。见[协议](../proto/webhooks.proto)与[配置指南](webhooks.md)。已有 `og webhook` 客户端不依赖这四个方法。
 
-新增 `PasswordLogin`、`Register` 和 `ChangePassword`，权限及初始管理员见[认证说明](auth.md)。新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。仓库管理员可通过 `SetPathRule` 和 `ListPathRules` 配置路径级读写 allow/deny 规则，显式 deny 优先，同一规则主体的 allow 会形成路径白名单。含路径规则的仓库暂不提供完整 Git fetch 和归档，以避免通过对象包或 tar 绕过路径过滤。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。开发版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7 开发版数据库格式为 17，1.6.1 的格式 11 会自动升级。
+新增 `PasswordLogin`、`Register` 和 `ChangePassword`，权限及初始管理员见[认证说明](auth.md)。新增 `ListMergeQueue` 和 `RetryMerge`，用法及权限见[合并队列](queue.md)。仓库管理员可通过 `SetPathRule` 和 `ListPathRules` 配置路径级读写 allow/deny 规则，显式 deny 优先，同一规则主体的 allow 会形成路径白名单。含路径规则的仓库暂不提供完整 Git fetch 和归档，以避免通过对象包或 tar 绕过路径过滤。`Monitoring` 在字段 21 和 22 追加 `started_unix_nano` 与 `sampled_unix_nano`。1.7.0 版 og 可从旧服务导出 Prometheus 文本，推送 OTLP 需要新版时间字段。详见[指标导出](metrics.md)。旧字段和方法保留，1.7.0 数据库格式为 17，1.6.1 的格式 11 会自动升级。
 
 ## 1.6.1 兼容性
 

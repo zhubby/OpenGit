@@ -98,7 +98,7 @@ opengit:
   tls: true
 imports:
   enabled: true
-  image: registry.example.org/opengit-import:1.7.0-dev
+  image: registry.example.org/opengit-import:1.7.0
   lfsOrigin: https://opengit.opengit.svc.cluster.local:8443
   gitlabCaSecret: gitlab-ca
   ghesCaSecret: ghes-ca
@@ -110,7 +110,7 @@ imports:
 
 ### Docker Compose
 
-在[基础部署](deploy.md)上叠加 [compose.import.yaml](../deploy/compose.import.yaml)。基础模板默认的 1.6.1 核心需要替换为支持导入的镜像。分别配置 `OPENGIT_IMAGE`、`OPENGIT_WEB_IMAGE` 和 `OPENGIT_IMPORT_IMAGE`。指定与证书匹配、可在容器网络解析的 `OPENGIT_TLS_HOST`，配置公开 HTTPS 地址 `WEB_ORIGIN`，通过受保护的部署环境提供 `WEB_SESSION_KEY`。
+在[基础部署](deploy.md)上叠加 [compose.import.yaml](../deploy/compose.import.yaml)。分别配置 `OPENGIT_IMAGE`、`OPENGIT_WEB_IMAGE` 和 `OPENGIT_IMPORT_IMAGE`。指定与证书匹配、可在容器网络解析的 `OPENGIT_TLS_HOST`，配置公开 HTTPS 地址 `WEB_ORIGIN`，通过受保护的部署环境提供 `WEB_SESSION_KEY`。
 
 在私有目录 `WEB_IMPORT_ROOT` 下预建 `socket`、`work` 和 `sessions` 三个子目录，供 UID 1001 读写。Web 和导入进程只共享套接字目录。Web 默认在宿主机 `127.0.0.1:3000` 提供服务，需要 HTTPS 反向代理。独立凭证密钥通过 Web 容器的 `WEB_CREDENTIAL_KEY` 注入。
 
