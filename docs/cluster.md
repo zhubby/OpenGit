@@ -233,9 +233,9 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 |---|---|
 | OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.2-e7e950f@sha256:85c48592d47e3ad856aa7e80eaf4fd5d9f98179c73b2d9763b0eccdd1b9b272b` |
 | Web | `10.169.1.237:32345/opengit/opengit-web:1.7.2-e7e950f@sha256:9cc7609399b3644af6784491628e9e5fe69800be29944794a5c8fe3c50e97580` |
-| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.2-e7e950f@sha256:2dcb45dfa3d9cc83f46636b79c03995b5dbb3cf49270c8a72955d19ae9361fa2` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.2-e7e950f-amd64@sha256:45732177d55bbd3b91aee0a5f8a422c13c59f069fd532e2280423e71379d290c` |
 
-本批移除 Web 产品代码、翻译字典、CSS、测试、预览资源和文档地图中的旧概念，首页内部命名统一使用 home，组织创建提示改为组织概览。Cargo 的 Rust workspace 配置和构建命令保持不变。部署后需回读 Helm revision、Pod Ready、镜像摘要、PVC、live/ready 以及真实登录页和顶部搜索交互。
+本批移除 Web 产品代码、翻译字典、CSS、测试、预览资源和文档地图中的旧概念，首页内部命名统一使用 home，组织创建提示改为组织概览。后续部署清单修订提交为 `552c954`，修正 Linux AMD64 导入进程镜像。当前核心 Helm revision 为 26，Web revision 为 36，核心、Web、导入进程和 PostgreSQL 均 Ready，Pod 重启数为 0，三个 PVC 均为 Bound，live/ready、Tailscale `/api/ready` 及真实登录页和顶部搜索交互均已回读通过。
 
 ## 本机清理结果
 
