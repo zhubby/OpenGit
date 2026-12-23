@@ -68,8 +68,6 @@ export default async function RepoPage({ params }: Props) {
 
   const { filename, source, preview, previewPath } = await overview(owner, repo, revision, remote);
   const releases = remote ? await readLiveReleases(owner, repo) : releasesForRepo(`${owner}/${repo}`);
-  // OpenGit 初始化的 README 只有一个标题，仓库描述仍以独立纯文本展示。
-  const titleOnly = /^#\s+[^\n]+$/.test(source.trim());
   return (
     <div className="mx-auto grid max-w-[1120px] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0 space-y-6">
@@ -85,16 +83,10 @@ export default async function RepoPage({ params }: Props) {
             </span>
           </header>
           {filename && source.trim() ? (
-            <>
-              <RepositoryReadme owner={owner} repo={repo} revision={revision} filename={filename} source={source} />
-              {titleOnly && repository.description && (
-                <p className="whitespace-pre-line px-5 pb-5 text-sm leading-6 text-muted-foreground">{repository.description}</p>
-              )}
-            </>
+            <RepositoryReadme owner={owner} repo={repo} revision={revision} filename={filename} source={source} />
           ) : (
             <div className="space-y-4 p-5">
               <h2 className="text-xl font-semibold">{repo}</h2>
-              <p className="whitespace-pre-line text-sm leading-6 text-[var(--muted)]">{repository.description}</p>
             </div>
           )}
         </article>
