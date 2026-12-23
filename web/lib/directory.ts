@@ -165,7 +165,7 @@ const access: Record<string, RepoAccess> = {
 };
 
 export const healthSnapshot: HealthSnapshot = {
-  version: "1.7.1",
+  version: "1.7.2",
   ready: true,
   sampledAt: "2026-12-18 17:22 UTC",
   users: 12,

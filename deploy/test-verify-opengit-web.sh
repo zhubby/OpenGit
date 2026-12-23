@@ -88,12 +88,12 @@ for port in 30051 30443 30222; do grep -q "nodePort: $port" "$work/backend-nodep
 if ./deploy/verify-opengit-web.sh --live >/dev/null 2>&1; then echo 'live accepted implicit context/values' >&2; exit 1; fi
 if ./deploy/verify-opengit-web.sh --values >/dev/null 2>&1; then echo 'missing value accepted' >&2; exit 1; fi
 if "$REAL_HELM" template invalid deploy/helm/opengit-web --set web.origin=https://git.example.test --set replicaCount=2 >/dev/null 2>&1; then echo 'multi-replica SQLite deployment accepted' >&2; exit 1; fi
-"$REAL_HELM" template ingress deploy/helm/opengit-web -f "$work/values.yaml" --set ingress.enabled=true --set opengit.compatibleVersion=1.7.1 > "$work/ingress.yaml"
+"$REAL_HELM" template ingress deploy/helm/opengit-web -f "$work/values.yaml" --set ingress.enabled=true --set opengit.compatibleVersion=1.7.2 > "$work/ingress.yaml"
 grep -q '^kind: Ingress$' "$work/ingress.yaml"
 grep -q 'nginx.ingress.kubernetes.io/proxy-buffering: "off"' "$work/ingress.yaml"
 grep -q 'nginx.ingress.kubernetes.io/proxy-read-timeout: "60"' "$work/ingress.yaml"
 grep -q 'nginx.ingress.kubernetes.io/proxy-send-timeout: "60"' "$work/ingress.yaml"
-grep -A1 'name: OPENGIT_COMPATIBLE_VERSION' "$work/ingress.yaml" | grep -q '"1.7.1"'
+grep -A1 'name: OPENGIT_COMPATIBLE_VERSION' "$work/ingress.yaml" | grep -q '"1.7.2"'
 ./deploy/verify-opengit-web.sh --live --context test-isolated --namespace isolated --values "$work/values.yaml" --output "$work/kept-live.yaml" >/dev/null
 [ -s "$work/kept-live.yaml" ]
 grep -q '<--context> <test-isolated> <--namespace> <isolated>' "$VERIFY_TEST_LOG"
