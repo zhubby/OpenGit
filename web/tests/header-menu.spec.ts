@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 首页新增和账户菜单、鼠标与触屏操作以及键盘焦点。
+ * [INPUT]: 首页新增和账户菜单、搜索框的交互就绪状态、鼠标与触屏操作以及键盘焦点。
  * [OUTPUT]: 验证搜索清空与跳转、新增、个人设置和星标仓库入口，菜单可关闭且在窄屏内完整显示。
  * [POS]: WebKit 桌面和触屏点击失焦回归，真实建仓表单由仓库 TLS 套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -60,6 +60,12 @@ test("clearing the expanded search keeps the field and its suggestions usable", 
   await page.goto("/");
   const form = page.getByRole("search");
   const input = form.getByRole("textbox");
+  // WebKit 可能在 React 接管前填入首屏输入框，先确认聚焦已展开下拉。
+  await expect.poll(async () => {
+    await input.blur();
+    await input.focus();
+    return form.getAttribute("data-expanded");
+  }).toBe("true");
   await input.fill("demo");
   const clear = form.getByRole("button", { name: "Clear search" });
   if (hasTouch) await clear.tap();
