@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例或真实资源，列表追完递增分页，仓库按需读取本人星标，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 演示样例或真实资源，按需读取本人星标、分页日志及指定父提交的补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { status } from "@grpc/grpc-js";
 import { cache } from "react";
 import { currentSession } from "@/lib/auth/session";
+import { isCommitOid } from "@/lib/commit-links";
 import { openGitClient, OpenGitGrpcError } from "./grpc";
 import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
@@ -194,23 +195,32 @@ export async function readEvents(repo?: string): Promise<Event[]> {
   const page = await bffJson<{ events: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history?limit=200`);
   return page.events.map((event) => ({ id: event.id, repo, actor: event.actor, action: event.action, number: event.number && event.number !== "0" ? event.number : undefined, created: new Date(Number(event.created) * 1000).toISOString() }));
 }
-export async function readCode(owner: string, name: string, input: { action: string; revision: string; path?: string; limit?: number; skip?: number }): Promise<RemoteCode> {
+export async function readCode(owner: string, name: string, input: { action: string; revision: string; base?: string; path?: string; limit?: number; skip?: number }): Promise<RemoteCode> {
   const query = new URLSearchParams({ action: input.action, revision: input.revision });
+  if (input.base) query.set("base", input.base);
   if (input.path) query.set("path", input.path);
   if (input.limit !== undefined) query.set("limit", String(input.limit));
   if (input.skip !== undefined) query.set("skip", String(input.skip));
   return bffJson<RemoteCode>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/code?${query}`);
+}
+export function parseCommitLog(code: RemoteCode): RemoteCommit[] {
+  const lines = textCode(code).split("\n");
+  // 每条完整记录以换行结束，截断后的末行不能作为提交展示。
+  lines.pop();
+  return lines.map(line => {
+    const [oid, author, created, ...summary] = line.split("\t");
+    if (!isCommitOid(oid) || !/^-?\d+$/.test(created) || !summary.length) {
+      throw new WebDataSourceError("Invalid commit log.", 502);
+    }
+    return { oid, author, created, summary: summary.join("\t") };
+  });
 }
 export async function readCommitLog(repo: string, revision: string, limit = 200): Promise<RemoteCommit[]> {
   if (webDataMode() === "fixtures") return [];
   const [owner, name] = repo.split("/");
   try {
     const code = await readCode(owner, name, { action: "log", revision, limit });
-    return textCode(code).split("\n").filter(Boolean).flatMap((line) => {
-      const [oid, author, created, ...summary] = line.split("\t");
-      if (!oid || !author || !created || !summary.length || !/^\d+$/.test(created)) return [];
-      return [{ oid, author, created, summary: summary.join("\t") }];
-    });
+    return parseCommitLog(code);
   } catch (error) {
     if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return [];
     throw error;
