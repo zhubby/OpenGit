@@ -52,7 +52,7 @@ GitHub Actions 在 Ubuntu 24.04 的 AMD64 和 ARM64 运行器分别构建。目�
 自行构建时，在 Linux 源码目录执行下列命令。示例使用 x86_64，镜像版本取自源码。
 
 ```sh
-cargo build --workspace --locked --release --bins --target x86_64-unknown-linux-gnu
+cargo build --locked --release --bins --target x86_64-unknown-linux-gnu
 bundle=$(sh packaging/bundle.sh x86_64-unknown-linux-gnu)
 tar -xzf "$bundle"
 cd "$(basename "$bundle" .tar.gz)"

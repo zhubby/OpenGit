@@ -40,7 +40,7 @@
 
 本地验证已完成以下检查。
 
-- `cargo test --workspace --locked` 全部通过，journeys 98 通过、1 项既有忽略，其余进程、原生 Git、CLI 和文档测试通过。`cargo fmt --all -- --check` 与全部 Rust 包的 all-targets/all-features Clippy 无告警，当前 release binaries 构建成功。
+- `cargo test --locked` 全部通过，journeys 98 通过、1 项既有忽略，其余进程、原生 Git、CLI 和文档测试通过。`cargo fmt --all -- --check` 与全部 Rust 包的 all-targets/all-features Clippy 无告警，当前 release binaries 构建成功。
 - `packaging/check-postgres.sh` 79 项全部通过，覆盖本人权限、格式升级与失败重试、整库、单仓和 SQLite/PostgreSQL 双向恢复。使用临时 PostgreSQL 17，结束清理自身数据。
 - Web 类型、Lint、生产构建、574 条 ICU 消息与 11 个领域同键/参数检查通过。检查器反例和语言解析通过，具体 q=0 排除、未支持脚本和繁体回落有回归。PostCSS 同主版本覆盖到 8.5.35 后 `npm audit` 为零告警，Linux Node 22 干净安装通过。
 - 普通浏览器回归 267 项通过，171 项真实 opt-in 在 fixture 模式按预期跳过。21 个页面的中英文、metadata、首屏/hydration、用户原文、320/390/1440px 布局均覆盖。单独真实 TLS runner 七套 57 项全部通过，零跳过、零 unexpected、零 flaky，报告位于 `web/playwright-report/integration-local-2026-12-20T01-17-39-993Z/summary.json`。包含原 51 项、六项新偏好、真实故障保留草稿与重试、双上下文账号隔离和 Web 重启。四枚临时令牌全部撤销，一次性目录与服务已清理。
@@ -86,7 +86,7 @@
 
 2026-12-20 在 macOS ARM64 验证格式 13 的账号密码实现。后端使用 ring PBKDF2-HMAC-SHA256、独立随机盐和 600000 次迭代，功能与边界见[认证说明](auth.md)。本轮未修改常驻集群、管理员 Token 或原数据，也未提交或推送。
 
-- `cargo test --workspace --locked -- --test-threads=2` 通过 94 项真实进程测试及 15 项单元测试。默认忽略的元数据负载仍未执行，不将它计入通过数。新增 7 项覆盖默认管理员、无 bootstrap 启动、同名旧身份不提权、密码独立盐、普通注册、重复及并发、改密与令牌撤销、禁用、重启、限流和整库恢复。
+- `cargo test --locked -- --test-threads=2` 通过 94 项真实进程测试及 15 项单元测试。默认忽略的元数据负载仍未执行，不将它计入通过数。新增 7 项覆盖默认管理员、无 bootstrap 启动、同名旧身份不提权、密码独立盐、普通注册、重复及并发、改密与令牌撤销、禁用、重启、限流和整库恢复。
 - PostgreSQL 17 运行 `packaging/check-postgres.sh` 的 74 个场景全部通过。包括新增的五项 PostgreSQL 认证场景，以及 SQLite → PostgreSQL、PostgreSQL → SQLite 两个方向的密码恢复，临时数据库和服务已清理。
 - 完整 Rust 回归发现新初始管理员影响恢复 Token 的接收账号，已按初始化标记优先选取原有管理员，恢复、LFS、项目、协作历史及在线备份复验通过。一次并发编译时的 Webhook 子进程路径失败，独立复测及最终项目复跑均通过。
 - Web 的类型检查、零警告 Lint、生产构建、三视口 fixture 90 项及九类探针故障通过。fixture 模式的 129 项 live opt-in 按预期跳过，真实功能结果单独核对。
@@ -286,7 +286,7 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 
 本轮以 `v1.2.0` 为基线，在 macOS ARM64、Rust 1.100.1 和 PostgreSQL 17.11 上验证。
 
-- `cargo test --workspace --locked --offline` 通过 61 个集成测试和 10 个单元测试。格式、全部 Rust 包的严格 Clippy、Rust 文档构建与本机 release 构建通过。
+- `cargo test --locked --offline` 通过 61 个集成测试和 10 个单元测试。格式、全部 Rust 包的严格 Clippy、Rust 文档构建与本机 release 构建通过。
 - [PostgreSQL 回归脚本](../packaging/check-postgres.sh)通过 40 个场景，包含 PostgreSQL 同引擎恢复及与 SQLite 双向恢复。[看板场景](../tests/scenarios/projects.rs)在恢复后核对迭代、卡片顺序、备注和保存查询，重新执行查询并读取真实文件命中。
 - [SQLite 升级测试](../tests/scenarios/hosting.rs)保留已有账号和仓库，分别从格式 5 和 7 开始，在第 7 和第 11 步制造表名冲突，确认建表和版本记录一并回滚。另在隔离的 PostgreSQL 实例上使用 `v1.2.0` 原始 SQL 建库。分别在第 7 和第 11 步制造冲突，均回滚至格式 5。排除冲突后连续两次执行迁移，确认格式 12、原用户和实例代次，离线校验通过。
 - [客户端场景](../tests/scenarios/client.rs)使用真实 Git 验证首次导入失败、复用原仓库重试、批量导入、元数据冲突和其他推送抢先写入标签。另从 `v1.2.0` 标签源码离线构建旧服务端，确认新版 `og` 的首次导入、`--resume` 和批量重试均在拉取上游前提示升级。
@@ -310,7 +310,7 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 ### 发布前回归
 
 - 使用 1.1.0 锁文件在 macOS ARM64 上交叉编译 Linux ARM64 和 AMD64。两个离线包各通过 11 项校验。使用本地 Ubuntu 24.04 基础层构建并通过镜像冒烟测试。AMD64 在本机仿真。actionlint、shellcheck 和 git diff --check 通过。
-- 审查基线通过 15 项集成和 5 项单元测试。修复后 `cargo test --workspace --locked` 通过 18 项集成和 5 项单元测试。格式和严格 Clippy 检查通过。
+- 审查基线通过 15 项集成和 5 项单元测试。修复后 `cargo test --locked` 通过 18 项集成和 5 项单元测试。格式和严格 Clippy 检查通过。
 - [故障测试](../tests/scenarios/failures.rs) 验证旧读事务期间的备份和数据库格式保护。[文件测试](../tests/scenarios/embedded.rs) 核对文件模式及分支拒写前后的对象数量。[客户端测试](../tests/scenarios/og.rs) 验证 Git 子进程的凭证边界。
 - 下文保留开发阶段的测试环境和各次样本。正式产物以[发行页](https://github.com/zhubby/OpenGit/releases/tag/v1.1.0)及其 SHA256SUMS 为准。
 
@@ -324,7 +324,7 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 ### 嵌入式 Git
 
 - 开发版使用 git2 0.21.0 和捆绑的 libgit2 1.9.8。macOS ARM64 使用 Git 2.56.1 作为客户端。服务进程的 PATH 为空。
-- `cargo test --locked --workspace` 通过 13 项集成测试和 3 项单元测试。fmt、Clippy 严格检查、actionlint、shellcheck 和 git diff --check 通过。
+- `cargo test --locked` 通过 13 项集成测试和 3 项单元测试。fmt、Clippy 严格检查、actionlint、shellcheck 和 git diff --check 通过。
 - [三协议互通](../tests/scenarios/native.rs) 覆盖 HTTP 克隆、SSH 推送、适配器读取、保护分支拒绝、公钥撤销和非回环明文拒绝。
 - [嵌入式仓库测试](../tests/scenarios/embedded.rs) 覆盖锁冲突后重试、增量推送、附注标签、多引用、强推策略、浅克隆与补全历史。验证八种代码读取和 tar 内容。连续两次 GC 后用独立 Git 执行 fsck 并重新克隆。损坏 Pack 或索引尾部时 verify 失败。
 - [协议测试](../crates/git-protocol/src/lib.rs) 验证截断、错误校验和与配额不足均不提交引用。隐藏引用不进入公告。按隐藏对象 ID 发起的直接拉取被拒绝。

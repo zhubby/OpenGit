@@ -148,7 +148,7 @@ Web 任务状态保存在 BFF 专用 SQLite 库，和核心格式 14 分离。�
 
 ```sh
 cargo test --locked --test journeys client::mirror_export_and_import -- --exact
-cargo test --workspace --locked
+cargo test --locked
 sh packaging/check-postgres.sh --release
 (cd web && npm run typecheck && npm run lint && npm run check:i18n && npm run build)
 (cd web && npm run test:integration:local)
