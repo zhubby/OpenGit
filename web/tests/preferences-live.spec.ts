@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 账户菜单与设置面板导航、改密和退出、双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 账户菜单、凭证弹窗与设置面板导航、改密和退出、双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -127,7 +127,12 @@ test.describe("real personal language preferences", () => {
     await page.getByRole("link", { name: "第三方凭证管理" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("第三方凭证管理");
     await expect(page.getByRole("link", { name: "第三方凭证管理" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator('input[name="token"]')).toBeVisible();
+    await expect(page.locator('input[name="token"]')).toHaveCount(0);
+    await page.getByRole("button", { name: "添加凭证", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator('input[name="token"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
     await page.getByRole("link", { name: "概览" }).click();
     await expect(page.locator("#account-language")).toHaveValue("zh-CN");
   });
@@ -176,9 +181,11 @@ test.describe("real personal language preferences", () => {
       await expect(page.getByRole("button", { name: "Save settings", exact: true })).toBeEnabled();
     } finally { await control(page.request, "preferences-availability", { available: true }); }
     expect((await read(page.request)).language).toBe("en");
+    const retry = page.waitForResponse(value => value.url().endsWith("/api/account/preferences") && value.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    expect((await retry).status()).toBe(200);
     expect((await read(page.request)).language).toBe("zh-CN");
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await control(page.request, "preferences-availability", { available: false });
     try {
       expect((await page.request.get("/api/account/preferences")).status()).toBe(502);
