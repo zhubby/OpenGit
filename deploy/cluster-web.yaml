@@ -1,10 +1,10 @@
-# [INPUT]: 623d4dc 内置管理员手册与更新后的 mdBook、Linux AMD64 导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
+# [INPUT]: e7d133f 清理后的管理员手册与 Linux AMD64 导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.7.2-docs-e8544d1@sha256:8bc67602771c5d12609f9cd3982a2bc77044a8619cb7c34c180f102a51b792a9"
+  tag: "1.7.2-docs-e7d133f@sha256:a7ff47a7cd57dc83a226c4fbb3a9b44263c7f879057c6a39351645120dfd15c"
 service:
   type: NodePort
   nodePort: 30821
