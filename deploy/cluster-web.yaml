@@ -1,10 +1,10 @@
-# [INPUT]: d4deb11 的提交历史、差异视图、管理员手册和 1.7.4 Linux AMD64 导入进程，沿用 TLS、会话密钥和 CA Secret。
+# [INPUT]: f2b12fa 的顶栏搜索与组织页 Web 镜像，沿用 1.7.4 核心、导入进程、TLS、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.7.4-d4deb11@sha256:ffbc2ba9ca57f3bbe2d3fcdbe4738221e9d3fe5c87e005234b1df9ad3862d806"
+  tag: "1.7.5-f2b12fa@sha256:940b5f41583288f5b9ac12ada3c5ccd70783fc4282203bc4d499b947433ad4d"
 service:
   type: NodePort
   nodePort: 30821
