@@ -188,11 +188,11 @@ pub(crate) fn fail(c: &Ctx<'_>, task: &ClaimedTask, error: &str) -> R<bool> {
 }
 
 pub(crate) fn cancelled(c: &Ctx<'_>, task: &ClaimedTask) -> R<bool> {
-    Ok(c.db.query_row(
+    c.db.query_row(
         "SELECT state='cancelled' FROM platform_tasks WHERE id=?",
         [&task.id],
         |row| row.get(0),
-    )?)
+    )
 }
 
 fn require_worker(c: &Ctx<'_>) -> R<()> {

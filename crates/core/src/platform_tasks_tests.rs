@@ -250,7 +250,7 @@
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         assert_eq!(state, "queued");
-        assert!(available >= now() + 1);
+        assert!(available > now());
 
         db.execute(
             "UPDATE platform_tasks SET state='running',attempts=5,lease_until=?,lease_token=? WHERE id=?",

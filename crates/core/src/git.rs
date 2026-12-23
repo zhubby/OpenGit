@@ -250,7 +250,7 @@ pub fn publish(
             crate::path_rules::check_revision(
                 &c,
                 &r,
-                &bare,
+                bare,
                 &update.old.to_string(),
                 &update.new.to_string(),
                 "write",
