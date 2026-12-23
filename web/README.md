@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
-[OUTPUT]: 个人主页、探索、星标仓库、README 渲染、源码高亮、克隆地址与分支归档、导航反馈与 React Bits 动效、个人设置面板、个人 SSH 公钥、账号密码、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员手册与健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 个人主页、顶栏资源搜索、星标仓库、仓库概览与 README 渲染、源码高亮、克隆地址与分支归档、导航反馈与 React Bits 动效、个人设置面板、个人 SSH 公钥、账号密码、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员手册与健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@
 
 站内页面跳转等待超过 90 毫秒时，顶部会亮起一条绿色光带。光带的长度仅用于提示仍在加载，页面切换完成后收起。它不占用布局空间，也不阻挡点击。开启减少动态效果时显示静态细条。
 
-[个人主页桌面版](preview/home-desktop.png) · [仓库总览](preview/repository-desktop.png) · [源码预览](preview/code-desktop.png) · [个人主页手机版](preview/home-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
+[个人主页桌面版](preview/home-desktop.png) · [仓库总览桌面版](preview/repository-desktop.png) · [仓库总览手机版](preview/repository-mobile.png) · [源码预览](preview/code-desktop.png) · [个人主页手机版](preview/home-mobile.png) · [手机 Issue 列表](preview/issues-mobile.png) · [手机登录页](preview/login-mobile.png)
 
 ## 管理员手册
 
@@ -27,7 +27,7 @@
 
 ## 个人主页与星标仓库
 
-点击左上角 OpenGit 标志返回个人主页。顶部的「探索 / Explore」列出全部可见仓库，支持关键词筛选和自定义排序。导入已有仓库请从「新增 → 新增仓库」进入。
+点击左上角 OpenGit 标志返回个人主页。点击顶栏搜索框或按 Ctrl K / ⌘ K 展开资源列表。选中建议直接打开资源。留空按回车或点击下拉中的「查看全部」进入仓库列表。输入关键词后按回车，按所有者、名称、语言或描述进行模糊筛选。导入已有仓库请从「新增 → 新增仓库」进入。
 
 在仓库页点击「星标 / Star」，再打开右上角账户菜单的「星标仓库 / Stars」即可查看。再次点击仓库页的「已星标 / Starred」取消。星标页只搜索和排序本人已标星且仍可访问的仓库。
 
@@ -35,7 +35,9 @@
 
 ## 仓库概览与代码浏览
 
-「概览 / Overview」显示默认分支根目录的 `README.md`，优先选择这个拼写，也识别 `readme.md` 等大小写变体。没有文件、文件为空或只有初始化标题时，页面保留仓库描述。进入「代码 / Code」可查看 Markdown 源码。
+「概览 / Overview」显示默认分支根目录的 `README.md`，优先选择这个拼写，也识别 `readme.md` 等大小写变体。进入「代码 / Code」可查看 Markdown 源码。
+
+宽屏上 README 与仓库导航左侧对齐，右侧显示仓库介绍、可见性、默认分支和最近三个已发布版本。窄屏上这些信息移到正文下方。空仓库也保留介绍。许可证链接打开默认分支根目录的原文件，支持 LICENSE、LICENCE、COPYING、UNLICENSE 及常见后缀。未找到文件时不推断授权方式。点击版本标题进入详情，维护者可在「发布」页管理草稿。
 
 概览用 react-markdown 和 remark-gfm 渲染标题、表格、任务列表和代码块。内嵌 HTML 经过 rehype-sanitize 清洗，标题链接可在正文内跳转，相对文件链接保留分支和 `#L行号`。仓内图片通过 `GET /api/repos/{owner}/{name}/image?revision=...&path=...` 使用当前会话读取，支持未截断的 PNG、JPEG、GIF 和 WebP，沿用 ReadCode 的 2 MiB 上限。外部 HTTPS 图片由浏览器直接加载，不发送来源页地址。
 
@@ -80,7 +82,7 @@ npm run test:fonts
 
 ## 管理员健康与审计
 
-remote 模式下仅实例管理员可见顶部 Admin 入口。进入 Admin 后，可在健康状态和审计日志之间切换。页面与 BFF 每次通过当前用户令牌重新核验管理员权限，读取真实 Stats、GetMonitoring 和 Audit，普通用户直接访问页面返回 404，管理接口返回 403。真实页面无角色演示开关，审计原始详情不返回浏览器。授权、分页和统计口径见[管理员访问](../docs/auth.md#web-管理员访问)。
+remote 模式下仅实例管理员可见账户菜单中的 Admin 入口。进入 Admin 后，可在健康状态和审计日志之间切换。页面与 BFF 每次通过当前用户令牌重新核验管理员权限，读取真实 Stats、GetMonitoring 和 Audit，普通用户直接访问页面返回 404，管理接口返回 403。真实页面无角色演示开关，审计原始详情不返回浏览器。授权、分页和统计口径见[管理员访问](../docs/auth.md#web-管理员访问)。
 
 集群发布后可用 `node scripts/test-admin-cluster.mjs` 验证现有 HTTPS 入口，需显式设置 `OPENGIT_TEST_URL`、0600 的 `OPENGIT_TEST_TOKEN_FILE` 和私有集群 CLI。可设置 `OPENGIT_ADMIN_STORAGE_STATE` 回读部署前会话，`OPENGIT_ADMIN_REPORT_DIR` 指定脱敏报告目录。该入口会创建并最终禁用一个临时普通账号，原账号不变，调用者负责撤销自己的临时管理员令牌。
 
@@ -119,11 +121,11 @@ npm run dev -- --hostname 127.0.0.1 --port 3010
 | 页面 | 可以验证的操作 |
 | --- | --- |
 | [登录](http://127.0.0.1:3010/login) 和 [首次接入](http://127.0.0.1:3010/activate) | 显隐只读示例值，查看本机 og 操作说明，进入演示个人主页 |
-| [个人主页](http://127.0.0.1:3010/) | 用 Ctrl K 或 ⌘ K 聚焦搜索，输入 `#42` 后回车打开 Issue，点击代码搜索入口进入跨仓源码检索，Esc 清空搜索 |
+| [个人主页](http://127.0.0.1:3010/) | 用 Ctrl K 或 ⌘ K 聚焦搜索，输入 `#42` 并选择对应议题，或输入 `terminal` 后回车筛选仓库，Esc 清空搜索 |
 | [代码搜索](http://127.0.0.1:3010/search?q=stream) | 搜索可见仓库源码，按仓库、分支或路径筛选，查看高亮片段并打开对应源码行 |
 | [仓库列表](http://127.0.0.1:3010/repos) | 按所有者、名称、语言或描述过滤，用键盘或触屏切换排序 |
 | [星标仓库](http://127.0.0.1:3010/stars) | 在账户菜单打开本人已标星的仓库，清空筛选仍保留星标范围 |
-| [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 在 README 点击 Rust event stream 跳转至源码第 2 行。星标、关注、复制仓库链接，点击 Activity 区的 Replay 逐条回放四个示例事件，Stop 恢复完整列表 |
+| [仓库总览](http://127.0.0.1:3010/repos/alice/demo) | 在 README 点击 Rust event stream 跳转至源码第 2 行。使用星标和关注，查看仓库介绍、许可文件和最近发布，点击版本标题进入详情 |
 | [代码树](http://127.0.0.1:3010/repos/alice/demo/tree) | 逐级进入 `crates/core/src/activity.rs`，打开分支下拉并切换到 `fix/stream-retry`，对照文件内容和 OID，打开「克隆」复制两种地址，使用路径导航返回 |
 | [Issue 列表](http://127.0.0.1:3010/repos/alice/demo/issues) 和 [详情](http://127.0.0.1:3010/repos/alice/demo/issues/42) | 筛选打开和关闭状态，查看说明与对应时间线。MR #43 不出现在 Issue 中 |
 | [通知](http://127.0.0.1:3010/notifications) | 筛选未读，单条标记或跳到来源，核对个人主页与顶栏计数 |
