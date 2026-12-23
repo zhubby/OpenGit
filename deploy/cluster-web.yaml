@@ -4,7 +4,7 @@
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.7.1-1ddc392@sha256:1b1b4212aea7bbf51a6fe9102bd78ed2235d3f6b3dc5336fc525b45d0b47b03b"
+  tag: "1.7.2-e7e950f@sha256:9cc7609399b3644af6784491628e9e5fe69800be29944794a5c8fe3c50e97580"
 service:
   type: NodePort
   nodePort: 30821
@@ -16,7 +16,7 @@ web:
 opengit:
   grpcTarget: opengit.opengit.svc.cluster.local:50051
   serverName: opengit.opengit.svc.cluster.local
-  compatibleVersion: 1.7.1
+  compatibleVersion: 1.7.2
   caSecret:
     existingSecret: opengit-web-ca
 persistence:
@@ -25,5 +25,5 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:1.7.1-1ddc392@sha256:5eef6cea3ed3a55aef6532e59110ae4a33630ef14d47f4d76432cf7e93931200"
+  image: "10.169.1.237:32345/opengit/opengit-import:1.7.2-e7e950f@sha256:2dcb45dfa3d9cc83f46636b79c03995b5dbb3cf49270c8a72955d19ae9361fa2"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"

@@ -223,6 +223,20 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 本轮未在常驻集群执行全局事件代次、容量耗尽、慢读队列或长时压力注入，也未验证另一台 Tailnet 设备。
 
+## OpenGit 1.7.2 产品概念清理发布部署
+
+2026-12-23 完成产品层旧概念清理并发布 OpenGit 1.7.2。源码提交为 `e7e950f`，清理功能提交为 `511eec2`，版本提交为 `33b91bb`。正式 GitHub Release 为 [v1.7.2](https://github.com/zhubby/OpenGit/releases/tag/v1.7.2)，tag CI 的 Web、Linux AMD64、Linux ARM64、Web live integration 和 publish 全部成功。
+
+部署固定镜像摘要如下。
+
+| 组件 | 固定镜像 |
+|---|---|
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.2-e7e950f@sha256:85c48592d47e3ad856aa7e80eaf4fd5d9f98179c73b2d9763b0eccdd1b9b272b` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.2-e7e950f@sha256:9cc7609399b3644af6784491628e9e5fe69800be29944794a5c8fe3c50e97580` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.2-e7e950f@sha256:2dcb45dfa3d9cc83f46636b79c03995b5dbb3cf49270c8a72955d19ae9361fa2` |
+
+本批移除 Web 产品代码、翻译字典、CSS、测试、预览资源和文档地图中的旧概念，首页内部命名统一使用 home，组织创建提示改为组织概览。Cargo 的 Rust workspace 配置和构建命令保持不变。部署后需回读 Helm revision、Pod Ready、镜像摘要、PVC、live/ready 以及真实登录页和顶部搜索交互。
+
 ## 本机清理结果
 
 旧本机 `opengit-opengit-1` 容器和专用 `opengit_data` 卷已删除。删除前只读核对其数据库仅有一个测试账号和令牌，仓库、Issue、评论均为零。`deploy/secrets/`、两个 `odyssey-live.*` 目录、旧 BFF Playwright 数据、测试构建临时目录及 33 个 OpenGit/Odyssey 本机镜像标签均已删除，当前交付的临时令牌、克隆和数据库副本也已移除。其他项目容器和数据保持不变，OpenGit 本机仅保留访问代理及集群客户端/恢复资料。Docker 构建缓存和共享基础层未执行全局清理。
