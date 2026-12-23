@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 本工作区的默认部署入口、管理员手册与动效、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -254,3 +254,11 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 2026-12-23 从源码提交 `ca67c8d` 构建 Linux AMD64 Web 镜像，部署清单提交 `95e1d03` 固定了 `10.169.1.237:32345/opengit/opengit-web:ui-ca67c8d@sha256:a4b8c1694217d069d99d51da54c8bf0ab3719c9ddbb62572ee3cc3a1b5c78ba0`。与升级前清单比对后，仅升级 `codehub-release/opengit` 的 Web 至 Helm 修订版 32。运行中的镜像摘要与清单一致。OpenGit 和 PostgreSQL 分别保持修订版 23 和 1，导入进程镜像、三个 PVC 和四个运行时 Secret 保持不变。
 
 本地通过 10 项隔离 TLS 仓库测试和 6 项演示模式路由保护测试。上线后，集群与 Tailscale 的存活和就绪探针均通过。通过 Tailscale HTTPS 在临时私有仓库验证了桌面左右分栏、常规与 Webhooks 切换、前进后退保留草稿、刷新恢复标签及 320 像素宽度下的顶部导航。验收未保存表单或创建 Webhook。会话已退出，临时令牌已撤销，临时仓库已软删除并按产品保留期处理。
+
+## 管理员手册与 React Bits 动效部署
+
+2026-12-23 从源码提交 `623d4dc` 构建 Linux AMD64 Web 镜像，清单提交 `d58ec58` 固定 `10.169.1.237:32345/opengit/opengit-web:ui-623d4dc@sha256:5a854b666c9a1064401fe1f00bad2e073f275c45126336f662842c2c29855fbc`。升级前核对无活动导入，渲染清单仅 Web 镜像变化。升级后 Web 为 Helm 修订版 33，两个容器均 Ready，运行摘要与清单一致。OpenGit 和 PostgreSQL 保持修订版 23 和 1，后端 Pod、导入进程镜像、三个 PVC、四个 Secret 和服务端口均未变化。
+
+实例管理员从个人菜单进入管理面板，点击「使用与运维指南」打开 `/docs/index.html`。手册收录内部部署记录，章节、图片和搜索索引均逐请求校验管理员权限。此次镜像内含构建时的 39 个章节，本次部署记录随下一次手册构建更新。
+
+集群与 Tailscale 探针通过。通过真实 HTTPS 入口检查了首页动效和减少动态效果、管理员入口、39 个目录项、中文搜索「合并队列」、结果跳转、架构 SVG 和缺失页面。匿名访问章节转到登录，匿名和退出后读取实际搜索索引均返回 401。临时验收令牌已撤销并回读确认。
