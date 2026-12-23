@@ -1,10 +1,10 @@
-# [INPUT]: 2608c61 个人主页、星标仓库与四类来源凭证及导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
+# [INPUT]: ca67c8d 仓库设置分栏版 Web 和既有导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 本工作区默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "ui-169fc9f@sha256:2a6293c2cc4479fd3f364953c2ea70bdadb8bbf6277eef0f78645aa6db602c33"
+  tag: "ui-ca67c8d@sha256:a4b8c1694217d069d99d51da54c8bf0ab3719c9ddbb62572ee3cc3a1b5c78ba0"
 service:
   type: NodePort
   nodePort: 30821
