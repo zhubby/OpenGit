@@ -37,7 +37,7 @@ const releases: Release[] = [
     author: "alice",
     created: "2 days ago",
     prerelease: false,
-    body: "A stable release with the OpenGit terminal login, bilingual Web workflows, and a resource explorer powered by the header search.",
+    body: "A maintenance release removing the retired application concept from product code, translations, and documentation.",
     assets: [
       { name: "opengit-v1.7.1-aarch64-unknown-linux-gnu.tar.gz", size: "18.4 MiB", sha256: "3a8b…ef11", mediaType: "application/gzip" },
       { name: "SHA256SUMS", size: "1.2 KiB", sha256: "b02c…a77d", mediaType: "text/plain" },

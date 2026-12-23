@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { EventFrameParser, publicClientEvent } from "../lib/events-client";
-import { notificationCursor, type WorkspaceNotification } from "../lib/notifications";
+import { notificationCursor, type NotificationRecord } from "../lib/notifications";
 import { BoundedEventQueue, MAX_QUEUE_BYTES, MAX_QUEUE_ITEMS } from "../lib/events";
 
 const event = { id: "9007199254740993", repo: "repo-id", actor: "中文用户", action: "comment", number: "1", created: "1" };
@@ -47,7 +47,7 @@ test("keeps exact int64 strings and discards fields outside the public event con
 });
 
 test("requires a strictly advancing notification cursor across full pages", () => {
-  const items: WorkspaceNotification[] = Array.from({ length: 50 }, (_, index) => ({ id: String(index + 1), text: "notice", time: "", unread: true, href: "/notifications" }));
+  const items: NotificationRecord[] = Array.from({ length: 50 }, (_, index) => ({ id: String(index + 1), text: "notice", time: "", unread: true, href: "/notifications" }));
   expect(notificationCursor(items, "0", "50")).toBe("50");
   expect(notificationCursor(items.slice(0, 5), "0", "5")).toBeNull();
   expect(() => notificationCursor(items, "1", "50")).toThrow("did not advance");

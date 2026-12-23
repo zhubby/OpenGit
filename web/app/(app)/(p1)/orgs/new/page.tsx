@@ -27,8 +27,8 @@ export default async function NewOrganizationPage() {
         <h1 className="mt-3 font-pixel text-4xl font-semibold leading-tight sm:text-5xl">{t("create_organization")}</h1>
         <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">{t("create_organization_description")}</p>
         <div className="mt-8 border-y border-border py-5">
-          <div className="flex items-center gap-2 text-sm font-semibold"><Building2 aria-hidden="true" className="size-4 text-primary" />{t("organization_workspace")}</div>
-          <p className="mt-2 text-xs leading-6 text-muted-foreground">{t("organization_workspace_note")}</p>
+          <div className="flex items-center gap-2 text-sm font-semibold"><Building2 aria-hidden="true" className="size-4 text-primary" />{t("organization_overview")}</div>
+          <p className="mt-2 text-xs leading-6 text-muted-foreground">{t("organization_overview_note")}</p>
         </div>
       </div>
       <OrganizationForm readOnly={readOnly} />

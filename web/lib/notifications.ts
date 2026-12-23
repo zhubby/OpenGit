@@ -7,9 +7,9 @@
 
 export type NotificationEvent = { id: string; repo: string; number: string; actor: string; action: string; created: string };
 export type RemoteNotice = { event: NotificationEvent; read: boolean };
-export type WorkspaceNotification = { id: string; text: string; time: string; unread: boolean; href: string; repositoryId?: string; number?: string; event?: NotificationEvent; activity?: { actor: string; action: string; number?: string; branch?: string; count?: number } };
+export type NotificationRecord = { id: string; text: string; time: string; unread: boolean; href: string; repositoryId?: string; number?: string; event?: NotificationEvent; activity?: { actor: string; action: string; number?: string; branch?: string; count?: number } };
 
-export function notificationFromRemote({ event, read }: RemoteNotice): WorkspaceNotification {
+export function notificationFromRemote({ event, read }: RemoteNotice): NotificationRecord {
   return {
     id: event.id,
     event,
@@ -22,7 +22,7 @@ export function notificationFromRemote({ event, read }: RemoteNotice): Workspace
   };
 }
 
-export function notificationCursor(items: WorkspaceNotification[], after: string, nextAfter?: string): string | null {
+export function notificationCursor(items: NotificationRecord[], after: string, nextAfter?: string): string | null {
   const valid = (value: string) => /^(?:0|[1-9]\d*)$/.test(value) && BigInt(value) <= BigInt("9223372036854775807");
   if (!valid(after)) throw new Error("Notification page has an invalid starting cursor.");
   let last = BigInt(after);

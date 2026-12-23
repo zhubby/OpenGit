@@ -19,7 +19,7 @@ import type { ReleaseLink } from "@/lib/releases";
 import { navigationStart } from "@/instrumentation-client";
 
 export function CommandBar({ releases, remoteRepos, admin = true }: { releases: ReleaseLink[]; remoteRepos?: Repo[]; admin?: boolean }) {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   const entries = (remoteRepos ?? repos).flatMap(repo => {
     const name = repo.owner + "/" + repo.name;
     const href = "/repos/" + name;
@@ -87,8 +87,8 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
       onKeyDown={e => { if (e.key === "Escape") { clear(); input.current?.focus(); } }}>
       <div className="flex h-10 items-center gap-2.5 border border-border bg-background px-3 focus-within:border-primary">
         <Search size={16} className="text-muted-foreground" aria-hidden />
-        <input ref={input} aria-label={t("search_workspace")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
-          autoComplete="off" placeholder={t("search_workspace_label")} value={query}
+        <input ref={input} aria-label={t("search_label")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
+          autoComplete="off" placeholder={t("search_placeholder")} value={query}
           onChange={e => { setQuery(e.target.value); setOpen(true); }} />
         {query ? <button type="button" aria-label={t("clear_search")} onClick={() => { clear(); input.current?.focus(); }}><X size={16}/></button>
           : <span className="hidden sm:flex"><PixelKbd>⌘ K</PixelKbd></span>}
@@ -96,7 +96,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
       {open && (
         <div className="panel absolute inset-x-0 top-full z-30 mt-1 max-h-[min(32rem,calc(100vh-7rem))] overflow-y-auto shadow-2xl">
           <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
-            {term ? (matches.length ? t("search_results", {count: matches.length }) : t("no_workspace_results")) : t("search_browse")}
+            {term ? (matches.length ? t("search_results", {count: matches.length }) : t("no_results")) : t("search_browse")}
           </p>
           {!term && <div className="border-y border-border px-4 py-2 text-[11px] uppercase tracking-wider text-primary">{t("repositories")}</div>}
           {term && <Link href={`/search?q=${encodeURIComponent(query.trim())}`} onClick={clear} className="flex items-center gap-3 border-y border-border px-4 py-3 text-[13px] text-primary hover:bg-muted focus:bg-muted">

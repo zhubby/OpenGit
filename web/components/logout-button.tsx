@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前会话、CSRF 证明与界面语言。
  * [OUTPUT]: 安全注销及可重试的翻译错误提示。
- * [POS]: 远端工作区账户菜单。
+ * [POS]: 远端账户菜单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";

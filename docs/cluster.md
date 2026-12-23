@@ -1,13 +1,13 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、管理员手册与动效、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、管理员手册与动效、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
 
 # 默认集群环境
 
-本工作区后续部署使用集群 `18bb87c4-2b3b-40de-a3b7-e5177e823eed`。用户已确认其 API 地址为 `https://10.169.1.237:6443`，本机 context 为 `codehub-release`，命名空间为 `opengit`。部署脚本始终显式传递 context，不改变 kubeconfig 的当前上下文。
+后续部署使用集群 `18bb87c4-2b3b-40de-a3b7-e5177e823eed`。用户已确认其 API 地址为 `https://10.169.1.237:6443`，本机 context 为 `codehub-release`，命名空间为 `opengit`。部署脚本始终显式传递 context，不改变 kubeconfig 的当前上下文。
 
 ## 访问入口
 
@@ -197,9 +197,9 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 ## GitHub 和 GitLab 仓库导入部署
 
-2026-12-21 部署功能提交 `81100b6` 和清单提交 `04f564c`。三份 AMD64 镜像使用标签 `imports-20261221-035111`，实际运行摘要与[核心配置](../deploy/cluster-opengit.yaml)及[Web 配置](../deploy/cluster-web.yaml)一致。Web 构建保留原线上工作区、组织创建和提交统计等界面改动，这些既有工作区差异未并入导入提交。核心 Helm revision 8，Web revision 12，数据库 revision 1、格式 14。三个 Pod 就绪且无重启，Web 和导入进程在同一 Pod 中。三个 PVC 的 UID 与卷名、四个运行时 Secret 的 UID 与资源版本均未改变。
+2026-12-21 部署功能提交 `81100b6` 和清单提交 `04f564c`。三份 AMD64 镜像使用标签 `imports-20261221-035111`，实际运行摘要与[核心配置](../deploy/cluster-opengit.yaml)及[Web 配置](../deploy/cluster-web.yaml)一致。Web 构建保留原线上首页、组织创建和提交统计等界面改动，这些既有页面差异未并入导入提交。核心 Helm revision 8，Web revision 12，数据库 revision 1、格式 14。三个 Pod 就绪且无重启，Web 和导入进程在同一 Pod 中。三个 PVC 的 UID 与卷名、四个运行时 Secret 的 UID 与资源版本均未改变。
 
-在 Tailnet 上打开[个人凭证管理](https://macbook-pro.civet-beta.ts.net:9451/account/credentials)或[导入仓库](https://macbook-pro.civet-beta.ts.net:9451/repos/import)。凭证按用户和来源加密保存，本环境从既有 Web 会话密钥分域派生加密密钥。更换密钥前请阅读[导入指南](imports.md)。Web 与导入进程通过受限套接字通信，导入进程使用 UID 1001，没有挂载会话卷。导入工作区随 Pod 更换而清空，任务和个人凭证保存在原 Web 持久卷。
+在 Tailnet 上打开[个人凭证管理](https://macbook-pro.civet-beta.ts.net:9451/account/credentials)或[导入仓库](https://macbook-pro.civet-beta.ts.net:9451/repos/import)。凭证按用户和来源加密保存，本环境从既有 Web 会话密钥分域派生加密密钥。更换密钥前请阅读[导入指南](imports.md)。Web 与导入进程通过受限套接字通信，导入进程使用 UID 1001，没有挂载会话卷。导入临时目录随 Pod 更换而清空，任务和个人凭证保存在原 Web 持久卷。
 
 现场通过 live/ready、Tailscale HTTPS 以及集群内核心 Git HTTPS 和 gRPC 证书校验。普通账号浏览器验收 7 组通过，覆盖建立会话、凭证新增、替换后刷新、确认删除、导入能力和空队列、320 像素页面及非法地址提示、请求拒绝未登记来源且任务数保持为零。使用随机测试值，未向第三方发送。已核对凭证清空、会话退出、注册令牌撤销及临时账号禁用。集群外网 HTTPS 请求此前超时，本轮跳过真实公网导入，未改集群出口。隔离测试范围见[验收记录](validation.md)。
 
@@ -219,7 +219,7 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 核心 Helm revision 为 24，Web Helm revision 为 34。核心、Web、导入进程和 PostgreSQL 均为 Ready，Pod 重启数为 0，三个 PVC 均为 Bound。`deploy/cluster.sh --deploy` 的 Helm 等待、Web live/ready、PVC 回读和 Tailscale `/api/ready` 均通过，入口返回 `ready=true`。
 
-部署后的真实浏览器验收通过登录页终端 logo 区域、顶部搜索框作为唯一 Explore 入口、聚焦后搜索框扩展、空查询资源下拉、名称模糊匹配和选择仓库后打开资源页。未发现 `Explore` 顶部入口或登录页废弃的 workspace、状态和控制面连接装饰文案。
+部署后的真实浏览器验收通过登录页终端 logo 区域、顶部搜索框作为唯一 Explore 入口、聚焦后搜索框扩展、空查询资源下拉、名称模糊匹配和选择仓库后打开资源页。未发现 `Explore` 顶部入口或登录页废弃的状态和控制面连接装饰文案。
 
 本轮未在常驻集群执行全局事件代次、容量耗尽、慢读队列或长时压力注入，也未验证另一台 Tailnet 设备。
 
@@ -245,13 +245,13 @@ Web 进程使用 2 个执行槽和 18 个排队或执行任务的全局上限，
 
 源码高亮、README 渲染、HTTP(S)/SSH 克隆菜单与当前分支归档已在本地生产构建、300 项 fixture 回归和 103 项隔离真实集成测试中验证。常驻集群本轮没有运行全局事件代次、容量耗尽、慢读队列或长时压力故障注入，也没有另一台 Tailnet 设备验收证据。
 
-## 工作区统计与个人设置恢复部署
+## 首页统计与个人设置恢复部署
 
-2026-12-21 首次恢复提交 `e1ab80c` 将工作区个人活动统计、打开的 MR 摘要、个人设置账户安全区块、登录方式切换和组织创建入口纳入 Web。部署清单提交 `aecfc45` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-e1ab80c@sha256:75fec9e83f7b2a280f2837542ad7bfc2f3ac1afb8fa1dd0f3498e65a010e9031`。
+2026-12-21 首次恢复提交 `e1ab80c` 将首页个人活动统计、打开的 MR 摘要、个人设置账户安全区块、登录方式切换和组织创建入口纳入 Web。部署清单提交 `aecfc45` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-e1ab80c@sha256:75fec9e83f7b2a280f2837542ad7bfc2f3ac1afb8fa1dd0f3498e65a010e9031`。
 
 验收发现空仓库读取提交日志可能返回 404，且首页 MR 统计只读单页并混入关闭项。修复提交 `47730af` 对空仓库降级为空贡献记录，并按 `state=open` 追完 MR 分页。部署清单提交 `47565de` 使用镜像 `10.169.1.237:32345/opengit/opengit-web:ui-47730af@sha256:4a30d136dfebb75c82094a9470cd7a010747d0571a2fee942b2c2da12c6ab2ee`。当前 `opengit-web` Helm revision 为 16，Pod `opengit-web-6f5699bcff-lk7tv` 的 Web 与导入容器均 Ready、重启数为 0，核心和数据库工作负载保持原镜像、PVC 与运行时 Secret。
 
-本地 Web 闸门为 typecheck、Lint、i18n 检查、生产构建和 381 项 fixture 回归通过，285 项 live 用例按现有配置跳过。真实 Tailscale 入口回读 `/api/ready` 为 `ready=true`，浏览器确认首页显示 `PERSONAL ACTIVITY`、仓库/Issue/MR/贡献统计，`/account/preferences` 显示语言和账户安全设置。GitHub 推送通过本机 HTTP 代理完成，远端 `main` 与本地提交 `47565de` 一致。工作区中其他未提交的 Webhook/协议改动未纳入本批提交或镜像。
+本地 Web 闸门为 typecheck、Lint、i18n 检查、生产构建和 381 项 fixture 回归通过，285 项 live 用例按现有配置跳过。真实 Tailscale 入口回读 `/api/ready` 为 `ready=true`，浏览器确认首页显示 `PERSONAL ACTIVITY`、仓库/Issue/MR/贡献统计，`/account/preferences` 显示语言和账户安全设置。GitHub 推送通过本机 HTTP 代理完成，远端 `main` 与本地提交 `47565de` 一致。该批次之外未提交的 Webhook/协议改动未纳入本批提交或镜像。
 
 ## Admin、组织详情与登录页部署
 
@@ -263,7 +263,7 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 
 ## 登录页一体化视觉修订部署
 
-2026-12-23 将 Web 源码提交 `c4e19d2` 推送到 `main`。本次移除登录页的控制面连接装饰状态，将代码展示与认证表单收束到同一终端外壳，加入 TypeScript、Rust、Go、Python 和 Bash 的自动循环逐字打印、轻量语法高亮与无滚动条样式。镜像从该提交的干净工作区构建 Linux AMD64，固定为 `10.169.1.237:32345/opengit/opengit-web:ui-c4e19d2@sha256:31c1d6333f3e68a7558365c974456247a1587e00d570afe5812ef3ab27202d6f`。
+2026-12-23 将 Web 源码提交 `c4e19d2` 推送到 `main`。本次移除登录页的控制面连接装饰状态，将代码展示与认证表单收束到同一终端外壳，加入 TypeScript、Rust、Go、Python 和 Bash 的自动循环逐字打印、轻量语法高亮与无滚动条样式。镜像从该提交的干净源码目录构建 Linux AMD64，固定为 `10.169.1.237:32345/opengit/opengit-web:ui-c4e19d2@sha256:31c1d6333f3e68a7558365c974456247a1587e00d570afe5812ef3ab27202d6f`。
 
 本地通过 `npm run check:i18n`、`npm run typecheck`、`npm run lint`、生产构建，以及桌面和移动端 `prototype + i18n` 共 170 项 Playwright 回归。首次发布后线上回读发现已废弃的 `showcaseConnected` 词典键仍被序列化到登录页 HTML，已在英中词典中删除。修订源码提交为 `169fc9f`，镜像更新为 `10.169.1.237:32345/opengit/opengit-web:ui-169fc9f@sha256:2a6293c2cc4479fd3f364953c2ea70bdadb8bbf6277eef0f78645aa6db602c33`。最终部署使用 Web Helm revision 31、OpenGit revision 23。Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod `opengit-web-5b8d5b9d54-bk99l` 重启数为 0，运行中的 Web imageID 与固定摘要一致，`/api/live` 和 `/api/ready` 均通过。真实 Tailscale `/login` 回读包含统一登录外壳和代码展示标记，不再包含 `showcaseConnected`、`Control plane connected` 或 `控制面已连接`。
 

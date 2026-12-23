@@ -1,4 +1,4 @@
-# [INPUT]: 工作区版本、git2 与本地依赖
+# [INPUT]: 项目版本、git2 与本地依赖
 # [OUTPUT]: opengit-git-storage
 # [POS]: 对象校验、Pack 隔离与回收
 # [PROTOCOL]: Update this header on change, then check AGENTS.md

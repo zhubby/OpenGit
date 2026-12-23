@@ -9,7 +9,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 
 export function DisplayTime({ value }: { value: string }) {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   const format = useFormatter();
   const relative = /^(\d+) (min|hr|days?|weeks?) ago$/.exec(value);
   if (relative) return <>{t(`time_${relative[2].replace(/s$/, "")}`, { count: Number(relative[1]) })}</>;
@@ -42,7 +42,7 @@ type Action = { action: string; number?: string; branch?: string; count?: number
 
 /** 返回字符串，让可见活动与通知无障碍名称共享同一翻译。 */
 export function useEventText() {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   return ({ action, number, branch, count }: Action): string => {
     if (action === "fixture.issue.opened") return t("event_fixture_opened", { number: number ?? "" });
     if (action === "fixture.issue.commented") return t("event_fixture_commented", { number: number ?? "" });

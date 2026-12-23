@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 工作区可见资源计数和近期活动数量。
+ * [INPUT]: 首页可见资源计数和近期活动数量。
  * [OUTPUT]: 带指针光效的个人统计卡片与像素贡献网格。
- * [POS]: 工作区首页统计卡片，展示层不写入业务数据。
+ * [POS]: 首页统计卡片，展示层不写入业务数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -11,8 +11,8 @@ import { Activity, CircleDot, GitMerge } from "lucide-react";
 import { PixelIcon } from "@/components/pixel-icons";
 import { SpotlightCard } from "./react-bits/spotlight-card";
 
-export function WorkspaceStats({ repoCount, issueCount, mergeRequestCount, contributionDays }: { repoCount: number; issueCount: number; mergeRequestCount: number; contributionDays: number[] }) {
-  const t = useTranslations("workspace");
+export function HomeStats({ repoCount, issueCount, mergeRequestCount, contributionDays }: { repoCount: number; issueCount: number; mergeRequestCount: number; contributionDays: number[] }) {
+  const t = useTranslations("home");
   const total = contributionDays.reduce((sum, count) => sum + count, 0);
   const levels = contributionDays.map((count) => count > 3 ? 3 : count > 1 ? 2 : count > 0 ? 1 : 0);
   const stats = [

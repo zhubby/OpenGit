@@ -17,8 +17,8 @@
 - [app/](app/) 是 Next.js App Router 入口，含全局样式、错误页与 404。`(auth)` 提供账号密码及 Token 登录、普通注册、账户改密、管理员审计日志和激活指引，`(app)` 提供个人主页、星标仓库、探索、仓库、代码、Issue、通知和真实 Admin 页面，`(app)/(p1)/orgs/` 提供组织目录、组织详情和独立组织创建入口。
 - [instrumentation-client.ts](instrumentation-client.ts) 和 [components/navigation-progress.tsx](components/navigation-progress.tsx) 为站内路由和整页跳转提供顶部加载光带。[tests/navigation-progress.spec.ts](tests/navigation-progress.spec.ts) 验证慢请求、连续跳转、切换分支和减少动态效果。
 - [components/react-bits/](components/react-bits/) 适配 React Bits 的首页山景星光、统计卡片指针光效、星标保存成功反馈和登录与仓库设置面板切换。[动效回归](tests/react-bits.spec.ts) 覆盖桌面、触屏和减少动态效果。上游来源见 [README](README.md#react-bits-动效)，[许可](public/licenses/react-bits.md)随 Web 静态资源分发。
-- [components/workspace-banner.tsx](components/workspace-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
-- [components/workspace-stats.tsx](components/workspace-stats.tsx) 和 [components/workspace-merge-requests.tsx](components/workspace-merge-requests.tsx) 提供个人主页活动统计网格与打开的 MR 卡片。
+- [components/home-banner.tsx](components/home-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
+- [components/home-stats.tsx](components/home-stats.tsx) 和 [components/home-merge-requests.tsx](components/home-merge-requests.tsx) 提供个人主页活动统计网格与打开的 MR 卡片。
 - [components/terminal.tsx](components/terminal.tsx) 提供顶栏和主导航。点击 OpenGit 标志回到个人主页，账户菜单包含星标仓库和个人设置。新增与账户菜单共用关闭逻辑，在菜单外按下、焦点移到外部或按 Escape 时收起。[tests/header-menu.spec.ts](tests/header-menu.spec.ts) 验证 WebKit 桌面和触屏下的实际跳转、窄屏布局与键盘操作。右上角铃铛显示共享未读计数并链接收件箱。远端模式下仅实例管理员可见 Admin 入口。[components/admin/navigation.tsx](components/admin/navigation.tsx) 在健康状态和审计日志之间整页跳转，重新校验权限。
 - [components/auth-method-tabs.tsx](components/auth-method-tabs.tsx) 将密码和个人令牌登录切换为单选标签页。
 - [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌入口保留。

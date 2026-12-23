@@ -22,7 +22,7 @@ class EventResponseError extends Error {
 }
 
 export function RepositoryEventsProvider({ repo, children }: { repo: string; children: ReactNode }) {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   const [events, setEvents] = useState<PublicEvent[]>([]);
   const [status, setStatus] = useState<LiveStatus>("RESYNC REQUIRED");
   const [ready, setReady] = useState(false);

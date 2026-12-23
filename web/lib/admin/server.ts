@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端当前会话、真实 Profile 与管理员只读数据。
- * [OUTPUT]: 工作区账号、受保护的健康和审计页面数据。
+ * [OUTPUT]: 账号、受保护的健康和审计页面数据。
  * [POS]: 页面逐次授权，匿名跳转登录，普通用户隐藏管理资源，故障不回退样例。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ function pageFailure(error: unknown): never {
   throw error;
 }
 
-export async function readWorkspaceAccount(session: Session) {
+export async function readAccount(session: Session) {
   try { return { ...await liveProfile(session), demo: false as const }; }
   catch (error) { return pageFailure(error); }
 }

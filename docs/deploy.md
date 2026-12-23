@@ -7,7 +7,7 @@
 
 # 部署 OpenGit
 
-本工作区默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
+默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
 ### 启用仓库导入
 

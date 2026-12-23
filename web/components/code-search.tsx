@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 搜索短语、可见仓库列表与代码检索筛选条件。
  * [OUTPUT]: 跨仓代码命中、分页续读、片段高亮和源码浏览链接。
- * [POS]: 工作区代码搜索页面的客户端交互，不直接持有上游凭证。
+ * [POS]: 代码搜索页面的客户端交互，不直接持有上游凭证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";

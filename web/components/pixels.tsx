@@ -13,7 +13,7 @@ export function BrandMark({ size = 32 }: { size?: number }) {
 }
 
 export function Brand() {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   return <Link href="/" aria-label={t("opengit_home")} className="inline-flex items-center gap-1.5 font-pixel text-[28px] font-semibold tracking-tight text-primary">
     <BrandMark />
     OpenGit
@@ -21,7 +21,7 @@ export function Brand() {
 }
 
 export function LoginBrand() {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   return <Link href="/" aria-label={t("opengit_home")} className="login-brand-region">
     <span className="login-brand-prompt" aria-hidden="true">&gt;_</span>
     <span className="login-brand-name">OpenGit</span>

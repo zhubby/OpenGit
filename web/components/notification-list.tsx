@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
  * [OUTPUT]: 当前语言的真实通知轮询、单条已读、仓库解析跳转，演示模式保留本地操作。
- * [POS]: 工作区与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
+ * [POS]: 首页与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -14,14 +14,14 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { PixelIcon } from "./pixel-icons";
 import { ArrowRight, Check, CheckCheck } from "lucide-react";
 import { notifications as fixtureNotifications } from "@/lib/fixtures";
-import type { WorkspaceNotification } from "@/lib/notifications";
+import type { NotificationRecord } from "@/lib/notifications";
 import { NotificationFailure, notificationPage, useDemo } from "./demo-state";
 import { Button } from "./ui/button";
 
-export function NotificationList({ compact = false, items = fixtureNotifications }: { compact?: boolean; items?: WorkspaceNotification[] }) {
+export function NotificationList({ compact = false, items = fixtureNotifications }: { compact?: boolean; items?: NotificationRecord[] }) {
   const t = useTranslations("notifications");
   const eventText = useEventText();
-  function noticeText(item: WorkspaceNotification): string {
+  function noticeText(item: NotificationRecord): string {
     if (item.event) return `${item.event.actor} ${eventText(item.event)}`;
     if (item.activity) return `${item.activity.actor} ${eventText(item.activity)}`;
     if (item.text === "You were added as a reviewer on a change") return t("added_reviewer");
@@ -32,7 +32,7 @@ export function NotificationList({ compact = false, items = fixtureNotifications
   const [onlyUnread, setOnlyUnread] = useState(compact);
   const [after, setAfter] = useState("0");
   const [previous, setPrevious] = useState<string[]>([]);
-  const [page, setPage] = useState<{ items: WorkspaceNotification[]; nextAfter?: string }>({ items: [] });
+  const [page, setPage] = useState<{ items: NotificationRecord[]; nextAfter?: string }>({ items: [] });
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const sequence = useRef(0);
@@ -64,13 +64,13 @@ export function NotificationList({ compact = false, items = fixtureNotifications
   const sourceItems = remote && !compact ? page.items : items === fixtureNotifications ? notifications : items;
   const visibleItems = sourceItems.filter(item => !onlyUnread || (remote ? item.unread : unread.includes(item.id)));
 
-  async function read(item: WorkspaceNotification) {
+  async function read(item: NotificationRecord) {
     setError("");
     try { await markRead(item.id); }
     catch (cause) { setError(t(cause instanceof NotificationFailure ? cause.kind : "notification_could_not_be_marked_as_read")); }
   }
 
-  async function open(event: MouseEvent<HTMLAnchorElement>, item: WorkspaceNotification) {
+  async function open(event: MouseEvent<HTMLAnchorElement>, item: NotificationRecord) {
     if (!remote) { void markRead(item.id); return; }
     event.preventDefault();
     if (pending) return;

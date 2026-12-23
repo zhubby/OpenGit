@@ -4,7 +4,7 @@
 
 ## 引用与版本
 
-SDK 使用独立的子目录标签。首版目标为 `sdk/go/v0.1.0`。该标签推送后，消费项目可执行 `go get github.com/zhubby/OpenGit/sdk/go@v0.1.0`。开发时可以从消费项目所在目录用临时 Go 工作区同时加载本项目的 `sdk/go` 与消费模块，避免把本机路径写入依赖清单。
+SDK 使用独立的子目录标签。首版目标为 `sdk/go/v0.1.0`。该标签推送后，消费项目可执行 `go get github.com/zhubby/OpenGit/sdk/go@v0.1.0`。开发时可以从消费项目所在目录用临时 Go 模块组合同时加载本项目的 `sdk/go` 与消费模块，避免把本机路径写入依赖清单。
 
 SDK 版本和服务端版本分别维护。使用 `GetTokenIdentity`、实例指纹和 `ReadCode` 的 `resolve` 动作时，需要支持这些接口的 OpenGit 1.7 开发版或兼容服务。对缺少所需能力的实例应停止操作。
 

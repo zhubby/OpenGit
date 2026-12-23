@@ -14,7 +14,7 @@ import { openGitClient, OpenGitGrpcError } from "./grpc";
 import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
-import { notificationCursor, notificationFromRemote, type RemoteNotice, type WorkspaceNotification } from "@/lib/notifications";
+import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
 
 export type WebDataMode = "fixtures" | "remote";
 export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; internal?: boolean; topics?: string[] };
@@ -22,7 +22,7 @@ export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
 export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
-export type WorkspaceMergeRequest = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
+export type MergeRequestSummary = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
 export type RemoteCode = { dataBase64: string; truncated: boolean; oid: string };
 export type RemoteCommit = { oid: string; author: string; created: string; summary: string };
 
@@ -156,7 +156,7 @@ export async function readIssues(repo: string): Promise<Issue[]> {
   const items = await readAll<RemoteIssue>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues`, "items", 50);
   return items.filter((item) => item.kind !== "mr").map((item) => mapIssue({ ...item, repo }));
 }
-export async function readMergeRequests(repo: string): Promise<WorkspaceMergeRequest[]> {
+export async function readMergeRequests(repo: string): Promise<MergeRequestSummary[]> {
   if (webDataMode() === "fixtures") {
     const { mergeRequestsForRepo } = await import("@/lib/reviews");
     return mergeRequestsForRepo(repo).map(item => ({ repo, number: String(item.number), title: item.title, author: item.author, state: item.state, head: item.source, base: item.target, updated: item.updated, draft: false }));
@@ -173,9 +173,9 @@ export async function readMergeRequests(repo: string): Promise<WorkspaceMergeReq
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
 }
-export async function readNotifications(): Promise<WorkspaceNotification[]> {
+export async function readNotifications(): Promise<NotificationRecord[]> {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).notifications;
-  const notifications: WorkspaceNotification[] = [];
+  const notifications: NotificationRecord[] = [];
   let after = "0";
   while (true) {
     const response = await bffJson<{ notifications: RemoteNotice[] }>(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: "true" })}`);

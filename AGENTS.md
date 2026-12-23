@@ -3,7 +3,7 @@
 服务命令为 opengit。客户端命令为 og。协议服务为 opengit.v1.OpenGit。
 稳定版为 1.7.1。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
 og 使用 clap 4.6.10。示例见 [og 指南](docs/cli.md)。
-工作区使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
+项目使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
 验证版本为 Rust 1.100.1、tonic 0.14.10、prost 0.14.6。
 rusqlite 0.41.1 内置 SQLite 3.54.1。
 服务端使用 git2 0.21.0 内置 libgit2 1.9.8。无需 Git 可执行文件。

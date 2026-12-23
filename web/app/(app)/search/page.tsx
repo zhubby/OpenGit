@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 地址栏中的代码搜索短语与可见仓库列表。
- * [OUTPUT]: 工作区跨仓代码搜索页面及可分页的源码命中。
+ * [OUTPUT]: 跨仓代码搜索页面及可分页的源码命中。
  * [POS]: 顶部 CommandBar 的代码搜索落点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

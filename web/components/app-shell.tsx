@@ -18,7 +18,7 @@ import { useDemo } from "./demo-state";
 import { useRepositoryEvents } from "./repository-events";
 
 export function ActivityStream({ repo, items = fixtureEvents, history = false }: { repo?: string; items?: Event[]; history?: boolean }) {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   const live = useRepositoryEvents();
   const liveEvents: Event[] | undefined = live && live.repo === repo ? live.events.map(event => ({ ...event, repo: live.repo, number: event.number === "0" ? undefined : event.number, created: new Date(Number(event.created) * 1000).toISOString() })) : undefined;
   const visibleEvents = (liveEvents ?? items).filter(event => !repo || event.repo === repo);
@@ -69,7 +69,7 @@ export function ActivityStream({ repo, items = fixtureEvents, history = false }:
 }
 
 export function RepoRow({ repo }: { repo: Repo }) {
-  const t = useTranslations("workspace");
+  const t = useTranslations("home");
   const { isStarred } = useDemo();
   const name = repo.owner + "/" + repo.name;
   const saved = isStarred(repo);

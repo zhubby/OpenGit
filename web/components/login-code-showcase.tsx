@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 登录页的多语言代码样例和本地化展示文案。
- * [OUTPUT]: 自动循环、逐字打印并带轻量语法高亮的 OpenGit 代码工作台。
+ * [OUTPUT]: 自动循环、逐字打印并带轻量语法高亮的 OpenGit 代码演示。
  * [POS]: 认证页左侧视觉区域，不参与账号认证和会话交换。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */

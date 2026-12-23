@@ -15,7 +15,7 @@ function translated(locale: string, domain: string, key: string, values: Record<
   return messages[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
 }
 const routeHeadings: Record<string, [string, string]> = {
-  "/": ["workspace", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
+  "/": ["home", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
   "/stars": ["common", "stars"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],

@@ -1,6 +1,6 @@
 # [INPUT]: 623d4dc 内置管理员手册与 React Bits 动效的 Web 和既有导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
-# [POS]: 本工作区默认 Web 部署环境，仅受信集群与 Tailnet 使用。
+# [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web

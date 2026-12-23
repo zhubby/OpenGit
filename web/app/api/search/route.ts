@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已认证会话、代码短语、可选仓库/引用/路径和全局分页游标。
  * [OUTPUT]: 脱敏的跨仓代码命中、下一游标和扫描完整性标记。
- * [POS]: 工作区代码搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
+ * [POS]: 代码搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";

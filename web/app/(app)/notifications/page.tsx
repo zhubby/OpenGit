@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前数据源与已认证工作区的通知状态。
+ * [INPUT]: 当前数据源与已认证账号的通知状态。
  * [OUTPUT]: 当前语言的可分页筛选、持久化单条已读、按可见性轮询的收件箱。
  * [POS]: 通知路由，不建立 SSE 连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

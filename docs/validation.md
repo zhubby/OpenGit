@@ -18,7 +18,7 @@
 - 平台任务类型统一为 `领域.动作`，仓库导入使用 `repository.import`。旧数据库任务不做自动改名迁移。
 - 含路径规则的仓库暂拒绝完整 Git fetch 与 tar 归档，避免对象包和归档流绕过路径过滤。代码文件、目录、日志、差异、搜索、版本比较、文件提交、引用变更、cherry-pick 和推送均在业务边界复核路径规则。
 
-- 本地 Rust 工作区 131 项通过，默认忽略的元数据负载 1 项未执行。格式、严格 Clippy、release 构建和离线包独立 Protobuf 展开编译通过。
+- 本地 Rust 项目 131 项通过，默认忽略的元数据负载 1 项未执行。格式、严格 Clippy、release 构建和离线包独立 Protobuf 展开编译通过。
 - 真实进程验证管理员和受限身份、版本冲突、事件过滤、真实 Git 推送、HTTP 503 后重启续投、投递 ID 和签名、密钥轮换、启停删除、仓库转移与软删除撤销。SQLite 单元测试核对 2、10、30 秒的退避时间、四次失败后结束、重复确认和清理 20 条以外的已结束记录。
 - 临时 PostgreSQL 17.11 运行 Webhook 专项 5 项全部通过。配合 SQLite 用例覆盖同引擎及双向跨引擎恢复，核对备份排除卷密钥与明文签名密钥、恢复后停用并清除投递记录、重新设密及新代次签名。未运行其余 PostgreSQL 场景。
 - Web 类型、Lint、双语词典、生产构建通过。并行更新分支菜单期间，一次回归仍按旧链接定位导致超时。使用页面和测试一致的隔离副本复跑十二套真实 TLS 验收，97 项全部通过，零跳过、零异常、零 flaky。回读 `web/playwright-report/integration-local-2026-12-21T08-31-39-784Z/summary.json` 确认撤销 4 枚临时令牌且清理完成。
@@ -29,7 +29,7 @@
 
 1.7 开发版使用格式 14，新增的个人来源凭证、导入任务与分页位置由 Web 另行保存。操作步骤和数据范围见[仓库导入](imports.md)。
 
-- 本地 Rust 工作区通过 126 项，默认忽略独立元数据负载 1 项。格式与 Clippy 严格检查通过。PostgreSQL 17 的 83 项回归通过，包含导入授权、TLS Git 与 LFS、无快照评审分页、恢复和跨引擎用例。
+- 本地 Rust 项目通过 126 项，默认忽略独立元数据负载 1 项。格式与 Clippy 严格检查通过。PostgreSQL 17 的 83 项回归通过，包含导入授权、TLS Git 与 LFS、无快照评审分页、恢复和跨引擎用例。
 - Web 生产构建、类型、lint、双语键、探针回归通过。隔离的提交内容运行 fixture 时通过 354 项，3 个视口按设计跳过仅真实服务运行的用例。独立真实 TLS 套件通过 95 项，零跳过。新增导入场景单独执行，不计入这 95 项。
 - 隔离 HTTPS 自建 GitLab 模拟源以临时 Token 验证 Git HTTP 后端、GitBeaker 和真实 OpenGit。核对 4 条引用、仅在旧版本存在的 512 字节 LFS 对象、7 条历史映射、3 项排除记录、历史阶段断点恢复和凭证替换删除。Octokit 测试使用模拟 HTTP 响应，覆盖分页、限流、PR 去重、评审过滤和项目 ID 变化。
 - 公开 GitHub 与 GitLab 样本在开发机通过预检及 Git 完整性检查。真实第三方私有项目和大规模迁移未验收。集群外网请求先前超时，按用户指示跳过，未改网络策略或代理。集群内检查另见[集群记录](cluster.md)。
@@ -40,7 +40,7 @@
 
 本地验证已完成以下检查。
 
-- `cargo test --workspace --locked` 全部通过，journeys 98 通过、1 项既有忽略，其余进程、原生 Git、CLI 和文档测试通过。`cargo fmt --all -- --check` 与全工作区 all-targets/all-features Clippy 无告警，当前 release binaries 构建成功。
+- `cargo test --workspace --locked` 全部通过，journeys 98 通过、1 项既有忽略，其余进程、原生 Git、CLI 和文档测试通过。`cargo fmt --all -- --check` 与全部 Rust 包的 all-targets/all-features Clippy 无告警，当前 release binaries 构建成功。
 - `packaging/check-postgres.sh` 79 项全部通过，覆盖本人权限、格式升级与失败重试、整库、单仓和 SQLite/PostgreSQL 双向恢复。使用临时 PostgreSQL 17，结束清理自身数据。
 - Web 类型、Lint、生产构建、574 条 ICU 消息与 11 个领域同键/参数检查通过。检查器反例和语言解析通过，具体 q=0 排除、未支持脚本和繁体回落有回归。PostCSS 同主版本覆盖到 8.5.35 后 `npm audit` 为零告警，Linux Node 22 干净安装通过。
 - 普通浏览器回归 267 项通过，171 项真实 opt-in 在 fixture 模式按预期跳过。21 个页面的中英文、metadata、首屏/hydration、用户原文、320/390/1440px 布局均覆盖。单独真实 TLS runner 七套 57 项全部通过，零跳过、零 unexpected、零 flaky，报告位于 `web/playwright-report/integration-local-2026-12-20T01-17-39-993Z/summary.json`。包含原 51 项、六项新偏好、真实故障保留草稿与重试、双上下文账号隔离和 Web 重启。四枚临时令牌全部撤销，一次性目录与服务已清理。
@@ -49,7 +49,7 @@
 - 固定 Fusion Pixel 2026.11.10 和 Python 3.11.18/fonttools 4.51.0/Brotli 1.0.9，三次完整生成及不同 PYTHONHASHSEED 摘要一致。42 个摘要命名 WOFF2 保留 UI 38213、mono 37939 个源字符，UI 总计 849180 bytes、mono 842996 bytes。普通构建不生成或联网下载字体。最终 Linux 代表仓库页冷加载和延迟重载共记录桌面 10 次字体响应、631632 bytes，小屏 8 次、515576 bytes，按 URL 去重分别为 5 个分片 315816 bytes、4 个分片 257788 bytes。这是特定页面内容及测试响应体积，不代表所有页面或网络压缩后的统一首屏预算。
 - AMD64 Web 镜像构建成功，以 UID/GID 1001、只读根目录启动，实际 HTTP 检查中英文初始 HTML 与 UI/mono 字体 SHA-256 通过。九类探针、Helm 渲染、验收脚本安全回归及 actionlint 通过。
 
-首次 [CI](https://github.com/zhubby/OpenGit/actions/runs/50564667616) 的 Linux AMD64、ARM64 和 57 项真实 TLS 验收通过，但 Web 字体专项在 Linux 320px 检出 CLS 0.14014，超过 0.1。诊断确认系统回退字体让仓库操作栏第三个按钮换至第二行，Fusion 加载后收回一行，使后续内容移动 48px。修正缩小 370px 以下该栏的水平内边距和间距，并把工作区品牌设为 24px，保留完整标签、图标、按钮高度和正常换行。专项加入实际冷缓存及人为延迟字体后的两次 CLS 观测，附位移来源矩形，原门槛保持 0.1。最终生产构建在 macOS 与 Linux AMD64 Ubuntu 24 的 DejaVu Sans 回退环境各 26 项全部通过，零跳过、零失败、零 flaky。Linux Chromium 桌面冷缓存/延迟 CLS 为 0.02583/0.00455，390px DPR2 为 0.00766/0.00090，320px 为 0.01408/0.00150，均小于 0.1。受控延迟确认放行前 Fusion 加载数为零、放行后确实生效。页面回归再次为 267 项通过、171 项预期 opt-in 跳过。[修正提交 CI](https://github.com/zhubby/OpenGit/actions/runs/50567049900) 的 Web、Linux AMD64、ARM64 和完整真实 TLS job 均成功。
+首次 [CI](https://github.com/zhubby/OpenGit/actions/runs/50564667616) 的 Linux AMD64、ARM64 和 57 项真实 TLS 验收通过，但 Web 字体专项在 Linux 320px 检出 CLS 0.14014，超过 0.1。诊断确认系统回退字体让仓库操作栏第三个按钮换至第二行，Fusion 加载后收回一行，使后续内容移动 48px。修正缩小 370px 以下该栏的水平内边距和间距，并把首页品牌设为 24px，保留完整标签、图标、按钮高度和正常换行。专项加入实际冷缓存及人为延迟字体后的两次 CLS 观测，附位移来源矩形，原门槛保持 0.1。最终生产构建在 macOS 与 Linux AMD64 Ubuntu 24 的 DejaVu Sans 回退环境各 26 项全部通过，零跳过、零失败、零 flaky。Linux Chromium 桌面冷缓存/延迟 CLS 为 0.02583/0.00455，390px DPR2 为 0.00766/0.00090，320px 为 0.01408/0.00150，均小于 0.1。受控延迟确认放行前 Fusion 加载数为零、放行后确实生效。页面回归再次为 267 项通过、171 项预期 opt-in 跳过。[修正提交 CI](https://github.com/zhubby/OpenGit/actions/runs/50567049900) 的 Web、Linux AMD64、ARM64 和完整真实 TLS job 均成功。
 
 补充六项 Chromium 验收在 320/1440px 证明明确字体 HTTP 404 后文字、搜索和导航可用，HTML/脚本已加载后离线仍可使用本地搜索和 Watch 操作。真实七行源码逐行核对行号、Range y 坐标、24px 行高和完整选区，换字前后保持一致。临时服务均已清理。这些结果不代表离线页面联网导航能力。
 
@@ -88,14 +88,14 @@
 
 - `cargo test --workspace --locked -- --test-threads=2` 通过 94 项真实进程测试及 15 项单元测试。默认忽略的元数据负载仍未执行，不将它计入通过数。新增 7 项覆盖默认管理员、无 bootstrap 启动、同名旧身份不提权、密码独立盐、普通注册、重复及并发、改密与令牌撤销、禁用、重启、限流和整库恢复。
 - PostgreSQL 17 运行 `packaging/check-postgres.sh` 的 74 个场景全部通过。包括新增的五项 PostgreSQL 认证场景，以及 SQLite → PostgreSQL、PostgreSQL → SQLite 两个方向的密码恢复，临时数据库和服务已清理。
-- 完整 Rust 回归发现新初始管理员影响恢复 Token 的接收账号，已按初始化标记优先选取原有管理员，恢复、LFS、项目、协作历史及在线备份复验通过。一次并发编译时的 Webhook 子进程路径失败，独立复测及最终工作区复跑均通过。
+- 完整 Rust 回归发现新初始管理员影响恢复 Token 的接收账号，已按初始化标记优先选取原有管理员，恢复、LFS、项目、协作历史及在线备份复验通过。一次并发编译时的 Webhook 子进程路径失败，独立复测及最终项目复跑均通过。
 - Web 的类型检查、零警告 Lint、生产构建、三视口 fixture 90 项及九类探针故障通过。fixture 模式的 129 项 live opt-in 按预期跳过，真实功能结果单独核对。
 - 最终完整 TLS runner 的五套真实 Web 验收 43 项全部通过，零 skipped、unexpected 与 flaky，用时约 2.5 分钟。新增五项涵盖初始管理员浏览器登录、320 像素注册与重登、普通角色、非法字段与超长密码、跨会话改密撤权及 CSRF。注册页改为水合完成后启用表单，测试等待路由切换完成，并核对首页显示真实账号。脱敏证据位于 `web/playwright-report/integration-local-2026-12-19T17-22-32-777Z/summary.json`，四个临时验收令牌撤销成功，全部自有服务、账号数据、证书和临时配置已清理。
 - `cargo fmt --all -- --check`、严格 Clippy 和 `git diff --check` 通过。Context7 文档刷新因月配额耗尽不可用，密码 API 按已安装 ring 0.17.14 的文档与源码核对。
 
 ## 默认集群与 Tailscale 验收
 
-本工作区现使用 `codehub-release` 的 `opengit` 命名空间。集群编号、访问地址、镜像摘要、NodePort、恢复和本机清理边界见[默认集群环境](cluster.md)。已部署 CI 提交 `53e19d5`，保留既有 PostgreSQL、原始应用与数据库 PVC、管理员令牌及 SSH 主机密钥。最终 P0 真实验收通过 9 项，零跳过，用时 16.4 秒，全部走实际 Tailscale HTTPS 地址。另通过 Web Pod 会话/游标持久化、运行权限、后端约 7.7 秒恢复及 Git HTTPS/SSH 鉴权克隆验收。
+当前部署使用 `codehub-release` 的 `opengit` 命名空间。集群编号、访问地址、镜像摘要、NodePort、恢复和本机清理边界见[默认集群环境](cluster.md)。已部署 CI 提交 `53e19d5`，保留既有 PostgreSQL、原始应用与数据库 PVC、管理员令牌及 SSH 主机密钥。最终 P0 真实验收通过 9 项，零跳过，用时 16.4 秒，全部走实际 Tailscale HTTPS 地址。另通过 Web Pod 会话/游标持久化、运行权限、后端约 7.7 秒恢复及 Git HTTPS/SSH 鉴权克隆验收。
 
 脱敏记录保存在 `web/playwright-report/cluster-default-53e19d5/`。本机旧服务、专用卷和临时测试密钥已删除。该结果未覆盖另一台 Tailnet 设备或长时压力测试，也没有在常驻集群注入全局事件代次与容量故障。
 
@@ -129,7 +129,7 @@ macOS ARM64 上常规进程测试 85 项、单元测试 15 项和 PostgreSQL 17 
 
 九项通过，零跳过、零失败、零 flaky。最后一次完整入口运行于 08:25:56–08:26:20 UTC，Playwright 用时约 3.9 秒。本地脱敏证据位于 `web/playwright-report/integration-local-2026-12-19T08-25-56-168Z/`，该目录不提交 Git。回读 `summary.json` 的 `expected=9`、`skipped=0`、`unexpected=0`、`tokenRevoked=true` 和 `cleanup=true`，并核对临时进程、目录与原始令牌产物无残留。
 
-验收定位并修复三项真实问题。构建期预渲染将 fixture 固化，现将工作区和登录页设为动态路由。登录按钮未提交表单，现显式设置 `type="submit"` 并在交换成功后清空令牌输入。中文路径未解码便传入 gRPC，现对路径段单次解码并拒绝非法分隔符、空段与点路径。九项真实用例均覆盖修复后的路径。
+验收定位并修复三项真实问题。构建期预渲染将 fixture 固化，现将首页和登录页设为动态路由。登录按钮未提交表单，现显式设置 `type="submit"` 并在交换成功后清空令牌输入。中文路径未解码便传入 gRPC，现对路径段单次解码并拒绝非法分隔符、空段与点路径。九项真实用例均覆盖修复后的路径。
 
 另行执行 Web typecheck、ESLint 和 fixture 全回归。fixture 为 69 项通过、27 项 live opt-in 跳过，后者是九项真实套件在三个视口的常规跳过，真实验收已由上述独立入口全部执行。
 
@@ -286,7 +286,7 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 
 本轮以 `v1.2.0` 为基线，在 macOS ARM64、Rust 1.100.1 和 PostgreSQL 17.11 上验证。
 
-- `cargo test --workspace --locked --offline` 通过 61 个集成测试和 10 个单元测试。格式、全工作区严格 Clippy、Rust 文档构建与本机 release 构建通过。
+- `cargo test --workspace --locked --offline` 通过 61 个集成测试和 10 个单元测试。格式、全部 Rust 包的严格 Clippy、Rust 文档构建与本机 release 构建通过。
 - [PostgreSQL 回归脚本](../packaging/check-postgres.sh)通过 40 个场景，包含 PostgreSQL 同引擎恢复及与 SQLite 双向恢复。[看板场景](../tests/scenarios/projects.rs)在恢复后核对迭代、卡片顺序、备注和保存查询，重新执行查询并读取真实文件命中。
 - [SQLite 升级测试](../tests/scenarios/hosting.rs)保留已有账号和仓库，分别从格式 5 和 7 开始，在第 7 和第 11 步制造表名冲突，确认建表和版本记录一并回滚。另在隔离的 PostgreSQL 实例上使用 `v1.2.0` 原始 SQL 建库。分别在第 7 和第 11 步制造冲突，均回滚至格式 5。排除冲突后连续两次执行迁移，确认格式 12、原用户和实例代次，离线校验通过。
 - [客户端场景](../tests/scenarios/client.rs)使用真实 Git 验证首次导入失败、复用原仓库重试、批量导入、元数据冲突和其他推送抢先写入标签。另从 `v1.2.0` 标签源码离线构建旧服务端，确认新版 `og` 的首次导入、`--resume` 和批量重试均在拉取上游前提示升级。
@@ -298,7 +298,7 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 
 ## 1.2.0
 
-- 工作区通过 20 项集成和 5 项单元测试。格式、严格 Clippy、actionlint、shellcheck 和 Helm lint 通过。独立验证未注册的 gRPC 服务返回 Unimplemented，适配器拒绝其他协议。
+- 项目通过 20 项集成和 5 项单元测试。格式、严格 Clippy、actionlint、shellcheck 和 Helm lint 通过。独立验证未注册的 gRPC 服务返回 Unimplemented，适配器拒绝其他协议。
 - 两个架构离线包各通过 19 项文件校验。从解压目录执行 Compose 激活、重建、停服校验和 Helm 渲染。AMD64 镜像通过 ARM64 主机仿真运行。
 - 空库直接创建 OpenGit 表。异构数据库拒绝启动。现有格式重启和同格式备份还原均通过。
 - macOS ARM64 上运行 Docker Compose v5.5.0。通过 TLS 激活和建仓。移除激活挂载，重建后可访问原仓库。
@@ -319,7 +319,7 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 - [命令行旅程](../tests/scenarios/og.rs) 通过真实子进程激活、登录、建仓、克隆、推送和创建 MR。临时目录隔离两个账号。授权后批准 MR，撤权后票数归零。合并同步关闭 Issue。
 - 验证令牌不进入登录输出、主机绑定、登录文件权限与失败保留。上传跨多个分块的附件，下载后逐字节核对，拒绝覆盖同名文件。
 - 临时 CA 验证未知证书拒绝连接。指定 CA 后激活、克隆、登记并撤销 SSH 公钥、创建 Issue 和退出均通过。
-- 加入 og 后工作区通过 15 项集成测试和 5 项单元测试。fmt、Clippy、actionlint、shellcheck 和 git diff --check 通过。两个 Linux 架构的离线包各通过 11 项文件校验。镜像内执行 og health 查询通过。
+- 加入 og 后项目通过 15 项集成测试和 5 项单元测试。fmt、Clippy、actionlint、shellcheck 和 git diff --check 通过。两个 Linux 架构的离线包各通过 11 项文件校验。镜像内执行 og health 查询通过。
 
 ### 嵌入式 Git
 
@@ -344,7 +344,7 @@ macOS ARM64 本地十二套真实 TLS 验收最终 94 项全部通过，零跳�
 
 验收中修复空仓设置发送未变更默认分支导致保存失败、评论刷新状态、首屏 SSR 与 SSE 初始追赶之间漏刷新，以及旧入口定位和分页测试对通知总量的过时假设。SSE 回归确定性暂停首次历史响应，在 SSR 后写入评论，再分别验证历史追赶和实时流更新，草稿均保留。
 
-Rust release 全工作区 117 项通过，标准负载测试 1 项 opt-in 保持 ignored，此项不属于 94 项真实 TLS 套件。新增评论分页真实进程测试在 SQLite 和独立 PostgreSQL 17.11 各通过一次，PostgreSQL CI 已接入同一用例。Rust 格式、严格 Clippy、Web 类型、Lint、786 条双语词典和生产构建通过。fixture 回归 321 项通过、282 项真实 opt-in 按预期跳过，多引擎字体 26 项、九类探针故障及部署验收脚本安全回归通过。
+Rust release 全部包 117 项通过，标准负载测试 1 项 opt-in 保持 ignored，此项不属于 94 项真实 TLS 套件。新增评论分页真实进程测试在 SQLite 和独立 PostgreSQL 17.11 各通过一次，PostgreSQL CI 已接入同一用例。Rust 格式、严格 Clippy、Web 类型、Lint、786 条双语词典和生产构建通过。fixture 回归 321 项通过、282 项真实 opt-in 按预期跳过，多引擎字体 26 项、九类探针故障及部署验收脚本安全回归通过。
 
 本段为本地证据，CI 与常驻集群部署结果单独追加。Issue 时间线首批 200 条满页会提示可能不完整，Release 上传和下载上限均为 1 GiB，上传按 64 KiB 分块并校验长度与 SHA-256。Release 列表当前依赖无分页上游接口，首屏附件查询随发布数量增长，大规模发布首屏性能未做压力验收。实体设备、跨 Tailnet 设备和长时压力不在本次自动化结论内。
 

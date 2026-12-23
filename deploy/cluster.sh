@@ -1,7 +1,7 @@
 #!/bin/sh
 # [INPUT]: 已确认的 codehub-release context、集群标识、固定部署 values 与已有 Secret/PVC。
 # [OUTPUT]: 默认只读集群验收，显式 --deploy 时更新既有 OpenGit 和 Web Helm 发布。
-# [POS]: 本工作区的默认部署入口，不创建本机测试实例或覆盖 kubeconfig 当前上下文。
+# [POS]: 默认部署入口，不创建本机测试实例或覆盖 kubeconfig 当前上下文。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)

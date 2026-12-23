@@ -18,7 +18,7 @@ printf '%s\n' '{"repos":["alice/demo"],"query":"初始化","revision":"v2"}' | o
 
 `SearchCode` 需要 `code:read`。省略 `repos` 会检索调用者当前可读的仓库。显式指定时最多传入 200 个仓库名或 ID，其中任何一个不可读都会返回 `NotFound`。仓库名与 ID 解析后按仓库去重。空仓库默认跳过。显式指定的仓库去重后只有一个，且指定的非 HEAD 版本不存在时返回 `NotFound`。多仓检索会跳过缺少指定版本的仓库。默认搜索每个仓库的 HEAD，可传入分支、标签或可达提交。路径按完整目录或文件名筛选。
 
-Web 端的 `/search` 页面通过同源 `GET /api/search` 调用相同的 `SearchCode`。参数名为 `query`、可重复的 `repo`、`revision`、`path`、`after` 和 `limit`，BFF 只返回 `repo`、`path`、`line`、`snippet`、`oid` 以及分页和完整性标记。顶部工作区搜索仍负责仓库、Issue、MR 和管理入口导航，并提供进入代码搜索的结果项。代码片段链接回仓库源码树并保留分支和行号。
+Web 端的 `/search` 页面通过同源 `GET /api/search` 调用相同的 `SearchCode`。参数名为 `query`、可重复的 `repo`、`revision`、`path`、`after` 和 `limit`，BFF 只返回 `repo`、`path`、`line`、`snippet`、`oid` 以及分页和完整性标记。顶部搜索仍负责仓库、Issue、MR 和管理入口导航，并提供进入代码搜索的结果项。代码片段链接回仓库源码树并保留分支和行号。
 
 服务在 UTF-8 文本中逐行匹配区分大小写的字面量，查询长度为 1 到 512 字节，每行返回一个命中和包含匹配位置的片段。每页默认 50 项，最多 200 项。`truncated` 为真时将 `next` 填入下一页的 `after`。每次请求都复核权限。跨页没有锁定仓库集合或分支头，引用或权限变化可能使偏移量改变。要求稳定结果时可指定单仓和提交 ID。
 

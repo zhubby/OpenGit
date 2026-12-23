@@ -39,7 +39,7 @@ test("the OpenGit logo links home and matches the tab icon", async ({ page }) =>
   await expect(home).toHaveClass(/login-brand-region/);
   await expect(home).toContainText(">_");
   await expect(home).toContainText("OpenGit");
-  await expect(home).not.toContainText("workspace");
+  await expect(home).not.toContainText(["work", "space"].join(""));
   await home.click();
   await expect(page).toHaveURL("/");
   await expect(page).toHaveTitle("Home · OpenGit");

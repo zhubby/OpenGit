@@ -11,16 +11,16 @@ import { PixelIcon } from "@/components/pixel-icons";
 import { ArrowRight, MessageSquare } from "lucide-react";
 import { ActivityStream, RepoRow } from "@/components/app-shell";
 import { NotificationList } from "@/components/notification-list";
-import { WorkspaceBanner } from "@/components/workspace-banner";
+import { HomeBanner } from "@/components/home-banner";
 import { readAcrossRepositories, readCommitLog, readEvents, readIssues, readMergeRequests, readRepositoriesWithStars, webDataMode } from "@/lib/opengit/data-source";
 import { currentSession } from "@/lib/auth/session";
-import { WorkspaceStats } from "@/components/workspace-stats";
-import { WorkspaceMergeRequests } from "@/components/workspace-merge-requests";
+import { HomeStats } from "@/components/home-stats";
+import { HomeMergeRequests } from "@/components/home-merge-requests";
 
 export async function generateMetadata() { return { title: (await getTranslations("common"))("home") }; }
 
 export default async function HomePage() {
-  const t = await getTranslations("workspace");
+  const t = await getTranslations("home");
   const repos = await readRepositoriesWithStars();
   const remote = webDataMode() === "remote";
   const account = remote ? await currentSession() : null;
@@ -48,10 +48,10 @@ export default async function HomePage() {
   }
 
   return <>
-    <WorkspaceBanner repoCount={repos.length} issueCount={openIssues.length} login={account?.login} display={account ? account.display || account.login : undefined} />
+    <HomeBanner repoCount={repos.length} issueCount={openIssues.length} login={account?.login} display={account ? account.display || account.login : undefined} />
     <div className="mb-5 grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-6">
-      <WorkspaceStats repoCount={repos.length} issueCount={openIssues.length} mergeRequestCount={mergeRequests.filter(item => item.state.toLowerCase() === "open" && !item.draft).length} contributionDays={contributionDays} />
-      <WorkspaceMergeRequests items={mergeRequests} />
+      <HomeStats repoCount={repos.length} issueCount={openIssues.length} mergeRequestCount={mergeRequests.filter(item => item.state.toLowerCase() === "open" && !item.draft).length} contributionDays={contributionDays} />
+      <HomeMergeRequests items={mergeRequests} />
     </div>
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-6">
       <div className="grid gap-5 lg:gap-6">

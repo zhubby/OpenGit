@@ -11,8 +11,8 @@ import Link from "next/link";
 import { useDemo } from "./demo-state";
 import { PixelSky } from "./react-bits/pixel-sky";
 
-export function WorkspaceBanner({ repoCount, issueCount, login = "alice", display = "Alice" }: { repoCount: number; issueCount: number; login?: string; display?: string }) {
-  const t = useTranslations("workspace");
+export function HomeBanner({ repoCount, issueCount, login = "alice", display = "Alice" }: { repoCount: number; issueCount: number; login?: string; display?: string }) {
+  const t = useTranslations("home");
   const { unread } = useDemo();
   const stats = [
     { label: t("repos"), count: repoCount, href: "/repos" },
@@ -20,7 +20,7 @@ export function WorkspaceBanner({ repoCount, issueCount, login = "alice", displa
     { label: t("unread"), count: unread.length, href: "/notifications" },
   ];
   return (
-    <section className="workspace-banner panel relative mb-6 isolate overflow-hidden" aria-label={t("workspace_summary")}>
+    <section className="home-banner panel relative mb-6 isolate overflow-hidden" aria-label={t("home_summary")}>
       <PixelSky />
       <div className="relative z-10 px-5 py-6 sm:px-8 sm:py-8">
         <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~</span> $</p>

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 当前工作区打开的 Merge Request 摘要。
+ * [INPUT]: 当前首页打开的 Merge Request 摘要。
  * [OUTPUT]: 可进入详情的打开 MR 卡片。
- * [POS]: 工作区首页协作摘要，不承载写操作。
+ * [POS]: 首页协作摘要，不承载写操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
@@ -9,10 +9,10 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { GitMerge, MessageSquare } from "lucide-react";
 import { DisplayTime } from "@/components/localized-data";
-import type { WorkspaceMergeRequest } from "@/lib/opengit/data-source";
+import type { MergeRequestSummary } from "@/lib/opengit/data-source";
 
-export function WorkspaceMergeRequests({ items }: { items: WorkspaceMergeRequest[] }) {
-  const t = useTranslations("workspace");
+export function HomeMergeRequests({ items }: { items: MergeRequestSummary[] }) {
+  const t = useTranslations("home");
   const visible = items.filter(item => item.state.toLowerCase() === "open" && !item.draft);
   return <section className="panel" aria-label={t("open_merge_requests")}>
     <div className="panel-heading"><h2 className="section-label"><GitMerge size={16} aria-hidden />{t("open_merge_requests")}</h2><Link href="/repos" className="terminal-link text-xs">{t("view_all")}</Link></div>

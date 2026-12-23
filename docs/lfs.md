@@ -13,7 +13,7 @@
 
 ## 使用 HTTPS
 
-在已有的 Git 仓库中执行以下命令。示例使用工作区已有的 `sample.bin`，远端已创建空仓库。
+在已有的 Git 仓库中执行以下命令。示例使用仓库目录中的 `sample.bin`，远端已创建空仓库。
 
 ```sh
 git remote add origin https://git.example.org:8443/alice/demo.git
@@ -29,7 +29,7 @@ git lfs ls-files
 
 ## 使用 SSH 或 opengit://
 
-Git 对象可继续走 SSH 或 gRPC 远端。LFS 单独使用对应仓库的 HTTPS 地址和访问令牌。首次克隆可跳过自动下载，再配置当前工作区。
+Git 对象可继续走 SSH 或 gRPC 远端。LFS 单独使用对应仓库的 HTTPS 地址和访问令牌。首次克隆可跳过自动下载，再配置当前仓库目录。
 
 ```sh
 GIT_LFS_SKIP_SMUDGE=1 git clone ssh://git@git.example.org:2222/alice/demo.git

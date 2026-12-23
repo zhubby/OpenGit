@@ -7,7 +7,7 @@
 
 # 仓库 Wiki
 
-Wiki 随仓库授权和备份。页面以相对路径标识，正文按 UTF-8 Markdown 保存。所有命令都支持 `-R owner/repo`，在已配置 Git origin 的工作区可以省略。自动化调用可加 `--json`。
+Wiki 随仓库授权和备份。页面以相对路径标识，正文按 UTF-8 Markdown 保存。所有命令都支持 `-R owner/repo`，在已配置 Git origin 的仓库目录可以省略。自动化调用可加 `--json`。
 
 ## 编写和检索
 

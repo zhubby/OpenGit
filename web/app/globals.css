@@ -192,17 +192,17 @@ select.panel { min-height: 36px; max-width: 100%; }
 .panel-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:15px 20px; border-bottom:1px solid var(--line); background:#14201b; }
 .section-label { display:flex; align-items:center; gap:10px; }
 @media (max-width: 480px) { .panel-heading { padding-inline:16px; } }
-.workspace-banner {
+.home-banner {
   background: linear-gradient(90deg, #101b16 0%, #101b16 34%, #101b1600 68%),
     url("/ridge.svg") right center / auto 100% no-repeat, #101b16;
 }
 @media (max-width: 930px) {
-  .workspace-banner {
+  .home-banner {
     background-image: linear-gradient(90deg, #101b16 18%, #101b16e6 44%, #101b1600 85%), url("/ridge.svg");
   }
 }
 @media (max-width: 670px) {
-  .workspace-banner {
+  .home-banner {
     padding-bottom: 90px;
     background: linear-gradient(180deg, #101b16 0%, #101b16 42%, #101b1600 73%),
       url("/ridge.svg") right bottom / auto 135px no-repeat, #101b16;

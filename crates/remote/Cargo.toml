@@ -1,4 +1,4 @@
-# [INPUT]: 工作区共享版本与依赖
+# [INPUT]: 项目共享版本与依赖
 # [OUTPUT]: opengit-remote 库
 # [POS]: Git 适配器和 og 共用的连接配置与登录记录
 # [PROTOCOL]: Update this header on change, then check AGENTS.md

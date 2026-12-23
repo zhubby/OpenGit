@@ -1,6 +1,6 @@
 # [INPUT]: 9ca2191 的只读令牌身份、实例指纹、版本解析与既有 PostgreSQL、TLS、应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
-# [POS]: 本工作区默认集群环境，不含凭据，不改变数据库或应用卷身份。
+# [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit

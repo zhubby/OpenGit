@@ -11,7 +11,7 @@ test.use({ reducedMotion: "no-preference" });
 
 test("stars sweep the ridge once and a pointer lights up only the hovered statistic", async ({ page, hasTouch }, info) => {
   await page.goto("/");
-  const sky = page.locator(".workspace-banner > svg");
+  const sky = page.locator(".home-banner > svg");
   await expect(sky).toHaveAttribute("aria-hidden", "true");
   await expect(sky).toHaveCSS("pointer-events", "none");
   const meteor = sky.locator("g").last();

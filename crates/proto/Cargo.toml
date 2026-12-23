@@ -1,4 +1,4 @@
-# [INPUT]: 工作区共享版本与依赖
+# [INPUT]: 项目共享版本与依赖
 # [OUTPUT]: opengit-proto 库
 # [POS]: Protobuf 协议与描述符
 # [PROTOCOL]: Update this header on change, then check AGENTS.md

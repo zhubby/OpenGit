@@ -9,11 +9,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { notifications as fixtureNotifications, type Repo } from "@/lib/fixtures";
 import { browserWrite } from "@/lib/api/browser-write";
-import { notificationCursor, notificationFromRemote, type RemoteNotice, type WorkspaceNotification } from "@/lib/notifications";
+import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
 
 type DemoState = {
   remote: boolean;
-  notifications: WorkspaceNotification[];
+  notifications: NotificationRecord[];
   unread: string[];
   revision: number;
   markRead: (id: string) => Promise<void>;
@@ -40,7 +40,7 @@ export class NotificationFailure extends Error {
   constructor(readonly kind: NotificationFailureKind) { super(kind); }
 }
 
-export async function notificationPage(after = "0", unread = false, signal?: AbortSignal): Promise<{ items: WorkspaceNotification[]; nextAfter?: string }> {
+export async function notificationPage(after = "0", unread = false, signal?: AbortSignal): Promise<{ items: NotificationRecord[]; nextAfter?: string }> {
   const response = await fetch(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: String(unread) })}`, { cache: "no-store", signal });
   if (response.status === 401) { window.location.assign("/login"); throw new NotificationFailure("session_ended"); }
   if (!response.ok) throw new NotificationFailure("notifications_could_not_be_refreshed");
@@ -48,7 +48,7 @@ export async function notificationPage(after = "0", unread = false, signal?: Abo
   return { items: result.data.notifications.map(notificationFromRemote), nextAfter: result.meta?.nextAfter };
 }
 
-export function DemoProvider({ children, initialNotifications = fixtureNotifications, remote = false }: { children: ReactNode; initialNotifications?: WorkspaceNotification[]; remote?: boolean }) {
+export function DemoProvider({ children, initialNotifications = fixtureNotifications, remote = false }: { children: ReactNode; initialNotifications?: NotificationRecord[]; remote?: boolean }) {
   const [notifications, setNotifications] = useState(initialNotifications);
   const [revision, setRevision] = useState(0);
   const sequence = useRef(0);
@@ -73,7 +73,7 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
   const refreshNotifications = useCallback(async () => {
     if (!remote) return;
     const ticket = ++sequence.current;
-    const items: WorkspaceNotification[] = [];
+    const items: NotificationRecord[] = [];
     let after = "0";
     while (mounted.current && ticket === sequence.current) {
       const page = await notificationPage(after, true);
@@ -124,6 +124,6 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
 
 export function useDemo() {
   const state = useContext(DemoContext);
-  if (!state) throw new Error("Missing workspace provider");
+  if (!state) throw new Error("Missing application provider");
   return state;
 }

@@ -1,6 +1,6 @@
 # [INPUT]: Rust 2024 与九个库 crate
 # [OUTPUT]: opengit 服务、og 客户端、git-remote-opengit 和含 Webhook 签名核验的集成测试
-# [POS]: 工作区统一版本与依赖，根包只装配入口
+# [POS]: 项目统一版本与依赖，根包只装配入口
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 [workspace]
