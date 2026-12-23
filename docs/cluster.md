@@ -54,6 +54,8 @@ nginx 只绑定本机回环地址，配置保存在 `~/.config/opengit-tailnet-p
 ./deploy/cluster.sh --deploy
 ```
 
+只更新兼容的 Web 镜像时使用 `./deploy/cluster.sh --deploy-web`。该模式不会触碰 OpenGit StatefulSet 或数据库，适合 Web-only patch。完整版本升级仍使用 `--deploy`。
+
 后端参数保存在 `deploy/cluster-opengit.yaml`，Web 参数保存在 `deploy/cluster-web.yaml`。两者固定镜像摘要。更新版本时先构建和验证镜像，再更改这两个文件。脚本不会重新安装数据库 Chart、创建本机测试实例、生成凭据、删除 PVC 或回滚数据库格式。
 
 本机集群管理员客户端为 `~/.config/opengit-k8s/10.169.1.237/og`，使用独立的受保护登录配置。该配置指向 Tailscale gRPC 入口，不再需要 SSH 隧道。客户端需要信任该目录 `pki/app-ca.crt`。不得将个人令牌、CA 私钥或数据库连接串提交到仓库。
@@ -351,6 +353,6 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 | OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.4-d4deb11@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9` |
 | 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.4-d4deb11-amd64@sha256:00c7ad5a75ed807af5d2c3a2539cf395bc4a16330d1f8080733b72f1c5df86be` |
 
-这次采用 Web-only patch 部署，因为功能改动只在 Web，正式 1.7.5 核心 AMD64 离线资产下载受外部连接限速，核心协议和数据库格式没有变化。`opengit-web` Helm revision 为 48，Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod 为 2/2 且重启数为 0，三个 PVC 仍为 Bound，运行时 Secret 未替换。部署前恢复资料保存在私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261223-143554-v175-web/`，其中包含资源、Secret 清单、Helm values、部署清单和 SHA-256 校验。
+这次采用 Web-only patch 部署，因为功能改动只在 Web，正式 1.7.5 核心 AMD64 离线资产下载受外部连接限速，核心协议和数据库格式没有变化。`opengit-web` Helm revision 为 48，Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod 为 2/2 且重启数为 0，三个 PVC 仍为 Bound，运行时 Secret 未替换。运行中 imageID 与清单摘要一致，Web 为 `10.169.1.237:32345/opengit/opengit-web@sha256:940b5f41583288f5b9ac12ada3c5ccd70783fc4282203bc4d499b947433ad4d5`，核心为 `10.169.1.237:32345/opengit/opengit@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9`，导入进程为 `10.169.1.237:32345/opengit/opengit-import@sha256:00c7ad5a75ed807af5d2c3a2539cf395bc4a16330d1f8080733b72f1c5df86be`。部署前恢复资料保存在私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261223-143554-v175-web/`，其中包含资源、Secret 清单、Helm values、部署清单和 SHA-256 校验。
 
 本地通过 `npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check`、顶栏与组织目录 69 项 Playwright 回归。真实 Tailscale 登录会话验证搜索框收起时紧邻通知铃铛、聚焦后扩展到顶栏内容区，`Explore` 与 `workspace` 均不再出现。点击组织 `opencode` 进入 `/orgs/opencode`，左侧组织内容和仓库区、右侧成员区均可见，成员 `opengit` 的 `owner` 角色正确。`/api/live`、`/api/ready` 和部署脚本的 live/ready 回读均通过。

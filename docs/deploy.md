@@ -9,6 +9,8 @@
 
 默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
+已部署的兼容 Web-only patch 使用 `./deploy/cluster.sh --deploy-web`，只更新 Web Helm release 并保留 OpenGit StatefulSet、数据库、PVC 和运行时 Secret。完整核心与 Web 升级使用 `./deploy/cluster.sh --deploy`。Web Chart 的 `version` 表示 Chart 结构版本，`appVersion` 表示兼容的 OpenGit Web 版本。
+
 ### 启用仓库导入
 
 1.7.5 的 Web Chart 默认关闭导入。先更新核心和 Web，确认兼容，再设置 `imports.enabled=true`、`imports.image` 和 `imports.lfsOrigin`。后者使用核心 Git HTTPS 地址，证书必须覆盖该服务名。Compose 使用附加的 `deploy/compose.import.yaml`。两种部署都要给 Web 持久存储并保管对应密钥，仅 Web 和导入进程共享套接字。具体配置和轮换风险见[仓库导入](imports.md)。
