@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库、Issue、MR、版本和页面索引、搜索短语和键盘操作。
- * [OUTPUT]: 当前语言的可通过链接或回车打开的搜索结果。
- * [POS]: 工作区顶栏，真实模式仅搜索当前账号可见仓库和授权入口。
+ * [OUTPUT]: 当前语言的可通过链接或回车打开的搜索结果和资源浏览建议。
+ * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -16,6 +16,7 @@ import { repos, type Repo } from "@/lib/fixtures";
 import { issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
 import type { ReleaseLink } from "@/lib/releases";
+import { navigationStart } from "@/instrumentation-client";
 
 export function CommandBar({ releases, remoteRepos, admin = true }: { releases: ReleaseLink[]; remoteRepos?: Repo[]; admin?: boolean }) {
   const t = useTranslations("workspace");
@@ -49,8 +50,10 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const term = query.trim().toLowerCase();
   const matches = results.filter(item => [item.label, item.detail, item.tags].join(" ").toLowerCase().includes(term));
+  const visibleMatches = matches.slice(0, 12);
 
   useLayoutEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -70,32 +73,37 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   }
 
   return (
-    <form role="search" className="relative min-w-0 flex-1"
+    <form role="search" data-expanded={focused} className="command-bar relative min-w-0 flex-1"
       onSubmit={e => {
         e.preventDefault();
-        if (term && matches.length) { router.push(matches[0].href); clear(); input.current?.blur(); }
+        if (!term) return;
+        window.dispatchEvent(new Event(navigationStart));
+        router.push(`/repos?query=${encodeURIComponent(query.trim())}`);
+        clear();
+        input.current?.blur();
       }}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onFocus={() => { setFocused(true); setOpen(true); }}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setFocused(false); setOpen(false); } }}
       onKeyDown={e => { if (e.key === "Escape") { clear(); input.current?.focus(); } }}>
       <div className="flex h-10 items-center gap-2.5 border border-border bg-background px-3 focus-within:border-primary">
         <Search size={16} className="text-muted-foreground" aria-hidden />
         <input ref={input} aria-label={t("search_workspace")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
-          autoComplete="off" autoFocus placeholder={t("search_workspace_label")} value={query}
-          onFocus={() => setOpen(true)}
+          autoComplete="off" placeholder={t("search_workspace_label")} value={query}
           onChange={e => { setQuery(e.target.value); setOpen(true); }} />
         {query ? <button type="button" aria-label={t("clear_search")} onClick={() => { clear(); input.current?.focus(); }}><X size={16}/></button>
           : <span className="hidden sm:flex"><PixelKbd>⌘ K</PixelKbd></span>}
       </div>
-      {open && term && (
-        <div className="panel absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto shadow-2xl">
+      {open && (
+        <div className="panel absolute inset-x-0 top-full z-30 mt-1 max-h-[min(32rem,calc(100vh-7rem))] overflow-y-auto shadow-2xl">
           <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
-            {matches.length ? t("search_results", {count: matches.length}) : t("no_workspace_results")}
+            {term ? (matches.length ? t("search_results", {count: matches.length }) : t("no_workspace_results")) : t("search_browse")}
           </p>
-          <Link href={`/search?q=${encodeURIComponent(query.trim())}`} onClick={clear} className="flex items-center gap-3 border-y border-border px-4 py-3 text-[13px] text-primary hover:bg-muted focus:bg-muted">
+          {!term && <div className="border-y border-border px-4 py-2 text-[11px] uppercase tracking-wider text-primary">{t("repositories")}</div>}
+          {term && <Link href={`/search?q=${encodeURIComponent(query.trim())}`} onClick={clear} className="flex items-center gap-3 border-y border-border px-4 py-3 text-[13px] text-primary hover:bg-muted focus:bg-muted">
             <Code2 size={16} aria-hidden />
             <span className="min-w-0 break-words">{t("search_code_for", {query: query.trim()})}<small className="block text-xs text-muted-foreground">{t("search_code")}</small></span>
-          </Link>
-          {matches.map(({ href, label, detail, icon: Icon }) => (
+          </Link>}
+          {visibleMatches.map(({ href, label, detail, icon: Icon }) => (
             <Link key={href} href={href} onClick={clear} className="flex items-center gap-3 border-t border-border px-4 py-3 text-[13px] hover:bg-muted focus:bg-muted">
               <Icon size={16} className="text-primary" aria-hidden />
               <span className="min-w-0 break-words">{label}<small className="block text-xs text-muted-foreground">{detail}</small></span>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的仓库、星标状态和展示范围。
- * [OUTPUT]: 探索与星标仓库共用的筛选、主题化排序菜单和结果计数。
+ * [OUTPUT]: 仓库目录与星标仓库共用的筛选、主题化排序菜单和结果计数。
  * [POS]: 仓库索引交互，清空筛选不会改变星标范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,11 +16,10 @@ import { useDemo } from "@/components/demo-state";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 
-export function RepositoryIndex({ repos, starsOnly = false }: { repos: Repo[]; starsOnly?: boolean }) {
+export function RepositoryIndex({ repos, starsOnly = false, initialFilter = "" }: { repos: Repo[]; starsOnly?: boolean; initialFilter?: string }) {
   const t = useTranslations("repository");
-  const common = useTranslations("common");
   const { isStarred, remote } = useDemo();
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(initialFilter);
   const [sort, setSort] = useState("recent");
   const scope = starsOnly ? repos.filter(isStarred) : repos;
   const term = filter.trim().toLowerCase();
@@ -34,7 +33,7 @@ export function RepositoryIndex({ repos, starsOnly = false }: { repos: Repo[]; s
     <section className="panel flex flex-col items-center gap-4 px-4 py-12 text-center" aria-label={t("repository_results")}>
       <Star className="text-[var(--amber)]" size={28} aria-hidden />
       <p role="status" className="text-sm">{t("stars_empty")}</p>
-      <Button asChild variant="outline"><Link href="/repos">{common("explore")}</Link></Button>
+      <Button asChild variant="outline"><Link href="/repos">{t("repositories")}</Link></Button>
     </section>
   );
 

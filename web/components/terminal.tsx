@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 页面内容、当前路由、已复核管理员权限的账户和共享未读通知状态。
- * [OUTPUT]: 标志返回个人主页，导航提供探索和授权管理入口，账户菜单提供星标仓库和个人设置。
+ * [OUTPUT]: 标志返回个人主页，搜索框提供资源探索入口，账户菜单提供星标仓库和个人设置。
  * [POS]: Web 共享外壳，管理入口的服务端授权由管理页面和 BFF 独立执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
-import { PixelIcon } from "./pixel-icons";
 import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, ShieldCheck, Star, Terminal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
@@ -19,10 +18,6 @@ import { useDemo } from "./demo-state";
 import { Avatar, Brand, BrandMark } from "./pixels";
 import { PxlBadge } from "./pxlkit";
 import { LogoutButton } from "./logout-button";
-
-const primaryLinks = [
-  { label: "explore", href: "/repos", icon: "repo" },
-] as const;
 
 function HeaderMenu({ children }: { children: ReactNode }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -59,23 +54,9 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
     <div className="crt-grid flex min-h-screen flex-col">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">{t("skip")}</a>
       <header className="border-b border-border bg-[#0d1412]">
-        <div className="frame flex flex-wrap items-center justify-between gap-x-0 gap-y-3 pt-3 sm:gap-x-5 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
+        <div className="frame relative flex flex-wrap items-center justify-between gap-x-0 gap-y-3 pt-3 sm:gap-x-5 xl:flex-nowrap xl:gap-x-6 xl:pt-0">
           <Brand />
-          <nav aria-label={t("navigation")} className="order-3 flex w-full gap-5 xl:order-none xl:w-auto">
-            {primaryLinks.map(({ label, href, icon }) => {
-              const active = path === href || path.startsWith(href + "/");
-              const NavigationLink = Link;
-              return (
-                <NavigationLink key={href} href={href} aria-current={active ? "page" : undefined}
-                  aria-label={t(label)}
-                  className="flex h-11 items-center justify-center gap-2 border-b-2 border-transparent text-[13px] text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary xl:h-[72px]">
-                  <PixelIcon name={icon} active={active} />
-                  <span>{t(label)}</span>
-                </NavigationLink>
-              );
-            })}
-          </nav>
-          <div className="order-2 flex w-full min-w-0 md:order-none md:ml-auto md:w-auto md:max-w-md md:flex-1 xl:order-2 xl:max-w-[320px]">
+          <div className="command-bar-slot order-2 flex w-full min-w-0 md:order-none md:ml-auto md:w-auto xl:order-2">
             <CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} />
           </div>
           <div className="order-1 ml-auto flex shrink-0 items-center gap-2 sm:gap-4 md:ml-0 xl:order-3">
@@ -162,9 +143,9 @@ export function StatusLine({ tone = "green", children }: { tone?: "green" | "amb
   </div>;
 }
 
-export function SectionTitle({ kicker, title, detail }: { kicker: string; title: string; detail?: string }) {
+export function SectionTitle({ kicker, title, detail }: { kicker?: string; title: string; detail?: string }) {
   return <div className="mb-6">
-    <div className="mb-2 text-xs tracking-widest text-primary">{kicker}</div>
+    {kicker && <div className="mb-2 text-xs tracking-widest text-primary">{kicker}</div>}
     <h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{title}</h1>
     {detail && <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{detail}</p>}
   </div>;

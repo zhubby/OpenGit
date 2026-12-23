@@ -27,12 +27,12 @@ async function expectIdle(page: Page) {
 
 test("the top light advances during a slow link and fades after navigation", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const release = await hold(page, url => url.pathname === "/repos");
+  const release = await hold(page, url => url.pathname === "/notifications");
   await page.goto("/");
   await expectIdle(page);
   const bar = page.getByRole("progressbar", { name: "Loading…" });
   try {
-    await page.getByRole("link", { name: "Explore", exact: true }).click({ noWaitAfter: true });
+    await page.getByRole("link", { name: "Notifications 2" }).click({ noWaitAfter: true });
     await expect(bar).toHaveCSS("opacity", "1");
     await expect(bar).toHaveCSS("pointer-events", "none");
     const start = await bar.boundingBox();
@@ -45,30 +45,29 @@ test("the top light advances during a slow link and fades after navigation", asy
   } finally {
     release();
   }
-  await expect(page).toHaveURL("/repos");
+  await expect(page).toHaveURL("/notifications");
   await expectIdle(page);
 });
 
-test("a second navigation keeps the light on when the older search returns", async ({ page }) => {
-  const releaseSearch = await hold(page, url => url.pathname === "/repos/alice/demo/issues/42");
-  const releaseInbox = await hold(page, url => url.pathname === "/notifications");
+test("a second navigation keeps the light on when the older route returns", async ({ page }) => {
+  const releaseSearch = await hold(page, url => url.pathname === "/notifications");
+  const releaseInbox = await hold(page, url => url.pathname === "/stars");
   await page.goto("/");
-  const search = page.getByRole("textbox", { name: "Search OpenGit" });
   const bar = page.getByRole("progressbar", { name: "Loading…" });
   try {
-    await search.fill("reconnect");
-    await search.press("Enter");
-    await expect(bar).toBeVisible();
     await page.getByRole("link", { name: "Notifications 2" }).click({ noWaitAfter: true });
-    const response = page.waitForResponse(res => new URL(res.url()).pathname === "/repos/alice/demo/issues/42");
-    releaseSearch();
-    await response;
     await expect(bar).toBeVisible();
+    await page.getByLabel("alice account", { exact: true }).click();
+    await page.getByRole("menuitem", { name: "Stars", exact: true }).click({ noWaitAfter: true });
+    await expect(bar).toBeVisible();
+    releaseSearch();
+    releaseInbox();
+    await expect(page).toHaveURL("/stars");
   } finally {
     releaseSearch();
     releaseInbox();
   }
-  await expect(page).toHaveURL("/notifications");
+  await expect(page).toHaveURL("/stars");
   await expectIdle(page);
   await page.goBack();
   await expect(page).toHaveURL("/");
@@ -76,10 +75,11 @@ test("a second navigation keeps the light on when the older search returns", asy
 });
 
 test("a slow abandoned route cannot keep the next page loading", async ({ page }) => {
-  const release = await hold(page, url => url.pathname === "/repos");
+  const release = await hold(page, url => url.pathname === "/admin/health");
   await page.goto("/");
   try {
-    await page.getByRole("link", { name: "Explore", exact: true }).click({ noWaitAfter: true });
+    await page.getByLabel("alice account", { exact: true }).click();
+    await page.getByRole("menuitem", { name: "Admin", exact: true }).click({ noWaitAfter: true });
     await expect(page.getByRole("progressbar", { name: "Loading…" })).toBeVisible();
     await page.getByRole("link", { name: "Notifications 2" }).click();
     await expect(page).toHaveURL("/notifications");

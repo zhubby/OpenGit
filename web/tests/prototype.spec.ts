@@ -35,16 +35,18 @@ test("the OpenGit logo links home and matches the tab icon", async ({ page }) =>
     });
     expect(pixels).toEqual({ width: size, height: size, corners: [0, 0, 0, 0], top: 255 });
   }
-  const logo = home.locator("img");
-  await expect(logo).toHaveAttribute("src", mark);
-  await logo.evaluate((image: HTMLImageElement) => image.decode());
+  await expect(home).toHaveAttribute("href", "/");
+  await expect(home).toHaveClass(/login-brand-region/);
+  await expect(home).toContainText(">_");
+  await expect(home).toContainText("OpenGit");
+  await expect(home).not.toContainText("workspace");
   await home.click();
   await expect(page).toHaveURL("/");
   await expect(page).toHaveTitle("Home · OpenGit");
-  const navigation = page.getByRole("navigation", { name: "Primary navigation" });
-  await expect(navigation.getByRole("link", { name: "Explore" })).toBeVisible();
-  await expect(navigation.locator('a[href="/"]')).toHaveCount(0);
-  await expect(navigation).not.toContainText("Workspace");
+  const logo = page.getByRole("link", { name: "OpenGit home", exact: true }).locator("img");
+  await expect(logo).toHaveAttribute("src", mark);
+  await logo.evaluate((image: HTMLImageElement) => image.decode());
+  await expect(page.getByRole("search")).toBeVisible();
   await expect(logo).toBeVisible();
   await expect(logo).toHaveAttribute("src", mark);
   await expect(page.locator("footer img")).toHaveAttribute("src", mark);
@@ -77,6 +79,7 @@ test("login showcase cycles highlighted code without affecting authentication", 
   const showcase = page.getByTestId("login-code-showcase");
   await expect(showcase).toBeVisible();
   await expect(showcase.getByText("TypeScript", { exact: true })).toBeVisible();
+  await expect(showcase.locator(".code-token-keyword").first()).toBeVisible();
   expect(await showcase.locator(".code-token-keyword").count()).toBeGreaterThan(0);
   expect(await showcase.locator(".code-token-string").count()).toBeGreaterThan(0);
   await expect(showcase).not.toContainText("Control plane connected");
@@ -105,12 +108,35 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   await expect(page.getByText("No results found.")).toBeVisible();
   await search.press("Escape");
   await expect(search).toHaveValue("");
-  await search.fill("reconnect");
+  await search.fill("terminal");
   await search.press("Enter");
-  await expect(page).toHaveURL(repo + "/issues/42");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("SSE reconnect");
-  await expect(page.getByText(/jules commented/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Close issue" })).toBeDisabled();
+  await expect(page).toHaveURL(/\/repos\?query=terminal$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Repositories");
+  await expect(page.getByRole("link", { name: /Open repository alice\/terminal-ui/ })).toBeVisible();
+});
+
+test("the header search replaces Explore with browse, direct fuzzy search, and resource links", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Explore", exact: true })).toHaveCount(0);
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
+  const commandBar = page.locator(".command-bar");
+  const before = await commandBar.boundingBox();
+  await search.focus();
+  await expect(page.getByText("Browse repositories and resources")).toBeVisible();
+  const after = await commandBar.boundingBox();
+  if (page.viewportSize()!.width >= 768) expect(after!.width).toBeGreaterThan(before!.width);
+  else expect(after!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 80);
+  await search.fill("terminal");
+  const repository = page.getByRole("link", { name: /alice\/terminal-ui/ }).first();
+  await expect(repository).toBeVisible();
+  await repository.click();
+  await expect(page).toHaveURL("/repos/alice/terminal-ui");
+
+  await page.goto("/");
+  await search.fill("typescript");
+  await search.press("Enter");
+  await expect(page).toHaveURL("/repos?query=typescript");
+  await expect(page.getByRole("link", { name: /Open repository alice\/terminal-ui/ })).toBeVisible();
 });
 
 test("code search filters visible source and links to the matching line", async ({ page }) => {
@@ -127,7 +153,7 @@ test("code search filters visible source and links to the matching line", async 
   await expect(page.getByText("No matching code was found.")).toBeVisible();
 });
 
-test("Explore filters repositories and uses a custom sort menu with keyboard and pointer input", async ({ page, hasTouch }) => {
+test("repository directory filters and sorts with keyboard and pointer input", async ({ page, hasTouch }) => {
   await page.goto("/repos");
   const main = page.getByRole("main");
   await expect(main.getByRole("button", { name: "Starred", exact: true })).toHaveCount(0);

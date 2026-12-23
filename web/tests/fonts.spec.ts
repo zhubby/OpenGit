@@ -140,9 +140,10 @@ test("font request failure keeps text visible and navigation usable", async ({ p
   await expect(search).toHaveValue("test");
   await expect.poll(() => page.evaluate(() => Array.from(document.fonts).filter(font => font.family.includes("OpenGit Fusion") && font.status === "error").length)).toBeGreaterThan(0);
   await search.press("Escape");
-  await expect(page.getByRole("listbox")).toBeHidden();
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Explore", exact: true }).click();
-  await expect(page).toHaveURL(/\/repos$/);
+  await expect(page.getByText("No results found.")).toBeHidden();
+  await search.fill("demo");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/repos\?query=demo$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await evidence(page, info, "font-failure-fallback");
 });

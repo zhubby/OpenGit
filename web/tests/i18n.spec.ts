@@ -101,7 +101,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: route }).toBe(true);
     if (route === "/account/security" || route === "/account/ssh-keys") await expect(page).toHaveURL(/\/login$/);
     if (!route.startsWith("/account/") && !["/login", "/activate", "/register"].includes(route)) {
-      await expect(page.getByRole("navigation", { name: locale === "en" ? "Primary navigation" : "主导航" })).toBeVisible();
+      await expect(page.getByRole("search", { name: "" })).toBeVisible();
     }
     expect(errors, route).toEqual([]);
   });

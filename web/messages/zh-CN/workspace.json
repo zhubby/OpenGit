@@ -63,6 +63,7 @@
   "instance": "实例",
   "audit_log": "审计日志",
   "search_results": "{count, plural, other {# 条结果}}",
+  "search_browse": "浏览仓库和资源",
   "search_code": "代码搜索",
   "search_code_for": "搜索代码“{query}”",
   "repository_access": "{name} 访问权限",

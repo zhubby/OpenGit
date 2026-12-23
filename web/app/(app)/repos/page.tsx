@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 配置的数据源与当前账号可见的仓库。
- * [OUTPUT]: 带个人星标状态的全部可见仓库列表。
- * [POS]: 探索页，仅提供筛选和排序。
+ * [OUTPUT]: 带个人星标状态的全部可见仓库列表和模糊筛选结果。
+ * [POS]: 仓库目录页，由顶部搜索框进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { getTranslations } from "next-intl/server";
@@ -11,11 +11,12 @@ import { readRepositoriesWithStars } from "@/lib/opengit/data-source";
 
 export async function generateMetadata() { return { title: (await getTranslations("repository"))("repositories") }; }
 
-export default async function RepositoriesPage() {
+export default async function RepositoriesPage({ searchParams }: { searchParams: Promise<{ query?: string | string[] }> }) {
   const t = await getTranslations("repository");
-  const common = await getTranslations("common");
+  const params = await searchParams;
+  const initialFilter = typeof params.query === "string" ? params.query : "";
   return <>
-    <SectionTitle kicker={common("explore")} title={t("repositories")} />
-    <RepositoryIndex repos={await readRepositoriesWithStars()} />
+    <SectionTitle title={t("repositories")} />
+    <RepositoryIndex key={initialFilter} repos={await readRepositoriesWithStars()} initialFilter={initialFilter} />
   </>;
 }
