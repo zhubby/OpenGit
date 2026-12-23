@@ -459,7 +459,7 @@ mod tests {
         .unwrap();
         assert!(project(&req, &HashMap::new()).is_ok());
         let drifted = Request {
-            source: format!("https://other.example.org/org/repo.git"),
+            source: "https://other.example.org/org/repo.git".to_owned(),
             ..req
         };
         assert!(project(&drifted, &HashMap::new()).is_err());
