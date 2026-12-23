@@ -338,3 +338,19 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 升级前已保存 PostgreSQL 在线备份、应用卷归档、两份 Web SQLite 在线副本和原 Helm 配置。已检查归档目录、SQLite 完整性与文件摘要，未做整库还原演练。升级后核心、Web、数据库的 Helm 修订分别为 35、46、1。三个 Pod 就绪且零重启，运行镜像摘要与清单相符。三个 PVC 的绑定、四个运行时 Secret 的版本、数据库 Pod 和服务地址端口均未改变。
 
 通过 Tailscale HTTPS 核验存活与就绪探针、管理员手册和真实登录会话。在临时私有仓库写入两次提交，分别从 1440 像素宽的仓库概览和 320 像素宽的文件页进入历史。验证路径筛选、提交详情、变更文件过滤与折叠、统一和并排布局以及父提交跳转，页面均无横向溢出。临时仓库已软删除并回读，按回收期保留。会话已退出，退出后仓库列表接口返回 401。
+
+## OpenGit 1.7.5 顶栏搜索与组织页部署
+
+2026-12-23 发布 [v1.7.5](https://github.com/zhubby/OpenGit/releases/tag/v1.7.5)，版本提交为 `f2b12fa`，功能提交为 `3c40451` 和 `6aec581`，部署清单提交为 `9bb9b2c`。标签流水线 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51351357119) 的 Linux AMD64、Linux ARM64、Web、Web live integration 和 publish 全部成功。正式多架构核心镜像 `ghcr.io/zhubby/opengit:1.7.5` 的 manifest digest 为 `sha256:f7213fbd7a2e44cbd1d10002abb636a252b30dbc06bde890de0142f7a29e350a`。
+
+本次产品改动将搜索框放到通知铃铛旁边，聚焦时扩展到顶栏内容区，搜索下拉继续支持资源直达和模糊匹配。组织详情页左侧展示组织信息与仓库，右侧展示成员、头像和角色入口。Web 镜像从 `f2b12fa` 构建并推送到内部 registry，固定摘要如下。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.5-f2b12fa@sha256:940b5f41583288f5b9ac12ada3c5ccd70783fc4282203bc4d499b947433ad4d5` |
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.4-d4deb11@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.4-d4deb11-amd64@sha256:00c7ad5a75ed807af5d2c3a2539cf395bc4a16330d1f8080733b72f1c5df86be` |
+
+这次采用 Web-only patch 部署，因为功能改动只在 Web，正式 1.7.5 核心 AMD64 离线资产下载受外部连接限速，核心协议和数据库格式没有变化。`opengit-web` Helm revision 为 48，Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod 为 2/2 且重启数为 0，三个 PVC 仍为 Bound，运行时 Secret 未替换。部署前恢复资料保存在私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261223-143554-v175-web/`，其中包含资源、Secret 清单、Helm values、部署清单和 SHA-256 校验。
+
+本地通过 `npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check`、顶栏与组织目录 69 项 Playwright 回归。真实 Tailscale 登录会话验证搜索框收起时紧邻通知铃铛、聚焦后扩展到顶栏内容区，`Explore` 与 `workspace` 均不再出现。点击组织 `opencode` 进入 `/orgs/opencode`，左侧组织内容和仓库区、右侧成员区均可见，成员 `opengit` 的 `owner` 角色正确。`/api/live`、`/api/ready` 和部署脚本的 live/ready 回读均通过。
