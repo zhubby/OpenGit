@@ -294,3 +294,21 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 实例管理员从个人菜单进入管理面板，点击「使用与运维指南」打开 `/docs/index.html`。手册收录内部部署记录，章节、图片和搜索索引均逐请求校验管理员权限。此次镜像内含构建时的 39 个章节，本次部署记录随下一次手册构建更新。
 
 集群与 Tailscale 探针通过。通过真实 HTTPS 入口检查了首页动效和减少动态效果、管理员入口、39 个目录项、中文搜索「合并队列」、结果跳转、架构 SVG 和缺失页面。匿名访问章节转到登录，匿名和退出后读取实际搜索索引均返回 401。临时验收令牌已撤销并回读确认。
+
+## OpenGit 1.7.3 仓库概览与全局顶栏部署
+
+2026-12-23 完成仓库概览和全局顶栏调整并发布 OpenGit 1.7.3。功能提交为 `bc1b295805894130e146aafa8dad1d2e9aee2612`，部署清单提交为 `de51761eee1018f9b02189a48886d7110b553454`，正式 GitHub Release 为 [v1.7.3](https://github.com/zhubby/OpenGit/releases/tag/v1.7.3)。`main` 与 `origin/main` 均回读为 `de51761eee1018f9b02189a48886d7110b553454`，版本标签 `v1.7.3` 指向 `bc1b295805894130e146aafa8dad1d2e9aee2612`。
+
+本批将仓库内容页的 Copy link 和可见 Activity 区域移除，README 主列加宽并缩小整体容器，在侧栏展示仓库介绍、默认分支、License、Stars、可见性、语言和最近 Release。全局顶栏统一高度与布局，搜索框作为 Explore 的唯一入口。登录页继续使用 OpenGit logo 区域，废弃的旧产品概念、状态和 Explore 顶部入口均不再作为产品界面或文案出现。
+
+正式 GHCR 多架构镜像为 `ghcr.io/zhubby/opengit:1.7.3`，digest 为 `sha256:fb8865b9bde84b519ef98a7ae6d316bcb08196fe1774ffde782c87f613c7aeae`。默认集群固定镜像如下。
+
+| 组件 | 固定镜像 |
+| --- | --- |
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.3-bc1b295@sha256:fa4f8600ea3867ed1d9e1f1379dca18ba1d3e6bb1407f17aa67ff7b3cfb9d15d` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.3-bc1b295@sha256:e1002c743d9269cee25814543cb6ec499d880c14bbb136b9a701911054bbb36b` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.3-bc1b295-amd64@sha256:b65c520c63b9884c8d7848f772caf65a2ba4674d979272652ac691dbdccea936` |
+
+核心 Helm revision 为 33，Web Helm revision 为 43。OpenGit、Web、导入进程和 PostgreSQL 均为 Ready，Pod 重启数为 0，三个 PVC 均为 Bound。运行中的 imageID 与上表摘要一致，Tailscale `/api/ready` 返回 `ready=true`。
+
+本地通过 `npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check`、Rust clippy、全部 Rust 测试以及 267 项本地 Playwright 页面和双语回归。GitHub Actions 的 Web、Linux AMD64、Linux ARM64、104 项真实 live integration 和 publish 均通过。浏览器自动化连接在本轮不可用，因此没有把带真实登录态的仓库概览视觉回读当作已完成验收；真实入口的就绪探针和运行镜像回读已完成。
