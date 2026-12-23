@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 本工作区的默认部署入口、仓库导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 本工作区的默认部署入口、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -248,3 +248,9 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 2026-12-23 将 Web 源码提交 `c4e19d2` 推送到 `main`。本次移除登录页的控制面连接装饰状态，将代码展示与认证表单收束到同一终端外壳，加入 TypeScript、Rust、Go、Python 和 Bash 的自动循环逐字打印、轻量语法高亮与无滚动条样式。镜像从该提交的干净工作区构建 Linux AMD64，固定为 `10.169.1.237:32345/opengit/opengit-web:ui-c4e19d2@sha256:31c1d6333f3e68a7558365c974456247a1587e00d570afe5812ef3ab27202d6f`。
 
 本地通过 `npm run check:i18n`、`npm run typecheck`、`npm run lint`、生产构建，以及桌面和移动端 `prototype + i18n` 共 170 项 Playwright 回归。首次发布后线上回读发现已废弃的 `showcaseConnected` 词典键仍被序列化到登录页 HTML，已在英中词典中删除。修订源码提交为 `169fc9f`，镜像更新为 `10.169.1.237:32345/opengit/opengit-web:ui-169fc9f@sha256:2a6293c2cc4479fd3f364953c2ea70bdadb8bbf6277eef0f78645aa6db602c33`。最终部署使用 Web Helm revision 31、OpenGit revision 23。Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod `opengit-web-5b8d5b9d54-bk99l` 重启数为 0，运行中的 Web imageID 与固定摘要一致，`/api/live` 和 `/api/ready` 均通过。真实 Tailscale `/login` 回读包含统一登录外壳和代码展示标记，不再包含 `showcaseConnected`、`Control plane connected` 或 `控制面已连接`。
+
+## 仓库设置分栏部署
+
+2026-12-23 从源码提交 `ca67c8d` 构建 Linux AMD64 Web 镜像，部署清单提交 `95e1d03` 固定了 `10.169.1.237:32345/opengit/opengit-web:ui-ca67c8d@sha256:a4b8c1694217d069d99d51da54c8bf0ab3719c9ddbb62572ee3cc3a1b5c78ba0`。与升级前清单比对后，仅升级 `codehub-release/opengit` 的 Web 至 Helm 修订版 32。运行中的镜像摘要与清单一致。OpenGit 和 PostgreSQL 分别保持修订版 23 和 1，导入进程镜像、三个 PVC 和四个运行时 Secret 保持不变。
+
+本地通过 10 项隔离 TLS 仓库测试和 6 项演示模式路由保护测试。上线后，集群与 Tailscale 的存活和就绪探针均通过。通过 Tailscale HTTPS 在临时私有仓库验证了桌面左右分栏、常规与 Webhooks 切换、前进后退保留草稿、刷新恢复标签及 320 像素宽度下的顶部导航。验收未保存表单或创建 Webhook。会话已退出，临时令牌已撤销，临时仓库已软删除并按产品保留期处理。

@@ -11,7 +11,7 @@
 - [policy.md](policy.md) 说明组织权限与团队继承、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
-- [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、CodeHub 只读接入隔离验收、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，另记仓库导入上线核对和公网限制。
+- [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、CodeHub 只读接入隔离验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，另记仓库导入上线核对和公网限制。
 - [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web live/ready 探针、Ingress SSE 与隔离集群回读流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
 - [validation.md](validation.md) 记录账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
