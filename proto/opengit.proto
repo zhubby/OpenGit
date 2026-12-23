@@ -1,5 +1,5 @@
 // [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、提交历史与父提交差异、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -347,7 +347,10 @@ message Frame {
   bool ready = 4;
   bool protocol_v2 = 5;
 }
-// action 支持 refs/resolve/log/tree/file/diff/blame/search/security。resolve 只返回可达提交及仓库身份，不读取内容。revision 为分支、标签或可达提交。
+// action 支持 refs/resolve/log/tree/file/diff/blame/search/security 及下列提交查询。resolve 只返回可达提交及仓库身份。
+// commit 的 revision 须是完整可达 SHA，data 为提交 JSON，包含 oid、parents、author、created（秒数字符串）、summary、message。
+// commit-diff 的 revision 同上。base 仅可指定直接父提交，默认比较首父，首次提交比较空树。补丁需检查 truncated。
+// 其他查询的 revision 可为分支、标签或可达提交。log 可按 path 过滤后应用 skip 和 limit。
 message CodeQuery {
   string repo = 1;
   string action = 2;

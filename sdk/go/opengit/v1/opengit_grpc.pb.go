@@ -1,5 +1,5 @@
 // [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、提交历史与父提交差异、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -167,6 +167,17 @@ const (
 	OpenGit_CreateBackup_FullMethodName                = "/opengit.v1.OpenGit/CreateBackup"
 	OpenGit_GetMonitoring_FullMethodName               = "/opengit.v1.OpenGit/GetMonitoring"
 	OpenGit_RunMaintenance_FullMethodName              = "/opengit.v1.OpenGit/RunMaintenance"
+	OpenGit_SubmitPlatformTask_FullMethodName          = "/opengit.v1.OpenGit/SubmitPlatformTask"
+	OpenGit_GetPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/GetPlatformTask"
+	OpenGit_ListPlatformTasks_FullMethodName           = "/opengit.v1.OpenGit/ListPlatformTasks"
+	OpenGit_CancelPlatformTask_FullMethodName          = "/opengit.v1.OpenGit/CancelPlatformTask"
+	OpenGit_RetryPlatformTask_FullMethodName           = "/opengit.v1.OpenGit/RetryPlatformTask"
+	OpenGit_ClaimPlatformTask_FullMethodName           = "/opengit.v1.OpenGit/ClaimPlatformTask"
+	OpenGit_RenewPlatformTask_FullMethodName           = "/opengit.v1.OpenGit/RenewPlatformTask"
+	OpenGit_ReleasePlatformTask_FullMethodName         = "/opengit.v1.OpenGit/ReleasePlatformTask"
+	OpenGit_CompletePlatformTask_FullMethodName        = "/opengit.v1.OpenGit/CompletePlatformTask"
+	OpenGit_FailPlatformTask_FullMethodName            = "/opengit.v1.OpenGit/FailPlatformTask"
+	OpenGit_IsPlatformTaskCancelled_FullMethodName     = "/opengit.v1.OpenGit/IsPlatformTaskCancelled"
 	OpenGit_Git_FullMethodName                         = "/opengit.v1.OpenGit/Git"
 	OpenGit_Archive_FullMethodName                     = "/opengit.v1.OpenGit/Archive"
 	OpenGit_Upload_FullMethodName                      = "/opengit.v1.OpenGit/Upload"
@@ -358,6 +369,17 @@ type OpenGitClient interface {
 	CreateBackup(ctx context.Context, in *BackupRequest, opts ...grpc.CallOption) (*BackupResult, error)
 	GetMonitoring(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Monitoring, error)
 	RunMaintenance(ctx context.Context, in *MaintenanceRequest, opts ...grpc.CallOption) (*MaintenanceReport, error)
+	SubmitPlatformTask(ctx context.Context, in *PlatformTaskSubmit, opts ...grpc.CallOption) (*PlatformTask, error)
+	GetPlatformTask(ctx context.Context, in *PlatformTaskKey, opts ...grpc.CallOption) (*PlatformTask, error)
+	ListPlatformTasks(ctx context.Context, in *PlatformTaskQuery, opts ...grpc.CallOption) (*PlatformTasks, error)
+	CancelPlatformTask(ctx context.Context, in *PlatformTaskKey, opts ...grpc.CallOption) (*PlatformTask, error)
+	RetryPlatformTask(ctx context.Context, in *PlatformTaskKey, opts ...grpc.CallOption) (*PlatformTask, error)
+	ClaimPlatformTask(ctx context.Context, in *PlatformTaskClaimRequest, opts ...grpc.CallOption) (*PlatformTaskClaim, error)
+	RenewPlatformTask(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error)
+	ReleasePlatformTask(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error)
+	CompletePlatformTask(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error)
+	FailPlatformTask(ctx context.Context, in *PlatformTaskFailure, opts ...grpc.CallOption) (*PlatformTaskMutation, error)
+	IsPlatformTaskCancelled(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error)
 	Git(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Frame, Frame], error)
 	Archive(ctx context.Context, in *CodeQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
 	Upload(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Chunk, Asset], error)
@@ -1833,6 +1855,116 @@ func (c *openGitClient) RunMaintenance(ctx context.Context, in *MaintenanceReque
 	return out, nil
 }
 
+func (c *openGitClient) SubmitPlatformTask(ctx context.Context, in *PlatformTaskSubmit, opts ...grpc.CallOption) (*PlatformTask, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTask)
+	err := c.cc.Invoke(ctx, OpenGit_SubmitPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetPlatformTask(ctx context.Context, in *PlatformTaskKey, opts ...grpc.CallOption) (*PlatformTask, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTask)
+	err := c.cc.Invoke(ctx, OpenGit_GetPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ListPlatformTasks(ctx context.Context, in *PlatformTaskQuery, opts ...grpc.CallOption) (*PlatformTasks, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTasks)
+	err := c.cc.Invoke(ctx, OpenGit_ListPlatformTasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) CancelPlatformTask(ctx context.Context, in *PlatformTaskKey, opts ...grpc.CallOption) (*PlatformTask, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTask)
+	err := c.cc.Invoke(ctx, OpenGit_CancelPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) RetryPlatformTask(ctx context.Context, in *PlatformTaskKey, opts ...grpc.CallOption) (*PlatformTask, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTask)
+	err := c.cc.Invoke(ctx, OpenGit_RetryPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ClaimPlatformTask(ctx context.Context, in *PlatformTaskClaimRequest, opts ...grpc.CallOption) (*PlatformTaskClaim, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTaskClaim)
+	err := c.cc.Invoke(ctx, OpenGit_ClaimPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) RenewPlatformTask(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTaskMutation)
+	err := c.cc.Invoke(ctx, OpenGit_RenewPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ReleasePlatformTask(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTaskMutation)
+	err := c.cc.Invoke(ctx, OpenGit_ReleasePlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) CompletePlatformTask(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTaskMutation)
+	err := c.cc.Invoke(ctx, OpenGit_CompletePlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) FailPlatformTask(ctx context.Context, in *PlatformTaskFailure, opts ...grpc.CallOption) (*PlatformTaskMutation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTaskMutation)
+	err := c.cc.Invoke(ctx, OpenGit_FailPlatformTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) IsPlatformTaskCancelled(ctx context.Context, in *PlatformTaskLease, opts ...grpc.CallOption) (*PlatformTaskMutation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlatformTaskMutation)
+	err := c.cc.Invoke(ctx, OpenGit_IsPlatformTaskCancelled_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) Git(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Frame, Frame], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[0], OpenGit_Git_FullMethodName, cOpts...)
@@ -2370,6 +2502,17 @@ type OpenGitServer interface {
 	CreateBackup(context.Context, *BackupRequest) (*BackupResult, error)
 	GetMonitoring(context.Context, *Empty) (*Monitoring, error)
 	RunMaintenance(context.Context, *MaintenanceRequest) (*MaintenanceReport, error)
+	SubmitPlatformTask(context.Context, *PlatformTaskSubmit) (*PlatformTask, error)
+	GetPlatformTask(context.Context, *PlatformTaskKey) (*PlatformTask, error)
+	ListPlatformTasks(context.Context, *PlatformTaskQuery) (*PlatformTasks, error)
+	CancelPlatformTask(context.Context, *PlatformTaskKey) (*PlatformTask, error)
+	RetryPlatformTask(context.Context, *PlatformTaskKey) (*PlatformTask, error)
+	ClaimPlatformTask(context.Context, *PlatformTaskClaimRequest) (*PlatformTaskClaim, error)
+	RenewPlatformTask(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error)
+	ReleasePlatformTask(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error)
+	CompletePlatformTask(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error)
+	FailPlatformTask(context.Context, *PlatformTaskFailure) (*PlatformTaskMutation, error)
+	IsPlatformTaskCancelled(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error)
 	Git(grpc.BidiStreamingServer[Frame, Frame]) error
 	Archive(*CodeQuery, grpc.ServerStreamingServer[Chunk]) error
 	Upload(grpc.ClientStreamingServer[Chunk, Asset]) error
@@ -2843,6 +2986,39 @@ func (UnimplementedOpenGitServer) GetMonitoring(context.Context, *Empty) (*Monit
 }
 func (UnimplementedOpenGitServer) RunMaintenance(context.Context, *MaintenanceRequest) (*MaintenanceReport, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RunMaintenance not implemented")
+}
+func (UnimplementedOpenGitServer) SubmitPlatformTask(context.Context, *PlatformTaskSubmit) (*PlatformTask, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SubmitPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) GetPlatformTask(context.Context, *PlatformTaskKey) (*PlatformTask, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) ListPlatformTasks(context.Context, *PlatformTaskQuery) (*PlatformTasks, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPlatformTasks not implemented")
+}
+func (UnimplementedOpenGitServer) CancelPlatformTask(context.Context, *PlatformTaskKey) (*PlatformTask, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) RetryPlatformTask(context.Context, *PlatformTaskKey) (*PlatformTask, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RetryPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) ClaimPlatformTask(context.Context, *PlatformTaskClaimRequest) (*PlatformTaskClaim, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) RenewPlatformTask(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RenewPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) ReleasePlatformTask(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReleasePlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) CompletePlatformTask(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CompletePlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) FailPlatformTask(context.Context, *PlatformTaskFailure) (*PlatformTaskMutation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FailPlatformTask not implemented")
+}
+func (UnimplementedOpenGitServer) IsPlatformTaskCancelled(context.Context, *PlatformTaskLease) (*PlatformTaskMutation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method IsPlatformTaskCancelled not implemented")
 }
 func (UnimplementedOpenGitServer) Git(grpc.BidiStreamingServer[Frame, Frame]) error {
 	return status.Errorf(codes.Unimplemented, "method Git not implemented")
@@ -5541,6 +5717,204 @@ func _OpenGit_RunMaintenance_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_SubmitPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskSubmit)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).SubmitPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_SubmitPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).SubmitPlatformTask(ctx, req.(*PlatformTaskSubmit))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskKey)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetPlatformTask(ctx, req.(*PlatformTaskKey))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ListPlatformTasks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ListPlatformTasks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ListPlatformTasks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ListPlatformTasks(ctx, req.(*PlatformTaskQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_CancelPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskKey)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).CancelPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_CancelPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).CancelPlatformTask(ctx, req.(*PlatformTaskKey))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_RetryPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskKey)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RetryPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RetryPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RetryPlatformTask(ctx, req.(*PlatformTaskKey))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ClaimPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskClaimRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ClaimPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ClaimPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ClaimPlatformTask(ctx, req.(*PlatformTaskClaimRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_RenewPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskLease)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RenewPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RenewPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RenewPlatformTask(ctx, req.(*PlatformTaskLease))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ReleasePlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskLease)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ReleasePlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ReleasePlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ReleasePlatformTask(ctx, req.(*PlatformTaskLease))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_CompletePlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskLease)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).CompletePlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_CompletePlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).CompletePlatformTask(ctx, req.(*PlatformTaskLease))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_FailPlatformTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskFailure)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).FailPlatformTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_FailPlatformTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).FailPlatformTask(ctx, req.(*PlatformTaskFailure))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_IsPlatformTaskCancelled_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlatformTaskLease)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).IsPlatformTaskCancelled(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_IsPlatformTaskCancelled_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).IsPlatformTaskCancelled(ctx, req.(*PlatformTaskLease))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_Git_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(OpenGitServer).Git(&grpc.GenericServerStream[Frame, Frame]{ServerStream: stream})
 }
@@ -6681,6 +7055,50 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RunMaintenance",
 			Handler:    _OpenGit_RunMaintenance_Handler,
+		},
+		{
+			MethodName: "SubmitPlatformTask",
+			Handler:    _OpenGit_SubmitPlatformTask_Handler,
+		},
+		{
+			MethodName: "GetPlatformTask",
+			Handler:    _OpenGit_GetPlatformTask_Handler,
+		},
+		{
+			MethodName: "ListPlatformTasks",
+			Handler:    _OpenGit_ListPlatformTasks_Handler,
+		},
+		{
+			MethodName: "CancelPlatformTask",
+			Handler:    _OpenGit_CancelPlatformTask_Handler,
+		},
+		{
+			MethodName: "RetryPlatformTask",
+			Handler:    _OpenGit_RetryPlatformTask_Handler,
+		},
+		{
+			MethodName: "ClaimPlatformTask",
+			Handler:    _OpenGit_ClaimPlatformTask_Handler,
+		},
+		{
+			MethodName: "RenewPlatformTask",
+			Handler:    _OpenGit_RenewPlatformTask_Handler,
+		},
+		{
+			MethodName: "ReleasePlatformTask",
+			Handler:    _OpenGit_ReleasePlatformTask_Handler,
+		},
+		{
+			MethodName: "CompletePlatformTask",
+			Handler:    _OpenGit_CompletePlatformTask_Handler,
+		},
+		{
+			MethodName: "FailPlatformTask",
+			Handler:    _OpenGit_FailPlatformTask_Handler,
+		},
+		{
+			MethodName: "IsPlatformTaskCancelled",
+			Handler:    _OpenGit_IsPlatformTaskCancelled_Handler,
 		},
 		{
 			MethodName: "SetRefRule",

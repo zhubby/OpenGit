@@ -14,8 +14,8 @@
 - [relations.md](relations.md) 说明 Issue 多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、授权、存储归属与恢复约束。
-- [compatibility.md](compatibility.md) 说明 Go SDK、协议语义、兼容范围与限制。
-- [policy.md](policy.md) 说明组织权限与团队继承、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
+- [compatibility.md](compatibility.md) 说明 Go SDK、提交历史和父提交差异、协议语义、兼容范围与限制。
+- [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，另记仓库导入上线核对和公网限制。

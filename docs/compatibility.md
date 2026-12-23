@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: Go SDK、令牌身份、仓库与提交绑定、账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: Go SDK、令牌身份、仓库与提交绑定、提交历史与父提交差异、账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -26,6 +26,14 @@
 - SetRules 配置默认分支保护。审批、检查与未解决线程要求会自动启用必须经过 MR。外部 CI 使用服务令牌 Subscribe 订阅 push，以 ReportCheck 上报提交结果。检查名称采用 `令牌ID/检查名`。run 递增，旧结果不能覆盖新批次。合并时同时传入 MergeStatus 返回的 head 和 base。squash 可选择压缩合并。
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
+
+## 提交历史与差异
+
+`ReadCode` 的 `log` 操作按 `revision` 读取历史。可选 `path` 按文件或目录筛选相对首父提交的内容或模式变化，再应用 `skip` 和 `limit`。每行按制表符分隔完整提交 SHA、作者、作者时间的 Unix 秒数和提交摘要。只消费以换行符结束的完整记录。
+
+`commit` 要求 `revision` 为当前仓库可达的完整提交 SHA。`data` 是 UTF-8 JSON，包含 `oid`、按 Git 顺序排列的 `parents` 数组、`author`、`created`（Unix 秒数字符串）、`summary` 与 `message`。不接受路径或基线。元数据超过 2 MiB 时请求失败。
+
+`commit-diff` 使用相同的提交标识，返回统一补丁。默认相对第一个父提交生成，首次提交相对空树。可传 `base` 切换到其他直接父提交，或传 `path` 按字面路径限定范围。补丁上限为 2 MiB，`truncated` 为真时最后一个文件可能不完整。空补丁表示树内容没有变化。读取受[路径级代码权限](policy.md#路径级代码权限)约束。
 
 ## 1.7.0 接口扩展
 
