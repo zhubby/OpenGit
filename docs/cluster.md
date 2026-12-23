@@ -232,10 +232,10 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 | 组件 | 固定镜像 |
 |---|---|
 | OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.2-e7e950f@sha256:85c48592d47e3ad856aa7e80eaf4fd5d9f98179c73b2d9763b0eccdd1b9b272b` |
-| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.2-docs-fac4723@sha256:3fd56e773c436e73019ba50a33d405b5c12d320c0a78e2db98e892e2e147a8e2` |
+| Web 基础镜像 | `10.169.1.237:32345/opengit/opengit-web:1.7.2-e7e950f@sha256:9cc7609399b3644af6784491628e9e5fe69800be29944794a5c8fe3c50e97580` |
 | 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.2-e7e950f-amd64@sha256:45732177d55bbd3b91aee0a5f8a422c13c59f069fd532e2280423e71379d290c` |
 
-本批移除 Web 产品代码、翻译字典、CSS、测试、预览资源和文档地图中的旧概念，首页内部命名统一使用 home，组织创建提示改为组织概览。后续部署清单修订提交为 `dd7c403`，修正 Linux AMD64 导入进程镜像并同步清理后的手册。本次部署回读确认核心、Web、导入进程和 PostgreSQL 均 Ready，Pod 重启数为 0，三个 PVC 均为 Bound，live/ready、Tailscale `/api/ready` 及真实登录页和顶部搜索交互均已回读通过。
+本批移除 Web 产品代码、翻译字典、CSS、测试、预览资源和文档地图中的旧概念，首页内部命名统一使用 home，组织创建提示改为组织概览。后续部署清单修订提交为 `dd7c403`，修正 Linux AMD64 导入进程镜像并同步清理后的手册。最终部署清单另固定清理后的手册叠加镜像。本次部署回读确认核心、Web、导入进程和 PostgreSQL 均 Ready，Pod 重启数为 0，三个 PVC 均为 Bound，live/ready、Tailscale `/api/ready` 及真实登录页和顶部搜索交互均已回读通过。
 
 ## 本机清理结果
 
