@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、星标空态、演示设置与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、演示设置与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,7 @@ function translated(locale: string, domain: string, key: string, values: Record<
 const routeHeadings: Record<string, [string, string]> = {
   "/": ["home", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
   "/stars": ["common", "stars"],
+  "/repos/alice/demo/commits": ["history", "title"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
@@ -30,6 +31,8 @@ function expectedTitle(locale: string, route: string): string {
     "/": ["common", "home"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/stars": ["common", "stars"],
     "/repos/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
+    "/repos/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
+    "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111": ["commit", "page_title", { name: "alice/demo", sha: "9f3a1c2" }],
     "/repos/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
     "/repos/alice/demo/issues": ["issues", "issues"],
     "/repos/alice/demo/issues/42": ["issues", "detail_title", { number: "42" }],
@@ -86,6 +89,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       const [domain, key] = routeHeadings[route];
       await expect(page.locator("h1")).toContainText(translated(locale, domain, key));
     } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
+    else if (route.includes("/commit/")) await expect(page.locator("h1")).toHaveText("Filter events by cursor");
     else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
     else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Resource explorer");
     else if (route === "/orgs/infra") await expect(page.locator("h1")).toHaveText("infra");

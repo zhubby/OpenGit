@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 从顶栏建仓、仓库导航同步状态、许可证与 README 跳转、源码高亮、仓库排序与星标写入反馈、空仓、设置切换与草稿、Webhook 管理与签名投递及权限验收。
+ * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator } from "@playwright/test";
 import { openGitClient } from "../lib/opengit/grpc";
+import { captureClipboard } from "./helpers/clipboard";
 
 const tokenFile = process.env.OPENGIT_TEST_TOKEN_FILE;
 const outsiderFile = process.env.OPENGIT_TEST_OUTSIDER_TOKEN_FILE;
@@ -254,6 +255,181 @@ function gitFixture(temporary: string, name: string) {
   const git = (args: string[], cwd = temporary) => promisify(execFile)("git", args, { cwd, env, timeout: 20000 });
   return { git, remote: `opengit://${env.OPENGIT_HOST}/alice/${name}` };
 }
+
+async function historyFixture(request: APIRequestContext, temporary: string, branch: string) {
+  const name = unique();
+  const created = await request.post("/api/repos", { headers: await csrf(request), data: { ...fields(name, false), branch } });
+  expect(created.status(), await created.text()).toBe(201);
+  const { git, remote } = gitFixture(temporary, name);
+  await git(["init", "--template=", "-b", branch, "source"]);
+  const source = path.join(temporary, "source");
+  const run = (...args: string[]) => git(args, source);
+  await run("config", "user.name", "History acceptance");
+  await run("config", "user.email", "history@example.test");
+  const write = (file: string, text: string | Buffer) => writeFile(path.join(source, file), text);
+  const head = async () => (await run("rev-parse", "HEAD")).stdout.trim();
+  async function commit(subject: string, ...extra: string[]) {
+    await run("add", ".");
+    await run("commit", "-m", subject, ...extra);
+    return head();
+  }
+  return { run, remote, write, head, commit, base: `/repos/alice/${name}` };
+}
+
+test("browses paginated private history, filters by file and opens root and ordinary diffs", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const owner = await actor(browser, tokenFile!);
+  const temporary = await mkdtemp(path.join(tmpdir(), "opengit-history-"));
+  try {
+    const branch = "docs/stable";
+    const file = "release notes.txt";
+    const { run, remote, write, commit, base } = await historyFixture(owner.request, temporary, branch);
+    await write(file, "old release\n");
+    await write("asset.bin", Buffer.from([0, 1, 2, 3]));
+    const root = await commit("Create release notes");
+    await run("branch", "original");
+    for (let i = 1; i <= 29; i++) await run("commit", "--allow-empty", "-m", `Checkpoint ${i}`);
+    await write(file, "new release <b>中文</b>\n");
+    const tip = await commit("Update release notes", "-m", "Details in the second paragraph.");
+    await run("push", remote, `HEAD:refs/heads/${branch}`);
+    await run("push", remote, "original:refs/heads/original");
+
+    const page = await owner.newPage();
+    const link = (name: string) => page.getByRole("link", { name, exact: true });
+    const changes = page.getByRole("region", { name: "Changes", exact: true });
+    const heading = page.getByRole("heading", { level: 1 });
+    await page.goto(base);
+    await link("Commit history").click();
+    await expect(link("Update release notes")).toBeVisible();
+    await expect(link("Checkpoint 1")).toBeVisible();
+    await expect(link("Create release notes")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("ref")).toBe(branch);
+    await link("Checkpoint 1").click();
+    await expect(changes).toContainText("This commit contains no file changes.");
+    await link("Commit history").click();
+    await link("Older").click();
+    await expect(link("Create release notes")).toBeVisible();
+    await expect(link("Checkpoint 1")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("ref")).toBe(branch);
+    expect(new URL(page.url()).searchParams.get("page")).toBe("2");
+    await link("Create release notes").click();
+    await expect(heading).toHaveText("Create release notes");
+    expect(new URL(page.url()).pathname).toBe(`${base}/commit/${root}`);
+    await expect(changes).toContainText("old release");
+    await expect(changes).toContainText("asset.bin");
+    await expect(changes).toContainText("Binary file");
+
+    await page.goto(`${base}/tree/${encodeURIComponent(file)}?ref=${encodeURIComponent(branch)}`);
+    await link("Commit history").click();
+    await expect(link("Create release notes")).toBeVisible();
+    await expect(link("Update release notes")).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Checkpoint / })).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("path")).toBe(file);
+    const clipboard = await captureClipboard(page);
+    const row = page.getByRole("listitem").filter({ has: link("Update release notes") });
+    await row.getByRole("button", { name: "Copy full SHA" }).click();
+    await expect.poll(clipboard).toBe(tip);
+    await link("Update release notes").click();
+    await expect(heading).toHaveText("Update release notes");
+    expect(new URL(page.url()).pathname).toBe(`${base}/commit/${tip}`);
+    expect(new URL(page.url()).searchParams.get("path")).toBe(file);
+    await expect(page.getByText("Details in the second paragraph.")).toBeVisible();
+    await expect(changes).toContainText(file);
+    await expect(changes).toContainText("new release <b>中文</b>");
+    const changedRows = changes.locator("tr").filter({ hasText: /old release|new release/ });
+    await expect(changedRows.locator("b")).toHaveCount(0);
+    await page.getByRole("button", { name: "Split", exact: true }).click();
+    await expect(changedRows).toHaveCount(1);
+    await expect(changedRows).toContainText("old release");
+    await expect(changedRows).toContainText("new release");
+    await page.getByRole("button", { name: "Unified", exact: true }).click();
+    await expect(changedRows).toHaveCount(2);
+    await page.locator(`a[href^="${base}/commits"][href*="path="]`).click();
+    await page.getByRole("button", { name: "Select branch" }).click();
+    await page.getByRole("menuitem", { name: "original", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Select branch" })).toHaveText("original");
+    await expect(link("Create release notes")).toBeVisible();
+    await expect(link("Update release notes")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("path")).toBe(file);
+  } finally { await owner.close(); await rm(temporary, { recursive: true, force: true }); }
+});
+
+test("compares a merge against each direct parent and protects private commit reads", async ({ browser }) => {
+  const owner = await actor(browser, tokenFile!);
+  const outsider = await actor(browser, outsiderFile!);
+  const temporary = await mkdtemp(path.join(tmpdir(), "opengit-merge-diff-"));
+  try {
+    const { run, remote, write, head, commit, base } = await historyFixture(owner.request, temporary, "main");
+    await write("README.md", "# Base\n");
+    const root = await commit("Create merge base");
+    await run("checkout", "-b", "feature");
+    await write("feature.txt", "content from feature\n");
+    const feature = await commit("Write feature");
+    await run("checkout", "main");
+    await write("main.txt", "content from main\n");
+    const main = await commit("Write main");
+    await run("merge", "--no-ff", "-m", "Merge feature", "feature");
+    const merge = await head();
+    await run("push", remote, "HEAD:refs/heads/main");
+
+    const api = `/api${base}/code?revision=${merge}&action=`;
+    const metadata = await owner.request.get(api + "commit");
+    expect(metadata.status()).toBe(200);
+    const bytes = Buffer.from((await metadata.json()).data.dataBase64, "base64");
+    expect(JSON.parse(bytes.toString())).toMatchObject({
+      oid: merge, parents: [main, feature], author: "History acceptance", summary: "Merge feature",
+    });
+    expect((await owner.request.get(`${api}commit-diff&base=${root}`)).status()).toBe(404);
+    for (const invalid of ["commit&revision=main", "commit&path=file", "commit-diff&base=HEAD", "commit&action=log"]) {
+      expect((await owner.request.get(api + invalid)).status()).toBe(400);
+    }
+    for (const action of ["log", "commit", "commit-diff"]) {
+      expect((await outsider.request.get(api + action)).status()).toBe(404);
+    }
+    const page = await owner.newPage();
+    await page.goto(`${base}/commits?ref=main`);
+    await page.getByRole("link", { name: "Merge feature", exact: true }).click();
+    const changes = page.getByRole("region", { name: "Changes", exact: true });
+    await expect(changes).toContainText("content from feature");
+    await expect(changes).not.toContainText("content from main");
+    await page.locator(`a[href*="parent=${feature}"]`).click();
+    await expect(changes).toContainText("content from main");
+    await expect(changes).not.toContainText("content from feature");
+    expect(new URL(page.url()).pathname).toBe(`${base}/commit/${merge}`);
+    expect(new URL(page.url()).searchParams.get("parent")).toBe(feature);
+  } finally { await owner.close(); await outsider.close(); await rm(temporary, { recursive: true, force: true }); }
+});
+
+test("renders moves, file modes and large patches without expanding thousands of rows", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const owner = await actor(browser, tokenFile!);
+  const temporary = await mkdtemp(path.join(tmpdir(), "opengit-patch-"));
+  try {
+    const { run, remote, write, commit, base } = await historyFixture(owner.request, temporary, "main");
+    await write("before.txt", "a unique line\n");
+    await write("run.sh", "#!/bin/sh\n");
+    await commit("Initialize files");
+    await run("mv", "before.txt", "说明 文件.txt");
+    await run("update-index", "--chmod=+x", "run.sh");
+    await run("commit", "-m", "Rename and make executable");
+    await write("large.txt", "new line\n".repeat(4200));
+    await commit("Add generated code");
+    await run("push", remote, "HEAD:refs/heads/main");
+    const page = await owner.newPage();
+    await page.goto(`${base}/commits`);
+    await page.getByRole("link", { name: "Rename and make executable" }).click();
+    const changes = page.getByRole("region", { name: "Changes", exact: true });
+    await expect(changes.getByRole("button", { name: /before\.txt.*说明 文件\.txt.*Renamed/ })).toBeVisible();
+    await expect(changes).toContainText("100644 → 100755");
+    await page.getByRole("link", { name: "Commit history" }).click();
+    await page.getByRole("link", { name: "Add generated code" }).click();
+    const panel = changes.getByRole("button", { name: /large\.txt/ });
+    await expect(panel).toHaveAttribute("aria-expanded", "false");
+    await panel.click();
+    await expect(changes.locator("pre")).toContainText("+new line");
+    await expect(changes.locator("tr")).toHaveCount(0);
+  } finally { await owner.close(); await rm(temporary, { recursive: true, force: true }); }
+});
 
 // 读取有文字的节点，避免把容器默认色或具体高亮库的 CSS 类当作上色证据。
 function textColors(locator: Locator) {
