@@ -306,9 +306,9 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 | 组件 | 固定镜像 |
 | --- | --- |
 | OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.3-bc1b295@sha256:fa4f8600ea3867ed1d9e1f1379dca18ba1d3e6bb1407f17aa67ff7b3cfb9d15d` |
-| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.3-bc1b295@sha256:e1002c743d9269cee25814543cb6ec499d880c14bbb136b9a701911054bbb36b` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.3-3fcf055@sha256:7da594927eac56e9e2de6b061df1a9a0236dabb4c7075ac6a3ac57c6d6a53c51` |
 | 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.3-bc1b295-amd64@sha256:b65c520c63b9884c8d7848f772caf65a2ba4674d979272652ac691dbdccea936` |
 
-核心 Helm revision 为 33，Web Helm revision 为 43。OpenGit、Web、导入进程和 PostgreSQL 均为 Ready，Pod 重启数为 0，三个 PVC 均为 Bound。运行中的 imageID 与上表摘要一致，Tailscale `/api/ready` 返回 `ready=true`。
+核心 Helm revision 为 34，Web Helm revision 为 44。OpenGit、Web、导入进程和 PostgreSQL 均为 Ready，Pod 重启数为 0，三个 PVC 均为 Bound。运行中的 imageID 与上表摘要一致，Tailscale `/api/ready` 返回 `ready=true`。
 
 本地通过 `npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check`、Rust clippy、全部 Rust 测试以及 267 项本地 Playwright 页面和双语回归。GitHub Actions 的 Web、Linux AMD64、Linux ARM64、104 项真实 live integration 和 publish 均通过。浏览器自动化连接在本轮不可用，因此没有把带真实登录态的仓库概览视觉回读当作已完成验收；真实入口的就绪探针和运行镜像回读已完成。
