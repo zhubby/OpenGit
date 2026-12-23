@@ -186,7 +186,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
   }, [repo, router]);
 
   return <EventsContext.Provider value={{ repo, events, status, ready }}>
-    <p role="status" aria-label={t("repository_live_status")} className="mb-3 text-xs text-muted-foreground">{t("stream_status", {status: status.replaceAll(" ", "_")})} · OpenGit</p>
+    <p role="status" aria-label={t("repository_live_status")} className="sr-only">{t("stream_status", {status: status.replaceAll(" ", "_")})} · OpenGit</p>
     {status === "ACCESS REVOKED" || status === "SESSION EXPIRED" ? null : children}
   </EventsContext.Provider>;
 }

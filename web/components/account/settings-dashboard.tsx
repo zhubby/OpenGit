@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, KeyRound, LayoutDashboard, ShieldCheck, SquareTerminal, Terminal } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { Avatar, Brand } from "@/components/pixels";
+import { GlobalTopBar } from "@/components/global-top-bar";
+import { Avatar } from "@/components/pixels";
 import type { Session } from "@/lib/auth/session";
 import { liveProfile } from "@/lib/admin/access";
 
@@ -38,16 +39,11 @@ export async function SettingsDashboard({ active, login, display, children, sess
   ];
 
   return <div className="crt-grid min-h-screen">
-    <header className="border-b border-border bg-[#0d1412]">
-      <div className="frame flex min-h-16 items-center justify-between gap-3">
-        <Brand />
-        <Link href="/" prefetch={false} className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-primary sm:text-sm">
-          <ArrowLeft size={16} aria-hidden />
-          <span className="hidden sm:inline">{common("back")}</span>
-          <span className="sm:hidden">{common("home")}</span>
-        </Link>
-      </div>
-    </header>
+    <GlobalTopBar mode="simple" trailing={<Link href="/" prefetch={false} className="global-top-bar__back-link">
+      <ArrowLeft size={15} aria-hidden />
+      <span className="hidden sm:inline">{common("back")}</span>
+      <span className="sm:hidden">{common("home")}</span>
+    </Link>} />
     <main className="frame boot grid max-w-[1100px] items-start gap-6 py-6 md:grid-cols-[15rem_minmax(0,1fr)] md:py-10 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
       <aside className="panel">
         <div className="relative isolate flex min-w-0 items-center gap-3 p-4 md:block md:px-5 md:pb-5 md:pt-16">

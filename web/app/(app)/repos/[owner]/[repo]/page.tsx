@@ -1,19 +1,21 @@
 /**
  * [INPUT]: 仓库所有者、名称、默认分支与配置的 Web 数据源。
- * [OUTPUT]: 当前语言的仓库总览、Markdown README、可选的独立源码预览和活动。
+ * [OUTPUT]: 当前语言的仓库总览、Markdown README、可选的独立源码预览和仓库辅助信息。
  * [POS]: 仓库总览路由，真实和演示仓库共用正文及缺省展示。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 import { getTranslations } from "next-intl/server";
 import { BookOpen, GitBranch } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ActivityStream } from "@/components/app-shell";
 import { CodeViewer } from "@/components/code-viewer";
 import { RepositoryReadme } from "@/components/repository-readme";
+import { RepositoryOverviewSidebar } from "@/components/repository-overview-sidebar";
 import { findTreeNode, getRepoTree, getTreeRoot } from "@/lib/tree";
 import {
-  WebDataSourceError, readEvents, readRemoteRefs, readRemoteFile, readRemoteTree, readRepository, webDataMode,
+  WebDataSourceError, readRemoteRefs, readRemoteFile, readRemoteTree, readRepository, webDataMode,
 } from "@/lib/opengit/data-source";
+import { readLiveReleases } from "@/lib/releases-live/read";
+import { releasesForRepo } from "@/lib/releases";
 
 type Props = { params: Promise<{ owner: string; repo: string }> };
 
@@ -39,7 +41,6 @@ async function overview(owner: string, repo: string, revision: string, remote: b
       source: readme && readme.kind === "file" ? readme.lines.join("\n") : "",
       preview: preview?.kind === "file" ? preview : undefined,
       previewPath: tree.previewPath,
-      activities: remote ? await readEvents(`${owner}/${repo}`) : undefined,
     };
   } catch (error) {
     if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) notFound();
@@ -65,11 +66,12 @@ export default async function RepoPage({ params }: Props) {
     );
   }
 
-  const { filename, source, preview, previewPath, activities } = await overview(owner, repo, revision, remote);
+  const { filename, source, preview, previewPath } = await overview(owner, repo, revision, remote);
+  const releases = remote ? await readLiveReleases(owner, repo) : releasesForRepo(`${owner}/${repo}`);
   // OpenGit 初始化的 README 只有一个标题，仓库描述仍以独立纯文本展示。
   const titleOnly = /^#\s+[^\n]+$/.test(source.trim());
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="mx-auto grid max-w-[1120px] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
       <div className="min-w-0 space-y-6">
         <article className="panel">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3 text-xs">
@@ -98,7 +100,7 @@ export default async function RepoPage({ params }: Props) {
         </article>
         {preview && <CodeViewer file={preview} path={previewPath} revision={revision} />}
       </div>
-      <ActivityStream repo={`${owner}/${repo}`} items={activities} history={remote} />
+      <RepositoryOverviewSidebar repo={repository} releases={releases} />
     </div>
   );
 }

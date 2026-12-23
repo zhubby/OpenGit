@@ -89,6 +89,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
         <Search size={16} className="text-muted-foreground" aria-hidden />
         <input ref={input} aria-label={t("search_label")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
           autoComplete="off" placeholder={t("search_placeholder")} value={query}
+          onFocus={() => { setFocused(true); setOpen(true); }}
           onChange={e => { setQuery(e.target.value); setOpen(true); }} />
         {query ? <button type="button" aria-label={t("clear_search")} onClick={() => { clear(); input.current?.focus(); }}><X size={16}/></button>
           : <span className="hidden sm:flex"><PixelKbd>⌘ K</PixelKbd></span>}

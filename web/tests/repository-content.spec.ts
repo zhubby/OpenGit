@@ -20,6 +20,10 @@ test("renders GFM, links to a heading and opens TSX on the default branch", asyn
   const base = "/repos/alice/terminal-ui";
   await page.goto(base);
   const article = page.getByRole("article");
+  await expect(page.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("About");
+  await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("Releases");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(article.getByRole("heading", { name: "terminal-ui", level: 2 })).toBeVisible();
   await expect(article.locator("strong")).toHaveText("React components");

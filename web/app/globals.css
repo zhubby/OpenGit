@@ -154,6 +154,36 @@
   transition: transform 160ms ease-out, opacity 150ms ease-out 150ms;
 }
 .panel { border: 1px solid var(--line); background-color: var(--panel); }
+.global-top-bar { height: 56px; flex: 0 0 56px; }
+.global-top-bar__inner { display: grid; height: 100%; grid-template-columns: auto minmax(14rem, 28rem) auto; align-items: center; gap: 1.25rem; }
+.global-top-bar__search { min-width: 0; }
+.global-top-bar__actions, .global-top-bar__simple-action { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
+.global-top-bar__actions { min-width: max-content; }
+.global-top-bar__icon-button { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 1px solid transparent; }
+.global-top-bar__account-trigger { display: inline-flex; min-height: 44px; align-items: center; gap: .4rem; }
+.global-top-bar__back-link { display: inline-flex; min-height: 36px; align-items: center; gap: .45rem; color: var(--muted); font-size: 12px; transition: color 150ms ease; }
+.global-top-bar__back-link:hover { color: var(--green); }
+.global-brand { font-size: 24px; line-height: 1; }
+.global-brand--compact { min-width: max-content; }
+@media (max-width: 760px) {
+  .global-top-bar { height: 52px; flex-basis: 52px; }
+  .global-top-bar__inner { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; }
+  .global-brand { font-size: 0; gap: 0; }
+  .global-brand img { width: 26px; height: 26px; }
+  .global-top-bar__actions { gap: .25rem; }
+  .global-top-bar__icon-button { width: 44px; height: 44px; }
+  .global-top-bar__account-trigger { min-height: 44px; }
+  .global-top-bar__account-trigger svg:first-child { width: 28px; height: 28px; }
+  .command-bar-slot { max-width: none; }
+  .global-top-bar__search { min-width: 3rem; }
+  .command-bar > div:first-child { height: 34px; padding-inline: .55rem; }
+  .global-top-bar__search:has(.command-bar[data-expanded="true"]) { position: absolute; inset-inline: 0; top: 9px; z-index: 50; width: 100%; max-width: none; }
+}
+@media (max-width: 370px) {
+  .global-top-bar__actions { gap: 0; }
+  .global-top-bar__icon-button { width: 44px; }
+  .global-top-bar__account-trigger svg:first-child { width: 26px; height: 26px; }
+}
 .command-bar-slot { transition: flex-basis 180ms ease, max-width 180ms ease; }
 @media (min-width: 768px) {
   .command-bar-slot { flex: 0 1 20rem; max-width: 20rem; }
@@ -185,7 +215,7 @@ select.panel { min-height: 36px; max-width: 100%; }
 @media (max-width: 760px) { .frame { width: calc(100% - 32px); } }
 @media (max-width: 370px) { .frame { width: calc(100% - 24px); } nav[aria-label="Primary navigation"] a { font-size: 10px; } }
 @media (max-width: 370px) {
-  .crt-grid > header .font-pixel { font-size: 24px; }
+  .crt-grid > header .font-pixel:not(.global-brand) { font-size: 24px; }
   .repo-actions { gap: 6px; }
   .repo-actions button { padding-inline: 6px; }
 }

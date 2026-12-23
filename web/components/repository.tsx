@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { PixelIcon, type Glyph } from "./pixel-icons";
-import { Bell, BookMarked, Copy, Star } from "lucide-react";
+import { Bell, BookMarked, Star } from "lucide-react";
 import { issuesForRepo } from "@/lib/issues";
 import type { Repo } from "@/lib/fixtures";
 import { useDemo } from "./demo-state";
@@ -23,7 +23,6 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
   const path = usePathname();
   const { isStarred, setStar, watched, toggleWatch } = useDemo();
   const [starStatus, setStarStatus] = useState<"idle" | "saving" | "added" | "failed">("idle");
-  const [copyStatus, setCopyStatus] = useState("");
   const name = repo.owner + "/" + repo.name;
   const base = "/repos/" + name;
   const saved = isStarred(repo);
@@ -50,15 +49,6 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
     const animate = !saved && window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches;
     setStarStatus(animate ? "added" : "idle");
   }
-  async function copyAddress() {
-    const address = window.location.origin + base;
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopyStatus(t("address_copied"));
-    } catch {
-      setCopyStatus(address);
-    }
-  }
   const Heading = path === base || path.startsWith(base + "/tree") ? "h1" : "div";
   return <>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
@@ -72,7 +62,6 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
         </Heading>
       </div>
       <div className="repo-actions flex flex-wrap items-center gap-2 max-sm:[&_button]:px-2">
-        <Button variant="outline" onClick={copyAddress}><Copy aria-hidden /> {t("copy_link")}</Button>
         <Button variant="outline" aria-pressed={watching} onClick={() => toggleWatch(name)}>
           <Bell className={watching ? "text-primary" : ""} aria-hidden />
           {watching ? t("watching") : t("watch")}
@@ -87,7 +76,6 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
       </div>
     </div>
     {starStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("star_failed")}</p>}
-    <p role="status" className="mb-3 break-all text-xs text-primary empty:hidden">{copyStatus}</p>
     <nav aria-label={t("repository_navigation")} className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
       {links.map(({ label, href, icon, count }) => {
         const active = path === href || (href !== base && path.startsWith(href + "/"));

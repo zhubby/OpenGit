@@ -123,7 +123,9 @@ test.describe("real OpenGit BFF integration", () => {
     await page.goto("/repos");
     await page.getByRole("link", { name: `Open repository ${configuredRepository}`, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(configuredRepository);
-    await expect(page.getByRole("region", { name: "Repository activity" })).toContainText("HISTORY · OpenGit");
+    await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("About");
+    await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("Releases");
     await page.getByRole("link", { name: "Code", exact: true }).click();
     await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
     await page.getByRole("button", { name: "Clone", exact: true }).click();

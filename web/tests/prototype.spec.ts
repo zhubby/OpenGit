@@ -139,6 +139,26 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   await expect(page.getByRole("link", { name: /Open repository alice\/terminal-ui/ })).toBeVisible();
 });
 
+test("the global top bar keeps a compact fixed height across app and account pages", async ({ page }) => {
+  const expectedHeight = page.viewportSize()!.width <= 760 ? 52 : 56;
+  for (const path of ["/", "/account/preferences"]) {
+    await page.goto(path);
+    const header = page.getByRole("banner");
+    await expect(header).toBeVisible();
+    const box = await header.boundingBox();
+    expect(box?.height, path).toBe(expectedHeight);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    const brand = header.getByRole("link", { name: "OpenGit home", exact: true });
+    const brandBox = await brand.boundingBox();
+    expect(brandBox?.y, path).toBeGreaterThanOrEqual(0);
+    expect(brandBox!.y + brandBox!.height, path).toBeLessThanOrEqual(expectedHeight);
+    if (page.viewportSize()!.width <= 760) {
+      await expect(brand.locator("span")).toHaveCSS("font-size", "0px");
+      await expect(brand.locator("img")).toHaveCSS("width", "26px");
+    }
+  }
+});
+
 test("code search filters visible source and links to the matching line", async ({ page }) => {
   await page.goto("/search?q=stream");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search code");
@@ -245,27 +265,14 @@ test("issue counts, state filter, wrapping and closed detail", async ({ page }) 
   await expect(page.getByRole("button", { name: "Reopen issue" })).toBeDisabled();
 });
 
-test("activity replay stays inside the repository and restores the list", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("POLL 30s");
-  await expect(page.getByRole("button", { name: "Replay sample events" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Open repository alice/demo" }).click();
-  const activity = page.getByRole("region", { name: "Repository activity" });
-  const events = activity.getByRole("link");
-  const play = activity.getByRole("button", { name: "Replay sample events" });
-  await expect(events).toHaveCount(4);
-  await play.click();
-  await expect(events).toHaveCount(1);
-  await expect(events.first()).toContainText("created branch");
-  await activity.getByRole("button", { name: "Stop replay" }).click();
-  await expect(events).toHaveCount(4);
-  await play.click();
-  await expect(activity.getByRole("status")).toContainText("SSE · DEMO 2/4");
-  await expect(play).toBeVisible();
-  await expect(events).toHaveCount(4);
-  await expect(events.first()).toContainText("opened Issue #42");
-  await events.first().click();
-  await expect(page).toHaveURL(repo + "/issues/42");
+test("repository overview replaces activity and copy controls with repository information", async ({ page }) => {
+  await page.goto(repo);
+  await expect(page.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("About");
+  await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText("Releases");
+  await expect(page.getByRole("status", { name: "Repository live status" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "OpenGit demo", level: 2 })).toBeVisible();
 });
 
 test("watch preference is local to a repository and resets on reload", async ({ page }) => {

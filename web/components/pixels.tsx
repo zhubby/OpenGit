@@ -12,11 +12,11 @@ export function BrandMark({ size = 32 }: { size?: number }) {
   return <Image src="/brand/opengit-logo.svg" alt="" width={size} height={size} unoptimized loading="eager" className="shrink-0" />;
 }
 
-export function Brand() {
+export function Brand({ compact = false }: { compact?: boolean } = {}) {
   const t = useTranslations("home");
-  return <Link href="/" aria-label={t("opengit_home")} className="inline-flex items-center gap-1.5 font-pixel text-[28px] font-semibold tracking-tight text-primary">
-    <BrandMark />
-    OpenGit
+  return <Link href="/" aria-label={t("opengit_home")} className={`global-brand inline-flex items-center gap-1.5 font-pixel font-semibold tracking-tight text-primary ${compact ? "global-brand--compact" : ""}`}>
+    <BrandMark size={compact ? 26 : 32} />
+    <span>OpenGit</span>
   </Link>;
 }
 
