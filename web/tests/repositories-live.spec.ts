@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 从顶栏建仓、README 渲染与源码高亮、仓库排序、个人星标隔离、空仓、Webhook 管理与签名投递及越权验收。
+ * [OUTPUT]: 从顶栏建仓、README 和源码高亮、仓库排序与星标隔离、空仓、设置分栏和草稿、Webhook 管理与签名投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,6 +29,12 @@ async function actor(browser: Browser, file: string) {
   const response = await context.request.post("/api/auth/session", { data: { token }, headers: await csrf(context.request) });
   expect(response.status()).toBe(200); return context;
 }
+async function setOutsiderRole(request: APIRequestContext, name: string, role: "0" | "1" | "4") {
+  const response = await request.patch(`/api/repos/alice/${name}/access/collaborators`, {
+    headers: await csrf(request), data: { login: "outsider", role },
+  });
+  expect(response.status()).toBe(204);
+}
 const fields = (name: string, readme = true) => ({ owner: "alice", name, description: "Repository workflow acceptance", branch: "main", internal: false, readme });
 const unique = () => `web-create-${crypto.randomUUID().slice(0, 12)}`;
 
@@ -49,7 +55,35 @@ test("creates a real repository and updates version-bound settings", async ({ br
     const stale = await context.request.patch(`/api/repos/alice/${name}`, { headers, data: { version: repository.version, description: "Must not overwrite" } });
     expect(stale.status()).toBe(409);
     const page = await context.newPage(); await page.goto(`/repos/alice/${name}/settings`);
-    await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Updated description");
+    const tabs = page.getByRole("tablist");
+    const general = tabs.getByRole("tab", { name: "General" });
+    const webhooks = tabs.getByRole("tab", { name: "Webhooks" });
+    const description = page.getByRole("textbox", { name: "Description", exact: true });
+    await expect(general).toHaveAttribute("aria-selected", "true");
+    await expect(description).toHaveValue("Updated description");
+    await expect(page.getByRole("region", { name: "Webhooks" })).toBeHidden();
+    const sidebar = await tabs.boundingBox();
+    const content = await page.getByRole("tabpanel").boundingBox();
+    expect(sidebar!.x + sidebar!.width).toBeLessThanOrEqual(content!.x);
+    if (process.env.OPENGIT_TEST_WEBHOOK_REPORT) {
+      await expect(page.getByLabel("Repository live status")).toHaveText("LIVE · OpenGit");
+      await page.screenshot({
+        path: path.join(process.env.OPENGIT_TEST_WEBHOOK_REPORT, "repository-settings.png"), fullPage: true,
+      });
+    }
+    await description.fill("Unsaved description");
+    await general.press("ArrowDown");
+    await expect(webhooks).toBeFocused();
+    await expect(webhooks).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("region", { name: "Webhooks" })).toBeVisible();
+    await expect(description).toBeHidden();
+    await webhooks.press("ArrowUp");
+    await expect(general).toBeFocused();
+    await expect(description).toHaveValue("Unsaved description");
+    await page.goBack();
+    await expect(webhooks).toHaveAttribute("aria-selected", "true");
+    await page.goForward();
+    await expect(description).toHaveValue("Unsaved description");
   } finally { await context.close(); }
 });
 
@@ -96,12 +130,6 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
   const repo = `alice/${name}`;
   const api = `/api/repos/${repo}`;
   const preference = `${api}/preference`;
-  const setRole = async (role: string) => {
-    const response = await owner.request.patch(`${api}/access/collaborators`, {
-      headers: await csrf(owner.request), data: { login: "outsider", role },
-    });
-    expect(response.status()).toBe(204);
-  };
   try {
     const headers = await csrf(owner.request);
     expect((await owner.request.post("/api/repos", { headers, data: fields(name) })).status()).toBe(201);
@@ -142,7 +170,7 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
     await page.reload();
     await expect(link).toBeVisible();
     // 双方都能读取同一个私有仓库，另一账号仍应看到自己的空星标列表。
-    await setRole("1");
+    await setOutsiderRole(owner.request, name, "1");
     try {
       const shared = await other.request.get(api);
       expect(shared.status()).toBe(200);
@@ -151,7 +179,7 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
       await second.goto("/stars");
       await expect(second.getByText("You haven’t starred any repositories yet.")).toBeVisible();
       await expect(second.getByRole("link", { name: `Open repository ${repo}`, exact: true })).toHaveCount(0);
-    } finally { await setRole("0"); }
+    } finally { await setOutsiderRole(owner.request, name, "0"); }
     await toggle(false);
     await expect(page.getByText("You haven’t starred any repositories yet.")).toBeVisible();
     await page.reload();
@@ -316,6 +344,7 @@ test("pushes and clones a repository created through the real Web API", async ({
       const id = (await created.json()).data.repository.id;
       await page.goto(`/repos/alice/${name}`);
       await page.getByRole("link", { name: "Repository settings", exact: true }).click();
+      await page.getByRole("tab", { name: "Webhooks" }).click();
       await panel.getByRole("button", { name: "Add webhook" }).click();
       await expect(panel.getByLabel("push", { exact: true })).toBeChecked();
       await panel.getByLabel("Payload URL", { exact: true }).fill(`${origin}/hooks/${id}`);
@@ -353,7 +382,23 @@ test("manages webhook filters, activation and deletion in a compact Chinese view
     const api = `/api/repos/alice/${name}/webhooks`;
     const page = await context.newPage();
     await page.goto(`/repos/alice/${name}/settings`);
+    const tabs = page.getByRole("tablist");
+    await expect(tabs.getByRole("tab", { name: "常规" })).toHaveAttribute("aria-selected", "true");
+    const webhooks = tabs.getByRole("tab", { name: "Webhooks" });
+    await webhooks.click();
+    await expect(page).toHaveURL(`/repos/alice/${name}/settings?tab=webhooks`);
     const panel = page.getByRole("region", { name: "Webhooks" });
+    await expect(panel).toBeVisible();
+    const navigation = await tabs.boundingBox();
+    const content = await panel.boundingBox();
+    expect(navigation!.y + navigation!.height).toBeLessThanOrEqual(content!.y);
+    if (process.env.OPENGIT_TEST_WEBHOOK_REPORT) {
+      await expect(page.getByLabel("仓库实时状态")).toHaveText("实时 · OpenGit");
+      await expect(panel).toHaveAttribute("aria-busy", "false");
+      await page.screenshot({
+        path: path.join(process.env.OPENGIT_TEST_WEBHOOK_REPORT, "repository-settings-mobile-zh.png"), fullPage: true,
+      });
+    }
     const click = (name: string) => panel.getByRole("button", { name, exact: true }).click();
     await click("添加 Webhook");
     const secret = crypto.randomUUID();
@@ -376,6 +421,7 @@ test("manages webhook filters, activation and deletion in a compact Chinese view
     expect((await response.text()).includes(secret)).toBe(false);
     await expect(panel.getByText("已停用", { exact: true })).toBeVisible();
     await page.reload();
+    await expect(webhooks).toHaveAttribute("aria-selected", "true");
     await expect(panel.getByText("wiki.created", { exact: true })).toBeVisible();
     await click("编辑");
     await expect(panel.getByLabel("签名密钥", { exact: true })).toHaveValue("");
@@ -418,5 +464,13 @@ test("protects webhook reads and writes from outsiders, stale versions and missi
     expect((await owner.request.delete(api, { data: { id, version } })).status()).toBe(403);
     expect((await owner.request.patch(api, { headers, data: { ...data, id, version: "42" } })).status()).toBe(409);
     expect((await owner.request.delete(api, { headers, data: { id, version } })).status()).toBe(200);
+    await setOutsiderRole(owner.request, name, "4");
+    try {
+      const page = await outsider.newPage();
+      await page.goto(`/repos/alice/${name}/settings?tab=webhooks`);
+      await expect(page.getByRole("textbox", { name: "Description", exact: true })).toBeEditable();
+      await expect(page.getByRole("tab", { name: "Webhooks" })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Webhooks" })).toHaveCount(0);
+    } finally { await setOutsiderRole(owner.request, name, "0"); }
   } finally { await owner.close(); await outsider.close(); }
 });

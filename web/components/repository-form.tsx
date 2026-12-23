@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、可选真实仓库与用户输入。
- * [OUTPUT]: 双语建仓或基础设置表单，失败保留输入且不自动重试。
+ * [OUTPUT]: 双语建仓表单或仓库常规设置面板，失败保留输入且不自动重试。
  * [POS]: 仓库日常操作入口，权限最终由真实服务执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -50,10 +50,12 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
   }
   const inputStyle = "mt-2 w-full border border-border bg-background px-3 py-3 text-sm transition-colors focus:border-primary focus:outline-none";
   return <form onSubmit={submit} className="panel min-w-0 overflow-hidden">
-    <header className="border-b border-border bg-[#14201b] px-5 py-4 sm:px-6">
-      <div className="section-label"><SlidersHorizontal aria-hidden="true" />{repository ? t("repository_settings") : t("repository_details")}</div>
-      <p className="mt-2 text-xs leading-5 text-muted-foreground">{repository ? t("repository_settings_hint") : t("repository_details_hint")}</p>
-    </header>
+    {repository ? <header className="panel-heading min-h-16">
+      <h2 id="repository-config-heading" className="font-semibold">{t("repository_configuration")}</h2>
+    </header> : <header className="border-b border-border bg-[#14201b] px-5 py-4 sm:px-6">
+      <div className="section-label"><SlidersHorizontal aria-hidden="true" />{t("repository_details")}</div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("repository_details_hint")}</p>
+    </header>}
     <div className="grid min-w-0 gap-6 p-5 sm:p-6">
       {!repository && <section className="grid min-w-0 gap-4" aria-labelledby="repository-identity-heading">
         <div><h2 id="repository-identity-heading" className="text-sm font-semibold">{t("repository_identity")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_identity_hint")}</p></div>
@@ -63,7 +65,7 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
         </div>
       </section>}
       <section className="grid min-w-0 gap-4" aria-labelledby="repository-config-heading">
-        <div><h2 id="repository-config-heading" className="text-sm font-semibold">{t("repository_configuration")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_configuration_hint")}</p></div>
+        {!repository && <div><h2 id="repository-config-heading" className="text-sm font-semibold">{t("repository_configuration")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_configuration_hint")}</p></div>}
         <label className="min-w-0 text-xs text-muted-foreground" htmlFor="repository-description">{t("description")}<textarea id="repository-description" rows={3} maxLength={2048} value={description} onChange={event => setDescription(event.target.value)} className={inputStyle} /></label>
         <label className="min-w-0 text-xs text-muted-foreground">{t("default_branch")}<span className="relative block"><GitBranch aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-primary" /><input required maxLength={240} disabled={Boolean(repository && Number(repository.role) < 5)} value={branch} onChange={event => setBranch(event.target.value)} className={`${inputStyle} pl-10`} /></span>{repository && <span className="mt-1 block text-[11px] leading-5">{t("branch_exists_hint")}</span>}</label>
         <div className="grid gap-3 border-t border-border pt-4 text-sm">

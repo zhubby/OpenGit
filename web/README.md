@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
-[OUTPUT]: 个人主页、探索、星标仓库、README 渲染、源码高亮、克隆地址与分支归档、导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库 Webhook、分类型代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 个人主页、探索、星标仓库、README 渲染、源码高亮、克隆地址与分支归档、导航反馈、个人设置面板、个人 SSH 公钥、账号密码、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -72,9 +72,15 @@ remote 模式下仅实例管理员可见顶部 Admin 入口。进入 Admin 后�
 
 集群发布后可用 `node scripts/test-admin-cluster.mjs` 验证现有 HTTPS 入口，需显式设置 `OPENGIT_TEST_URL`、0600 的 `OPENGIT_TEST_TOKEN_FILE` 和私有集群 CLI。可设置 `OPENGIT_ADMIN_STORAGE_STATE` 回读部署前会话，`OPENGIT_ADMIN_REPORT_DIR` 指定脱敏报告目录。该入口会创建并最终禁用一个临时普通账号，原账号不变，调用者负责撤销自己的临时管理员令牌。
 
-## 真实协作工作流
+## 仓库设置
 
-在 remote 模式，仓库管理员从 **仓库设置 → Webhooks** 管理订阅，默认选择 `push`。可编辑事件和地址、轮换密钥、启停、确认删除及刷新投递结果。页面通过同源 `/api/repos/{owner}/{name}/webhooks` 调用四个固定 RPC。写操作要求 CSRF，编辑和删除还需当前版本。服务端负责签名与发送，网络配置和验签见 [Webhook 指南](../docs/webhooks.md)。
+在 remote 模式，维护者和仓库管理员可进入「仓库设置」。桌面端左侧选择标签，右侧显示对应表单。窄屏下标签移到表单上方。切换标签时保留未保存的输入。刷新页面会重新读取已保存的内容，并按地址恢复所选标签。
+
+「常规」可修改仓库描述。仓库管理员还可以更改默认分支和可见性，并通过「Webhooks」标签管理订阅。可用 `/repos/{owner}/{name}/settings?tab=webhooks` 直接打开该标签。
+
+新增 Webhook 默认选择 `push`。可编辑事件和地址、轮换密钥、启停、确认删除及刷新投递结果。页面通过同源 `/api/repos/{owner}/{name}/webhooks` 调用四个固定 RPC。写操作要求 CSRF，编辑和删除还需当前版本。服务端负责签名与发送，网络配置和验签见 [Webhook 指南](../docs/webhooks.md)。
+
+## 真实协作工作流
 
 remote 模式已接入个人或有权限组织建仓、基础设置、Issue 全流程、MR/Review、组织团队及仓库访问策略，以及 Release 列表、详情和附件下载。仓库和 Issue 列表持续追页，未知星标和评论数量显示“—”。个人主页跨仓请求限制并发，保留全部可见数据。
 

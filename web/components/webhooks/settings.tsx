@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库管理员可见路径和同源 Webhook API。
  * [OUTPUT]: 管理订阅、启停、确认删除与刷新最近投递，撤权时清空敏感视图。
- * [POS]: 远端仓库设置独立面板，读取失败不影响基础设置，不自动重试写入。
+ * [POS]: 远端仓库设置的 Webhooks 标签内容，读取失败不影响常规设置，不自动重试写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -91,8 +91,8 @@ export function WebhookSettings({ repo }: { repo: string }) {
 
   const locked = pending || !!dialog;
   const alert = error && <p role="alert" className="px-4 py-3 text-sm text-destructive">{t(error)}</p>;
-  return <section className="panel mt-8 max-w-2xl" aria-labelledby="webhooks-heading" aria-busy={pending}>
-    <div className="panel-heading">
+  return <section className="panel" aria-labelledby="webhooks-heading" aria-busy={pending}>
+    <div className="panel-heading min-h-16">
       <h2 id="webhooks-heading" className="font-semibold">{t("title")}</h2>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={locked} onClick={() => run()}>{t("refresh")}</Button>
