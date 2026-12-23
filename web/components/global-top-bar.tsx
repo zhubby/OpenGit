@@ -56,7 +56,7 @@ function AppActions({ account, unread, path }: { account: TopBarAccount; unread:
       <Bell size={18} aria-hidden />
       {unread > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-3.5 min-w-3.5 items-center justify-center bg-primary px-1 text-[9px] font-semibold leading-none text-primary-foreground">{unread > 99 ? "99+" : unread}</span>}
     </Link>
-    <HeaderMenu>
+    <HeaderMenu key={`${path}-create`}>
       <summary aria-label={t("createMenu")} className="global-top-bar__icon-button cursor-pointer list-none text-muted-foreground hover:bg-muted hover:text-foreground group-open:border-primary group-open:text-primary">
         <Plus size={18} aria-hidden />
       </summary>
@@ -66,7 +66,7 @@ function AppActions({ account, unread, path }: { account: TopBarAccount; unread:
         <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/repos/new"><Terminal size={15} aria-hidden />{t("newRepository")}</Link>
       </div>
     </HeaderMenu>
-    <HeaderMenu>
+    <HeaderMenu key={path}>
       <summary aria-label={t("account", { login: account.login })} aria-haspopup="menu" className="global-top-bar__account-trigger cursor-pointer list-none text-sm">
         <Avatar name={account.login} /><ChevronDown size={14} className="text-muted-foreground group-open:rotate-180" aria-hidden />
       </summary>

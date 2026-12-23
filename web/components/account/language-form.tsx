@@ -38,6 +38,12 @@ export function LanguageForm({ initial, demo = false }: { initial: LanguagePrefe
         const body = await response.json() as { data?: { language?: unknown } };
         if (body.data?.language !== language) throw new Error();
       }
+      // RootLayout may remain mounted across a client refresh. Update the
+      // document immediately so the saved preference is reflected before the
+      // server-rendered tree settles.
+      document.documentElement.lang = language === "auto"
+        ? (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en")
+        : language;
       setSaved(true); router.refresh();
     } catch { setError(true); }
     finally { setPending(false); }
