@@ -1,6 +1,6 @@
 /**
  * [INPUT]: OpenGit 像素提示符标志、当前语言与演示用户名称。
- * [OUTPUT]: 品牌图形、带本地化名称的首页链接和像素头像。
+ * [OUTPUT]: 品牌图形、登录页终端 logo 区域、带本地化名称的首页链接和像素头像。
  * [POS]: 顶栏、页脚、个人设置与认证页面共用的图形。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,14 @@ export function Brand() {
   return <Link href="/" aria-label={t("opengit_home")} className="inline-flex items-center gap-1.5 font-pixel text-[28px] font-semibold tracking-tight text-primary">
     <BrandMark />
     OpenGit
+  </Link>;
+}
+
+export function LoginBrand() {
+  const t = useTranslations("workspace");
+  return <Link href="/" aria-label={t("opengit_home")} className="login-brand-region">
+    <span className="login-brand-prompt" aria-hidden="true">&gt;_</span>
+    <span className="login-brand-name">OpenGit</span>
   </Link>;
 }
 

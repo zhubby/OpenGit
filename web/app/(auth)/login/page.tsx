@@ -8,7 +8,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { LoginForm } from "@/components/interactive";
 import { PasswordForm } from "@/components/password-form";
-import { Brand } from "@/components/pixels";
+import { LoginBrand } from "@/components/pixels";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { AuthMethodTabs } from "@/components/auth-method-tabs";
 import { LoginCodeShowcase } from "@/components/login-code-showcase";
@@ -22,14 +22,13 @@ export default async function LoginPage() {
   return (
     <main className="login-page-shell crt-grid flex h-[100svh] min-h-0 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.14fr)_minmax(420px,.86fr)]">
       <LoginCodeShowcase labels={{
-        kicker: t("showcaseKicker"), title: t("showcaseTitle"), description: t("showcaseDescription"), live: t("showcaseLive"), language: t("showcaseLanguage"), branch: t("showcaseBranch"), event: t("showcaseEvent"),
+        kicker: t("showcaseKicker"), title: t("showcaseTitle"), description: t("showcaseDescription"), language: t("showcaseLanguage"), branch: t("showcaseBranch"), event: t("showcaseEvent"),
         languageNames: { typescript: t("languageTypescript"), rust: t("languageRust"), go: t("languageGo"), python: t("languagePython"), bash: t("languageBash") },
       }} />
       <section className="login-auth-pane flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden px-4 py-4 sm:px-8 sm:py-7 lg:px-10 lg:py-10">
         <div className="login-auth-content w-full min-w-0 max-w-[500px]">
-        <div className="mb-5 h-16 border-y border-border/80 bg-[url('/ridge.svg')] bg-cover bg-right sm:mb-7 sm:h-20" />
+        <LoginBrand />
         <div className="px-1 sm:px-3">
-          <Brand />
           <h1 className="mt-4 mb-5 font-pixel text-2xl font-semibold sm:mt-5 sm:mb-7 sm:text-3xl">{t("openTitle")}</h1>
           <AuthMethodTabs
             defaultMethod={remote ? "password" : "token"}

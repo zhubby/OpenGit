@@ -41,8 +41,8 @@ const snippets: Record<Language, string[]> = {
     'return client.Repositories().Watch(ctx, "infra")',
   ],
   python: [
-    'workspace = opengit.connect("code.local")',
-    'for event in workspace.events(repo="infra"): ',
+    'client = opengit.connect("code.local")',
+    'for event in client.events(repo="infra"): ',
     '    if event.action == "push":',
     '        deploy_preview(event.commit)',
   ],
@@ -57,7 +57,7 @@ const snippets: Record<Language, string[]> = {
 
 const languages: Language[] = ["typescript", "rust", "go", "python", "bash"];
 const keywords = new Set([
-  "as", "async", "await", "const", "else", "err", "for", "fn", "func", "if", "in", "let", "mut", "new", "return", "var", "workspace",
+  "as", "async", "await", "const", "else", "err", "for", "fn", "func", "if", "in", "let", "mut", "new", "return", "var",
 ]);
 
 function tokenizeLine(line: string, language: Language): Array<{ kind: TokenKind; value: string }> {
@@ -117,7 +117,6 @@ export function LoginCodeShowcase({ labels }: { labels: {
   kicker: string;
   title: string;
   description: string;
-  live: string;
   language: string;
   branch: string;
   event: string;
@@ -163,7 +162,7 @@ export function LoginCodeShowcase({ labels }: { labels: {
     <div className="pointer-events-none absolute -left-24 top-20 size-72 rounded-full bg-primary/10 blur-3xl" aria-hidden />
     <div className="pointer-events-none absolute -right-28 bottom-10 size-80 rounded-full bg-cyan-300/5 blur-3xl" aria-hidden />
     <header className="relative z-10 flex items-center gap-2 text-primary">
-      <Terminal size={17} aria-hidden /><span className="font-pixel text-lg font-semibold tracking-tight">OpenGit</span><span className="text-xs text-muted-foreground">/ workspace</span>
+      <Terminal size={17} aria-hidden /><span className="font-pixel text-lg font-semibold tracking-tight">OpenGit</span>
     </header>
 
     <div className="relative z-10 my-auto max-w-2xl py-5 sm:py-8 lg:py-10">
@@ -181,6 +180,6 @@ export function LoginCodeShowcase({ labels }: { labels: {
         <div className="flex items-center justify-between border-t border-border bg-[#0d1713] px-3 py-2 text-[10px] text-muted-foreground sm:px-4"><span className="flex items-center gap-1.5"><Radio size={12} className="text-primary" aria-hidden />{labels.event}</span><span>UTF-8 · {language.toUpperCase()}</span></div>
       </div>
     </div>
-    <footer className="relative z-10 hidden items-center gap-5 text-[11px] text-muted-foreground lg:flex"><span>OpenGit / code</span><span className="h-px w-16 bg-border" aria-hidden /><span>{labels.live}</span></footer>
+    <footer className="relative z-10 hidden items-center text-[11px] text-muted-foreground lg:flex"><span>OpenGit / code</span></footer>
   </section>;
 }

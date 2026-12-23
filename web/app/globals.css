@@ -86,6 +86,23 @@
 .code-token-number { color: #c0a7ff; }
 .code-token-operator { color: #95aa9f; }
 .login-auth-pane { background: linear-gradient(135deg, #0b1210 0%, #0d1713 100%); border-left: 1px solid var(--line); }
+.login-brand-region {
+  display: flex;
+  width: 100%;
+  min-height: 92px;
+  align-items: center;
+  gap: 16px;
+  border-block: 1px solid #183a2b;
+  background-color: #0d2119;
+  background-image: linear-gradient(#16412f80 1px, transparent 1px), linear-gradient(90deg, #16412f80 1px, transparent 1px);
+  background-size: 8px 8px;
+  padding: 24px 28px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.login-brand-region:hover { background-color: #10291f; }
+.login-brand-prompt { color: var(--green); font-size: 28px; line-height: 1; letter-spacing: -0.12em; }
+.login-brand-name { color: var(--green); font-family: var(--font-pixel); font-size: 27px; font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
 @media (max-width: 1023px) {
   .login-page-shell { height: auto; min-height: 100svh; overflow: visible; }
   .login-showcase { flex: 0 0 auto; min-height: 340px; border-bottom: 1px solid var(--line); }
@@ -95,6 +112,9 @@
   .login-showcase { min-height: 300px; }
   .login-showcase > div:nth-of-type(3) { padding-block: 0.75rem; }
   .login-auth-pane { padding-inline: 1rem; }
+  .login-brand-region { min-height: 80px; gap: 10px; padding-inline: 18px; }
+  .login-brand-prompt { font-size: 22px; }
+  .login-brand-name { font-size: 23px; }
 }
 .crt-scanlines::after {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
@@ -134,6 +154,12 @@
   transition: transform 160ms ease-out, opacity 150ms ease-out 150ms;
 }
 .panel { border: 1px solid var(--line); background-color: var(--panel); }
+.command-bar-slot { transition: flex-basis 180ms ease, max-width 180ms ease; }
+@media (min-width: 768px) {
+  .command-bar-slot { flex: 0 1 20rem; max-width: 20rem; }
+  .command-bar-slot:has(.command-bar[data-expanded="true"]) { flex: 1 1 auto; max-width: none; }
+}
+.command-bar[data-expanded="true"] > div:first-child { box-shadow: 0 0 0 1px var(--green), 0 12px 30px #0008; }
 .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .105em; }
 .section-label svg { color: var(--green); }
 .terminal-link { color: var(--green); font-size: 12px; }
