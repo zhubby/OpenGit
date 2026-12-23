@@ -121,6 +121,9 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   const search = page.getByRole("textbox", { name: "Search OpenGit" });
   const commandBar = page.locator(".command-bar");
   const before = await commandBar.boundingBox();
+  const bell = await page.getByRole("link", { name: /notifications/i }).boundingBox();
+  expect(bell).not.toBeNull();
+  if (page.viewportSize()!.width > 760) expect(bell!.x - (before!.x + before!.width)).toBeCloseTo(8);
   await search.focus();
   await expect(page.getByText("Browse repositories and resources")).toBeVisible();
   const after = await commandBar.boundingBox();
@@ -128,9 +131,8 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   const frame = (await page.locator(".global-top-bar__inner").boundingBox())!;
   if (page.viewportSize()!.width > 760) {
     const brand = (await page.locator(".global-brand").boundingBox())!;
-    const actions = (await page.locator(".global-top-bar__actions").boundingBox())!;
-    expect(after!.x - (brand.x + brand.width)).toBeCloseTo(20);
-    expect(actions.x - (after!.x + after!.width)).toBeCloseTo(20);
+    expect(after!.x).toBeLessThanOrEqual(brand.x + brand.width);
+    expect(after!.width).toBeGreaterThan(before!.width);
   } else {
     expect(after!.width).toBeCloseTo(frame.width);
   }

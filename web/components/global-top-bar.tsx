@@ -45,10 +45,11 @@ function HeaderMenu({ children }: { children: ReactNode }) {
   }}>{children}</details>;
 }
 
-function AppActions({ account, unread, path }: { account: TopBarAccount; unread: number; path: string }) {
+function AppActions({ account, unread, path, releases, searchRepos }: { account: TopBarAccount; unread: number; path: string; releases: ReleaseLink[]; searchRepos?: Repo[] }) {
   const t = useTranslations("common");
   const notificationsActive = path === "/notifications" || path.startsWith("/notifications/");
   return <div className="global-top-bar__actions">
+    <div className="global-top-bar__search"><CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} /></div>
     <Link href="/notifications" aria-label={unread ? t("notificationsCount", { count: unread }) : t("notifications")}
       aria-current={notificationsActive ? "page" : undefined}
       title={unread ? t("unread", { count: unread }) : t("notifications")}
@@ -113,8 +114,7 @@ export function GlobalTopBar({
   return <header className="global-top-bar border-b border-border bg-[#0d1412]">
     <div className="frame global-top-bar__inner">
       <Brand compact />
-      {mode === "app" && <div className="global-top-bar__search"><CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} /></div>}
-      {mode === "app" ? <AppActions account={account} unread={unread} path={path} /> : <div className="global-top-bar__simple-action">{trailing}</div>}
+      {mode === "app" ? <AppActions account={account} unread={unread} path={path} releases={releases} searchRepos={searchRepos} /> : <div className="global-top-bar__simple-action">{trailing}</div>}
     </div>
   </header>;
 }
