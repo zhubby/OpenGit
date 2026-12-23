@@ -1,10 +1,10 @@
-# [INPUT]: 9ca2191 的只读令牌身份、实例指纹、版本解析与既有 PostgreSQL、TLS、应用卷。
+# [INPUT]: d4deb11 的 1.7.4 核心服务，支持提交历史与父提交差异，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.7.3-bc1b295@sha256:fa4f8600ea3867ed1d9e1f1379dca18ba1d3e6bb1407f17aa67ff7b3cfb9d15d"
+  tag: "1.7.4-d4deb11@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9"
 database:
   mode: postgres
   existingSecret: opengit-postgres

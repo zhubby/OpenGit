@@ -1,10 +1,10 @@
-# [INPUT]: af188f9 仓库概览、全局搜索与管理员手册与 1.7.3 Linux AMD64 导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
+# [INPUT]: d4deb11 的提交历史、差异视图、管理员手册和 1.7.4 Linux AMD64 导入进程，沿用 TLS、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.7.3-af188f9@sha256:6e1cf076f7317035c558cd3db8e4361ca430eadda6413b64c2290d70df6862a0"
+  tag: "1.7.4-d4deb11@sha256:ffbc2ba9ca57f3bbe2d3fcdbe4738221e9d3fe5c87e005234b1df9ad3862d806"
 service:
   type: NodePort
   nodePort: 30821
@@ -16,7 +16,7 @@ web:
 opengit:
   grpcTarget: opengit.opengit.svc.cluster.local:50051
   serverName: opengit.opengit.svc.cluster.local
-  compatibleVersion: 1.7.3
+  compatibleVersion: 1.7.4
   caSecret:
     existingSecret: opengit-web-ca
 persistence:
@@ -25,5 +25,5 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:1.7.3-bc1b295-amd64@sha256:b65c520c63b9884c8d7848f772caf65a2ba4674d979272652ac691dbdccea936"
+  image: "10.169.1.237:32345/opengit/opengit-import:1.7.4-d4deb11-amd64@sha256:00c7ad5a75ed807af5d2c3a2539cf395bc4a16330d1f8080733b72f1c5df86be"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"
