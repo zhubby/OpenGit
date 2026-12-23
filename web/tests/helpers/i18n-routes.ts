@@ -16,7 +16,7 @@ export const i18nRoutes = [
   ["(app)/repos/[owner]/[repo]/(p1)/pulls/page.tsx", "/repos/alice/demo/pulls"],
   ["(app)/repos/[owner]/[repo]/(p1)/pulls/[number]/page.tsx", "/repos/alice/demo/pulls/43"],
   ["(app)/repos/[owner]/[repo]/(p1)/releases/page.tsx", "/repos/alice/demo/releases"],
-  ["(app)/repos/[owner]/[repo]/(p1)/releases/[tag]/page.tsx", "/repos/alice/demo/releases/djEuNy4wLWRldg"],
+  ["(app)/repos/[owner]/[repo]/(p1)/releases/[tag]/page.tsx", "/repos/alice/demo/releases/djEuNy4w"],
   ["(app)/repos/[owner]/[repo]/(p1)/access/page.tsx", "/repos/alice/demo/access"],
   ["(app)/notifications/page.tsx", "/notifications"],
   ["(app)/(p1)/orgs/page.tsx", "/orgs"],

@@ -1,7 +1,7 @@
 # deploy/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- cluster.sh 默认回读已确认的 codehub-release/opengit 环境，显式 `--deploy` 才部署。cluster-opengit.yaml 与 cluster-web.yaml 固定集群镜像摘要、持久化和 NodePort。后端使用格式 17，支持 CodeHub 只读接入所需的实例指纹、令牌身份和版本解析。平台任务类型统一采用 `领域.动作` 命名。Web Chart 支持独立导入进程，cluster-web.yaml 固定带管理员手册的 Web 镜像，配置 Tailscale 的 Git HTTPS 和 SSH 克隆入口。
+- cluster.sh 默认回读已确认的 codehub-release/opengit 环境，显式 `--deploy` 才部署。cluster-opengit.yaml 与 cluster-web.yaml 固定集群镜像摘要、持久化和 NodePort。后端使用格式 20，支持 CodeHub 只读接入所需的实例指纹、令牌身份和版本解析。平台任务类型统一采用 `领域.动作` 命名。Web Chart 支持独立导入进程，cluster-web.yaml 固定带管理员手册的 Web 镜像，配置 Tailscale 的 Git HTTPS 和 SSH 克隆入口。
 - compose.import.yaml 启用 Web、私有套接字和独立 Git 导入进程，向 Web 传入可选克隆入口和宿主机 Git 端口，按类型传入自建 GitLab 和 GHES 地址及 CA 路径，凭证库只挂载到 Web。
 - compose.yaml 启动带 TLS、健康检查与共享数据目录的 SQLite 单实例，可指定宿主机目录和维护间隔。
 - compose.backup.yaml 挂载独立的现有宿主机目录，启用在线备份。

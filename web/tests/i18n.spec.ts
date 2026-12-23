@@ -87,7 +87,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       await expect(page.locator("h1")).toContainText(translated(locale, domain, key));
     } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
     else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
-    else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Terminal signals");
+    else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Resource explorer");
     else if (route === "/orgs/infra") await expect(page.locator("h1")).toHaveText("infra");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
