@@ -205,6 +205,24 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 更新之前的 Helm values、清单、在线 PostgreSQL 备份、应用卷归档和 Web 会话库副本位于本机私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/pre-imports-20261221-034652/`。已验证归档目录、SQLite 完整性及文件摘要，未进行停写快照或恢复演练。回退时先核对在途任务，恢复上一版 Web 配置，再按需回退核心，保留原有卷和密钥。
 
+## OpenGit 1.7.1 发布部署
+
+2026-12-23 完成 OpenGit 1.7.1 的源码提交、标签发布和集群部署。功能提交为 `1ddc392161430214cac5911d39b4d3f6abd3d96b`，部署清单提交为 `2ccf2b7`。正式 GitHub Release 为 [v1.7.1](https://github.com/zhubby/OpenGit/releases/tag/v1.7.1)，包含 Linux AMD64/ARM64 离线包、Docker 归档、协议文件和 `SHA256SUMS`。标签 CI 的 Web、Linux AMD64、Linux ARM64、Web live integration 和 publish 均成功。
+
+集群镜像来自 CI 通过的 GHCR 1.7.1 核心镜像，以及同一源码构建的内部 Web 和导入进程镜像。部署固定摘要如下。
+
+| 组件 | 固定镜像 |
+|---|---|
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.1-1ddc392@sha256:df7f0c248eddf1b76d37e4c6677e9ac41e9fac8041ea9a5ff11be2ee4881e267` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.1-1ddc392@sha256:1b1b4212aea7bbf51a6fe9102bd78ed2235d3f6b3dc5336fc525b45d0b47b03b` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.1-1ddc392@sha256:5eef6cea3ed3a55aef6532e59110ae4a33630ef14d47f4d76432cf7e93931200` |
+
+核心 Helm revision 为 24，Web Helm revision 为 34。核心、Web、导入进程和 PostgreSQL 均为 Ready，Pod 重启数为 0，三个 PVC 均为 Bound。`deploy/cluster.sh --deploy` 的 Helm 等待、Web live/ready、PVC 回读和 Tailscale `/api/ready` 均通过，入口返回 `ready=true`。
+
+部署后的真实浏览器验收通过登录页终端 logo 区域、顶部搜索框作为唯一 Explore 入口、聚焦后搜索框扩展、空查询资源下拉、名称模糊匹配和选择仓库后打开资源页。未发现 `Explore` 顶部入口或登录页废弃的 workspace、状态和控制面连接装饰文案。
+
+本轮未在常驻集群执行全局事件代次、容量耗尽、慢读队列或长时压力注入，也未验证另一台 Tailnet 设备。
+
 ## 本机清理结果
 
 旧本机 `opengit-opengit-1` 容器和专用 `opengit_data` 卷已删除。删除前只读核对其数据库仅有一个测试账号和令牌，仓库、Issue、评论均为零。`deploy/secrets/`、两个 `odyssey-live.*` 目录、旧 BFF Playwright 数据、测试构建临时目录及 33 个 OpenGit/Odyssey 本机镜像标签均已删除，当前交付的临时令牌、克隆和数据库副本也已移除。其他项目容器和数据保持不变，OpenGit 本机仅保留访问代理及集群客户端/恢复资料。Docker 构建缓存和共享基础层未执行全局清理。
