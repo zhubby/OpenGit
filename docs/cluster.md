@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 默认部署入口、管理员手册与动效、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -312,3 +312,11 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 核心 Helm revision 为 34，Web Helm revision 为 44。OpenGit、Web、导入进程和 PostgreSQL 均为 Ready，Pod 重启数为 0，三个 PVC 均为 Bound。运行中的 imageID 与上表摘要一致，Tailscale `/api/ready` 返回 `ready=true`。
 
 本地通过 `npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check`、Rust clippy、全部 Rust 测试以及 267 项本地 Playwright 页面和双语回归。GitHub Actions 的 Web、Linux AMD64、Linux ARM64、104 项真实 live integration 和 publish 均通过。浏览器自动化连接在本轮不可用，因此没有把带真实登录态的仓库概览视觉回读当作已完成验收；真实入口的就绪探针和运行镜像回读已完成。
+
+### 1.7.3 Web 修订 45
+
+2026-12-23 使用提交 `af188f9` 构建 Web，部署清单提交为 `a2179b6`。镜像为 `10.169.1.237:32345/opengit/opengit-web:1.7.3-af188f9@sha256:6e1cf076f7317035c558cd3db8e4361ca430eadda6413b64c2290d70df6862a0`。Web Helm 修订为 45，核心仍为 34，数据库仍为 1。仅 Web 镜像变化。三个 Pod 均 Ready，重启次数为零，三个 PVC 保持绑定，四个运行时 Secret 的版本未变。
+
+仓库页直接从仓库名称开始，保留关注、星标和后台实时订阅。概览侧栏列出仓库介绍、可见性、默认分支、实际许可文件和最近三个已发布版本。没有许可文件时不推断授权条款。宽度低于 1024 像素时，侧栏移到正文下方。在同一演示仓库和 1440 像素视口下对比修订 44 和 45，README 从 816 像素加宽至约 943 像素，侧栏从 280 像素缩至约 273 像素。新镜像在 320 至 1440 像素的七种视口下均无横向溢出。
+
+本地通过 570 项常规测试、26 项字体与缩放测试和 104 项隔离 TLS 集成测试。集成测试使用临时私有仓库验证许可原文、草稿过滤和发布详情。Tailscale 入口通过就绪探针、登录和退出、首页与设置顶栏、仓库列表、关键词筛选、资源直达及管理员手册索引回读。验收账号没有可见仓库，未在常驻集群核验私有仓库页面。
