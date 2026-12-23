@@ -356,3 +356,19 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 这次采用 Web-only patch 部署，因为功能改动只在 Web，正式 1.7.5 核心 AMD64 离线资产下载受外部连接限速，核心协议和数据库格式没有变化。`opengit-web` Helm revision 为 49，Web、导入进程、OpenGit 和 PostgreSQL 均 Ready，Web Pod 为 2/2 且重启数为 0，三个 PVC 仍为 Bound，运行时 Secret 未替换。运行中 imageID 与清单摘要一致，Web 为 `10.169.1.237:32345/opengit/opengit-web@sha256:940b5f41583288f5b9ac12ada3c5ccd70783fc4282203bc4d499b947433ad4d5`，核心为 `10.169.1.237:32345/opengit/opengit@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9`，导入进程为 `10.169.1.237:32345/opengit/opengit-import@sha256:00c7ad5a75ed807af5d2c3a2539cf395bc4a16330d1f8080733b72f1c5df86be`。部署前恢复资料保存在私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261223-143554-v175-web/`，其中包含资源、Secret 清单、Helm values、部署清单和 SHA-256 校验。
 
 本地通过 `npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check`、顶栏与组织目录 69 项 Playwright 回归。真实 Tailscale 登录会话验证搜索框收起时紧邻通知铃铛、聚焦后扩展到顶栏内容区，`Explore` 与 `workspace` 均不再出现。点击组织 `opencode` 进入 `/orgs/opencode`，左侧组织内容和仓库区、右侧成员区均可见，成员 `opengit` 的 `owner` 角色正确。`/api/live`、`/api/ready` 和部署脚本的 live/ready 回读均通过。
+
+## OpenGit 1.7.6 Web-only patch 部署
+
+2026-12-24 发布 [v1.7.6](https://github.com/zhubby/OpenGit/releases/tag/v1.7.6)，版本提交为 `a314ebb`，Web 镜像清单提交为 `653a775`，标签流水线见 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51424191184)。本次版本提交补齐了 v1.7.5 标签遗漏的 Web-only 部署脚本、部署目录地图、Chart 版本元数据、导入示例、发布说明和运行中摘要记录。部署仍只更新 Web，核心协议和数据库格式没有变化。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.7.6-a314ebb@sha256:b157ef0466f3fe55b54a0390df87ad8329f16e27e21610488a2c8b4a005a286a` |
+| OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.4-d4deb11@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.7.4-d4deb11-amd64@sha256:00c7ad5a75ed807af5d2c3a2539cf395bc4a16330d1f8080733b72f1c5df86be` |
+
+部署前恢复资料保存在私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261223-195540-v176-web/`，包括资源、Web Deployment 和 Pod、Helm values/manifest、运行时 Secret 元数据、旧清单和 SHA-256 校验。执行 `./deploy/cluster.sh --deploy-web` 后，`opengit-web` Helm revision 为 50，Web Pod `opengit-web-6c5fc45fc6-pphkp` 为 `2/2 Ready` 且重启数为 0。运行中的 Web imageID 为 `10.169.1.237:32345/opengit/opengit-web@sha256:b157ef0466f3fe55b54a0390df87ad8329f16e27e21610488a2c8b4a005a286a`，与清单摘要一致。核心、数据库和导入进程均保持原版本，三个 PVC 仍为 Bound，四个运行时 Secret 的 resourceVersion 未改变。
+
+集群内 `/api/live` 返回 `{"data":{"live":true}}`，`/api/ready` 返回 `{"data":{"ready":true,"checks":{"session":true,"opengit":true}}}`，Tailscale HTTPS 入口同样返回 ready。通过真实登录会话回读首页、顶栏搜索和组织页，搜索框未聚焦宽度约 222px，聚焦后扩展到约 1542px，下拉显示 4 个模糊匹配结果及代码搜索入口。访问 `/orgs/opencode` 后，左侧显示组织信息和仓库区，右侧显示成员区，成员 `opengit` 的角色为 `owner`。页面中未出现 `workspace` 或顶部 `Explore` 入口。
+
+本地通过 `cargo check --workspace`、`mdbook build`、`python3 packaging/check-mdbook.py`、`npm run typecheck`、`npm run lint`、`npm run build`、`git diff --check` 和顶栏/目录 69 项 Playwright 回归。浏览器验证使用默认初始管理员会话，未创建或修改业务数据。
