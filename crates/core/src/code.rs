@@ -1,5 +1,5 @@
 // [INPUT]: 授权仓库、提交和相对路径
-// [OUTPUT]: 可达提交解析、附带仓库身份的代码查询、维护期间受保护的归档流和文件与引用写入
+// [OUTPUT]: 可达提交解析、受路径权限保护的提交详情和父提交补丁、代码查询、归档流和文件与引用写入
 // [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -21,11 +21,49 @@ fn valid(s: &str) -> R<()> {
     );
     Ok(())
 }
+
+fn commit_details(dir: &Path, rev: &str) -> R<Vec<u8>> {
+    let repo = Bare::open_bare(dir)?;
+    let commit = repo.find_commit(rev.parse()?).map_err(|_| absent())?;
+    let author = commit.author();
+    // 超长提交消息或大量父提交不能把 JSON 截成无法解析的半条记录。
+    const MAX: usize = 2 * 1024 * 1024;
+    ensure!(
+        commit.message_bytes().len() <= MAX
+            && author.name_bytes().len() <= MAX
+            && commit.parent_count() <= MAX / 43,
+        full()
+    );
+    let data = serde_json::to_vec(&serde_json::json!({
+        "oid": rev,
+        "parents": commit.parent_ids().map(|oid| oid.to_string()).collect::<Vec<_>>(),
+        "author": String::from_utf8_lossy(author.name_bytes()),
+        "created": author.when().seconds().to_string(),
+        "summary": String::from_utf8_lossy(commit.summary_bytes().unwrap_or_default()),
+        "message": String::from_utf8_lossy(commit.message_bytes()),
+    }))?;
+    ensure!(data.len() <= MAX, full());
+    Ok(data)
+}
+
 pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
     let r = c.repo(&x.repo, 1)?;
     let dir = path(c, &r);
     if !x.path.is_empty() {
         valid(&x.path)?;
+    }
+    if matches!(x.action.as_str(), "commit" | "commit-diff") {
+        // 与 log 和 CompareVersions 一致，路径参数不能用来绕过全仓元数据限制。
+        ensure!(
+            !crate::path_rules::has_rules(c, &r, "read")?,
+            blocked("commit details are unavailable while path rules are active")
+        );
+        ensure!(git::oid(&x.revision), bad("commit oid"));
+        if x.action == "commit" {
+            ensure!(x.path.is_empty() && x.base.is_empty(), bad("commit query"));
+        } else {
+            ensure!(x.base.is_empty() || git::oid(&x.base), bad("parent oid"));
+        }
     }
     if matches!(
         x.action.as_str(),
@@ -49,15 +87,25 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
                 ..Default::default()
             });
         }
+        "commit" => {
+            return Ok(CodeData {
+                data: commit_details(&dir, &rev)?,
+                oid: rev,
+                repository_id: r.id,
+                owner: r.owner,
+                ..Default::default()
+            });
+        }
         "file" | "blame" => valid(&x.path)?,
         "search" => ensure!(!x.query.is_empty() && x.query.len() < 512, bad("query")),
-        "refs" | "log" | "tree" | "security" | "diff" => (),
+        "refs" | "log" | "tree" | "security" | "diff" | "commit-diff" => (),
         _ => return Err(bad("code action")),
     }
-    let base = if x.action == "diff" {
-        resolve(&dir, &x.base)?
-    } else {
-        String::new()
+    let base = match x.action.as_str() {
+        "diff" => resolve(&dir, &x.base)?,
+        // 由对象层验证是 rev 的直接父提交，避免再做一次全仓可达性遍历。
+        "commit-diff" => x.base,
+        _ => String::new(),
     };
     if matches!(x.action.as_str(), "file" | "blame" | "security") && !x.path.is_empty() {
         crate::path_rules::check(c, &r, &x.path, "read")?;

@@ -1,5 +1,5 @@
 // [INPUT]: 临时 OpenGit 实例、仓库路径规则和代码读写请求
-// [OUTPUT]: 可达提交和仓库身份、细粒度路径 allow/deny、显式拒绝优先级、目录边界和批量提交原子性回归
+// [OUTPUT]: 可达提交和仓库身份、提交详情和补丁、路径 allow/deny、显式拒绝优先级、目录边界和批量提交原子性回归
 // [POS]: 复用真实 gRPC 服务验证路径规则贯穿代码查询与提交入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -27,6 +27,93 @@ fn rule(repo: &str, pattern: &str, action: &str, effect: &str, priority: i64) ->
         effect: effect.into(),
         priority,
         ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn commit_details_and_patches_require_reachable_ids_and_unrestricted_reads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let a = activate(&mut c).await;
+    let repo = call!(
+        c,
+        &a,
+        create_repository,
+        NewRepo {
+            name: "commit-view".into(),
+            ..Default::default()
+        }
+    )
+    .id;
+    let root = call!(c, &a, commit_file, change(&repo, "first", "", b"one\n"));
+    let mut next = change(&repo, "second", &root.oid, b"two\n");
+    next.message = "Change 2\n\n详细说明".into();
+    let tip = call!(c, &a, commit_file, next);
+    let query = |action: &str, revision: &str| CodeQuery {
+        repo: repo.clone(),
+        revision: revision.into(),
+        action: action.into(),
+        ..Default::default()
+    };
+    let detail = call!(c, &a, read_code, query("commit", &tip.oid));
+    assert_eq!(detail.oid, tip.oid);
+    assert_eq!(detail.repository_id, repo);
+    assert_eq!(detail.owner, "alice");
+    assert!(!detail.truncated);
+    let value: serde_json::Value = serde_json::from_slice(&detail.data).unwrap();
+    assert_eq!(value["oid"], tip.oid);
+    assert_eq!(value["parents"], serde_json::json!([root.oid]));
+    assert_eq!(value["author"], "alice");
+    assert!(value["created"].as_str().unwrap().parse::<i64>().unwrap() > 0);
+    assert_eq!(value["summary"], "Change 2");
+    assert_eq!(value["message"], "Change 2\n\n详细说明");
+    let initial = call!(c, &a, read_code, query("commit-diff", &root.oid));
+    let patch = String::from_utf8(initial.data).unwrap();
+    assert!(patch.contains("--- /dev/null\n+++ b/first") && patch.contains("+one\n"));
+    let update = call!(
+        c,
+        &a,
+        read_code,
+        CodeQuery {
+            base: root.oid.clone(),
+            ..query("commit-diff", &tip.oid)
+        }
+    );
+    let patch = String::from_utf8(update.data).unwrap();
+    assert!(patch.contains("+two\n") && !patch.contains("first"));
+    let non_parent = CodeQuery {
+        base: tip.oid.clone(),
+        ..query("commit-diff", &root.oid)
+    };
+    let error = c.read_code(req(&a, non_parent)).await.unwrap_err();
+    assert_eq!(error.code(), Code::NotFound);
+    for action in ["commit", "commit-diff"] {
+        let error = c
+            .read_code(req(&a, query(action, "main")))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Code::InvalidArgument);
+        let error = c
+            .read_code(req(&a, query(action, &"0".repeat(40))))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Code::NotFound);
+    }
+    call!(
+        c,
+        &a,
+        set_path_rule,
+        rule(&repo, "first", "read", "deny", 0)
+    );
+    for action in ["log", "commit", "commit-diff"] {
+        for path in ["", "second"] {
+            let request = CodeQuery {
+                path: path.into(),
+                ..query(action, &tip.oid)
+            };
+            let error = c.read_code(req(&a, request)).await.unwrap_err();
+            assert_eq!(error.code(), Code::FailedPrecondition);
+        }
     }
 }
 

@@ -1,10 +1,12 @@
 // [INPUT]: 已解析的提交 ID、相对路径和查询参数
-// [OUTPUT]: 有界代码数据、模板列表和 tar 字节
+// [OUTPUT]: 有界代码数据、按路径和模式过滤的提交历史、父提交补丁、模板列表和 tar 字节
 // [POS]: 只读取对象库，不检出文件或执行过滤器
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use anyhow::{Result, ensure};
-use git2::{BlameOptions, DiffFormat, DiffOptions, ObjectType, Oid, Repository, Tree};
+use git2::{
+    BlameOptions, DiffFindOptions, DiffFormat, DiffOptions, ObjectType, Oid, Repository, Tree,
+};
 use std::{ffi::OsStr, io::Write, os::unix::ffi::OsStrExt, path::Path};
 
 pub struct Query<'a> {
@@ -63,6 +65,16 @@ pub fn templates(dir: &Path) -> Result<Vec<String>> {
     })?;
     Ok(out)
 }
+fn entry(tree: &Tree<'_>, path: &Path) -> Result<Option<(Oid, i32)>> {
+    match tree.get_path(path) {
+        Ok(entry) => Ok(Some((entry.id(), entry.filemode()))),
+        Err(e) if e.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+fn log_field(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace(['\t', '\r', '\n'], " ")
+}
 fn identity(out: &mut Output, key: &str, sig: git2::Signature<'_>) -> Result<()> {
     let time = sig.when();
     let offset = time.offset_minutes().unsigned_abs();
@@ -87,7 +99,8 @@ pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
         }
     } else {
         let id = Oid::from_str(q.rev)?;
-        let root = repo.find_commit(id)?.tree()?;
+        let commit = repo.find_commit(id)?;
+        let root = commit.tree()?;
         let field = |name: &str| root.get_path(Path::new(name)).map(|e| e.id());
         match q.action {
             "file" | "security" => {
@@ -142,17 +155,18 @@ pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
                 let mut skip = q.skip;
                 let mut limit = q.limit;
                 for rev in walk {
+                    if limit == 0 || out.0.len() > MAX {
+                        break;
+                    }
                     let c = repo.find_commit(rev?)?;
                     if !q.path.is_empty() {
                         let key = Path::new(q.path);
-                        let current = c.tree()?.get_path(key).ok().map(|e| e.id());
-                        let previous = c
-                            .parent(0)
-                            .and_then(|p| p.tree())
-                            .and_then(|t| t.get_path(key))
-                            .ok()
-                            .map(|e| e.id());
-                        if current == previous {
+                        let previous = if c.parent_count() == 0 {
+                            None
+                        } else {
+                            entry(&c.parent(0)?.tree()?, key)?
+                        };
+                        if entry(&c.tree()?, key)? == previous {
                             continue;
                         }
                     }
@@ -160,27 +174,41 @@ pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
                         skip -= 1;
                         continue;
                     }
-                    if limit == 0 {
-                        break;
-                    }
                     limit -= 1;
                     writeln!(
                         out,
                         "{}\t{}\t{}\t{}",
                         c.id(),
-                        c.author().name()?,
+                        log_field(c.author().name_bytes()),
                         c.author().when().seconds(),
-                        c.summary()?.unwrap_or("")
+                        log_field(c.summary_bytes().unwrap_or_default())
                     )?;
                 }
             }
-            "diff" => {
-                let base = repo.find_commit(Oid::from_str(q.base)?)?.tree()?;
+            "diff" | "commit-diff" => {
+                // 根提交与空树比较。指定基线必须是直接父提交，不能借此读取其他对象。
+                let base = if q.action == "diff" {
+                    Some(Oid::from_str(q.base)?)
+                } else if q.base.is_empty() {
+                    commit.parent_ids().next()
+                } else {
+                    let parent = Oid::from_str(q.base)?;
+                    ensure!(commit.parent_ids().any(|id| id == parent), "not a parent");
+                    Some(parent)
+                };
+                let base = base.map(|id| repo.find_commit(id)?.tree()).transpose()?;
                 let mut opts = DiffOptions::new();
+                if q.action == "commit-diff" {
+                    opts.max_size(MAX as i64);
+                }
                 if !q.path.is_empty() {
                     opts.disable_pathspec_match(true).pathspec(q.path);
                 }
-                let diff = repo.diff_tree_to_tree(Some(&base), Some(&root), Some(&mut opts))?;
+                let mut diff =
+                    repo.diff_tree_to_tree(base.as_ref(), Some(&root), Some(&mut opts))?;
+                if q.action == "commit-diff" && base.is_some() {
+                    diff.find_similar(Some(DiffFindOptions::new().renames(true)))?;
+                }
                 let result = diff.print(DiffFormat::Patch, |_, _, line| {
                     if matches!(line.origin(), '+' | '-' | ' ') {
                         let _ = out.write_all(&[line.origin() as u8]);
@@ -294,4 +322,137 @@ pub fn archive(dir: &Path, rev: &str, output: impl Write) -> Result<()> {
     )?;
     tar.finish()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn commit(repo: &Repository, parents: &[Oid], files: &[(&str, &[u8], i32)]) -> Result<Oid> {
+        let mut tree = repo.treebuilder(None)?;
+        for (name, data, mode) in files {
+            tree.insert(*name, repo.blob(data)?, *mode)?;
+        }
+        let parents = parents
+            .iter()
+            .map(|id| repo.find_commit(*id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let sig = git2::Signature::now("Alice", "alice@example.test")?;
+        Ok(repo.commit(
+            None,
+            &sig,
+            &sig,
+            "Update\tfiles\n\nBody",
+            &repo.find_tree(tree.write()?)?,
+            &parents.iter().collect::<Vec<_>>(),
+        )?)
+    }
+
+    fn patch<'a>(rev: &'a str, base: &'a str) -> Query<'a> {
+        Query {
+            action: "commit-diff",
+            rev,
+            base,
+            path: "",
+            skip: 0,
+            limit: 50,
+            text: "",
+        }
+    }
+
+    #[test]
+    fn patches_compare_root_and_each_merge_parent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let left = ("a.txt", &b"left\n"[..], 0o100644);
+        let right = ("b.txt", &b"right\n"[..], 0o100644);
+        let root = commit(&repo, &[], &[])?;
+        let one = commit(&repo, &[root], &[left])?;
+        let two = commit(&repo, &[root], &[right])?;
+        let merged = commit(&repo, &[one, two], &[left, right])?.to_string();
+        let default = query(dir.path(), patch(&merged, ""))?;
+        assert_eq!(
+            default,
+            query(dir.path(), patch(&merged, &one.to_string()))?
+        );
+        let first = String::from_utf8(default.0)?;
+        assert!(first.contains("+right\n") && !first.contains("a.txt"));
+        let second = query(dir.path(), patch(&merged, &two.to_string()))?;
+        let second = String::from_utf8(second.0)?;
+        assert!(second.contains("+left\n") && !second.contains("b.txt"));
+        assert!(query(dir.path(), patch(&merged, &root.to_string())).is_err());
+        assert_eq!(
+            query(dir.path(), patch(&root.to_string(), ""))?,
+            (vec![], false)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn history_includes_mode_changes_and_patches_detect_renames_and_binary_files() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let initial = commit(&repo, &[], &[("script", b"run\n", 0o100644)])?;
+        let executable = commit(&repo, &[initial], &[("script", b"run\n", 0o100755)])?;
+        let renamed = commit(
+            &repo,
+            &[executable],
+            &[
+                ("new name", b"run\n", 0o100755),
+                ("raw", b"\0secret\0", 0o100644),
+            ],
+        )?;
+        let history = |skip| {
+            query(
+                dir.path(),
+                Query {
+                    action: "log",
+                    path: "script",
+                    skip,
+                    limit: 1,
+                    ..patch(&renamed.to_string(), "")
+                },
+            )
+        };
+        let page = String::from_utf8(history(1)?.0)?;
+        assert!(page.starts_with(&executable.to_string()));
+        assert_eq!(page.split('\t').count(), 4);
+        assert!(String::from_utf8(history(2)?.0)?.starts_with(&initial.to_string()));
+        let mode = String::from_utf8(query(dir.path(), patch(&executable.to_string(), ""))?.0)?;
+        assert!(mode.contains("old mode 100644\nnew mode 100755"));
+        let diff = String::from_utf8(query(dir.path(), patch(&renamed.to_string(), ""))?.0)?;
+        assert!(diff.contains("rename from script\nrename to new name"));
+        assert!(diff.contains("Binary files") && !diff.contains("secret"));
+        Ok(())
+    }
+
+    #[test]
+    fn patch_output_is_bounded_and_path_filter_is_literal() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let data = vec![b'x'; MAX / 2 + 1];
+        let rev = commit(
+            &repo,
+            &[],
+            &[
+                ("a*", b"literal\n", 0o100644),
+                ("ab", &data, 0o100644),
+                ("ac", &data, 0o100644),
+            ],
+        )?
+        .to_string();
+        let (data, truncated) = query(dir.path(), patch(&rev, ""))?;
+        assert!(truncated && data.len() == MAX);
+        let (literal, truncated) = query(
+            dir.path(),
+            Query {
+                path: "a*",
+                ..patch(&rev, "")
+            },
+        )?;
+        assert!(!truncated);
+        let text = String::from_utf8(literal)?;
+        assert!(text.contains("+literal\n") && !text.contains("a/ab"));
+        Ok(())
+    }
 }
