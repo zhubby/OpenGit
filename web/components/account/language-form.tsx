@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人当前语言偏好或明确标识的演示偏好。
- * [OUTPUT]: 设置概览中的语言选择、保存范围、失败草稿和当前路径刷新。
+ * [OUTPUT]: 设置概览中的语言选择、保存范围、失败草稿和保留完整地址的语言刷新。
  * [POS]: 个人设置语言表单，真实保存由后端本人接口授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,18 +8,27 @@
 import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Check, ChevronDown, Save } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { isLanguagePreference, type LanguagePreference } from "@/i18n/config";
+
+const savedLanguageKey = "opengit.language.saved";
+
 export function LanguageForm({ initial, demo = false }: { initial: LanguagePreference; demo?: boolean }) {
   const t = useTranslations("account");
-  const router = useRouter();
   const [language, setLanguage] = useState(initial);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState(false);
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  useEffect(() => {
+    setReady(true);
+    // 只在重载后显示一次回执，界面语言仍由服务端按当前账号解析。
+    try {
+      const previous = sessionStorage.getItem(savedLanguageKey);
+      sessionStorage.removeItem(savedLanguageKey);
+      if (previous === initial) setSaved(true);
+    } catch { /* 禁用存储时仍可切换语言。 */ }
+  }, [initial]);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -38,15 +47,13 @@ export function LanguageForm({ initial, demo = false }: { initial: LanguagePrefe
         const body = await response.json() as { data?: { language?: unknown } };
         if (body.data?.language !== language) throw new Error();
       }
-      // RootLayout may remain mounted across a client refresh. Update the
-      // document immediately so the saved preference is reflected before the
-      // server-rendered tree settles.
-      document.documentElement.lang = language === "auto"
-        ? (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en")
-        : language;
-      setSaved(true); router.refresh();
-    } catch { setError(true); }
-    finally { setPending(false); }
+      // 切换语言时同时更新文档、服务端标题和客户端词典，保留查询参数和锚点。
+      try { sessionStorage.setItem(savedLanguageKey, language); } catch { /* 回执可选。 */ }
+      window.location.reload();
+    } catch {
+      setError(true);
+      setPending(false);
+    }
   }
   return <form onSubmit={submit} aria-label={t("preferences")}>
     <div className="grid items-center gap-4 p-4 sm:p-5 lg:grid-cols-[1fr_15rem] lg:gap-8">

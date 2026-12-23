@@ -56,7 +56,7 @@
 
 远端模式的 `/login` 支持账号密码与个人 Token 登录，`/register` 创建普通用户。首次启动新增 `opengit/opengit` 初始管理员，已有同名身份保持原权限与凭据。默认密码公开，首次使用后应立即更换，当前不强制首次修改。接口、安全边界和旧 Token 账号限制见[登录与注册](../docs/auth.md)。
 
-从账户菜单选择“个人设置 / Personal settings”进入 `/account/preferences`。桌面端左侧显示账号和分区导航，手机端导航位于内容上方。概览可以设置界面语言。登录后还能展开修改密码、查看当前会话的最晚到期时间或退出登录。空闲超时可能使会话提前结束。
+从账户菜单选择“个人设置 / Personal settings”进入 `/account/preferences`。桌面端左侧显示账号和分区导航，手机端导航位于内容上方。概览可以设置界面语言，保存成功后重新加载当前地址，保留查询参数和锚点。登录后还能展开修改密码、查看当前会话的最晚到期时间或退出登录。空闲超时可能使会话提前结束。
 
 通过设置导航可进入 `/account/security` 单独改密，或进入 `/account/credentials` 管理 GitHub.com、GitLab.com、自建 GitLab 和 GitHub Enterprise Server（GHES）导入用的个人 Token。演示模式只提供本地语言设置和接入指引。
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 账户菜单、凭证弹窗与设置面板导航、改密和退出、双设备语言持久化、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 账户菜单、凭证弹窗与设置面板导航、改密和退出、双设备语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,6 +118,10 @@ test.describe("real personal language preferences", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("heading", { name: "个人设置" })).toBeVisible();
     await expect(page.getByRole("status")).toHaveText("语言设置已保存。");
+    await expect(page).toHaveTitle("个人设置 · OpenGit");
+    await page.reload();
+    await expect(page.getByLabel("语言", { exact: true })).toBeEnabled();
+    await expect(page.getByRole("status")).toHaveCount(0);
     expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe("/account/preferences?from=account#language");
     expect((await read(page.request)).language).toBe("zh-CN");
     await page.locator('a[href="/account/security"]').click();
