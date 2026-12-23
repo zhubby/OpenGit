@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前路由、搜索数据、账户摘要和共享未读数量。
- * [OUTPUT]: 全站统一高度的顶栏、品牌、搜索入口和账户操作。
+ * [OUTPUT]: 全站统一高度的顶栏、品牌、可展开搜索和右侧账户操作。
  * [POS]: 应用页与账户页共用的顶层导航，不承载页面内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -113,7 +113,7 @@ export function GlobalTopBar({
   return <header className="global-top-bar border-b border-border bg-[#0d1412]">
     <div className="frame global-top-bar__inner">
       <Brand compact />
-      {mode === "app" && <div className="command-bar-slot global-top-bar__search"><CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} /></div>}
+      {mode === "app" && <div className="global-top-bar__search"><CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} /></div>}
       {mode === "app" ? <AppActions account={account} unread={unread} path={path} /> : <div className="global-top-bar__simple-action">{trailing}</div>}
     </div>
   </header>;

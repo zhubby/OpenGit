@@ -124,8 +124,24 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   await search.focus();
   await expect(page.getByText("Browse repositories and resources")).toBeVisible();
   const after = await commandBar.boundingBox();
-  if (page.viewportSize()!.width >= 768) expect(after!.width).toBeGreaterThan(before!.width);
-  else expect(after!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 80);
+  expect(after!.width).toBeGreaterThan(before!.width);
+  const frame = (await page.locator(".global-top-bar__inner").boundingBox())!;
+  if (page.viewportSize()!.width > 760) {
+    const brand = (await page.locator(".global-brand").boundingBox())!;
+    const actions = (await page.locator(".global-top-bar__actions").boundingBox())!;
+    expect(after!.x - (brand.x + brand.width)).toBeCloseTo(20);
+    expect(actions.x - (after!.x + after!.width)).toBeCloseTo(20);
+  } else {
+    expect(after!.width).toBeCloseTo(frame.width);
+  }
+  await search.press("Escape");
+  await expect(commandBar).toHaveAttribute("data-expanded", "false");
+  await search.click();
+  await commandBar.locator('a[href="/repos"]').click();
+  await expect(page).toHaveURL("/repos");
+  await page.goto("/");
+  await search.press("Enter");
+  await expect(page).toHaveURL("/repos");
   await search.fill("terminal");
   const repository = page.getByRole("link", { name: /alice\/terminal-ui/ }).first();
   await expect(repository).toBeVisible();

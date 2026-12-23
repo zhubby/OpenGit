@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 首页新增和账户菜单、鼠标与触屏操作以及键盘焦点。
- * [OUTPUT]: 验证新增、个人设置和星标仓库入口可跳转，菜单可关闭且在窄屏内完整显示。
+ * [OUTPUT]: 验证搜索清空与跳转、新增、个人设置和星标仓库入口，菜单可关闭且在窄屏内完整显示。
  * [POS]: WebKit 桌面和触屏点击失焦回归，真实建仓表单由仓库 TLS 套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,4 +54,22 @@ test("dismisses on outside press, focus change and Escape", async ({ page }) => 
   await settings.press("Escape");
   await expect(settings).toBeHidden();
   await expect(account).toBeFocused();
+});
+
+test("clearing the expanded search keeps the field and its suggestions usable", async ({ page, hasTouch }) => {
+  await page.goto("/");
+  const form = page.getByRole("search");
+  const input = form.getByRole("textbox");
+  await input.fill("demo");
+  const clear = form.getByRole("button", { name: "Clear search" });
+  if (hasTouch) await clear.tap();
+  else await clear.click();
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await expect(form.locator('a[href="/repos"]')).toBeVisible();
+  await input.fill("terminal-ui");
+  const link = form.locator('a[href="/repos/alice/terminal-ui"]');
+  if (hasTouch) await link.tap();
+  else await link.click();
+  await expect(page).toHaveURL("/repos/alice/terminal-ui");
 });

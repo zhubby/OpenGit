@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库、Issue、MR、版本和页面索引、搜索短语和键盘操作。
- * [OUTPUT]: 当前语言的可通过链接或回车打开的搜索结果和资源浏览建议。
+ * [OUTPUT]: 下拉链接直接打开资源，回车打开全部仓库或按关键词筛选。
  * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -50,7 +50,6 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [focused, setFocused] = useState(false);
   const term = query.trim().toLowerCase();
   const matches = results.filter(item => [item.label, item.detail, item.tags].join(" ").toLowerCase().includes(term));
   const visibleMatches = matches.slice(0, 12);
@@ -70,28 +69,31 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   function clear() {
     setQuery("");
     setOpen(false);
+    input.current?.blur();
   }
 
   return (
-    <form role="search" data-expanded={focused} className="command-bar relative min-w-0 flex-1"
+    <form role="search" data-expanded={open} className="command-bar relative min-w-0 flex-1"
       onSubmit={e => {
         e.preventDefault();
-        if (!term) return;
         window.dispatchEvent(new Event(navigationStart));
-        router.push(`/repos?query=${encodeURIComponent(query.trim())}`);
+        router.push(term ? `/repos?query=${encodeURIComponent(query.trim())}` : "/repos");
         clear();
-        input.current?.blur();
       }}
-      onFocus={() => { setFocused(true); setOpen(true); }}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setFocused(false); setOpen(false); } }}
-      onKeyDown={e => { if (e.key === "Escape") { clear(); input.current?.focus(); } }}>
-      <div className="flex h-10 items-center gap-2.5 border border-border bg-background px-3 focus-within:border-primary">
+      onFocus={() => setOpen(true)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onMouseDown={e => {
+        // WebKit 点击链接或按钮时会先让输入框失焦，保持焦点至 click 完成。
+        if (e.target instanceof Element && e.target.closest("a, button")) e.preventDefault();
+      }}
+      onKeyDown={e => { if (e.key === "Escape") { clear(); (e.target as HTMLElement).blur(); } }}>
+      <div className="flex h-9 items-center gap-2.5 border border-border bg-background px-3 focus-within:border-primary">
         <Search size={16} className="text-muted-foreground" aria-hidden />
         <input ref={input} aria-label={t("search_label")} className="min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
           autoComplete="off" placeholder={t("search_placeholder")} value={query}
-          onFocus={() => { setFocused(true); setOpen(true); }}
           onChange={e => { setQuery(e.target.value); setOpen(true); }} />
-        {query ? <button type="button" aria-label={t("clear_search")} onClick={() => { clear(); input.current?.focus(); }}><X size={16}/></button>
+        {query ? <button type="button" aria-label={t("clear_search")} className="flex size-7 items-center justify-center"
+          onClick={() => { setQuery(""); setOpen(true); input.current?.focus(); }}><X size={16}/></button>
           : <span className="hidden sm:flex"><PixelKbd>⌘ K</PixelKbd></span>}
       </div>
       {open && (
@@ -99,7 +101,10 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
           <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
             {term ? (matches.length ? t("search_results", {count: matches.length }) : t("no_results")) : t("search_browse")}
           </p>
-          {!term && <div className="border-y border-border px-4 py-2 text-[11px] uppercase tracking-wider text-primary">{t("repositories")}</div>}
+          {!term && <Link href="/repos" onClick={clear} className="flex items-center justify-between border-y border-border px-4 py-3 text-xs text-primary hover:bg-muted focus:bg-muted">
+            <span className="uppercase tracking-wider">{t("repositories")}</span>
+            <span>{t("view_all")}</span>
+          </Link>}
           {term && <Link href={`/search?q=${encodeURIComponent(query.trim())}`} onClick={clear} className="flex items-center gap-3 border-y border-border px-4 py-3 text-[13px] text-primary hover:bg-muted focus:bg-muted">
             <Code2 size={16} aria-hidden />
             <span className="min-w-0 break-words">{t("search_code_for", {query: query.trim()})}<small className="block text-xs text-muted-foreground">{t("search_code")}</small></span>
