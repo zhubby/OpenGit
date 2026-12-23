@@ -1,10 +1,10 @@
-# [INPUT]: e7d133f 清理后的管理员手册与 Linux AMD64 导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
+# [INPUT]: 3fcf055 更新后的管理员手册与 1.7.3 Linux AMD64 导入进程，使用原 TLS gRPC、会话密钥和 CA Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.7.3-bc1b295@sha256:e1002c743d9269cee25814543cb6ec499d880c14bbb136b9a701911054bbb36b"
+  tag: "1.7.3-3fcf055@sha256:7da594927eac56e9e2de6b061df1a9a0236dabb4c7075ac6a3ac57c6d6a53c51"
 service:
   type: NodePort
   nodePort: 30821
