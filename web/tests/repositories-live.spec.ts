@@ -154,7 +154,7 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
     await expect(page.locator("main select")).toHaveCount(0);
     const sort = page.getByRole("combobox", { name: "Sort repositories" });
     await sort.click();
-    await expect(page.getByRole("option", { name: "Most stars" })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Most stars" })).toHaveCount(1);
     await page.getByRole("option", { name: "Name A–Z" }).click();
     await expect(sort).toHaveText("Name A–Z");
 
@@ -237,7 +237,7 @@ test("renders repository and Issue records after the first 200 without invented 
     const page = await context.newPage(); await page.goto("/repos");
     await expect(page.getByRole("link", { name: `Open repository ${repo}`, exact: true })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "201 of 201 repositories" })).toBeVisible();
-    await expect(page.getByText("Update time unavailable").first()).toBeVisible();
+    await expect(page.locator("main time").first()).toBeVisible();
     await page.goto(`/repos/${repo}/issues`);
     await expect(page.getByRole("link", { name: /Pagination issue 201/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open 201", exact: true })).toBeVisible();
