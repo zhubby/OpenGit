@@ -92,11 +92,11 @@ fn old_repository_bodies_stars_and_visible_pages() -> R<()> {
     let one = get(&bob, &first)?;
     assert_eq!(one.stars, 2);
     assert_eq!(one.updated, empty.updated);
-    assert_eq!(page(0)?, [one.clone()]);
+    assert_eq!(page(0)?, std::slice::from_ref(&one));
     let two = get(&bob, &last)?;
     assert_eq!(two.stars, 0);
     assert_eq!(two.language, "Markdown");
-    assert_eq!(page(one.cursor)?, [two.clone()]);
+    assert_eq!(page(one.cursor)?, std::slice::from_ref(&two));
     assert!(page(two.cursor)?.is_empty());
     assert_eq!(
         repos::list_repositories(&bob, Page::default())?.repositories,
