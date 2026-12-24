@@ -249,7 +249,9 @@ jobs:
           test "$latest" = "$digest"
           echo "Published $image:$version and latest at $digest for $GITHUB_SHA"
           cat > notes.md <<EOF
-          ## 个人设置与邮件通知
+          ## 仓库摘要与个人设置
+
+          - 仓库列表现在返回默认分支源码类型、星标总数和最近更新时间，并支持真实值排序。
 
           - 个人资料展示账号信息，支持随机生成像素头像，并同步到全站顶栏。
           - 界面偏好独立成页，选择语言后立即保存。个人设置与其他页面共用顶栏。
@@ -257,9 +259,9 @@ jobs:
 
           ## 升级
 
-          $version 新增核心 RPC，将 SQLite 和 PostgreSQL 的数据库格式从 20 升至 21。请先备份数据库、应用卷和 Web 会话卷，保留原密钥与访问域名，再依次升级核心、Web 和导入进程。回退时需要旧程序和配套的升级前备份。整库恢复会停用发信，恢复后需要重新配置 SMTP 和验证收件地址。
+          $version 追加仓库摘要 RPC 字段，SQLite 和 PostgreSQL 数据库格式保持不变。请先备份数据库、应用卷和 Web 会话卷，保留原密钥与访问域名，再依次升级核心、Web 和导入进程。回退时需要旧程序和配套的升级前备份。
 
-          [邮件配置]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/auth.md#邮件通知) · [数据库升级]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/database.md#升级当前实例)
+          [接口约定]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/compatibility.md) · [部署]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/deploy.md)
 
           ## 下载
 

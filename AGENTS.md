@@ -1,7 +1,7 @@
 # OpenGit · gRPC 管理与原生 Git 代码托管
 
 服务命令为 opengit。客户端命令为 og。协议服务为 opengit.v1.OpenGit。
-稳定版为 1.9.0。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
+稳定版为 1.10.0。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
 og 使用 clap 4.6.10。示例见 [og 指南](docs/cli.md)。
 项目使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
 验证版本为 Rust 1.100.1、tonic 0.14.10、prost 0.14.6。
@@ -14,7 +14,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [src/](src/AGENTS.md) 装配服务、Webhook 后台投递、og 与 Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
 - [sdk/](sdk/AGENTS.md) 提供独立版本的 Go SDK，包含完整协议生成代码、连接管理和逐请求令牌。
-- [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
+- [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流，`Repository` 追加只读仓库摘要字段。
 - [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。[React Bits 动效](web/README.md#react-bits-动效)用于个人主页、仓库星标和标签切换。[仓库标题](web/components/repository.tsx)的前半段进入所有者详情页，后半段进入仓库概览。仓库概览以[Markdown README](web/components/repository-readme.tsx)为主，[侧栏](web/components/repository-overview-sidebar.tsx)展示仓库介绍、许可文件和最近发布，代码浏览和 README 代码块共用 [Shiki 服务端高亮](web/components/highlighted-code.tsx)。代码页[克隆菜单](web/components/clone-dropdown.tsx)提供 HTTP(S) 和 SSH 地址复制与当前分支归档下载。点击标志返回[个人主页](web/app/(app)/page.tsx)，[顶栏搜索](web/components/command-bar.tsx)进入的[仓库列表](web/app/(app)/repos/)和账户菜单的[星标仓库](web/app/(app)/stars/)共用筛选与自定义排序，真实星标按账号保存。请求级中英双语、随机头像、邮件通知与系统邮箱、跨设备语言下拉选择与自动保存、独立账户安全页、个人 SSH 公钥管理、异步 Fusion Pixel 字体、账号密码、真实 Admin 门禁与统计审计已落地，此前七套 57 项真实 TLS 及集群双语、Admin 与基础 P0 验收通过，P0.5 另验证真实慢读队列溢出、重新快照和恢复。此前新增建仓、Issue 全流程、MR/Review、组织权限与 Release [弹窗创建及详情编辑](web/components/releases/release-editor.tsx)、附件上传下载，十二套 94 项真实 TLS、集群 13 组协作、6 组 Admin 与原 9 项 P0 已通过，部署与长时压力边界见对应版本记录。
 - [提交历史与差异](web/README.md#提交历史与差异)从仓库概览、目录或文件页进入。[代码查询](crates/core/src/code.rs)核对仓库、提交可达性与路径权限。[Git 读取层](crates/git/src/read.rs)生成相对空树或直接父提交的有界补丁，[差异视图](web/components/commits/commit-diff.tsx)用 react-diff-view 展示统一及并排布局。协议细节见 [ReadCode](docs/compatibility.md#提交历史与差异)。
 - [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，格式 22 增加组织通知配置，升级与恢复见[数据库指南](docs/database.md)。
