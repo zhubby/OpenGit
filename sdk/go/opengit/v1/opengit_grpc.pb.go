@@ -1,4 +1,4 @@
-// [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
+// [INPUT]: 本人偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
 // [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、提交历史与父提交差异、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -35,6 +35,13 @@ const (
 	OpenGit_GetTokenIdentity_FullMethodName            = "/opengit.v1.OpenGit/GetTokenIdentity"
 	OpenGit_GetUserPreferences_FullMethodName          = "/opengit.v1.OpenGit/GetUserPreferences"
 	OpenGit_UpdateUserPreferences_FullMethodName       = "/opengit.v1.OpenGit/UpdateUserPreferences"
+	OpenGit_RandomizeAvatar_FullMethodName             = "/opengit.v1.OpenGit/RandomizeAvatar"
+	OpenGit_GetAvatars_FullMethodName                  = "/opengit.v1.OpenGit/GetAvatars"
+	OpenGit_GetEmailPreferences_FullMethodName         = "/opengit.v1.OpenGit/GetEmailPreferences"
+	OpenGit_UpdateEmailPreferences_FullMethodName      = "/opengit.v1.OpenGit/UpdateEmailPreferences"
+	OpenGit_VerifyEmail_FullMethodName                 = "/opengit.v1.OpenGit/VerifyEmail"
+	OpenGit_GetMailSettings_FullMethodName             = "/opengit.v1.OpenGit/GetMailSettings"
+	OpenGit_UpdateMailSettings_FullMethodName          = "/opengit.v1.OpenGit/UpdateMailSettings"
 	OpenGit_ListUsers_FullMethodName                   = "/opengit.v1.OpenGit/ListUsers"
 	OpenGit_SetDisabled_FullMethodName                 = "/opengit.v1.OpenGit/SetDisabled"
 	OpenGit_MintToken_FullMethodName                   = "/opengit.v1.OpenGit/MintToken"
@@ -234,6 +241,13 @@ type OpenGitClient interface {
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
 	GetUserPreferences(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UserPreferences, error)
 	UpdateUserPreferences(ctx context.Context, in *UserPreferences, opts ...grpc.CallOption) (*UserPreferences, error)
+	RandomizeAvatar(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*User, error)
+	GetAvatars(ctx context.Context, in *AvatarQuery, opts ...grpc.CallOption) (*AvatarSeeds, error)
+	GetEmailPreferences(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EmailPreferences, error)
+	UpdateEmailPreferences(ctx context.Context, in *EmailPreferences, opts ...grpc.CallOption) (*EmailPreferences, error)
+	VerifyEmail(ctx context.Context, in *EmailVerification, opts ...grpc.CallOption) (*EmailPreferences, error)
+	GetMailSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*MailSettings, error)
+	UpdateMailSettings(ctx context.Context, in *MailSettings, opts ...grpc.CallOption) (*MailSettings, error)
 	ListUsers(ctx context.Context, in *Page, opts ...grpc.CallOption) (*Users, error)
 	SetDisabled(ctx context.Context, in *User, opts ...grpc.CallOption) (*Empty, error)
 	MintToken(ctx context.Context, in *TokenSpec, opts ...grpc.CallOption) (*Credential, error)
@@ -529,6 +543,76 @@ func (c *openGitClient) UpdateUserPreferences(ctx context.Context, in *UserPrefe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UserPreferences)
 	err := c.cc.Invoke(ctx, OpenGit_UpdateUserPreferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) RandomizeAvatar(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, OpenGit_RandomizeAvatar_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetAvatars(ctx context.Context, in *AvatarQuery, opts ...grpc.CallOption) (*AvatarSeeds, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AvatarSeeds)
+	err := c.cc.Invoke(ctx, OpenGit_GetAvatars_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetEmailPreferences(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EmailPreferences, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EmailPreferences)
+	err := c.cc.Invoke(ctx, OpenGit_GetEmailPreferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateEmailPreferences(ctx context.Context, in *EmailPreferences, opts ...grpc.CallOption) (*EmailPreferences, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EmailPreferences)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateEmailPreferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) VerifyEmail(ctx context.Context, in *EmailVerification, opts ...grpc.CallOption) (*EmailPreferences, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EmailPreferences)
+	err := c.cc.Invoke(ctx, OpenGit_VerifyEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetMailSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*MailSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MailSettings)
+	err := c.cc.Invoke(ctx, OpenGit_GetMailSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateMailSettings(ctx context.Context, in *MailSettings, opts ...grpc.CallOption) (*MailSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MailSettings)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateMailSettings_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2367,6 +2451,13 @@ type OpenGitServer interface {
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
 	GetUserPreferences(context.Context, *Empty) (*UserPreferences, error)
 	UpdateUserPreferences(context.Context, *UserPreferences) (*UserPreferences, error)
+	RandomizeAvatar(context.Context, *Empty) (*User, error)
+	GetAvatars(context.Context, *AvatarQuery) (*AvatarSeeds, error)
+	GetEmailPreferences(context.Context, *Empty) (*EmailPreferences, error)
+	UpdateEmailPreferences(context.Context, *EmailPreferences) (*EmailPreferences, error)
+	VerifyEmail(context.Context, *EmailVerification) (*EmailPreferences, error)
+	GetMailSettings(context.Context, *Empty) (*MailSettings, error)
+	UpdateMailSettings(context.Context, *MailSettings) (*MailSettings, error)
 	ListUsers(context.Context, *Page) (*Users, error)
 	SetDisabled(context.Context, *User) (*Empty, error)
 	MintToken(context.Context, *TokenSpec) (*Credential, error)
@@ -2590,6 +2681,27 @@ func (UnimplementedOpenGitServer) GetUserPreferences(context.Context, *Empty) (*
 }
 func (UnimplementedOpenGitServer) UpdateUserPreferences(context.Context, *UserPreferences) (*UserPreferences, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateUserPreferences not implemented")
+}
+func (UnimplementedOpenGitServer) RandomizeAvatar(context.Context, *Empty) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RandomizeAvatar not implemented")
+}
+func (UnimplementedOpenGitServer) GetAvatars(context.Context, *AvatarQuery) (*AvatarSeeds, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAvatars not implemented")
+}
+func (UnimplementedOpenGitServer) GetEmailPreferences(context.Context, *Empty) (*EmailPreferences, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetEmailPreferences not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateEmailPreferences(context.Context, *EmailPreferences) (*EmailPreferences, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateEmailPreferences not implemented")
+}
+func (UnimplementedOpenGitServer) VerifyEmail(context.Context, *EmailVerification) (*EmailPreferences, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyEmail not implemented")
+}
+func (UnimplementedOpenGitServer) GetMailSettings(context.Context, *Empty) (*MailSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetMailSettings not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateMailSettings(context.Context, *MailSettings) (*MailSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateMailSettings not implemented")
 }
 func (UnimplementedOpenGitServer) ListUsers(context.Context, *Page) (*Users, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListUsers not implemented")
@@ -3337,6 +3449,132 @@ func _OpenGit_UpdateUserPreferences_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).UpdateUserPreferences(ctx, req.(*UserPreferences))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_RandomizeAvatar_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RandomizeAvatar(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RandomizeAvatar_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RandomizeAvatar(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetAvatars_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AvatarQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetAvatars(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetAvatars_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetAvatars(ctx, req.(*AvatarQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetEmailPreferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetEmailPreferences(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetEmailPreferences_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetEmailPreferences(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateEmailPreferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EmailPreferences)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateEmailPreferences(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateEmailPreferences_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateEmailPreferences(ctx, req.(*EmailPreferences))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_VerifyEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EmailVerification)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).VerifyEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_VerifyEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).VerifyEmail(ctx, req.(*EmailVerification))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetMailSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetMailSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetMailSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetMailSettings(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateMailSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MailSettings)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateMailSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateMailSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateMailSettings(ctx, req.(*MailSettings))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -6527,6 +6765,34 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateUserPreferences",
 			Handler:    _OpenGit_UpdateUserPreferences_Handler,
+		},
+		{
+			MethodName: "RandomizeAvatar",
+			Handler:    _OpenGit_RandomizeAvatar_Handler,
+		},
+		{
+			MethodName: "GetAvatars",
+			Handler:    _OpenGit_GetAvatars_Handler,
+		},
+		{
+			MethodName: "GetEmailPreferences",
+			Handler:    _OpenGit_GetEmailPreferences_Handler,
+		},
+		{
+			MethodName: "UpdateEmailPreferences",
+			Handler:    _OpenGit_UpdateEmailPreferences_Handler,
+		},
+		{
+			MethodName: "VerifyEmail",
+			Handler:    _OpenGit_VerifyEmail_Handler,
+		},
+		{
+			MethodName: "GetMailSettings",
+			Handler:    _OpenGit_GetMailSettings_Handler,
+		},
+		{
+			MethodName: "UpdateMailSettings",
+			Handler:    _OpenGit_UpdateMailSettings_Handler,
 		},
 		{
 			MethodName: "ListUsers",

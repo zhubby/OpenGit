@@ -1,4 +1,4 @@
-// [INPUT]: 本人语言偏好、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
+// [INPUT]: 本人偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
 // [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、提交历史与父提交差异、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -34,6 +34,13 @@ service OpenGit {
   // 仅完整个人身份可读写本人设置，不接受其他账号标识。
   rpc GetUserPreferences(Empty) returns (UserPreferences);
   rpc UpdateUserPreferences(UserPreferences) returns (UserPreferences);
+  rpc RandomizeAvatar(Empty) returns (User);
+  rpc GetAvatars(AvatarQuery) returns (AvatarSeeds);
+  rpc GetEmailPreferences(Empty) returns (EmailPreferences);
+  rpc UpdateEmailPreferences(EmailPreferences) returns (EmailPreferences);
+  rpc VerifyEmail(EmailVerification) returns (EmailPreferences);
+  rpc GetMailSettings(Empty) returns (MailSettings);
+  rpc UpdateMailSettings(MailSettings) returns (MailSettings);
   rpc ListUsers(Page) returns (Users);
   rpc SetDisabled(User) returns (Empty);
   rpc MintToken(TokenSpec) returns (Credential);
@@ -245,9 +252,6 @@ message SshKey {
 }
 message SshKeys { repeated SshKey keys = 1; }
 message Key { string id = 1; }
-// language 为 auto、zh-CN 或 en；auto 跟随当前浏览器，不保存推导结果。
-message UserPreferences { string language = 1; }
-message Users { repeated User users = 1; }
 message Org { string name = 1; string description = 2; }
 message Orgs { repeated Org organizations = 1; }
 message OrgRename { string org = 1; string name = 2; }

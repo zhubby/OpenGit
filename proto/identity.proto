@@ -1,5 +1,5 @@
 // [INPUT]: 登录、邀请、账号认证与令牌请求
-// [OUTPUT]: 个人资料、凭证和只读的当前令牌身份
+// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证和只读的当前令牌身份
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -49,6 +49,8 @@ message User {
   string display = 2;
   bool disabled = 3;
   bool admin = 4;
+  // 仅读取。使用 RandomizeAvatar 让服务端生成新值。
+  string avatar_seed = 5;
 }
 // 只描述当前调用的权限上限。repo 为空表示没有单仓限制。
 message TokenIdentity {
@@ -58,4 +60,33 @@ message TokenIdentity {
   repeated string scopes = 4;
   string repo = 5;
   string instance_fingerprint = 6;
+}
+
+// language 为 auto、zh-CN 或 en；auto 跟随当前浏览器，不保存推导结果。
+message UserPreferences { string language = 1; }
+message Users { repeated User users = 1; }
+
+// 每次最多 200 个账号。没有更换过头像的账号使用默认头像。
+message AvatarQuery { repeated string logins = 1; }
+message AvatarSeeds { map<string,string> seeds = 1; }
+
+// 仅当前个人账号可读写。更新只采纳 email 和 enabled，验证状态由服务端决定。
+message EmailPreferences {
+  string email = 1;
+  bool enabled = 2;
+  bool verified = 3;
+  bool available = 4;
+}
+message EmailVerification { string code = 1; }
+
+// 仅实例管理员可访问。password 只写，has_password 只读。
+message MailSettings {
+  bool enabled = 1;
+  string host = 2;
+  int64 port = 3;
+  string security = 4;
+  string username = 5;
+  string password = 6;
+  string sender = 7;
+  bool has_password = 8;
 }
