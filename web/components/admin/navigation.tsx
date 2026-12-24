@@ -1,17 +1,18 @@
 /**
  * [INPUT]: 当前 Admin 页面、手册入口开关和界面语言。
- * [OUTPUT]: 健康状态和使用与运维指南的整页导航，每次跳转重新核验管理员权限。
+ * [OUTPUT]: 健康状态、系统邮箱和使用与运维指南的整页导航，每次跳转重新核验管理员权限。
  * [POS]: Admin 页面共用导航，避免把实例审计入口放进个人账户菜单。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { useTranslations } from "next-intl";
-import { Activity, BookOpen } from "lucide-react";
+import { Activity, BookOpen, Mail } from "lucide-react";
 
-export function AdminNavigation({ active, handbook = false }: { active: "health" | "audit"; handbook?: boolean }) {
+export function AdminNavigation({ active, handbook = false }: { active: "health" | "audit" | "mail"; handbook?: boolean }) {
   const t = useTranslations("admin");
   const links = [
     { key: "health" as const, href: "/admin/health", label: t("health"), Icon: Activity },
+    { key: "mail" as const, href: "/admin/mail", label: t("mailTitle"), Icon: Mail },
     ...(handbook ? [{ key: "handbook" as const, href: "/docs/index.html", label: t("handbook"), Icon: BookOpen }] : []),
   ];
   return <nav aria-label={t("admin_navigation")} className="panel mb-5 flex flex-wrap gap-1 p-1">

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 服务端当前会话、真实 Profile 与管理员只读数据。
- * [OUTPUT]: 账号、受保护的健康和审计页面数据。
+ * [INPUT]: 服务端当前会话、真实 Profile 与管理员数据。
+ * [OUTPUT]: 账号、受保护的健康、邮件设置和审计页面数据。
  * [POS]: 页面逐次授权，匿名跳转登录，普通用户隐藏管理资源，故障不回退样例。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -8,7 +8,8 @@
 import { status } from "@grpc/grpc-js";
 import { notFound, redirect } from "next/navigation";
 import { currentSession, type Session } from "@/lib/auth/session";
-import { OpenGitGrpcError } from "@/lib/opengit/grpc";
+import { OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
+import { projectMailSettings } from "@/lib/mail";
 import { assertAdministrator, liveProfile } from "./access";
 import { loadAdminAudit, loadAdminHealth } from "./data";
 
@@ -35,6 +36,13 @@ async function pageAdministrator() {
 export async function readAdminHealthPage() {
   try { return await loadAdminHealth((await pageAdministrator()).token); }
   catch (error) { return pageFailure(error); }
+}
+
+export async function readAdminMailPage() {
+  try {
+    const session = await pageAdministrator();
+    return projectMailSettings(await openGitClient().getMailSettings(session.token));
+  } catch (error) { return pageFailure(error); }
 }
 
 export async function readAdminAuditPage(after: string) {

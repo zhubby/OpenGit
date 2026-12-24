@@ -62,5 +62,31 @@
   "after": "After event {id} · up to 50 events per page",
   "epoch": "Event epoch {epoch}. Saved cursors should be reset after an instance restore.",
   "fixture_audit_description": "Review access decisions and policy changes without exposing credentials or internal event detail.",
-  "fixture_cursor": "CURSOR · {id}"
+  "fixture_cursor": "CURSOR · {id}",
+  "mailTitle": "System email",
+  "mail": {
+    "description": "Configure the SMTP server that sends verification codes and notification emails for this instance.",
+    "smtp": "SMTP settings",
+    "active": "Sending enabled",
+    "inactive": "Sending disabled",
+    "enable": "Enable outgoing email",
+    "sender": "Sender address",
+    "security": "Connection security",
+    "host": "SMTP host",
+    "port": "Port",
+    "local": "Local relay",
+    "localHelp": "Only a local relay on the OpenGit server can accept unencrypted mail. Authentication is disabled.",
+    "username": "SMTP username",
+    "password": "SMTP password",
+    "retained": "Password saved",
+    "authHelp": "Enter the username and password together. Leave both blank if the server does not require authentication.",
+    "passwordHelp": "Leave the password blank to keep it. Re-enter it if you change the host, port, connection security or username.",
+    "preview": "Read-only preview. No emails will be sent.",
+    "save": "Save settings",
+    "saving": "Saving…",
+    "saved": "Email settings saved.",
+    "invalid": "Check the SMTP server, sender address and credentials.",
+    "forbidden": "Sign in with an administrator account to edit these settings.",
+    "failure": "Could not save email settings. Try again."
+  }
 }

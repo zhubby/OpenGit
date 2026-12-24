@@ -62,5 +62,31 @@
   "after": "事件 {id} 之后 · 每页最多 50 条",
   "epoch": "事件代次 {epoch}。实例恢复后应重置保存的游标。",
   "fixture_audit_description": "查看访问决定和策略变更，隐藏凭据及内部事件详情。",
-  "fixture_cursor": "游标 · {id}"
+  "fixture_cursor": "游标 · {id}",
+  "mailTitle": "系统邮箱",
+  "mail": {
+    "description": "配置此实例用于发送邮箱验证码和通知邮件的 SMTP 服务器。",
+    "smtp": "SMTP 设置",
+    "active": "发信已开启",
+    "inactive": "发信已关闭",
+    "enable": "开启系统发信",
+    "sender": "发件邮箱",
+    "security": "连接安全",
+    "host": "SMTP 服务器",
+    "port": "端口",
+    "local": "本机中继",
+    "localHelp": "仅允许 OpenGit 服务器本机的中继接收未加密邮件，此模式禁用身份认证。",
+    "username": "SMTP 用户名",
+    "password": "SMTP 密码",
+    "retained": "已保存密码",
+    "authHelp": "请同时填写用户名和密码。服务器无需身份认证时，两项都留空。",
+    "passwordHelp": "密码留空可沿用原密码。更改服务器、端口、连接安全或用户名后，请重新输入密码。",
+    "preview": "只读预览，不会发送邮件。",
+    "save": "保存设置",
+    "saving": "保存中…",
+    "saved": "系统邮箱设置已保存。",
+    "invalid": "请检查 SMTP 服务器、发件邮箱和身份认证信息。",
+    "forbidden": "请使用管理员账号登录后再修改设置。",
+    "failure": "未能保存系统邮箱设置，请重试。"
+  }
 }
