@@ -24,7 +24,7 @@
   "preferences": "Personal settings",
   "audit": "Audit log",
   "uiCredit": "UI by PxlKit ↗",
-  "demoLogin": "Local demo · Login ↗",
+  "developerCredit": "Developed by {name}",
   "resourceUnavailable": "Resource unavailable",
   "back": "Back to home",
   "viewFailure": "Could not load this view.",

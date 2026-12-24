@@ -24,7 +24,7 @@
   "preferences": "个人设置",
   "audit": "审计日志",
   "uiCredit": "界面由 PxlKit 提供 ↗",
-  "demoLogin": "本地演示 · 登录 ↗",
+  "developerCredit": "开发者 {name}",
   "resourceUnavailable": "资源不可用",
   "back": "返回个人主页",
   "viewFailure": "无法加载此页面。",

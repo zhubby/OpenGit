@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,7 +49,11 @@ test("the OpenGit logo links home and matches the tab icon", async ({ page }) =>
   await expect(page.getByRole("search")).toBeVisible();
   await expect(logo).toBeVisible();
   await expect(logo).toHaveAttribute("src", mark);
-  await expect(page.locator("footer img")).toHaveAttribute("src", mark);
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.locator("img")).toHaveAttribute("src", mark);
+  await expect(footer.getByRole("link", { name: "Developed by @zhubby" })).toHaveAttribute("href", "https://github.com/zhubby");
+  await expect(footer.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "https://github.com/zhubby/OpenGit");
+  await expect(footer.locator('a[href="/login"]')).toHaveCount(0);
 });
 
 test("login is a read-only preview and activation returns to it", async ({ page }) => {

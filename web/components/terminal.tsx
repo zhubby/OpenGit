@@ -1,12 +1,11 @@
 /**
  * [INPUT]: 页面内容、当前路由、已复核管理员权限的账户和共享未读通知状态。
- * [OUTPUT]: 共享顶栏与带版本的页脚，搜索框提供资源探索入口，账户菜单提供星标仓库和个人设置。
+ * [OUTPUT]: 共享顶栏与页脚，展示版本、界面致谢、开发者署名和 GitHub 仓库链接。
  * [POS]: Web 共享外壳，管理入口的服务端授权由管理页面和 BFF 独立执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
@@ -28,7 +27,15 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
         <div className="frame flex flex-wrap items-center justify-between gap-3 py-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-2"><BrandMark size={16} />OpenGit 1.8.0</span>
           <a href="https://github.com/joangeldelarosa/pxlkit" className="hover:text-primary">{t("uiCredit")}</a>
-          <Link href="/login" className="hover:text-primary">{t("demoLogin")}</Link>
+          <span className="inline-flex items-center gap-2">
+            <a href="https://github.com/zhubby" target="_blank" rel="noopener noreferrer" className="hover:text-primary">
+              {t("developerCredit", { name: "@zhubby" })}
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/zhubby/OpenGit" target="_blank" rel="noopener noreferrer" className="hover:text-primary">
+              GitHub <span aria-hidden="true">↗</span>
+            </a>
+          </span>
         </div>
       </footer>
     </div>
