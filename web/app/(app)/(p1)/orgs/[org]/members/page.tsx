@@ -27,14 +27,14 @@ export default async function OrganizationMembersPage({ params }: { params: Prom
   const { org } = await params;
   if (webDataMode() === "remote") {
     const detail = await accessPage(token => remoteOrganization(token, org));
-    return <><Link href="/orgs" className="terminal-link">{t("all_organizations")}</Link><div className="my-5"><h1 className="break-all text-2xl font-semibold">{org}</h1><p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{detail.organization.description}</p></div><LiveOrganization detail={detail} /></>;
+    return <><div className="flex flex-wrap items-center justify-between gap-3"><Link href="/orgs" className="terminal-link">{t("all_organizations")}</Link><Link href={`/orgs/${encodeURIComponent(org)}/settings`} className="terminal-link">{t("settings")}</Link></div><div className="my-5"><h1 className="break-all text-2xl font-semibold">{org}</h1><p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{detail.organization.description}</p></div><LiveOrganization detail={detail} /></>;
   }
   const organization = getOrganization(org);
   const members = getMembers(org);
   const teams = getTeams(org);
   if (!organization || !members || !teams) notFound();
   return <>
-    <Link href="/orgs" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("all_organizations")}</Link>
+    <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/orgs" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("all_organizations")}</Link><Link href={`/orgs/${encodeURIComponent(org)}/settings`} className="terminal-link">{t("settings")}</Link></div>
     <div className="my-5 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><Building2 size={15} aria-hidden />{t("organization")} / {organization.name.toUpperCase()}</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("members")}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{organization.description}</p></div><span className="border border-primary px-2 py-1 text-xs text-primary">{t("default_role_badge", {role: t(organization.defaultRole === 1 ? "role_read" : "role_triage")})}</span></div>
     <MemberDirectory members={members} teams={teams} defaultRole={organization.defaultRole} />
   </>;

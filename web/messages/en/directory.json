@@ -221,4 +221,15 @@
   "organization_members_and_policy": "Members, teams, and default access",
   "no_organization_repositories": "This organization has no repositories yet.",
   "no_organization_description": "No organization description."
+  ,"settings": "Settings"
+  ,"organization_settings_title": "{org} settings"
+  ,"organization_settings_navigation": "Organization settings navigation"
+  ,"organization_notifications": "Notifications"
+  ,"organization_notifications_description": "Choose which organization activity should be sent to verified member email addresses."
+  ,"organization_email_notifications": "Email notifications for organization activity"
+  ,"organization_email_notifications_description": "Notify members about organization events using their personal email notification preferences."
+  ,"organization_notifications_backend_pending": "Organization notification delivery will be available after the organization notification policy is enabled."
+  ,"organization_notifications_ready": "Changes apply to organization activity email notifications."
+  ,"organization_notifications_saved": "Organization notification settings saved."
+  ,"organization_notifications_failed": "Could not save organization notification settings."
 }

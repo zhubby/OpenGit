@@ -221,4 +221,15 @@
   "organization_members_and_policy": "成员、团队和默认权限",
   "no_organization_repositories": "该组织暂无仓库。",
   "no_organization_description": "暂无组织说明。"
+  ,"settings": "设置"
+  ,"organization_settings_title": "{org} 设置"
+  ,"organization_settings_navigation": "组织设置导航"
+  ,"organization_notifications": "通知"
+  ,"organization_notifications_description": "选择需要发送到已验证成员邮箱的组织活动。"
+  ,"organization_email_notifications": "组织活动邮件通知"
+  ,"organization_email_notifications_description": "按照成员个人邮件通知偏好发送组织事件提醒。"
+  ,"organization_notifications_backend_pending": "组织通知策略启用后即可提供组织通知投递。"
+  ,"organization_notifications_ready": "更改会应用于组织活动邮件通知。"
+  ,"organization_notifications_saved": "组织通知设置已保存。"
+  ,"organization_notifications_failed": "无法保存组织通知设置。"
 }

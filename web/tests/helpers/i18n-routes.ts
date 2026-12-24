@@ -25,6 +25,7 @@ export const i18nRoutes = [
   ["(app)/(p1)/orgs/new/page.tsx", "/orgs/new"],
   ["(app)/(p1)/orgs/[org]/page.tsx", "/orgs/infra"],
   ["(app)/(p1)/orgs/[org]/members/page.tsx", "/orgs/infra/members"],
+  ["(app)/(p1)/orgs/[org]/settings/page.tsx", "/orgs/infra/settings"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
   ["(app)/(p1)/admin/mail/page.tsx", "/admin/mail"],
   ["(auth)/login/page.tsx", "/login"],

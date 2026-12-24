@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 顶栏创建组织、团队继承、分诊/维护角色、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 顶栏创建组织、组织邮件通知、仓库所有者导航、团队继承、分诊/维护角色、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -52,7 +52,7 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); }
   });
 
-  test("enforces organization membership and protects the last owner", async ({ browser }) => {
+  test("enforces organization membership for shared repository links and protects the last owner", async ({ browser }) => {
     const owner = await actor(browser, "owner"); const outsider = await actor(browser, "outsider");
     try {
       const name = await org(owner.request);
@@ -60,8 +60,48 @@ test.describe("real OpenGit organization and access management", () => {
       expect((await mutate(outsider.request, `/api/orgs/${name}/members`, { login: "outsider", role: "owner" })).status()).toBe(403);
       expect((await mutate(owner.request, `/api/orgs/${name}/members`, { login: "alice", role: "member" })).status()).toBe(412);
       const current = (await (await owner.request.get(`/api/orgs/${name}`)).json()).data; expect(current.members).toEqual([expect.objectContaining({ login: "alice", role: "owner" })]);
-      const page = await outsider.newPage(); expect((await page.goto(`/orgs/${name}/members`))?.status()).toBe(404); await expect(page.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+      const shared = await outsider.newPage();
+      expect((await shared.goto(`/orgs/${name}/members`))?.status()).toBe(404);
+      await expect(shared.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+      const repo = await repository(owner.request, name);
+      expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "1" })).status()).toBe(204);
+      try {
+        const page = await owner.newPage();
+        await page.goto(`/repos/${repo}`);
+        await page.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }).click();
+        await expect(page).toHaveURL(`/orgs/${name}`);
+        await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText(repo);
+        await shared.goto(`/repos/${repo}`);
+        await expect(shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }))
+          .toHaveAttribute("href", `/repos?query=${name}%2F`);
+        await expect(shared.locator(`a[href="/orgs/${name}"]`)).toHaveCount(0);
+      } finally {
+        expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "0" })).status()).toBe(204);
+      }
+      expect((await outsider.request.get(`/api/repos/${repo}`)).status()).toBe(404);
     } finally { await owner.close(); await outsider.close(); }
+  });
+
+  test("reads and updates organization email notifications with owner-only writes", async ({ browser }) => {
+    const owner = await actor(browser, "owner"); const reader = await actor(browser, "reader"); const outsider = await actor(browser, "outsider");
+    try {
+      const name = await org(owner.request); await member(owner.request, name, "reader");
+      const ownerInitial = await owner.request.get(`/api/orgs/${name}/notifications`); expect(ownerInitial.status()).toBe(200); expect((await ownerInitial.json()).data).toEqual({ emailEnabled: true });
+      const readerInitial = await reader.request.get(`/api/orgs/${name}/notifications`); expect(readerInitial.status()).toBe(200); expect((await readerInitial.json()).data).toEqual({ emailEnabled: true });
+      expect((await outsider.request.get(`/api/orgs/${name}/notifications`)).status()).toBe(404);
+      const disabled = await mutate(owner.request, `/api/orgs/${name}/notifications`, { emailEnabled: false }); expect(disabled.status()).toBe(200); expect((await disabled.json()).data).toEqual({ emailEnabled: false });
+      expect((await (await owner.request.get(`/api/orgs/${name}/notifications`)).json()).data.emailEnabled).toBe(false);
+      expect((await mutate(reader.request, `/api/orgs/${name}/notifications`, { emailEnabled: true })).status()).toBe(403);
+      expect((await mutate(outsider.request, `/api/orgs/${name}/notifications`, { emailEnabled: true })).status()).toBe(403);
+      const page = await owner.newPage();
+      try {
+        await page.goto(`/orgs/${name}/settings`);
+        const checkbox = page.getByRole("checkbox", { name: /Email notifications for organization activity/i });
+        await expect(checkbox).not.toBeChecked(); await checkbox.check();
+        await expect(page.getByRole("status")).toContainText("Organization notification settings saved");
+        expect((await (await owner.request.get(`/api/orgs/${name}/notifications`)).json()).data.emailEnabled).toBe(true);
+      } finally { await page.close(); }
+    } finally { await owner.close(); await reader.close(); await outsider.close(); }
   });
 
   test("applies triage and maintain roles through default and direct grants", async ({ browser }) => {

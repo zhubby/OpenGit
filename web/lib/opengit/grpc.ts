@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -154,6 +154,8 @@ export type ReadonlyOpenGitClient = {
   setTeamParent(token: string, input: Message, requestId?: string): Promise<Message>;
   setOrgDefault(token: string, input: Message, requestId?: string): Promise<Message>;
   getOrgPolicy(token: string, input: Message, requestId?: string): Promise<Message>;
+  getOrgNotificationSettings(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateOrgNotificationSettings(token: string, input: Message, requestId?: string): Promise<Message>;
   setCollaborator(token: string, input: Message, requestId?: string): Promise<Message>;
   listCollaborators(token: string, input: Message, requestId?: string): Promise<Message>;
   setPathRule(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -261,6 +263,8 @@ export function openGitClient(): ReadonlyOpenGitClient {
     setTeamParent: (token, input, requestId) => unary(client, "setTeamParent", input, token, requestId),
     setOrgDefault: (token, input, requestId) => unary(client, "setOrgDefault", input, token, requestId),
     getOrgPolicy: (token, input, requestId) => unary(client, "getOrgPolicy", input, token, requestId),
+    getOrgNotificationSettings: (token, input, requestId) => unary(client, "getOrgNotificationSettings", input, token, requestId),
+    updateOrgNotificationSettings: (token, input, requestId) => unary(client, "updateOrgNotificationSettings", input, token, requestId),
     setCollaborator: (token, input, requestId) => unary(client, "setCollaborator", input, token, requestId),
     listCollaborators: (token, input, requestId) => unary(client, "listCollaborators", input, token, requestId),
     setPathRule: (token, input, requestId) => unary(client, "setPathRule", input, token, requestId),

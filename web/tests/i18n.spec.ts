@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、个人资料、随机头像、界面自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,7 +21,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
-  "/orgs/infra/members": ["directory", "members"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
+  "/orgs/infra/members": ["directory", "members"], "/orgs/infra/settings": ["directory", "settings"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
   "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
@@ -44,6 +44,7 @@ function expectedTitle(locale: string, route: string): string {
     "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
     "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
+    "/orgs/infra/settings": ["directory", "organization_settings_title", { org: "infra" }],
     "/admin/health": ["admin", "health"], "/admin/mail": ["admin", "mailTitle"], "/account/audit": ["common", "audit"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
@@ -141,7 +142,7 @@ test.describe("demo language settings", () => {
     const navigation = page.getByRole("navigation", { name: "Settings navigation" });
     await expect(navigation.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
     await expect(page.locator('a[href="/account/credentials"], a[href="/account/security"], a[href="/account/ssh-keys"], input[type="password"], input[type="file"]')).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
+    await expect(page.locator("#account-security, #session-heading")).toHaveCount(0);
     const profile = page.getByRole("img", { name: "Profile picture" }).locator("svg");
     const header = page.getByLabel("alice account", { exact: true }).locator("svg").first();
     const before = await profile.innerHTML();
@@ -168,7 +169,17 @@ test.describe("demo language settings", () => {
     const language = await page.locator("#language").boundingBox();
     if (page.viewportSize()!.width >= 768) expect(side!.x + side!.width).toBeLessThan(language!.x);
     else expect(side!.y + side!.height).toBeLessThan(language!.y);
-    await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
+    const picker = page.getByRole("combobox", { name: "Language", exact: true });
+    await expect(page.locator("#language select")).toHaveCount(0);
+    await picker.click();
+    await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(3);
+    await expect(page.getByRole("option", { name: "Follow browser" })).toHaveAttribute("aria-selected", "true");
+    await picker.press("ArrowDown");
+    await picker.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(picker).toHaveText("Follow browser");
+    await picker.click();
+    await page.getByRole("option", { name: "简体中文", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("heading", { name: "界面偏好" })).toBeVisible();
     await expect(page.getByText("当前语言 · 简体中文")).toBeVisible();
@@ -177,9 +188,21 @@ test.describe("demo language settings", () => {
     expect(cookie?.value).toBe("zh-CN");
     expect(cookie?.sameSite).toBe("Lax");
     await page.reload();
-    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveValue("zh-CN");
-    await page.getByRole("combobox", { name: "语言", exact: true }).selectOption("auto");
+    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveText("简体中文");
+    const chinesePicker = page.getByRole("combobox", { name: "语言", exact: true });
+    await expect(chinesePicker).toBeEnabled();
+    await chinesePicker.press("Home");
+    await expect(page.getByRole("option", { name: "跟随浏览器" })).toBeVisible();
+    await chinesePicker.press("Enter");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("auto");
+    await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveText("Follow browser");
+  });
+
+  test("keeps organization settings read-only in fixture mode", async ({ page }) => {
+    await page.goto("/orgs/infra/settings");
+    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", "/orgs/infra/members");
+    await expect(page.getByRole("checkbox", { name: "Email notifications for organization activity" })).toBeDisabled();
+    await expect(page.getByText("FULL SESSION · READ ONLY DEMO")).toBeVisible();
   });
 });
