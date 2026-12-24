@@ -27,7 +27,7 @@ export function HomeBanner({ repoCount, issueCount, login = "alice", display = "
       <div className="relative z-10 px-5 py-6 sm:px-8 sm:py-8">
         <p className="break-all text-xs tracking-[.12em] text-primary">{login}@opengit <span className="text-muted-foreground">~</span> $</p>
         <h1 className="my-3 font-pixel text-[clamp(1.95rem,4.2vw,3.6rem)] leading-[1.08] font-semibold tracking-tight">
-          {t("welcome_back")} <span className="break-all text-primary">{display}</span><span aria-hidden className="text-primary">_</span>
+          {t("welcome_back")} <span className="break-words text-primary">{display}</span><span aria-hidden className="text-primary">_</span>
         </h1>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:gap-x-5 sm:text-sm">
           {stats.map(({ href, count, label }) => (

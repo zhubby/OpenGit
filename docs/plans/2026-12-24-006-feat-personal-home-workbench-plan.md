@@ -34,6 +34,8 @@ P1 引入 Web 侧 `HomeSummary` 展示投影，集中整理首页所需资源并
 ```text
 HomeSummary
 ├── repositories
+├── recentRepositories
+├── pendingNotifications
 ├── openIssues
 ├── mergeRequests
 ├── activities
