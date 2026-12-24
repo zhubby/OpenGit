@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 默认部署入口、格式 21 停写备份与恢复演练、个人设置和升级前后登录状态验证、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、格式 21/22 停写备份与恢复演练、个人设置和升级前后登录状态验证、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -48,13 +48,13 @@ nginx 只绑定本机回环地址，配置保存在 `~/.config/opengit-tailnet-p
 ./deploy/cluster.sh --render > /tmp/opengit-cluster.yaml
 ```
 
-获得部署授权后执行以下命令。脚本核对 API 地址与 `kube-system` UID，并在更新前核对既有 PVC 和 Secret。
+获得部署授权后执行以下命令。脚本核对 API 地址与 `kube-system` UID，并在更新前核对既有 PVC 和 Secret。涉及[数据格式升级](database.md#升级当前实例)时，先停写，再对数据库、应用卷和 Web 会话卷做配套备份并校验。部署脚本不自动执行这些步骤。
 
 ```sh
 ./deploy/cluster.sh --deploy
 ```
 
-只更新兼容的 Web 镜像时使用 `./deploy/cluster.sh --deploy-web`。该模式不会触碰 OpenGit StatefulSet 或数据库，适合 Web-only patch。完整版本升级仍使用 `--deploy`。
+只更新兼容的 Web 镜像时使用 `./deploy/cluster.sh --deploy-web`。该模式不会触碰 OpenGit StatefulSet 或数据库，适合 Web-only patch。常规完整升级使用 `--deploy`。若停写时将副本数调至零，须按阶段核对副本数和 Helm 状态，确认新核心就绪后再恢复 Web，见 [1.9.0 部署记录](#190-组织设置成员管理与格式-22)。
 
 后端参数保存在 `deploy/cluster-opengit.yaml`，Web 参数保存在 `deploy/cluster-web.yaml`。两者固定镜像摘要。更新版本时先构建和验证镜像，再更改这两个文件。脚本不会重新安装数据库 Chart、创建本机测试实例、生成凭据、删除 PVC 或回滚数据库格式。
 
@@ -415,3 +415,30 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 - 在 1.7.7 登录的隔离浏览器升级后仍可访问仓库列表，Cookie、账号和到期时间均未变。访问 `/login` 返回 1.8.0 首页。重新登录时核对了 30 天保持登录和仅本次浏览器会话两种选择。退出和撤销后请求返回 401。两次验收签发的临时令牌均已撤销，原管理员令牌 ID 保持不变。
 - 1440 和 320 像素宽度下核验了个人资料、界面、通知、管理员系统邮箱。个人设置共用顶栏，资料页仅提供随机生成头像，界面页无保存按钮。生产系统发信默认关闭，未修改已有账号偏好或向外部邮箱发信。[邮件配置](auth.md#邮件通知)说明启用步骤。
 - 本地和标签流水线各通过 108 项真实 TLS 集成测试，均无跳过或不稳定用例。隔离环境验证了跨浏览器头像与语言同步、选择语言自动保存、临时 SMTP 接收验证码和新通知邮件。
+
+## 1.9.0 组织设置、成员管理与格式 22
+
+2026-12-24 发布 [v1.9.0](https://github.com/zhubby/OpenGit/releases/tag/v1.9.0)，版本提交 `ffc147b`，部署清单提交 `9d3123d`。[标签流水线](https://github.com/zhubby/OpenGit/actions/runs/51526374736) 的 Web、Linux AMD64、Linux ARM64、真实 TLS 集成和发布任务全部通过。两个架构的离线包、容器归档和两份协议文件通过 `SHA256SUMS` 校验，7 个附件与 GitHub 的 SHA-256 均一致。发布时 `ghcr.io/zhubby/opengit:1.9.0` 和 `latest` 的双架构摘要均为 `sha256:ac499a343f1eca7173ca74f795fea89c335b2d0411afebc4487d87ac02e86b25`。
+
+核心使用标签流水线的 AMD64 镜像，导入镜像从同次离线包构建，两者均已核对二进制。Web 使用同版源码、锁文件对应的离线依赖和 mdBook 0.5.4 生成的管理员手册。三个镜像均已推送到集群私有仓库，运行中的 `imageID` 与下表的摘要逐一相符。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.9.0-ffc147b@sha256:030efc5c0ae07ddc2f9fa7502bb306510beb132c040469bfb4735c94dadf75f4` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.9.0-ffc147b@sha256:b159d48a15c00098365e240e386837fa22c19fff0f60dfcd4f4d8dc563a80f87` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.9.0-ffc147b-amd64@sha256:9113556630e20f6c8e4d2059de456efeaa6fcd7c56d03eaa048e32e7741a7017` |
+
+### 停写、升级与恢复
+
+先保存在线副本及 Helm 配置，确认没有导入任务在执行，再依次停止 Web 和核心。停写后导出 PostgreSQL，通过只读挂载分段复制两个应用卷，核对分段与整卷摘要并删除临时 Pod。配套恢复资料保存在本机私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261224-062828-v190.XXeghW/stopped/`，包含 `postgres.dump`、`core.tar.gz`、`web.tar.gz` 和 `SHA256SUMS`。回退到 1.8.0 需要旧程序和对应的格式 21 备份，不能单独回滚镜像。
+
+在线和停写副本分别在隔离的 PostgreSQL 17 中恢复，均通过两次 `opengit migrate` 和一次 `opengit verify`。格式从 21 升至 22，各副本的主体、仓库、事件和令牌数在迁移前后保持一致。停写副本的 Web 会话库和导入库均通过 SQLite 完整性检查。
+
+在 `codehub-release/opengit` 使用 `deploy/cluster-opengit.yaml` 升级核心，Helm 修订从 36 升到 37。新核心就绪后，Web 修订 53 因停写时手动设为零的 `.spec.replicas` 与 Helm 冲突而失败，期间 HTTPS 短暂返回 502。确认部署仍使用旧镜像并恢复原单副本数后，重新执行 `./deploy/cluster.sh --deploy-web`，修订 54 成功。PostgreSQL 仍为修订 1，数据库 Pod、三个 PVC 的绑定、四个运行时 Secret 的 UID 与资源版本、服务地址和端口均未改变。
+
+### 线上检查与隔离复测
+
+- 三个 Pod、四个容器全部就绪，重启次数均为 0。Tailscale HTTPS 的 `/api/live` 和 `/api/ready` 均返回 200。TLS gRPC 健康检查返回 1.9.0、PostgreSQL、格式 22 和就绪状态。
+- 线上停写副本的 3 条未过期会话在升级后均保留原创建时间和绝对到期时间。首次 Web 更新失败后验收脚本撤销了临时令牌，未用原浏览器完成线上跨版本登录验证。升级后新会话通过了登录跳转、默认保持登录 30 天、仅本次浏览器会话、退出及撤销检查。新版首页的页脚版本和链接正确。1440 和 320 像素宽度下核对了个人资料、自定义语言下拉和账户安全入口。临时验收令牌均已撤销。
+- 线上验收账号没有可见组织或仓库。使用同版核心和 Web 镜像在本机隔离实例创建测试组织和仓库，保留应用卷、会话卷、密钥和地址，从 1.8.0 升至 1.9.0。原浏览器的 Cookie、账号、绝对到期时间不变，访问登录页自动返回新版首页。两个宽度下均验证了仓库标题的组织链接、组织设置与成员管理、创建 Release 弹窗、按 Escape 关闭及焦点返回。关闭组织邮件通知后刷新确认设置保留。
+- 本地和标签流水线各通过 109 项真实 TLS 集成测试。隔离测试覆盖组织所有者写入权限、成员只读、组织外不可见、Release 创建及提交失败时保留草稿。未在生产环境修改组织成员或通知偏好。
