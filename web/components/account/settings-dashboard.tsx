@@ -42,7 +42,7 @@ export async function SettingsDashboard({ active, login, display, children, sess
     ...(admin ? [{ href: "/account/audit", label: titles.audit, icon: ShieldCheck, current: active === "audit" }] : []),
   ];
 
-  return <div className="mx-auto grid max-w-[1100px] items-start gap-6 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
+  return <div className="grid w-full items-start gap-6 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
     <aside className="panel">
       <div className="relative isolate flex min-w-0 items-center gap-3 p-4 md:block md:px-5 md:pb-5 md:pt-14">
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 hidden h-20 border-b border-border bg-[url('/ridge.svg')] bg-cover bg-[position:78%_center] md:block" />

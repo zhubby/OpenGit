@@ -19,7 +19,7 @@ export async function generateMetadata() {
 export default async function NewOrganizationPage() {
   const t = await getTranslations("directory");
   const readOnly = webDataMode() !== "remote";
-  return <div className="mx-auto max-w-5xl">
+  return <div className="w-full">
     <Link href="/orgs" className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("all_organizations")}</Link>
     <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(15rem,.78fr)_minmax(0,1.22fr)] lg:gap-12">
       <div className="min-w-0 lg:pt-5">

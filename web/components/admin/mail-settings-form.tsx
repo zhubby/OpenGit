@@ -72,7 +72,7 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
     }
   }
 
-  return <form className="panel max-w-3xl text-sm" onSubmit={save} onChange={() => setResult("")} autoComplete="off">
+  return <form className="panel w-full text-sm" onSubmit={save} onChange={() => setResult("")} autoComplete="off">
     <header className="panel-heading">
       <h2 className="section-label"><Mail aria-hidden />{t("smtp")}</h2>
       <span className={saved.enabled ? "text-xs text-primary" : "text-xs text-muted-foreground"}>{t(saved.enabled ? "active" : "inactive")}</span>

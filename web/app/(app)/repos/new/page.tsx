@@ -23,7 +23,7 @@ export default async function NewRepositoryPage() {
   const imports = await getTranslations("imports");
   if (webDataMode() !== "remote") notFound();
   const session = await currentSession(); if (!session) notFound();
-  return <div className="mx-auto max-w-5xl">
+  return <div className="w-full">
     <Link href="/repos" className="terminal-link inline-flex items-center gap-2">{t("all_repositories")}</Link>
     <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(15rem,.78fr)_minmax(0,1.22fr)] lg:gap-12">
       <div className="min-w-0 lg:pt-5">

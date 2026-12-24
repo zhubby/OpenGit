@@ -21,7 +21,7 @@ export default async function ImportRepositoryPage() {
   let initial;
   try { initial = await dashboard(await authorize(session)); }
   catch { /* 无效会话和上游异常均不回退样例。 */ }
-  return <section className="mx-auto grid min-w-0 max-w-3xl gap-5">
+  return <section className="grid w-full min-w-0 gap-5">
     <h1 className="font-pixel text-2xl">{t("title")}</h1>
     {initial ? <ImportPanel initial={initial} /> : <p role="alert">{t("credential_forbidden")}</p>}
   </section>;

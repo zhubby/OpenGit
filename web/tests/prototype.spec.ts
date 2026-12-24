@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -317,6 +317,32 @@ test("interface exposes a bounded home layout editor", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("Welcome");
   await layout.getByRole("button", { name: "Save layout" }).click();
   await expect(layout.getByRole("status")).toContainText("Layout saved.");
+});
+
+test("application pages share the frame width", async ({ page }) => {
+  const routes = [
+    "/", "/repos", "/stars", "/search", "/notifications", "/orgs", "/orgs/new",
+    "/orgs/infra", "/orgs/infra/members", "/orgs/infra/settings",
+    "/repos/alice/demo", "/repos/alice/demo/commits",
+    "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111",
+    "/repos/alice/demo/tree/crates/core/src/activity.rs", "/repos/alice/demo/issues",
+    "/repos/alice/demo/issues/42", "/repos/alice/demo/pulls", "/repos/alice/demo/pulls/43",
+    "/repos/alice/demo/releases", "/repos/alice/demo/releases/djEuNy4y", "/repos/alice/demo/access",
+    "/account/preferences", "/account/interface", "/account/notifications", "/account/audit",
+    "/users/alice", "/admin/health", "/admin/mail",
+  ];
+  for (const route of routes) {
+    await page.goto(route);
+    const frame = page.locator("main.frame");
+    await expect(frame).toBeVisible();
+    const widths = await frame.evaluate((element) => {
+      const width = element.getBoundingClientRect().width;
+      const children = [...element.children].map(child => child.getBoundingClientRect().width);
+      return { width, children, documentWidth: document.documentElement.scrollWidth };
+    });
+    expect(Math.max(...widths.children), route).toBeGreaterThanOrEqual(widths.width - 2);
+    expect(widths.documentWidth).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
 });
 
 test("repository overview replaces activity and copy controls with repository information", async ({ page }) => {

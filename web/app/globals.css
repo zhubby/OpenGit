@@ -206,6 +206,7 @@ select.panel { min-height: 36px; max-width: 100%; }
   .navigation-progress::after { display: none; }
 }
 .frame { width: min(1240px, calc(100% - 72px)); margin-inline: auto; }
+main.frame > * { min-width: 0; }
 @media (max-width: 760px) { .frame { width: calc(100% - 32px); } }
 @media (max-width: 370px) { .frame { width: calc(100% - 24px); } nav[aria-label="Primary navigation"] a { font-size: 10px; } }
 @media (max-width: 370px) {
