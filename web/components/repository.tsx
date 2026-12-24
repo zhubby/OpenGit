@@ -67,7 +67,7 @@ export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCo
           <Bell className={watching ? "text-primary" : ""} aria-hidden />
           {watching ? t("watching") : t("watch")}
         </Button>
-        <Button variant="outline" aria-label={saved ? t("starred") : t("star")} aria-pressed={saved} disabled={starStatus === "saving"} onClick={toggleStar}>
+        <Button variant="outline" aria-label={`${saved ? t("starred") : t("star")}${repo.stars === null ? "" : ` ${repo.stars + Number(saved)}`}`} aria-pressed={saved} disabled={starStatus === "saving"} onClick={toggleStar}>
           <span className="relative inline-flex shrink-0 text-[var(--amber)]" aria-hidden>
             <Star fill={saved ? "currentColor" : "none"} />
             {saved && starStatus === "added" && <ClickSpark onComplete={() => setStarStatus("idle")} />}
