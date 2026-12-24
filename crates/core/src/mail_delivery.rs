@@ -1,4 +1,4 @@
-// [INPUT]: 按账号与事件去重的邮件队列、即时 SMTP 配置、有效验证码和仓库可见性
+// [INPUT]: 按账号与事件去重的邮件队列、即时 SMTP 配置、有效验证码、组织通知开关和仓库可见性
 // [OUTPUT]: 事务外投递验证邮件和通知邮件，失败采用有界退避，过期租约可重新领取
 // [POS]: 常驻循环由 Apalis 托管，队列不存凭据、明文验证码或私有仓库内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -68,6 +68,17 @@ fn notice_allowed(c: &Ctx, task: &Task) -> R<bool> {
         )
         .optional()?;
     let Some(repo) = repo else { return Ok(false) };
+    let organization_email_enabled: Option<bool> =
+        c.db.query_row(
+            "SELECT ons.email_enabled FROM org_notification_settings ons
+             JOIN repos r ON r.owner=ons.org WHERE r.id=?",
+            [&repo],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if organization_email_enabled == Some(false) {
+        return Ok(false);
+    }
     let reader = Ctx {
         user: task.login.clone(),
         cap: 5,

@@ -1,4 +1,4 @@
-// [INPUT]: OGIT 基线、含 Webhook、随机头像、邮箱配置、本人语言偏好、账号密码、项目、查询、知识协作和历史导入的顺序 SQL 与数据卷身份
+// [INPUT]: OGIT 基线、含 Webhook、随机头像、邮箱配置、组织通知、本人语言偏好、账号密码、项目、查询、知识协作和历史导入的顺序 SQL 与数据卷身份
 // [OUTPUT]: 同一事务内的初始化、升级与历史摘要校验
 // [POS]: 启动、离线维护和恢复在业务写入之前调用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -28,6 +28,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("platform_tasks_lease.sql"),
     include_str!("platform_tasks_schedule.sql"),
     include_str!("account_mail.sql"),
+    include_str!("org_notifications.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {

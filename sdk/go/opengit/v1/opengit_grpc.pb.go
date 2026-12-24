@@ -1,5 +1,5 @@
 // [INPUT]: 本人偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、提交历史与父提交差异、仓库 Webhook、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、提交历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -24,201 +24,203 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	OpenGit_Health_FullMethodName                      = "/opengit.v1.OpenGit/Health"
-	OpenGit_PasswordLogin_FullMethodName               = "/opengit.v1.OpenGit/PasswordLogin"
-	OpenGit_Register_FullMethodName                    = "/opengit.v1.OpenGit/Register"
-	OpenGit_ChangePassword_FullMethodName              = "/opengit.v1.OpenGit/ChangePassword"
-	OpenGit_Activate_FullMethodName                    = "/opengit.v1.OpenGit/Activate"
-	OpenGit_Invite_FullMethodName                      = "/opengit.v1.OpenGit/Invite"
-	OpenGit_AcceptInvite_FullMethodName                = "/opengit.v1.OpenGit/AcceptInvite"
-	OpenGit_Profile_FullMethodName                     = "/opengit.v1.OpenGit/Profile"
-	OpenGit_GetTokenIdentity_FullMethodName            = "/opengit.v1.OpenGit/GetTokenIdentity"
-	OpenGit_GetUserPreferences_FullMethodName          = "/opengit.v1.OpenGit/GetUserPreferences"
-	OpenGit_UpdateUserPreferences_FullMethodName       = "/opengit.v1.OpenGit/UpdateUserPreferences"
-	OpenGit_RandomizeAvatar_FullMethodName             = "/opengit.v1.OpenGit/RandomizeAvatar"
-	OpenGit_GetAvatars_FullMethodName                  = "/opengit.v1.OpenGit/GetAvatars"
-	OpenGit_GetEmailPreferences_FullMethodName         = "/opengit.v1.OpenGit/GetEmailPreferences"
-	OpenGit_UpdateEmailPreferences_FullMethodName      = "/opengit.v1.OpenGit/UpdateEmailPreferences"
-	OpenGit_VerifyEmail_FullMethodName                 = "/opengit.v1.OpenGit/VerifyEmail"
-	OpenGit_GetMailSettings_FullMethodName             = "/opengit.v1.OpenGit/GetMailSettings"
-	OpenGit_UpdateMailSettings_FullMethodName          = "/opengit.v1.OpenGit/UpdateMailSettings"
-	OpenGit_ListUsers_FullMethodName                   = "/opengit.v1.OpenGit/ListUsers"
-	OpenGit_SetDisabled_FullMethodName                 = "/opengit.v1.OpenGit/SetDisabled"
-	OpenGit_MintToken_FullMethodName                   = "/opengit.v1.OpenGit/MintToken"
-	OpenGit_PrepareServiceTokenRotation_FullMethodName = "/opengit.v1.OpenGit/PrepareServiceTokenRotation"
-	OpenGit_RotateServiceToken_FullMethodName          = "/opengit.v1.OpenGit/RotateServiceToken"
-	OpenGit_ListTokens_FullMethodName                  = "/opengit.v1.OpenGit/ListTokens"
-	OpenGit_RevokeToken_FullMethodName                 = "/opengit.v1.OpenGit/RevokeToken"
-	OpenGit_AddSshKey_FullMethodName                   = "/opengit.v1.OpenGit/AddSshKey"
-	OpenGit_ListSshKeys_FullMethodName                 = "/opengit.v1.OpenGit/ListSshKeys"
-	OpenGit_DeleteSshKey_FullMethodName                = "/opengit.v1.OpenGit/DeleteSshKey"
-	OpenGit_CreateOrganization_FullMethodName          = "/opengit.v1.OpenGit/CreateOrganization"
-	OpenGit_ListOrganizations_FullMethodName           = "/opengit.v1.OpenGit/ListOrganizations"
-	OpenGit_RenameOrganization_FullMethodName          = "/opengit.v1.OpenGit/RenameOrganization"
-	OpenGit_DeleteOrganization_FullMethodName          = "/opengit.v1.OpenGit/DeleteOrganization"
-	OpenGit_SetMember_FullMethodName                   = "/opengit.v1.OpenGit/SetMember"
-	OpenGit_ListMembers_FullMethodName                 = "/opengit.v1.OpenGit/ListMembers"
-	OpenGit_SetTeamMember_FullMethodName               = "/opengit.v1.OpenGit/SetTeamMember"
-	OpenGit_SetTeamParent_FullMethodName               = "/opengit.v1.OpenGit/SetTeamParent"
-	OpenGit_SetOrgDefault_FullMethodName               = "/opengit.v1.OpenGit/SetOrgDefault"
-	OpenGit_GetOrgPolicy_FullMethodName                = "/opengit.v1.OpenGit/GetOrgPolicy"
-	OpenGit_CreateRepository_FullMethodName            = "/opengit.v1.OpenGit/CreateRepository"
-	OpenGit_AuthorizeRepositoryImport_FullMethodName   = "/opengit.v1.OpenGit/AuthorizeRepositoryImport"
-	OpenGit_RevokeRepositoryImport_FullMethodName      = "/opengit.v1.OpenGit/RevokeRepositoryImport"
-	OpenGit_GetRepository_FullMethodName               = "/opengit.v1.OpenGit/GetRepository"
-	OpenGit_ListRepositories_FullMethodName            = "/opengit.v1.OpenGit/ListRepositories"
-	OpenGit_UpdateRepository_FullMethodName            = "/opengit.v1.OpenGit/UpdateRepository"
-	OpenGit_TransferRepository_FullMethodName          = "/opengit.v1.OpenGit/TransferRepository"
-	OpenGit_SetCollaborator_FullMethodName             = "/opengit.v1.OpenGit/SetCollaborator"
-	OpenGit_ListCollaborators_FullMethodName           = "/opengit.v1.OpenGit/ListCollaborators"
-	OpenGit_SetPathRule_FullMethodName                 = "/opengit.v1.OpenGit/SetPathRule"
-	OpenGit_ListPathRules_FullMethodName               = "/opengit.v1.OpenGit/ListPathRules"
-	OpenGit_SetRules_FullMethodName                    = "/opengit.v1.OpenGit/SetRules"
-	OpenGit_DeleteRepository_FullMethodName            = "/opengit.v1.OpenGit/DeleteRepository"
-	OpenGit_RestoreRepository_FullMethodName           = "/opengit.v1.OpenGit/RestoreRepository"
-	OpenGit_PurgeRepository_FullMethodName             = "/opengit.v1.OpenGit/PurgeRepository"
-	OpenGit_ForkRepository_FullMethodName              = "/opengit.v1.OpenGit/ForkRepository"
-	OpenGit_SyncFork_FullMethodName                    = "/opengit.v1.OpenGit/SyncFork"
-	OpenGit_CrossMerge_FullMethodName                  = "/opengit.v1.OpenGit/CrossMerge"
-	OpenGit_RefreshCrossMerge_FullMethodName           = "/opengit.v1.OpenGit/RefreshCrossMerge"
-	OpenGit_MergeWith_FullMethodName                   = "/opengit.v1.OpenGit/MergeWith"
-	OpenGit_CancelMerge_FullMethodName                 = "/opengit.v1.OpenGit/CancelMerge"
-	OpenGit_ListMergeQueue_FullMethodName              = "/opengit.v1.OpenGit/ListMergeQueue"
-	OpenGit_RetryMerge_FullMethodName                  = "/opengit.v1.OpenGit/RetryMerge"
-	OpenGit_ApplyCommit_FullMethodName                 = "/opengit.v1.OpenGit/ApplyCommit"
-	OpenGit_CommitFiles_FullMethodName                 = "/opengit.v1.OpenGit/CommitFiles"
-	OpenGit_VerifyRepository_FullMethodName            = "/opengit.v1.OpenGit/VerifyRepository"
-	OpenGit_RestoreRef_FullMethodName                  = "/opengit.v1.OpenGit/RestoreRef"
-	OpenGit_ListDeletedRefs_FullMethodName             = "/opengit.v1.OpenGit/ListDeletedRefs"
-	OpenGit_ReadCode_FullMethodName                    = "/opengit.v1.OpenGit/ReadCode"
-	OpenGit_CreateForumCategory_FullMethodName         = "/opengit.v1.OpenGit/CreateForumCategory"
-	OpenGit_ListForumCategories_FullMethodName         = "/opengit.v1.OpenGit/ListForumCategories"
-	OpenGit_DeleteForumCategory_FullMethodName         = "/opengit.v1.OpenGit/DeleteForumCategory"
-	OpenGit_CreateForumTopic_FullMethodName            = "/opengit.v1.OpenGit/CreateForumTopic"
-	OpenGit_GetForumTopic_FullMethodName               = "/opengit.v1.OpenGit/GetForumTopic"
-	OpenGit_ListForumTopics_FullMethodName             = "/opengit.v1.OpenGit/ListForumTopics"
-	OpenGit_UpdateForumTopic_FullMethodName            = "/opengit.v1.OpenGit/UpdateForumTopic"
-	OpenGit_DeleteForumTopic_FullMethodName            = "/opengit.v1.OpenGit/DeleteForumTopic"
-	OpenGit_CreateForumReply_FullMethodName            = "/opengit.v1.OpenGit/CreateForumReply"
-	OpenGit_ListForumReplies_FullMethodName            = "/opengit.v1.OpenGit/ListForumReplies"
-	OpenGit_UpdateForumReply_FullMethodName            = "/opengit.v1.OpenGit/UpdateForumReply"
-	OpenGit_DeleteForumReply_FullMethodName            = "/opengit.v1.OpenGit/DeleteForumReply"
-	OpenGit_PutWikiPage_FullMethodName                 = "/opengit.v1.OpenGit/PutWikiPage"
-	OpenGit_GetWikiPage_FullMethodName                 = "/opengit.v1.OpenGit/GetWikiPage"
-	OpenGit_DeleteWikiPage_FullMethodName              = "/opengit.v1.OpenGit/DeleteWikiPage"
-	OpenGit_RestoreWikiPage_FullMethodName             = "/opengit.v1.OpenGit/RestoreWikiPage"
-	OpenGit_ListWikiPages_FullMethodName               = "/opengit.v1.OpenGit/ListWikiPages"
-	OpenGit_ListWikiHistory_FullMethodName             = "/opengit.v1.OpenGit/ListWikiHistory"
-	OpenGit_CreateSnippet_FullMethodName               = "/opengit.v1.OpenGit/CreateSnippet"
-	OpenGit_GetSnippet_FullMethodName                  = "/opengit.v1.OpenGit/GetSnippet"
-	OpenGit_UpdateSnippet_FullMethodName               = "/opengit.v1.OpenGit/UpdateSnippet"
-	OpenGit_DeleteSnippet_FullMethodName               = "/opengit.v1.OpenGit/DeleteSnippet"
-	OpenGit_ListSnippets_FullMethodName                = "/opengit.v1.OpenGit/ListSnippets"
-	OpenGit_ListSnippetVersions_FullMethodName         = "/opengit.v1.OpenGit/ListSnippetVersions"
-	OpenGit_ImportHistory_FullMethodName               = "/opengit.v1.OpenGit/ImportHistory"
-	OpenGit_ListHistoryMappings_FullMethodName         = "/opengit.v1.OpenGit/ListHistoryMappings"
-	OpenGit_SearchCode_FullMethodName                  = "/opengit.v1.OpenGit/SearchCode"
-	OpenGit_SaveSearch_FullMethodName                  = "/opengit.v1.OpenGit/SaveSearch"
-	OpenGit_GetSavedSearch_FullMethodName              = "/opengit.v1.OpenGit/GetSavedSearch"
-	OpenGit_ListSavedSearches_FullMethodName           = "/opengit.v1.OpenGit/ListSavedSearches"
-	OpenGit_RunSavedSearch_FullMethodName              = "/opengit.v1.OpenGit/RunSavedSearch"
-	OpenGit_DeleteSavedSearch_FullMethodName           = "/opengit.v1.OpenGit/DeleteSavedSearch"
-	OpenGit_CompareVersions_FullMethodName             = "/opengit.v1.OpenGit/CompareVersions"
-	OpenGit_CommitFile_FullMethodName                  = "/opengit.v1.OpenGit/CommitFile"
-	OpenGit_ChangeRef_FullMethodName                   = "/opengit.v1.OpenGit/ChangeRef"
-	OpenGit_PutLabel_FullMethodName                    = "/opengit.v1.OpenGit/PutLabel"
-	OpenGit_PutMilestone_FullMethodName                = "/opengit.v1.OpenGit/PutMilestone"
-	OpenGit_ListMetadata_FullMethodName                = "/opengit.v1.OpenGit/ListMetadata"
-	OpenGit_CreateIssue_FullMethodName                 = "/opengit.v1.OpenGit/CreateIssue"
-	OpenGit_GetItem_FullMethodName                     = "/opengit.v1.OpenGit/GetItem"
-	OpenGit_UpdateItem_FullMethodName                  = "/opengit.v1.OpenGit/UpdateItem"
-	OpenGit_SetAssignees_FullMethodName                = "/opengit.v1.OpenGit/SetAssignees"
-	OpenGit_SetRelation_FullMethodName                 = "/opengit.v1.OpenGit/SetRelation"
-	OpenGit_ListRelations_FullMethodName               = "/opengit.v1.OpenGit/ListRelations"
-	OpenGit_ListItems_FullMethodName                   = "/opengit.v1.OpenGit/ListItems"
-	OpenGit_Comment_FullMethodName                     = "/opengit.v1.OpenGit/Comment"
-	OpenGit_ListComments_FullMethodName                = "/opengit.v1.OpenGit/ListComments"
-	OpenGit_ListCommentPage_FullMethodName             = "/opengit.v1.OpenGit/ListCommentPage"
-	OpenGit_Timeline_FullMethodName                    = "/opengit.v1.OpenGit/Timeline"
-	OpenGit_CreateMergeRequest_FullMethodName          = "/opengit.v1.OpenGit/CreateMergeRequest"
-	OpenGit_Review_FullMethodName                      = "/opengit.v1.OpenGit/Review"
-	OpenGit_ListReviews_FullMethodName                 = "/opengit.v1.OpenGit/ListReviews"
-	OpenGit_ListReviewPage_FullMethodName              = "/opengit.v1.OpenGit/ListReviewPage"
-	OpenGit_ListReviewHistory_FullMethodName           = "/opengit.v1.OpenGit/ListReviewHistory"
-	OpenGit_ReportCheck_FullMethodName                 = "/opengit.v1.OpenGit/ReportCheck"
-	OpenGit_ListChecks_FullMethodName                  = "/opengit.v1.OpenGit/ListChecks"
-	OpenGit_ListMergeVersions_FullMethodName           = "/opengit.v1.OpenGit/ListMergeVersions"
-	OpenGit_MergeStatus_FullMethodName                 = "/opengit.v1.OpenGit/MergeStatus"
-	OpenGit_Merge_FullMethodName                       = "/opengit.v1.OpenGit/Merge"
-	OpenGit_CreateRelease_FullMethodName               = "/opengit.v1.OpenGit/CreateRelease"
-	OpenGit_UpdateRelease_FullMethodName               = "/opengit.v1.OpenGit/UpdateRelease"
-	OpenGit_DeleteRelease_FullMethodName               = "/opengit.v1.OpenGit/DeleteRelease"
-	OpenGit_GetRelease_FullMethodName                  = "/opengit.v1.OpenGit/GetRelease"
-	OpenGit_ListReleases_FullMethodName                = "/opengit.v1.OpenGit/ListReleases"
-	OpenGit_ListAssets_FullMethodName                  = "/opengit.v1.OpenGit/ListAssets"
-	OpenGit_GenerateReleaseNotes_FullMethodName        = "/opengit.v1.OpenGit/GenerateReleaseNotes"
-	OpenGit_GetReleaseProvenance_FullMethodName        = "/opengit.v1.OpenGit/GetReleaseProvenance"
-	OpenGit_DeleteAsset_FullMethodName                 = "/opengit.v1.OpenGit/DeleteAsset"
-	OpenGit_SetPreference_FullMethodName               = "/opengit.v1.OpenGit/SetPreference"
-	OpenGit_GetPreference_FullMethodName               = "/opengit.v1.OpenGit/GetPreference"
-	OpenGit_ListWebhooks_FullMethodName                = "/opengit.v1.OpenGit/ListWebhooks"
-	OpenGit_CreateWebhook_FullMethodName               = "/opengit.v1.OpenGit/CreateWebhook"
-	OpenGit_UpdateWebhook_FullMethodName               = "/opengit.v1.OpenGit/UpdateWebhook"
-	OpenGit_DeleteWebhook_FullMethodName               = "/opengit.v1.OpenGit/DeleteWebhook"
-	OpenGit_ListEvents_FullMethodName                  = "/opengit.v1.OpenGit/ListEvents"
-	OpenGit_ListNotifications_FullMethodName           = "/opengit.v1.OpenGit/ListNotifications"
-	OpenGit_MarkRead_FullMethodName                    = "/opengit.v1.OpenGit/MarkRead"
-	OpenGit_ListAccessLog_FullMethodName               = "/opengit.v1.OpenGit/ListAccessLog"
-	OpenGit_Audit_FullMethodName                       = "/opengit.v1.OpenGit/Audit"
-	OpenGit_Stats_FullMethodName                       = "/opengit.v1.OpenGit/Stats"
-	OpenGit_CreateBackup_FullMethodName                = "/opengit.v1.OpenGit/CreateBackup"
-	OpenGit_GetMonitoring_FullMethodName               = "/opengit.v1.OpenGit/GetMonitoring"
-	OpenGit_RunMaintenance_FullMethodName              = "/opengit.v1.OpenGit/RunMaintenance"
-	OpenGit_SubmitPlatformTask_FullMethodName          = "/opengit.v1.OpenGit/SubmitPlatformTask"
-	OpenGit_GetPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/GetPlatformTask"
-	OpenGit_ListPlatformTasks_FullMethodName           = "/opengit.v1.OpenGit/ListPlatformTasks"
-	OpenGit_CancelPlatformTask_FullMethodName          = "/opengit.v1.OpenGit/CancelPlatformTask"
-	OpenGit_RetryPlatformTask_FullMethodName           = "/opengit.v1.OpenGit/RetryPlatformTask"
-	OpenGit_ClaimPlatformTask_FullMethodName           = "/opengit.v1.OpenGit/ClaimPlatformTask"
-	OpenGit_RenewPlatformTask_FullMethodName           = "/opengit.v1.OpenGit/RenewPlatformTask"
-	OpenGit_ReleasePlatformTask_FullMethodName         = "/opengit.v1.OpenGit/ReleasePlatformTask"
-	OpenGit_CompletePlatformTask_FullMethodName        = "/opengit.v1.OpenGit/CompletePlatformTask"
-	OpenGit_FailPlatformTask_FullMethodName            = "/opengit.v1.OpenGit/FailPlatformTask"
-	OpenGit_IsPlatformTaskCancelled_FullMethodName     = "/opengit.v1.OpenGit/IsPlatformTaskCancelled"
-	OpenGit_Git_FullMethodName                         = "/opengit.v1.OpenGit/Git"
-	OpenGit_Archive_FullMethodName                     = "/opengit.v1.OpenGit/Archive"
-	OpenGit_Upload_FullMethodName                      = "/opengit.v1.OpenGit/Upload"
-	OpenGit_Download_FullMethodName                    = "/opengit.v1.OpenGit/Download"
-	OpenGit_Subscribe_FullMethodName                   = "/opengit.v1.OpenGit/Subscribe"
-	OpenGit_Export_FullMethodName                      = "/opengit.v1.OpenGit/Export"
-	OpenGit_SetRefRule_FullMethodName                  = "/opengit.v1.OpenGit/SetRefRule"
-	OpenGit_GetRefPolicy_FullMethodName                = "/opengit.v1.OpenGit/GetRefPolicy"
-	OpenGit_RotateDeployKey_FullMethodName             = "/opengit.v1.OpenGit/RotateDeployKey"
-	OpenGit_ListRefRules_FullMethodName                = "/opengit.v1.OpenGit/ListRefRules"
-	OpenGit_AddDeployKey_FullMethodName                = "/opengit.v1.OpenGit/AddDeployKey"
-	OpenGit_DeleteDeployKey_FullMethodName             = "/opengit.v1.OpenGit/DeleteDeployKey"
-	OpenGit_ListDeployKeys_FullMethodName              = "/opengit.v1.OpenGit/ListDeployKeys"
-	OpenGit_SetSshKeyExpiry_FullMethodName             = "/opengit.v1.OpenGit/SetSshKeyExpiry"
-	OpenGit_ListKeyUsage_FullMethodName                = "/opengit.v1.OpenGit/ListKeyUsage"
-	OpenGit_VerifySignature_FullMethodName             = "/opengit.v1.OpenGit/VerifySignature"
-	OpenGit_MergePreview_FullMethodName                = "/opengit.v1.OpenGit/MergePreview"
-	OpenGit_CreateProject_FullMethodName               = "/opengit.v1.OpenGit/CreateProject"
-	OpenGit_GetProject_FullMethodName                  = "/opengit.v1.OpenGit/GetProject"
-	OpenGit_ListProjects_FullMethodName                = "/opengit.v1.OpenGit/ListProjects"
-	OpenGit_UpdateProject_FullMethodName               = "/opengit.v1.OpenGit/UpdateProject"
-	OpenGit_DeleteProject_FullMethodName               = "/opengit.v1.OpenGit/DeleteProject"
-	OpenGit_ListProjectColumns_FullMethodName          = "/opengit.v1.OpenGit/ListProjectColumns"
-	OpenGit_CreateProjectColumn_FullMethodName         = "/opengit.v1.OpenGit/CreateProjectColumn"
-	OpenGit_UpdateProjectColumn_FullMethodName         = "/opengit.v1.OpenGit/UpdateProjectColumn"
-	OpenGit_DeleteProjectColumn_FullMethodName         = "/opengit.v1.OpenGit/DeleteProjectColumn"
-	OpenGit_ListProjectIterations_FullMethodName       = "/opengit.v1.OpenGit/ListProjectIterations"
-	OpenGit_CreateProjectIteration_FullMethodName      = "/opengit.v1.OpenGit/CreateProjectIteration"
-	OpenGit_UpdateProjectIteration_FullMethodName      = "/opengit.v1.OpenGit/UpdateProjectIteration"
-	OpenGit_DeleteProjectIteration_FullMethodName      = "/opengit.v1.OpenGit/DeleteProjectIteration"
-	OpenGit_ListProjectItems_FullMethodName            = "/opengit.v1.OpenGit/ListProjectItems"
-	OpenGit_AddProjectItem_FullMethodName              = "/opengit.v1.OpenGit/AddProjectItem"
-	OpenGit_UpdateProjectItem_FullMethodName           = "/opengit.v1.OpenGit/UpdateProjectItem"
-	OpenGit_DeleteProjectItem_FullMethodName           = "/opengit.v1.OpenGit/DeleteProjectItem"
+	OpenGit_Health_FullMethodName                        = "/opengit.v1.OpenGit/Health"
+	OpenGit_PasswordLogin_FullMethodName                 = "/opengit.v1.OpenGit/PasswordLogin"
+	OpenGit_Register_FullMethodName                      = "/opengit.v1.OpenGit/Register"
+	OpenGit_ChangePassword_FullMethodName                = "/opengit.v1.OpenGit/ChangePassword"
+	OpenGit_Activate_FullMethodName                      = "/opengit.v1.OpenGit/Activate"
+	OpenGit_Invite_FullMethodName                        = "/opengit.v1.OpenGit/Invite"
+	OpenGit_AcceptInvite_FullMethodName                  = "/opengit.v1.OpenGit/AcceptInvite"
+	OpenGit_Profile_FullMethodName                       = "/opengit.v1.OpenGit/Profile"
+	OpenGit_GetTokenIdentity_FullMethodName              = "/opengit.v1.OpenGit/GetTokenIdentity"
+	OpenGit_GetUserPreferences_FullMethodName            = "/opengit.v1.OpenGit/GetUserPreferences"
+	OpenGit_UpdateUserPreferences_FullMethodName         = "/opengit.v1.OpenGit/UpdateUserPreferences"
+	OpenGit_RandomizeAvatar_FullMethodName               = "/opengit.v1.OpenGit/RandomizeAvatar"
+	OpenGit_GetAvatars_FullMethodName                    = "/opengit.v1.OpenGit/GetAvatars"
+	OpenGit_GetEmailPreferences_FullMethodName           = "/opengit.v1.OpenGit/GetEmailPreferences"
+	OpenGit_UpdateEmailPreferences_FullMethodName        = "/opengit.v1.OpenGit/UpdateEmailPreferences"
+	OpenGit_VerifyEmail_FullMethodName                   = "/opengit.v1.OpenGit/VerifyEmail"
+	OpenGit_GetMailSettings_FullMethodName               = "/opengit.v1.OpenGit/GetMailSettings"
+	OpenGit_UpdateMailSettings_FullMethodName            = "/opengit.v1.OpenGit/UpdateMailSettings"
+	OpenGit_ListUsers_FullMethodName                     = "/opengit.v1.OpenGit/ListUsers"
+	OpenGit_SetDisabled_FullMethodName                   = "/opengit.v1.OpenGit/SetDisabled"
+	OpenGit_MintToken_FullMethodName                     = "/opengit.v1.OpenGit/MintToken"
+	OpenGit_PrepareServiceTokenRotation_FullMethodName   = "/opengit.v1.OpenGit/PrepareServiceTokenRotation"
+	OpenGit_RotateServiceToken_FullMethodName            = "/opengit.v1.OpenGit/RotateServiceToken"
+	OpenGit_ListTokens_FullMethodName                    = "/opengit.v1.OpenGit/ListTokens"
+	OpenGit_RevokeToken_FullMethodName                   = "/opengit.v1.OpenGit/RevokeToken"
+	OpenGit_AddSshKey_FullMethodName                     = "/opengit.v1.OpenGit/AddSshKey"
+	OpenGit_ListSshKeys_FullMethodName                   = "/opengit.v1.OpenGit/ListSshKeys"
+	OpenGit_DeleteSshKey_FullMethodName                  = "/opengit.v1.OpenGit/DeleteSshKey"
+	OpenGit_CreateOrganization_FullMethodName            = "/opengit.v1.OpenGit/CreateOrganization"
+	OpenGit_ListOrganizations_FullMethodName             = "/opengit.v1.OpenGit/ListOrganizations"
+	OpenGit_RenameOrganization_FullMethodName            = "/opengit.v1.OpenGit/RenameOrganization"
+	OpenGit_DeleteOrganization_FullMethodName            = "/opengit.v1.OpenGit/DeleteOrganization"
+	OpenGit_SetMember_FullMethodName                     = "/opengit.v1.OpenGit/SetMember"
+	OpenGit_ListMembers_FullMethodName                   = "/opengit.v1.OpenGit/ListMembers"
+	OpenGit_SetTeamMember_FullMethodName                 = "/opengit.v1.OpenGit/SetTeamMember"
+	OpenGit_SetTeamParent_FullMethodName                 = "/opengit.v1.OpenGit/SetTeamParent"
+	OpenGit_SetOrgDefault_FullMethodName                 = "/opengit.v1.OpenGit/SetOrgDefault"
+	OpenGit_GetOrgPolicy_FullMethodName                  = "/opengit.v1.OpenGit/GetOrgPolicy"
+	OpenGit_GetOrgNotificationSettings_FullMethodName    = "/opengit.v1.OpenGit/GetOrgNotificationSettings"
+	OpenGit_UpdateOrgNotificationSettings_FullMethodName = "/opengit.v1.OpenGit/UpdateOrgNotificationSettings"
+	OpenGit_CreateRepository_FullMethodName              = "/opengit.v1.OpenGit/CreateRepository"
+	OpenGit_AuthorizeRepositoryImport_FullMethodName     = "/opengit.v1.OpenGit/AuthorizeRepositoryImport"
+	OpenGit_RevokeRepositoryImport_FullMethodName        = "/opengit.v1.OpenGit/RevokeRepositoryImport"
+	OpenGit_GetRepository_FullMethodName                 = "/opengit.v1.OpenGit/GetRepository"
+	OpenGit_ListRepositories_FullMethodName              = "/opengit.v1.OpenGit/ListRepositories"
+	OpenGit_UpdateRepository_FullMethodName              = "/opengit.v1.OpenGit/UpdateRepository"
+	OpenGit_TransferRepository_FullMethodName            = "/opengit.v1.OpenGit/TransferRepository"
+	OpenGit_SetCollaborator_FullMethodName               = "/opengit.v1.OpenGit/SetCollaborator"
+	OpenGit_ListCollaborators_FullMethodName             = "/opengit.v1.OpenGit/ListCollaborators"
+	OpenGit_SetPathRule_FullMethodName                   = "/opengit.v1.OpenGit/SetPathRule"
+	OpenGit_ListPathRules_FullMethodName                 = "/opengit.v1.OpenGit/ListPathRules"
+	OpenGit_SetRules_FullMethodName                      = "/opengit.v1.OpenGit/SetRules"
+	OpenGit_DeleteRepository_FullMethodName              = "/opengit.v1.OpenGit/DeleteRepository"
+	OpenGit_RestoreRepository_FullMethodName             = "/opengit.v1.OpenGit/RestoreRepository"
+	OpenGit_PurgeRepository_FullMethodName               = "/opengit.v1.OpenGit/PurgeRepository"
+	OpenGit_ForkRepository_FullMethodName                = "/opengit.v1.OpenGit/ForkRepository"
+	OpenGit_SyncFork_FullMethodName                      = "/opengit.v1.OpenGit/SyncFork"
+	OpenGit_CrossMerge_FullMethodName                    = "/opengit.v1.OpenGit/CrossMerge"
+	OpenGit_RefreshCrossMerge_FullMethodName             = "/opengit.v1.OpenGit/RefreshCrossMerge"
+	OpenGit_MergeWith_FullMethodName                     = "/opengit.v1.OpenGit/MergeWith"
+	OpenGit_CancelMerge_FullMethodName                   = "/opengit.v1.OpenGit/CancelMerge"
+	OpenGit_ListMergeQueue_FullMethodName                = "/opengit.v1.OpenGit/ListMergeQueue"
+	OpenGit_RetryMerge_FullMethodName                    = "/opengit.v1.OpenGit/RetryMerge"
+	OpenGit_ApplyCommit_FullMethodName                   = "/opengit.v1.OpenGit/ApplyCommit"
+	OpenGit_CommitFiles_FullMethodName                   = "/opengit.v1.OpenGit/CommitFiles"
+	OpenGit_VerifyRepository_FullMethodName              = "/opengit.v1.OpenGit/VerifyRepository"
+	OpenGit_RestoreRef_FullMethodName                    = "/opengit.v1.OpenGit/RestoreRef"
+	OpenGit_ListDeletedRefs_FullMethodName               = "/opengit.v1.OpenGit/ListDeletedRefs"
+	OpenGit_ReadCode_FullMethodName                      = "/opengit.v1.OpenGit/ReadCode"
+	OpenGit_CreateForumCategory_FullMethodName           = "/opengit.v1.OpenGit/CreateForumCategory"
+	OpenGit_ListForumCategories_FullMethodName           = "/opengit.v1.OpenGit/ListForumCategories"
+	OpenGit_DeleteForumCategory_FullMethodName           = "/opengit.v1.OpenGit/DeleteForumCategory"
+	OpenGit_CreateForumTopic_FullMethodName              = "/opengit.v1.OpenGit/CreateForumTopic"
+	OpenGit_GetForumTopic_FullMethodName                 = "/opengit.v1.OpenGit/GetForumTopic"
+	OpenGit_ListForumTopics_FullMethodName               = "/opengit.v1.OpenGit/ListForumTopics"
+	OpenGit_UpdateForumTopic_FullMethodName              = "/opengit.v1.OpenGit/UpdateForumTopic"
+	OpenGit_DeleteForumTopic_FullMethodName              = "/opengit.v1.OpenGit/DeleteForumTopic"
+	OpenGit_CreateForumReply_FullMethodName              = "/opengit.v1.OpenGit/CreateForumReply"
+	OpenGit_ListForumReplies_FullMethodName              = "/opengit.v1.OpenGit/ListForumReplies"
+	OpenGit_UpdateForumReply_FullMethodName              = "/opengit.v1.OpenGit/UpdateForumReply"
+	OpenGit_DeleteForumReply_FullMethodName              = "/opengit.v1.OpenGit/DeleteForumReply"
+	OpenGit_PutWikiPage_FullMethodName                   = "/opengit.v1.OpenGit/PutWikiPage"
+	OpenGit_GetWikiPage_FullMethodName                   = "/opengit.v1.OpenGit/GetWikiPage"
+	OpenGit_DeleteWikiPage_FullMethodName                = "/opengit.v1.OpenGit/DeleteWikiPage"
+	OpenGit_RestoreWikiPage_FullMethodName               = "/opengit.v1.OpenGit/RestoreWikiPage"
+	OpenGit_ListWikiPages_FullMethodName                 = "/opengit.v1.OpenGit/ListWikiPages"
+	OpenGit_ListWikiHistory_FullMethodName               = "/opengit.v1.OpenGit/ListWikiHistory"
+	OpenGit_CreateSnippet_FullMethodName                 = "/opengit.v1.OpenGit/CreateSnippet"
+	OpenGit_GetSnippet_FullMethodName                    = "/opengit.v1.OpenGit/GetSnippet"
+	OpenGit_UpdateSnippet_FullMethodName                 = "/opengit.v1.OpenGit/UpdateSnippet"
+	OpenGit_DeleteSnippet_FullMethodName                 = "/opengit.v1.OpenGit/DeleteSnippet"
+	OpenGit_ListSnippets_FullMethodName                  = "/opengit.v1.OpenGit/ListSnippets"
+	OpenGit_ListSnippetVersions_FullMethodName           = "/opengit.v1.OpenGit/ListSnippetVersions"
+	OpenGit_ImportHistory_FullMethodName                 = "/opengit.v1.OpenGit/ImportHistory"
+	OpenGit_ListHistoryMappings_FullMethodName           = "/opengit.v1.OpenGit/ListHistoryMappings"
+	OpenGit_SearchCode_FullMethodName                    = "/opengit.v1.OpenGit/SearchCode"
+	OpenGit_SaveSearch_FullMethodName                    = "/opengit.v1.OpenGit/SaveSearch"
+	OpenGit_GetSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/GetSavedSearch"
+	OpenGit_ListSavedSearches_FullMethodName             = "/opengit.v1.OpenGit/ListSavedSearches"
+	OpenGit_RunSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/RunSavedSearch"
+	OpenGit_DeleteSavedSearch_FullMethodName             = "/opengit.v1.OpenGit/DeleteSavedSearch"
+	OpenGit_CompareVersions_FullMethodName               = "/opengit.v1.OpenGit/CompareVersions"
+	OpenGit_CommitFile_FullMethodName                    = "/opengit.v1.OpenGit/CommitFile"
+	OpenGit_ChangeRef_FullMethodName                     = "/opengit.v1.OpenGit/ChangeRef"
+	OpenGit_PutLabel_FullMethodName                      = "/opengit.v1.OpenGit/PutLabel"
+	OpenGit_PutMilestone_FullMethodName                  = "/opengit.v1.OpenGit/PutMilestone"
+	OpenGit_ListMetadata_FullMethodName                  = "/opengit.v1.OpenGit/ListMetadata"
+	OpenGit_CreateIssue_FullMethodName                   = "/opengit.v1.OpenGit/CreateIssue"
+	OpenGit_GetItem_FullMethodName                       = "/opengit.v1.OpenGit/GetItem"
+	OpenGit_UpdateItem_FullMethodName                    = "/opengit.v1.OpenGit/UpdateItem"
+	OpenGit_SetAssignees_FullMethodName                  = "/opengit.v1.OpenGit/SetAssignees"
+	OpenGit_SetRelation_FullMethodName                   = "/opengit.v1.OpenGit/SetRelation"
+	OpenGit_ListRelations_FullMethodName                 = "/opengit.v1.OpenGit/ListRelations"
+	OpenGit_ListItems_FullMethodName                     = "/opengit.v1.OpenGit/ListItems"
+	OpenGit_Comment_FullMethodName                       = "/opengit.v1.OpenGit/Comment"
+	OpenGit_ListComments_FullMethodName                  = "/opengit.v1.OpenGit/ListComments"
+	OpenGit_ListCommentPage_FullMethodName               = "/opengit.v1.OpenGit/ListCommentPage"
+	OpenGit_Timeline_FullMethodName                      = "/opengit.v1.OpenGit/Timeline"
+	OpenGit_CreateMergeRequest_FullMethodName            = "/opengit.v1.OpenGit/CreateMergeRequest"
+	OpenGit_Review_FullMethodName                        = "/opengit.v1.OpenGit/Review"
+	OpenGit_ListReviews_FullMethodName                   = "/opengit.v1.OpenGit/ListReviews"
+	OpenGit_ListReviewPage_FullMethodName                = "/opengit.v1.OpenGit/ListReviewPage"
+	OpenGit_ListReviewHistory_FullMethodName             = "/opengit.v1.OpenGit/ListReviewHistory"
+	OpenGit_ReportCheck_FullMethodName                   = "/opengit.v1.OpenGit/ReportCheck"
+	OpenGit_ListChecks_FullMethodName                    = "/opengit.v1.OpenGit/ListChecks"
+	OpenGit_ListMergeVersions_FullMethodName             = "/opengit.v1.OpenGit/ListMergeVersions"
+	OpenGit_MergeStatus_FullMethodName                   = "/opengit.v1.OpenGit/MergeStatus"
+	OpenGit_Merge_FullMethodName                         = "/opengit.v1.OpenGit/Merge"
+	OpenGit_CreateRelease_FullMethodName                 = "/opengit.v1.OpenGit/CreateRelease"
+	OpenGit_UpdateRelease_FullMethodName                 = "/opengit.v1.OpenGit/UpdateRelease"
+	OpenGit_DeleteRelease_FullMethodName                 = "/opengit.v1.OpenGit/DeleteRelease"
+	OpenGit_GetRelease_FullMethodName                    = "/opengit.v1.OpenGit/GetRelease"
+	OpenGit_ListReleases_FullMethodName                  = "/opengit.v1.OpenGit/ListReleases"
+	OpenGit_ListAssets_FullMethodName                    = "/opengit.v1.OpenGit/ListAssets"
+	OpenGit_GenerateReleaseNotes_FullMethodName          = "/opengit.v1.OpenGit/GenerateReleaseNotes"
+	OpenGit_GetReleaseProvenance_FullMethodName          = "/opengit.v1.OpenGit/GetReleaseProvenance"
+	OpenGit_DeleteAsset_FullMethodName                   = "/opengit.v1.OpenGit/DeleteAsset"
+	OpenGit_SetPreference_FullMethodName                 = "/opengit.v1.OpenGit/SetPreference"
+	OpenGit_GetPreference_FullMethodName                 = "/opengit.v1.OpenGit/GetPreference"
+	OpenGit_ListWebhooks_FullMethodName                  = "/opengit.v1.OpenGit/ListWebhooks"
+	OpenGit_CreateWebhook_FullMethodName                 = "/opengit.v1.OpenGit/CreateWebhook"
+	OpenGit_UpdateWebhook_FullMethodName                 = "/opengit.v1.OpenGit/UpdateWebhook"
+	OpenGit_DeleteWebhook_FullMethodName                 = "/opengit.v1.OpenGit/DeleteWebhook"
+	OpenGit_ListEvents_FullMethodName                    = "/opengit.v1.OpenGit/ListEvents"
+	OpenGit_ListNotifications_FullMethodName             = "/opengit.v1.OpenGit/ListNotifications"
+	OpenGit_MarkRead_FullMethodName                      = "/opengit.v1.OpenGit/MarkRead"
+	OpenGit_ListAccessLog_FullMethodName                 = "/opengit.v1.OpenGit/ListAccessLog"
+	OpenGit_Audit_FullMethodName                         = "/opengit.v1.OpenGit/Audit"
+	OpenGit_Stats_FullMethodName                         = "/opengit.v1.OpenGit/Stats"
+	OpenGit_CreateBackup_FullMethodName                  = "/opengit.v1.OpenGit/CreateBackup"
+	OpenGit_GetMonitoring_FullMethodName                 = "/opengit.v1.OpenGit/GetMonitoring"
+	OpenGit_RunMaintenance_FullMethodName                = "/opengit.v1.OpenGit/RunMaintenance"
+	OpenGit_SubmitPlatformTask_FullMethodName            = "/opengit.v1.OpenGit/SubmitPlatformTask"
+	OpenGit_GetPlatformTask_FullMethodName               = "/opengit.v1.OpenGit/GetPlatformTask"
+	OpenGit_ListPlatformTasks_FullMethodName             = "/opengit.v1.OpenGit/ListPlatformTasks"
+	OpenGit_CancelPlatformTask_FullMethodName            = "/opengit.v1.OpenGit/CancelPlatformTask"
+	OpenGit_RetryPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/RetryPlatformTask"
+	OpenGit_ClaimPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/ClaimPlatformTask"
+	OpenGit_RenewPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/RenewPlatformTask"
+	OpenGit_ReleasePlatformTask_FullMethodName           = "/opengit.v1.OpenGit/ReleasePlatformTask"
+	OpenGit_CompletePlatformTask_FullMethodName          = "/opengit.v1.OpenGit/CompletePlatformTask"
+	OpenGit_FailPlatformTask_FullMethodName              = "/opengit.v1.OpenGit/FailPlatformTask"
+	OpenGit_IsPlatformTaskCancelled_FullMethodName       = "/opengit.v1.OpenGit/IsPlatformTaskCancelled"
+	OpenGit_Git_FullMethodName                           = "/opengit.v1.OpenGit/Git"
+	OpenGit_Archive_FullMethodName                       = "/opengit.v1.OpenGit/Archive"
+	OpenGit_Upload_FullMethodName                        = "/opengit.v1.OpenGit/Upload"
+	OpenGit_Download_FullMethodName                      = "/opengit.v1.OpenGit/Download"
+	OpenGit_Subscribe_FullMethodName                     = "/opengit.v1.OpenGit/Subscribe"
+	OpenGit_Export_FullMethodName                        = "/opengit.v1.OpenGit/Export"
+	OpenGit_SetRefRule_FullMethodName                    = "/opengit.v1.OpenGit/SetRefRule"
+	OpenGit_GetRefPolicy_FullMethodName                  = "/opengit.v1.OpenGit/GetRefPolicy"
+	OpenGit_RotateDeployKey_FullMethodName               = "/opengit.v1.OpenGit/RotateDeployKey"
+	OpenGit_ListRefRules_FullMethodName                  = "/opengit.v1.OpenGit/ListRefRules"
+	OpenGit_AddDeployKey_FullMethodName                  = "/opengit.v1.OpenGit/AddDeployKey"
+	OpenGit_DeleteDeployKey_FullMethodName               = "/opengit.v1.OpenGit/DeleteDeployKey"
+	OpenGit_ListDeployKeys_FullMethodName                = "/opengit.v1.OpenGit/ListDeployKeys"
+	OpenGit_SetSshKeyExpiry_FullMethodName               = "/opengit.v1.OpenGit/SetSshKeyExpiry"
+	OpenGit_ListKeyUsage_FullMethodName                  = "/opengit.v1.OpenGit/ListKeyUsage"
+	OpenGit_VerifySignature_FullMethodName               = "/opengit.v1.OpenGit/VerifySignature"
+	OpenGit_MergePreview_FullMethodName                  = "/opengit.v1.OpenGit/MergePreview"
+	OpenGit_CreateProject_FullMethodName                 = "/opengit.v1.OpenGit/CreateProject"
+	OpenGit_GetProject_FullMethodName                    = "/opengit.v1.OpenGit/GetProject"
+	OpenGit_ListProjects_FullMethodName                  = "/opengit.v1.OpenGit/ListProjects"
+	OpenGit_UpdateProject_FullMethodName                 = "/opengit.v1.OpenGit/UpdateProject"
+	OpenGit_DeleteProject_FullMethodName                 = "/opengit.v1.OpenGit/DeleteProject"
+	OpenGit_ListProjectColumns_FullMethodName            = "/opengit.v1.OpenGit/ListProjectColumns"
+	OpenGit_CreateProjectColumn_FullMethodName           = "/opengit.v1.OpenGit/CreateProjectColumn"
+	OpenGit_UpdateProjectColumn_FullMethodName           = "/opengit.v1.OpenGit/UpdateProjectColumn"
+	OpenGit_DeleteProjectColumn_FullMethodName           = "/opengit.v1.OpenGit/DeleteProjectColumn"
+	OpenGit_ListProjectIterations_FullMethodName         = "/opengit.v1.OpenGit/ListProjectIterations"
+	OpenGit_CreateProjectIteration_FullMethodName        = "/opengit.v1.OpenGit/CreateProjectIteration"
+	OpenGit_UpdateProjectIteration_FullMethodName        = "/opengit.v1.OpenGit/UpdateProjectIteration"
+	OpenGit_DeleteProjectIteration_FullMethodName        = "/opengit.v1.OpenGit/DeleteProjectIteration"
+	OpenGit_ListProjectItems_FullMethodName              = "/opengit.v1.OpenGit/ListProjectItems"
+	OpenGit_AddProjectItem_FullMethodName                = "/opengit.v1.OpenGit/AddProjectItem"
+	OpenGit_UpdateProjectItem_FullMethodName             = "/opengit.v1.OpenGit/UpdateProjectItem"
+	OpenGit_DeleteProjectItem_FullMethodName             = "/opengit.v1.OpenGit/DeleteProjectItem"
 )
 
 // OpenGitClient is the client API for OpenGit service.
@@ -270,6 +272,8 @@ type OpenGitClient interface {
 	SetTeamParent(ctx context.Context, in *TeamParent, opts ...grpc.CallOption) (*Empty, error)
 	SetOrgDefault(ctx context.Context, in *OrgDefault, opts ...grpc.CallOption) (*Empty, error)
 	GetOrgPolicy(ctx context.Context, in *Org, opts ...grpc.CallOption) (*OrgPolicy, error)
+	GetOrgNotificationSettings(ctx context.Context, in *Org, opts ...grpc.CallOption) (*OrgNotificationSettings, error)
+	UpdateOrgNotificationSettings(ctx context.Context, in *OrgNotificationSettings, opts ...grpc.CallOption) (*OrgNotificationSettings, error)
 	CreateRepository(ctx context.Context, in *NewRepo, opts ...grpc.CallOption) (*Repository, error)
 	AuthorizeRepositoryImport(ctx context.Context, in *RepositoryImportRequest, opts ...grpc.CallOption) (*Credential, error)
 	RevokeRepositoryImport(ctx context.Context, in *Key, opts ...grpc.CallOption) (*Empty, error)
@@ -813,6 +817,26 @@ func (c *openGitClient) GetOrgPolicy(ctx context.Context, in *Org, opts ...grpc.
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OrgPolicy)
 	err := c.cc.Invoke(ctx, OpenGit_GetOrgPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetOrgNotificationSettings(ctx context.Context, in *Org, opts ...grpc.CallOption) (*OrgNotificationSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrgNotificationSettings)
+	err := c.cc.Invoke(ctx, OpenGit_GetOrgNotificationSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateOrgNotificationSettings(ctx context.Context, in *OrgNotificationSettings, opts ...grpc.CallOption) (*OrgNotificationSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrgNotificationSettings)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateOrgNotificationSettings_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2480,6 +2504,8 @@ type OpenGitServer interface {
 	SetTeamParent(context.Context, *TeamParent) (*Empty, error)
 	SetOrgDefault(context.Context, *OrgDefault) (*Empty, error)
 	GetOrgPolicy(context.Context, *Org) (*OrgPolicy, error)
+	GetOrgNotificationSettings(context.Context, *Org) (*OrgNotificationSettings, error)
+	UpdateOrgNotificationSettings(context.Context, *OrgNotificationSettings) (*OrgNotificationSettings, error)
 	CreateRepository(context.Context, *NewRepo) (*Repository, error)
 	AuthorizeRepositoryImport(context.Context, *RepositoryImportRequest) (*Credential, error)
 	RevokeRepositoryImport(context.Context, *Key) (*Empty, error)
@@ -2762,6 +2788,12 @@ func (UnimplementedOpenGitServer) SetOrgDefault(context.Context, *OrgDefault) (*
 }
 func (UnimplementedOpenGitServer) GetOrgPolicy(context.Context, *Org) (*OrgPolicy, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetOrgPolicy not implemented")
+}
+func (UnimplementedOpenGitServer) GetOrgNotificationSettings(context.Context, *Org) (*OrgNotificationSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOrgNotificationSettings not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateOrgNotificationSettings(context.Context, *OrgNotificationSettings) (*OrgNotificationSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateOrgNotificationSettings not implemented")
 }
 func (UnimplementedOpenGitServer) CreateRepository(context.Context, *NewRepo) (*Repository, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateRepository not implemented")
@@ -3935,6 +3967,42 @@ func _OpenGit_GetOrgPolicy_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).GetOrgPolicy(ctx, req.(*Org))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetOrgNotificationSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Org)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetOrgNotificationSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetOrgNotificationSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetOrgNotificationSettings(ctx, req.(*Org))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateOrgNotificationSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OrgNotificationSettings)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateOrgNotificationSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateOrgNotificationSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateOrgNotificationSettings(ctx, req.(*OrgNotificationSettings))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -6873,6 +6941,14 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetOrgPolicy",
 			Handler:    _OpenGit_GetOrgPolicy_Handler,
+		},
+		{
+			MethodName: "GetOrgNotificationSettings",
+			Handler:    _OpenGit_GetOrgNotificationSettings_Handler,
+		},
+		{
+			MethodName: "UpdateOrgNotificationSettings",
+			Handler:    _OpenGit_UpdateOrgNotificationSettings_Handler,
 		},
 		{
 			MethodName: "CreateRepository",

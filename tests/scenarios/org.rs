@@ -1,10 +1,93 @@
 // [INPUT]: 真实 OpenGit 进程、组织 gRPC 请求和 Git 客户端
-// [OUTPUT]: 组织改名、历史地址保留和非空删除约束的回归验证
+// [OUTPUT]: 组织通知读写权限、改名与重建、历史地址保留和非空删除约束的回归验证
 // [POS]: 只使用临时数据目录，不依赖已有账号或数据库
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
 use super::*;
 use tonic::Code;
+
+#[tokio::test]
+async fn notification_settings_follow_membership_and_organization_identity() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let owner = activate(&mut c).await;
+    let bob = invite(&mut c, &owner).await;
+    let org = Org {
+        name: "acme".into(),
+        ..Default::default()
+    };
+    call!(c, &owner, create_organization, org.clone());
+    let mut settings = call!(c, &owner, get_org_notification_settings, org.clone());
+    assert_eq!(settings.org, org.name);
+    assert!(settings.email_enabled);
+    settings.email_enabled = false;
+    assert_eq!(
+        call!(
+            c,
+            &owner,
+            update_org_notification_settings,
+            settings.clone()
+        ),
+        settings
+    );
+    call!(
+        c,
+        &owner,
+        set_member,
+        Member {
+            org: org.name.clone(),
+            login: "bob".into(),
+            role: "member".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        call!(c, &bob, get_org_notification_settings, org.clone()),
+        settings
+    );
+    let enable = OrgNotificationSettings {
+        org: org.name.clone(),
+        email_enabled: true,
+    };
+    assert_eq!(
+        c.update_org_notification_settings(req(&bob, enable))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    let renamed = call!(
+        c,
+        &owner,
+        rename_organization,
+        OrgRename {
+            org: org.name,
+            name: "platform".into(),
+        }
+    );
+    settings.org = renamed.name.clone();
+    assert_eq!(
+        call!(c, &bob, get_org_notification_settings, renamed.clone()),
+        settings
+    );
+    call!(c, &owner, delete_organization, renamed.clone());
+    call!(c, &owner, create_organization, renamed.clone());
+    assert_eq!(
+        c.get_org_notification_settings(req(&bob, renamed.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound
+    );
+    assert_eq!(
+        c.update_org_notification_settings(req(&bob, settings))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert!(call!(c, &owner, get_org_notification_settings, renamed).email_enabled);
+}
 
 #[tokio::test]
 async fn rename_preserves_git_history_and_delete_requires_empty() {

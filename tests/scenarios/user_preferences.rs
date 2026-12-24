@@ -1,5 +1,5 @@
 // [INPUT]: 两个真实用户、受限令牌、顺序迁移与独立恢复实例
-// [OUTPUT]: 随机头像、邮箱设置、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
+// [OUTPUT]: 随机头像、邮箱设置、组织通知、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
 // [POS]: 仅操作测试自建目录与回环 gRPC 服务，不修改常驻集群
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -223,6 +223,21 @@ async fn preferences_survive_restart_and_restore() {
         .token;
     call!(c, &alice, update_user_preferences, language("zh-CN"));
     call!(c, &bob, update_user_preferences, language("en"));
+    let org = Org {
+        name: "acme".into(),
+        ..Default::default()
+    };
+    call!(c, &alice, create_organization, org.clone());
+    let notifications = OrgNotificationSettings {
+        org: org.name.clone(),
+        email_enabled: false,
+    };
+    call!(
+        c,
+        &alice,
+        update_org_notification_settings,
+        notifications.clone()
+    );
     let avatar = call!(c, &alice, randomize_avatar, Empty {}).avatar_seed;
     let mail = MailSettings {
         enabled: true,
@@ -254,6 +269,10 @@ async fn preferences_survive_restart_and_restore() {
         avatar
     );
     assert_eq!(call!(c, &alice, get_mail_settings, Empty {}), stored);
+    assert_eq!(
+        call!(c, &alice, get_org_notification_settings, org.clone()),
+        notifications
+    );
     assert_eq!(
         call!(c, &alice, get_user_preferences, Empty {}),
         language("zh-CN")
@@ -288,6 +307,10 @@ async fn preferences_survive_restart_and_restore() {
         avatar
     );
     let restored = call!(c, SECRET, get_mail_settings, Empty {});
+    assert_eq!(
+        call!(c, SECRET, get_org_notification_settings, org),
+        notifications
+    );
     assert!(!restored.enabled && !restored.has_password && restored.password.is_empty());
     let restored = call!(c, SECRET, get_email_preferences, Empty {});
     assert!(!restored.available && !restored.enabled && !restored.verified);

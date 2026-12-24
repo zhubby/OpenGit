@@ -1,4 +1,4 @@
-// [INPUT]: Protobuf 服务 trait、本人令牌身份、头像与邮箱设置、偏好、账号密码与各领域方法
+// [INPUT]: Protobuf 服务 trait、本人令牌身份、头像、组织通知与邮箱设置、偏好、账号密码与各领域方法
 // [OUTPUT]: OpenGit 服务实现，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -169,6 +169,8 @@ identity::set_team_member(Member) -> Empty;
 teams::set_team_parent(TeamParent) -> Empty;
 teams::set_org_default(OrgDefault) -> Empty;
 teams::get_org_policy(Org) -> OrgPolicy;
+org::get_org_notification_settings(Org) -> OrgNotificationSettings;
+org::update_org_notification_settings(OrgNotificationSettings) -> OrgNotificationSettings;
 repos::create_repository(NewRepo) -> Repository;
 import_grants::authorize_repository_import(RepositoryImportRequest) -> Credential;
 import_grants::revoke_repository_import(Key) -> Empty;

@@ -1,4 +1,4 @@
-// [INPUT]: 完整个人身份、管理员 SMTP 配置和本人邮箱验证请求
+// [INPUT]: 完整个人身份、组织通知开关、管理员 SMTP 配置和本人邮箱验证请求
 // [OUTPUT]: 只写凭据、限频验证与通过验证后启用的通知地址
 // [POS]: 系统发信和个人收信的权限边界，入队与业务操作同事务提交
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -293,6 +293,13 @@ pub(crate) fn enqueue(c: &Ctx, event: i64, login: &str) -> R<()> {
          SELECT i.login,i.event,?1 FROM inbox i JOIN email_preferences p ON i.login=p.login
          WHERE i.event=?2 AND (?3='' OR i.login=?3) AND p.enabled AND p.verified
          AND EXISTS(SELECT 1 FROM mail_settings WHERE id=1 AND enabled)
+         -- Organization owners can disable email for every repository they own.
+         -- Missing rows preserve the pre-settings behavior for existing organizations.
+         AND COALESCE((SELECT ons.email_enabled
+                       FROM org_notification_settings ons
+                       JOIN repos r ON r.owner=ons.org
+                       JOIN events e ON e.repo=r.id
+                       WHERE e.id=?2), true)
          ON CONFLICT(login,event) DO NOTHING",
         params![now(), event, login],
     )?;

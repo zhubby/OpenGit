@@ -1,5 +1,5 @@
 // [INPUT]: 组织名称、成员关系、仓库所有权和历史 Git 路径
-// [OUTPUT]: 组织改名、组织删除及关联权限的事务性变更
+// [OUTPUT]: 组织通知设置读写、组织改名、组织删除及关联权限的事务性变更
 // [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库、项目或未决转移的组织
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -80,6 +80,10 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
         "UPDATE org_defaults SET org=? WHERE org=?",
         params![target, old],
     )?;
+    c.db.execute(
+        "UPDATE org_notification_settings SET org=? WHERE org=?",
+        params![target, old],
+    )?;
     for (id, mut repo) in owned {
         repo.owner = target.clone();
         if repo.transfer_to == old {
@@ -150,10 +154,57 @@ pub fn delete_organization(c: &Ctx, x: Org) -> R<Empty> {
 
     c.db.execute("DELETE FROM nested_teams WHERE org=?", [&org])?;
     c.db.execute("DELETE FROM org_defaults WHERE org=?", [&org])?;
+    c.db.execute("DELETE FROM org_notification_settings WHERE org=?", [&org])?;
     c.db.execute("DELETE FROM members WHERE org=?", [&org])?;
     // Historical paths may still identify a repository transferred elsewhere.
     // Keep them so old Git remotes remain valid and authorization is recalculated.
     c.db.execute("DELETE FROM principals WHERE name=? AND kind='org'", [&org])?;
     c.event("", "org.deleted", &org, 0)?;
     Ok(Empty {})
+}
+
+/// Reads organization email notification settings for any member.
+pub fn get_org_notification_settings(c: &Ctx, x: Org) -> R<OrgNotificationSettings> {
+    c.unrestricted()?;
+    let org = name(&x.name)?;
+    c.db.query_row(
+        "SELECT 1 FROM principals WHERE name=? AND kind='org'",
+        [&org],
+        |_| Ok(()),
+    )?;
+    c.db.query_row(
+        "SELECT 1 FROM members WHERE org=? AND login=? AND team=''",
+        params![org, c.user],
+        |_| Ok(()),
+    )?;
+    let enabled =
+        c.db.query_row(
+            "SELECT email_enabled FROM org_notification_settings WHERE org=?",
+            [&org],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(true);
+    Ok(OrgNotificationSettings {
+        org,
+        email_enabled: enabled,
+    })
+}
+
+/// Updates organization email notification settings. Only an owner may change it.
+pub fn update_org_notification_settings(
+    c: &Ctx,
+    mut x: OrgNotificationSettings,
+) -> R<OrgNotificationSettings> {
+    c.unrestricted()?;
+    x.org = name(&x.org)?;
+    c.db.query_row(
+        "SELECT 1 FROM principals WHERE name=? AND kind='org'",
+        [&x.org],
+        |_| Ok(()),
+    )?;
+    ensure!(owns(c, &x.org)? && x.org != c.user, denied());
+    c.db.execute("INSERT INTO org_notification_settings(org,email_enabled) VALUES(?,?) ON CONFLICT(org) DO UPDATE SET email_enabled=excluded.email_enabled", params![x.org, x.email_enabled])?;
+    c.event("", "org.notifications", &encode(&x)?, 0)?;
+    Ok(x)
 }
