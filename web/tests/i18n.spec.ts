@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、演示设置与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、个人资料、随机头像、界面自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,10 +21,10 @@ const routeHeadings: Record<string, [string, string]> = {
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
-  "/orgs/infra/members": ["directory", "members"], "/admin/health": ["directory", "health"],
+  "/orgs/infra/members": ["directory", "members"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
-  "/account/preferences": ["account", "preferences"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
+  "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
 };
 function expectedTitle(locale: string, route: string): string {
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
@@ -44,9 +44,9 @@ function expectedTitle(locale: string, route: string): string {
     "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
     "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
-    "/admin/health": ["admin", "health"], "/account/audit": ["common", "audit"],
+    "/admin/health": ["admin", "health"], "/admin/mail": ["admin", "mailTitle"], "/account/audit": ["common", "audit"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
-    "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "preferences"],
+    "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
   };
   const [domain, key, values] = keyByRoute[route];
@@ -104,7 +104,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: route }).toBe(true);
     if (route === "/account/security" || route === "/account/ssh-keys") await expect(page).toHaveURL(/\/login$/);
-    if (!route.startsWith("/account/") && !["/login", "/activate", "/register"].includes(route)) {
+    if (!["/login", "/activate", "/register", "/account/security", "/account/ssh-keys"].includes(route)) {
       await expect(page.getByRole("search", { name: "" })).toBeVisible();
     }
     expect(errors, route).toEqual([]);
@@ -135,32 +135,51 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
 test.describe("demo language settings", () => {
   test.use({ locale: "en" });
   test.skip(!fixture, "Demo cookie has no authority in the real account setting.");
+  test("updates the profile and shared header with a generated avatar", async ({ page }) => {
+    await page.goto("/account/preferences");
+    await expect(page.getByRole("heading", { name: "Profile", level: 1 })).toBeVisible();
+    const navigation = page.getByRole("navigation", { name: "Settings navigation" });
+    await expect(navigation.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator('a[href="/account/credentials"], a[href="/account/security"], a[href="/account/ssh-keys"], input[type="password"], input[type="file"]')).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
+    const profile = page.getByRole("img", { name: "Profile picture" }).locator("svg");
+    const header = page.getByLabel("alice account", { exact: true }).locator("svg").first();
+    const before = await profile.innerHTML();
+    await page.getByRole("button", { name: "Generate random avatar" }).click();
+    await expect.poll(() => profile.innerHTML()).not.toBe(before);
+    const after = await profile.innerHTML();
+    await expect.poll(() => header.innerHTML()).toBe(after);
+    await page.reload();
+    await expect.poll(() => profile.innerHTML()).toBe(after);
+    await navigation.getByRole("link", { name: "Interface" }).click();
+    await expect(page).toHaveURL("/account/interface");
+    await navigation.getByRole("link", { name: "Notifications" }).click();
+    await expect(page).toHaveURL("/account/notifications");
+  });
+
   test("persists a browser-only choice, preserves the current URL and restores auto", async ({ page, context }) => {
-    await page.goto("/account/preferences?from=demo#language");
-    await expect(page.getByRole("heading", { name: "Personal settings" })).toBeVisible();
+    await page.goto("/account/interface?from=demo#language");
+    await expect(page.getByRole("heading", { name: "Interface" })).toBeVisible();
     await expect(page.getByText(/Demo settings apply to this browser only/)).toBeVisible();
     const navigation = page.getByRole("navigation", { name: "Settings navigation" });
-    await expect(navigation.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator('a[href="/account/credentials"], a[href="/account/security"], a[href="/account/ssh-keys"], input[type="password"]')).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    await expect(navigation.getByRole("link", { name: "Interface" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#language").getByRole("button")).toHaveCount(0);
     const side = await navigation.boundingBox();
     const language = await page.locator("#language").boundingBox();
     if (page.viewportSize()!.width >= 768) expect(side!.x + side!.width).toBeLessThan(language!.x);
     else expect(side!.y + side!.height).toBeLessThan(language!.y);
-    await page.getByLabel("Language", { exact: true }).selectOption("zh-CN");
-    await page.getByRole("button", { name: "Save settings", exact: true }).click();
+    await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-    await expect(page.getByRole("heading", { name: "个人设置" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "界面偏好" })).toBeVisible();
     await expect(page.getByText("当前语言 · 简体中文")).toBeVisible();
     expect(new URL(page.url()).search + new URL(page.url()).hash).toBe("?from=demo#language");
     const cookie = (await context.cookies()).find(value => value.name === "opengit_demo_language");
     expect(cookie?.value).toBe("zh-CN");
     expect(cookie?.sameSite).toBe("Lax");
     await page.reload();
-    await expect(page.getByLabel("语言", { exact: true })).toHaveValue("zh-CN");
-    await page.getByLabel("语言", { exact: true }).selectOption("auto");
-    await page.getByRole("button", { name: "保存设置", exact: true }).click();
+    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveValue("zh-CN");
+    await page.getByRole("combobox", { name: "语言", exact: true }).selectOption("auto");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByLabel("Language", { exact: true })).toHaveValue("auto");
+    await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("auto");
   });
 });

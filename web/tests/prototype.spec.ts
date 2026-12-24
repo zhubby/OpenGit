@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 品牌首页导航、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -159,10 +159,15 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
 
 test("the global top bar keeps a compact fixed height across app and account pages", async ({ page }) => {
   const expectedHeight = page.viewportSize()!.width <= 760 ? 52 : 56;
-  for (const path of ["/", "/account/preferences"]) {
+  for (const path of ["/", "/account/preferences", "/account/interface", "/account/notifications"]) {
     await page.goto(path);
     const header = page.getByRole("banner");
     await expect(header).toBeVisible();
+    await expect(header.getByRole("search")).toBeVisible();
+    await expect(header.locator('a[href="/notifications"]')).toBeVisible();
+    await expect(header.getByLabel("Create new", { exact: true })).toBeVisible();
+    await expect(header.getByLabel("alice account", { exact: true })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Back to home" })).toHaveCount(0);
     const box = await header.boundingBox();
     expect(box?.height, path).toBe(expectedHeight);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);

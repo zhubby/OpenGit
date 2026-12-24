@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数。
- * [OUTPUT]: 提交历史与差异、星标仓库、导入、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
+ * [OUTPUT]: 提交历史与差异、星标仓库、导入、个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,18 +26,21 @@ export const i18nRoutes = [
   ["(app)/(p1)/orgs/[org]/page.tsx", "/orgs/infra"],
   ["(app)/(p1)/orgs/[org]/members/page.tsx", "/orgs/infra/members"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
+  ["(app)/(p1)/admin/mail/page.tsx", "/admin/mail"],
   ["(auth)/login/page.tsx", "/login"],
   ["(auth)/register/page.tsx", "/register"],
   ["(auth)/activate/page.tsx", "/activate"],
-  ["(auth)/account/preferences/page.tsx", "/account/preferences"],
-  ["(auth)/account/security/page.tsx", "/account/security"],
-  ["(auth)/account/ssh-keys/page.tsx", "/account/ssh-keys"],
-  ["(auth)/account/audit/page.tsx", "/account/audit"],
+  ["(app)/account/preferences/page.tsx", "/account/preferences"],
+  ["(app)/account/interface/page.tsx", "/account/interface"],
+  ["(app)/account/notifications/page.tsx", "/account/notifications"],
+  ["(app)/account/security/page.tsx", "/account/security"],
+  ["(app)/account/ssh-keys/page.tsx", "/account/ssh-keys"],
+  ["(app)/account/audit/page.tsx", "/account/audit"],
 ] as const;
 // 写入页面在 fixture 模式拒绝访问，由真实 TLS 双语验收验证交互。
 export const liveOnlyRoutes = [
   ["(app)/repos/import/page.tsx", "/repos/import"],
-  ["account/credentials/page.tsx", "/account/credentials"],
+  ["(app)/account/credentials/page.tsx", "/account/credentials"],
   ["(app)/repos/new/page.tsx", "/repos/new"],
   ["(app)/repos/[owner]/[repo]/settings/page.tsx", "/repos/alice/demo/settings"],
   ["(app)/repos/[owner]/[repo]/issues/new/page.tsx", "/repos/alice/demo/issues/new"],

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 首页新增和账户菜单、搜索框的交互就绪状态、鼠标与触屏操作以及键盘焦点。
- * [OUTPUT]: 验证搜索清空与跳转、新增、个人设置和星标仓库入口，菜单可关闭且在窄屏内完整显示。
+ * [OUTPUT]: 验证搜索清空与跳转、新增、个人资料和星标仓库入口，菜单可关闭且在窄屏内完整显示。
  * [POS]: WebKit 桌面和触屏点击失焦回归，真实建仓表单由仓库 TLS 套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,7 +27,7 @@ for (const [trigger, label, path] of [
     await expect(page).toHaveURL(path);
     // 演示模式没有写入权限，建仓页在真实实例中验证。
     if (path !== "/repos/new") {
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/orgs/new" ? "Create organization" : label);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/orgs/new" ? "Create organization" : path === "/account/preferences" ? "Profile" : label);
     }
   });
 }

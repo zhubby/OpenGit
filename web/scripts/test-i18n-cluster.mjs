@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权的 HTTPS 入口、0600 临时管理员令牌、管理员 CLI 和可选升级前会话。
- * [OUTPUT]: 数据格式核对、双语、个人设置菜单、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
+ * [OUTPUT]: 数据格式核对、双语、个人资料与界面语言自动保存、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
  * [POS]: 常驻集群非破坏性验收，不修改既有账号语言、仓库或全局运行状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -137,12 +137,11 @@ try {
   await check("real form persists Chinese with URL and account isolation", async () => {
     const page = await first.primary.newPage();
     try {
-      await page.goto("/account/preferences?from=cluster#language");
-      await page.getByLabel("Language", { exact: true }).selectOption("zh-CN");
-      await page.getByRole("button", { name: "Save settings", exact: true }).click();
+      await page.goto("/account/interface?from=cluster#language");
+      await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
       await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-      await expect(page.getByRole("heading", { name: "个人设置", exact: true })).toBeVisible();
-      assert.equal(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash, "/account/preferences?from=cluster#language");
+      await expect(page.getByRole("heading", { name: "界面偏好", exact: true })).toBeVisible();
+      assert.equal(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash, "/account/interface?from=cluster#language");
       await page.reload();
       await expect(page.locator("#account-language")).toHaveValue("zh-CN");
       assert.equal((await preferences(second.primary)).language, "auto");
@@ -150,7 +149,7 @@ try {
       await login(independent, first);
       const other = await independent.newPage();
       try {
-        await other.goto("/account/preferences");
+        await other.goto("/account/interface");
         await expect(other.locator("html")).toHaveAttribute("lang", "zh-CN");
         await expect(other.locator("#account-language")).toHaveValue("zh-CN");
       } finally { await other.close(); }
@@ -166,7 +165,7 @@ try {
       await login(value, first);
       const page = await value.newPage();
       try {
-        await page.goto("/account/preferences");
+        await page.goto("/account/interface");
         await expect(page.locator("html")).toHaveAttribute("lang", locale);
         await expect(page.locator("#account-language")).toHaveValue("auto");
       } finally { await page.close(); }
@@ -181,7 +180,7 @@ try {
     try {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await page.goto("/account/preferences");
-      await expect(page.getByRole("heading", { name: "个人设置", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "个人资料", exact: true })).toBeVisible();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(reportDir, `settings-${width}.png`), fullPage: true });
     } finally { await page.close(); }
