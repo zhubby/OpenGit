@@ -442,3 +442,26 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 - 线上停写副本的 3 条未过期会话在升级后均保留原创建时间和绝对到期时间。首次 Web 更新失败后验收脚本撤销了临时令牌，未用原浏览器完成线上跨版本登录验证。升级后新会话通过了登录跳转、默认保持登录 30 天、仅本次浏览器会话、退出及撤销检查。新版首页的页脚版本和链接正确。1440 和 320 像素宽度下核对了个人资料、自定义语言下拉和账户安全入口。临时验收令牌均已撤销。
 - 线上验收账号没有可见组织或仓库。使用同版核心和 Web 镜像在本机隔离实例创建测试组织和仓库，保留应用卷、会话卷、密钥和地址，从 1.8.0 升至 1.9.0。原浏览器的 Cookie、账号、绝对到期时间不变，访问登录页自动返回新版首页。两个宽度下均验证了仓库标题的组织链接、组织设置与成员管理、创建 Release 弹窗、按 Escape 关闭及焦点返回。关闭组织邮件通知后刷新确认设置保留。
 - 本地和标签流水线各通过 109 项真实 TLS 集成测试。隔离测试覆盖组织所有者写入权限、成员只读、组织外不可见、Release 创建及提交失败时保留草稿。未在生产环境修改组织成员或通知偏好。
+
+## 1.10.0 个人主页工作台与 Star 无障碍修正
+
+2026-12-24 将主页工作台和 Star 按钮修正提交 `cfefc8b` 推送到 `main`。修正后的 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51573940192) 中 Web、Linux AMD64、Linux ARM64 和 Web live integration 全部通过。Web live integration 通过 108 项真实 TLS 用例，之前因 Star 数量进入无障碍名称而失败的精确名称检查已恢复为 `Star` / `Starred`，数量继续保留在可见文本。
+
+本次部署使用 `codehub-release/opengit`，保留 PostgreSQL、应用卷、Web 数据卷、四个运行时 Secret、NodePort 和 Tailscale 入口。核心先升级至 Helm revision 38，再升级 Web 与导入进程。最终 Web revision 为 57，三个 Pod 均 Ready，四个容器重启数均为 0，三个 PVC 仍为 Bound。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.10.0-cfefc8b@sha256:ddd142c06b43cc74a672ef46f5e14716715949da1456ef29802f792a05bc77bf` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.10.0-cfefc8b@sha256:8f302f9c2483d1e892a050a613b3247338700f0bc1f49fc87804f64cf99f3c99` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.10.0-cfefc8b@sha256:d66944d8d2e5632a363dc1ae363d1faab6fb6c35e64d9939a6a7ffb9bb96eb17` |
+
+核心和导入进程来自同一 CI Linux AMD64 离线包，二进制、协议文件和 `SHA256SUMS` 已回读校验。Web 镜像用 mdBook 0.5.4 重新生成管理员手册后构建并推送，OCI revision 均为 `cfefc8be9ed1c959a76af39c7c4ee68d506c0811`。最终运行中的 imageID 与上表摘要一致。
+
+部署前资源、Helm values、清单和 Secret 元数据快照保存在本机私有目录 `~/.config/opengit-k8s/10.169.1.237/deployment/20261224-115838-v110-cfefc8b/`，最终回读证据保存在 `~/.config/opengit-k8s/10.169.1.237/deployment/20261224-121104-v110-final/`。本轮未重新制作 PostgreSQL 和应用卷的完整停写归档，升级前只做了资源与配置基线快照，数据库格式保持 22 且没有新增迁移。
+
+### 线上主页验收
+
+- Tailscale DNS 恢复后，真实入口 `https://macbook-pro.civet-beta.ts.net:9451/api/live` 和 `/api/ready` 均返回 200。Ready 检查中的 `session` 和 `opengit` 均为 `true`。
+- 使用临时普通账号创建专属仓库、开放 Issue 和开放 MR，真实主页回读到 1 个最近仓库、1 个待处理 Issue、1 个开放 MR 和 5 条活动。Personal activity 统计显示仓库、Issue 和 MR 均为 1。
+- 1440、390 和 320 像素视口均通过主页区域、活动、统计和贡献网格检查，`scrollWidth` 分别等于 1440、390 和 320，没有横向溢出。临时仓库已软删除，账号已禁用，临时管理员令牌已撤销并删除。
+- 本地 `prototype.spec.ts` 与 `react-bits.spec.ts` 三视口共 54 项通过、9 项按 reduced-motion 既有条件跳过。`npm run lint`、`npm run typecheck` 和生产构建均通过。
