@@ -19,8 +19,8 @@ const CURSOR_PREFIX: &str = "v2";
 fn search_fingerprint(request: &CodeSearch, revision_fingerprint: &str) -> String {
     let repos = request.repos.join("\x1f");
     hash(format!(
-        "{}\x1f{}\x1f{}\x1f{}\x1f{}",
-        request.query, repos, request.revision, request.path, revision_fingerprint
+        "{}\x1f{}\x1f{}\x1f{}",
+        request.query, repos, request.path, revision_fingerprint
     ))
 }
 
@@ -61,11 +61,10 @@ fn encode_cursor(request: &CodeSearch, revision_fingerprint: &str, offset: i64) 
 
 fn resource_fingerprint(request: &SearchResourcesRequest, revision_fingerprint: &str) -> String {
     hash(format!(
-        "{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}",
+        "{}\x1f{}\x1f{}\x1f{}\x1f{}",
         request.query,
         request.kinds.join("\x1f"),
         request.repos.join("\x1f"),
-        request.revision,
         request.path,
         revision_fingerprint
     ))
@@ -107,9 +106,6 @@ fn encode_resource_cursor(
 }
 
 fn revision_fingerprint_for_scope(c: &Ctx, repo_keys: &[String], revision: &str) -> R<String> {
-    if revision.is_empty() {
-        return Ok(String::new());
-    }
     let mut visible = if repo_keys.is_empty() {
         let mut visible = Vec::new();
         let mut after = 0;
@@ -480,6 +476,16 @@ pub(crate) fn validate_search(request: &CodeSearch) -> R<()> {
 pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
     c.require("code:read")?;
     validate_search(&request)?;
+    let mut request = request;
+    if !request.repos.is_empty() {
+        request.repos = request
+            .repos
+            .iter()
+            .map(|key| c.repo(key, 1).map(|repo| repo.id))
+            .collect::<R<Vec<_>>>()?;
+        request.repos.sort_unstable();
+        request.repos.dedup();
+    }
     let revision_fingerprint = code_revision_fingerprint(c, &request)?;
     let after = decode_cursor(&request, &revision_fingerprint)?;
     let mut search = Search {

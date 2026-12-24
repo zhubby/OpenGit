@@ -744,7 +744,12 @@ async fn saved_search_round_trip() {
     assert_eq!(og.run(&["search", "view", "code"]), saved);
     let (definition, _) = og.output(&["search", "view", "code"], true);
     assert!(definition.contains("code v1") && definition.contains("检索"));
-    assert_eq!(og.run(&["search", "rerun", "code", "-L", "1"]), first);
+    let rerun = og.run(&["search", "rerun", "code", "-L", "1"]);
+    assert_eq!(rerun["hits"], first["hits"]);
+    assert_eq!(rerun["truncated"], first["truncated"]);
+    assert_eq!(rerun["incomplete"], first["incomplete"]);
+    assert_eq!(rerun["next"], first["next"]);
+    assert_ne!(rerun["next_cursor"], first["next_cursor"]);
     let second = og.run(&[
         "search",
         "rerun",
