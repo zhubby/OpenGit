@@ -1,0 +1,40 @@
+// [INPUT]: 管理员的持久搜索索引状态查询和重建请求
+// [OUTPUT]: 索引状态、重建任务及可观测错误摘要
+// [POS]: OpenGit 搜索索引管理协议
+// [PROTOCOL]: Update this header, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message SearchIndexQuery {
+  string repo = 1;
+  int64 after = 2;
+  int64 limit = 3;
+}
+
+message SearchIndexStatus {
+  string repo = 1;
+  string revision = 2;
+  string state = 3;
+  int64 indexed_at = 4;
+  int64 updated = 5;
+  string error = 6;
+  int64 documents = 7;
+  string task_id = 8;
+}
+
+message SearchIndexStatuses {
+  repeated SearchIndexStatus indexes = 1;
+  int64 next = 2;
+  bool truncated = 3;
+}
+
+message SearchIndexRebuild {
+  string repo = 1;
+  bool all = 2;
+}
+
+message SearchIndexRebuildResult {
+  repeated string task_ids = 1;
+  int64 submitted = 2;
+}

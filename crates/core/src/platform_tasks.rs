@@ -1,5 +1,5 @@
 // [INPUT]: 已认证账号的平台任务提交、查询、取消和重试请求
-// [OUTPUT]: 由 Rust 调度中心持久化的任务状态与执行租约摘要
+// [OUTPUT]: 由 Rust 调度中心持久化的任务状态、搜索索引重建任务与执行租约摘要
 // [POS]: 平台任务控制面。账号只用于鉴权、隔离和审计，执行由 Rust worker 统一负责
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -426,7 +426,11 @@ pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &st
         !revision.is_empty() && crate::git::oid(revision),
         bad("index revision")
     );
-    let payload = encode(&serde_json::json!({ "repo": repo.id, "revision": revision }))?;
+    let payload = encode(&serde_json::json!({
+        "repo": repo.id,
+        "revision": revision,
+        "full": false
+    }))?;
     let request_key = format!("{}:{}", repo.id, revision);
     let timestamp = now();
     if let Some(state) =
@@ -461,6 +465,43 @@ pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &st
         ],
     )?;
     Ok(())
+}
+
+/// Queue an explicit full rebuild. Unlike the write-event queue, this always
+/// creates a new task even when the requested revision is already ready.
+pub(crate) fn enqueue_search_index_rebuild(
+    c: &Ctx<'_>,
+    repo: &Repository,
+    revision: &str,
+) -> R<String> {
+    ensure!(
+        !revision.is_empty() && crate::git::oid(revision),
+        bad("index revision")
+    );
+    let task_id = id();
+    let payload = encode(&serde_json::json!({
+        "repo": repo.id,
+        "revision": revision,
+        "full": true
+    }))?;
+    let timestamp = now();
+    c.db.execute(
+        "INSERT INTO platform_tasks
+         (id,actor,kind,payload,request_key,state,attempts,created,updated,lease_until,available_at,error)
+         VALUES(?,?,?,?,?,'queued',0,?,?,0,?,'')",
+        params![
+            task_id,
+            c.user,
+            "search.index",
+            payload,
+            format!("rebuild:{}:{}:{}", repo.id, revision, task_id),
+            timestamp,
+            timestamp,
+            timestamp,
+        ],
+    )?;
+    c.access_log(&format!("search.index.rebuild/{}", repo.id), "")?;
+    Ok(task_id)
 }
 
 pub fn get_platform_task(c: &Ctx<'_>, input: PlatformTaskKey) -> R<PlatformTask> {

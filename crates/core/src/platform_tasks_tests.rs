@@ -17,6 +17,54 @@
     }
 
     #[test]
+    fn explicit_search_rebuild_is_marked_full() -> R<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Connection::local(root.path())?;
+        crate::migrations::prepare(root.path(), &mut db, Some(id()))?;
+        db.execute("INSERT INTO principals(name,kind) VALUES('alice','user')", [])?;
+        let c = Ctx {
+            db: &db,
+            root: root.path(),
+            user: "alice".into(),
+            admin: true,
+            scope: String::new(),
+            permissions: Vec::new(),
+            cap: 5,
+            token: String::new(),
+            service: false,
+            resource: RefCell::new(String::new()),
+            leases: RefCell::new(Vec::new()),
+            journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
+            webhook_queued: Cell::new(false),
+            app: None,
+        };
+        let repo = Repository {
+            id: "0123456789abcdef0123456789abcdef".into(),
+            owner: "alice".into(),
+            name: "demo".into(),
+            branch: "main".into(),
+            ..Default::default()
+        };
+        db.execute(
+            "INSERT INTO repos(id,owner,name,body) VALUES(?,?,?,?)",
+            params![repo.id, repo.owner, repo.name, encode(&repo)?],
+        )?;
+        let task = enqueue_search_index_rebuild(
+            &c,
+            &repo,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        )?;
+        let payload: serde_json::Value = db.query_row(
+            "SELECT payload FROM platform_tasks WHERE id=?",
+            [&task],
+            |row| Ok(decode(&row.get::<_, String>(0)?)?),
+        )?;
+        assert_eq!(payload["full"], true);
+        Ok(())
+    }
+
+    #[test]
     fn claim_renew_complete_and_recover_expired_lease() -> R<()> {
         let root = tempfile::tempdir()?;
         let mut db = Connection::local(root.path())?;

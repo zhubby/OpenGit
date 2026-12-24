@@ -27,7 +27,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [评审历史](docs/reviews.md)说明跨仓版本、批准决定和行内回复。
 - [仓库设置](web/README.md#仓库设置)说明常规与 Webhooks 分栏导航和管理权限。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、实例登记、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
-- [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代与保存查询。
+- [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、保存查询和持久索引管理。
 - [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。
 - [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、邮件投递、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。

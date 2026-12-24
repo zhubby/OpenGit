@@ -127,6 +127,15 @@ og search delete init --yes
 
 `run` 和 `rerun` 的 JSON 包含 `hits`、`next`、`truncated`、`incomplete`。当 `truncated` 为真时，保留原查询参数，将 `next` 传给 `--after` 续读。`incomplete` 单独表示扫描未覆盖全部文件。文本模式在标准错误中显示相应提示。详见[代码检索范围与限制](discovery.md)。
 
+实例管理员可以查看持久索引并提交全量重建任务。状态查询支持单仓或按 rowid 分页列出全部仓库。重建默认只提交任务，`--wait` 会等待每个任务进入终态。
+
+```sh
+og search index status --repo acme/demo --json
+og search index status -L 50
+og search index rebuild --repo acme/demo --wait
+og search index rebuild --all --wait
+```
+
 ## Issue 与合并请求
 
 使用 `og issue assign` 替换指派人，`og issue link` 设置关系，`og issue relations` 查看双向关联。参见 [Issue 多人指派、子任务、依赖与跨仓关联](relations.md)。

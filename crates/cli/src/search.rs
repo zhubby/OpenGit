@@ -1,12 +1,16 @@
-// [INPUT]: 代码搜索条件、保存查询名称和 gRPC 会话
-// [OUTPUT]: 搜索命中、分页与扫描状态、保存查询定义和退出状态
-// [POS]: 查询条件通过版本化 OpenGit gRPC 接口执行
+// [INPUT]: 代码搜索条件、保存查询名称、索引管理请求和 gRPC 会话
+// [OUTPUT]: 搜索命中、分页与扫描状态、保存查询定义、索引状态和重建任务结果
+// [POS]: 查询与索引管理通过版本化 OpenGit gRPC 接口执行
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
+use std::time::Duration;
 
 #[derive(Subcommand)]
 pub(super) enum Action {
+    /// 管理持久搜索索引（需要实例管理员令牌）
+    #[command(subcommand)]
+    Index(IndexAction),
     /// 执行一次代码搜索
     Run {
         query: String,
@@ -59,6 +63,32 @@ pub(super) enum Action {
     },
 }
 
+#[derive(Subcommand)]
+pub(super) enum IndexAction {
+    /// 查看持久索引状态
+    Status {
+        /// 仓库 owner/name 或稳定 ID，省略时列出全部仓库
+        #[arg(long, conflicts_with = "after")]
+        repo: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        after: i64,
+        #[arg(long, short = 'L', default_value_t = 50)]
+        limit: i64,
+    },
+    /// 为默认分支提交全量索引构建任务
+    Rebuild {
+        /// 仓库 owner/name 或稳定 ID，省略时使用全局 -R
+        #[arg(long, conflicts_with = "all")]
+        repo: Option<String>,
+        /// 为全部仓库提交重建任务
+        #[arg(long, conflicts_with = "repo")]
+        all: bool,
+        /// 等待所有任务完成
+        #[arg(long)]
+        wait: bool,
+    },
+}
+
 fn condition(query: String, repos: Vec<String>, revision: String, path: String) -> CodeSearch {
     CodeSearch {
         repos,
@@ -87,6 +117,7 @@ fn print_hits(cx: &Client, result: &SearchResults) -> Result<()> {
 
 pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
     match action {
+        Action::Index(action) => index(cx, action).await,
         Action::Run {
             query,
             repos,
@@ -166,4 +197,97 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
             cx.show(&json!({"deleted": name}), format!("已删除查询 {name}"))
         }
     }
+}
+
+async fn index(cx: &mut Client, action: IndexAction) -> Result<()> {
+    match action {
+        IndexAction::Status { repo, after, limit } => {
+            let repo = repo.or_else(|| cx.options.repo.clone()).unwrap_or_default();
+            let statuses = rpc!(
+                cx,
+                get_search_index_status,
+                SearchIndexQuery { repo, after, limit }
+            );
+            if cx.options.json {
+                return cx.show(&statuses, "");
+            }
+            cx.list(
+                &statuses.indexes,
+                "仓库\t状态\t提交\t文档\t更新时间\t错误",
+                |item| {
+                    format!(
+                        "{}\t{}\t{}\t{}\t{}\t{}",
+                        item.repo,
+                        item.state,
+                        item.revision,
+                        item.documents,
+                        item.updated,
+                        item.error
+                    )
+                },
+            )?;
+            if statuses.truncated {
+                eprintln!("og: 还有结果，下一页加 --after {}", statuses.next);
+            }
+            Ok(())
+        }
+        IndexAction::Rebuild { repo, all, wait } => {
+            let repo = repo.or_else(|| cx.options.repo.clone()).unwrap_or_default();
+            ensure!(all || !repo.is_empty(), "请指定 --repo、全局 -R 或 --all");
+            ensure!(!all || repo.is_empty(), "--all 不能与仓库同时使用");
+            let result = rpc!(cx, rebuild_search_index, SearchIndexRebuild { repo, all });
+            let final_states = if wait {
+                tokio::time::timeout(
+                    Duration::from_secs(1800),
+                    wait_for_index_tasks(cx, &result.task_ids),
+                )
+                .await
+                .context("等待索引重建任务超时")??
+            } else {
+                Vec::new()
+            };
+            if cx.options.json {
+                cx.show(
+                    &json!({
+                        "submitted": result.submitted,
+                        "task_ids": result.task_ids,
+                        "states": final_states.iter().map(|task| &task.state).collect::<Vec<_>>(),
+                    }),
+                    "",
+                )?;
+            } else {
+                cx.show(
+                    &result,
+                    format!("已提交 {} 个索引重建任务", result.submitted),
+                )?;
+                if wait {
+                    for task in &final_states {
+                        eprintln!("og: {} {}", task.id, task.state);
+                    }
+                }
+            }
+            if final_states
+                .iter()
+                .any(|task| matches!(task.state.as_str(), "failed" | "cancelled"))
+            {
+                bail!("索引重建任务失败或已取消")
+            }
+            Ok(())
+        }
+    }
+}
+
+async fn wait_for_index_tasks(cx: &mut Client, ids: &[String]) -> Result<Vec<PlatformTask>> {
+    let mut done = Vec::with_capacity(ids.len());
+    for id in ids {
+        loop {
+            let task = rpc!(cx, get_platform_task, PlatformTaskKey { id: id.clone() });
+            if matches!(task.state.as_str(), "succeeded" | "failed" | "cancelled") {
+                done.push(task);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+    Ok(done)
 }

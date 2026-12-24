@@ -174,6 +174,10 @@ impl Ctx<'_> {
             // inside the discovery handler, because a resource query may be
             // limited to issues, releases, or repositories.
             "search_resources" => return Ok(()),
+            "get_search_index_status" | "rebuild_search_index" => {
+                ensure!(self.admin, denied());
+                return Ok(());
+            }
             "commit_file" | "commit_files" | "apply_commit" | "change_ref" => "code:write",
             "list_items"
             | "get_item"

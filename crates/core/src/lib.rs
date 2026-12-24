@@ -48,6 +48,7 @@ mod rpc;
 mod saved;
 mod scheduler;
 mod search_index;
+mod search_index_api;
 mod security;
 mod signatures;
 mod snapshot;

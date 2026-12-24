@@ -28,6 +28,7 @@
 - code.rs 提供可达提交解析、代码读取与归档。提交详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
 - discovery.rs 基于内存三字节索引提供实时复核权限的跨仓代码搜索、版本比较、发布说明与来源证明。
 - search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。查询仍需实时复核可见性和路径权限。
+- search_index_api.rs 提供管理员索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。
 - relations.rs 维护 Issue 子任务、依赖与跨仓关联，按两端权限过滤。

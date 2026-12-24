@@ -17,6 +17,7 @@ import "reviews.proto";
 import "upkeep.proto";
 import "webhooks.proto";
 import "platform_tasks.proto";
+import "search_index.proto";
 
 // 除密码登录、公开注册、激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
@@ -131,6 +132,8 @@ service OpenGit {
   rpc ListHistoryMappings(HistoryQuery) returns (HistoryMappings);
   rpc SearchCode(CodeSearch) returns (SearchResults);
   rpc SearchResources(SearchResourcesRequest) returns (SearchResourcesResults);
+  rpc GetSearchIndexStatus(SearchIndexQuery) returns (SearchIndexStatuses);
+  rpc RebuildSearchIndex(SearchIndexRebuild) returns (SearchIndexRebuildResult);
   rpc SaveSearch(SavedSearch) returns (SavedSearch);
   rpc GetSavedSearch(SearchKey) returns (SavedSearch);
   rpc ListSavedSearches(SearchPage) returns (SavedSearches);

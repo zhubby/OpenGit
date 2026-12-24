@@ -24,6 +24,8 @@ Web 端的 `/search` 页面通过同源 `GET /api/search` 调用相同的 `Searc
 
 P1 会在仓库默认分支成功更新后提交幂等的 `search.index` 任务。worker 按提交 revision 写入 `search_index_revisions` 和 `search_documents`，复用前一 revision 中未变化 blob 的逐行文档，失败任务遵循平台租约和退避恢复。查询优先使用已完成的持久索引，索引缺失、构建中或启用路径规则时回退旧扫描，并继续逐条复核仓库可见性和路径权限。
 
+实例管理员可通过 `GetSearchIndexStatus` 查看每个仓库的持久索引状态，并通过 `RebuildSearchIndex` 触发单仓或全量重建。默认分支已变化而索引仍指向旧 revision 时状态为 `stale`。命令行对应 `og search index status` 和 `og search index rebuild --repo owner/name|--all`，加 `--wait` 等待平台任务终态。重建任务仍由 `search.index` worker 执行，失败会保留错误摘要并遵循平台重试策略。
+
 服务最多缓存 8 个仓库的提交目录快照，只记录路径和对象 ID。仓库更新后按新提交重建，重启时自动清空。单个快照最多访问 20,000 个目录项，深度上限为 128，文件路径总量约 1 MiB。单次请求按仓库累计约 100,000 个目录项，读取内容最多 64 MiB。跳过二进制文件。遇到超过 2 MiB 的文件、非 UTF-8 文本或路径、扫描预算耗尽时，`incomplete` 表示覆盖不完整。缩小仓库集合或路径可减少读取量。
 
 可读文本会按不可变 Git blob ID 共享一个内存中的三字节过滤索引。索引最多占用约 4 MiB，并保留 8,192 个文件条目。过滤器只用于跳过不可能命中的 blob，最终结果始终逐行精确匹配。新提交和服务重启不需要迁移索引，首次查询按需构建，权限判断仍在每次请求中执行。
