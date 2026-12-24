@@ -1,11 +1,42 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 仓库标题导航、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 import { expect, test, type Locator } from "@playwright/test";
 import { findTreeNode, getRepoTree } from "../lib/tree";
+
+test("repository heading links independently to the organization and the overview", async ({ page }) => {
+  const base = "/repos/infra/opengit-docs";
+  await page.goto(base + "/tree");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("infra/opengit-docs");
+  const owner = heading.getByRole("link", { name: "infra", exact: true });
+  const repository = heading.getByRole("link", { name: "opengit-docs", exact: true });
+  await expect(owner).toHaveAttribute("href", "/orgs/infra");
+  await expect(repository).toHaveAttribute("href", base);
+  await owner.focus();
+  await page.keyboard.press("Tab");
+  await expect(repository).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(base);
+  await expect(page.getByRole("article")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await owner.click();
+  await expect(page).toHaveURL("/orgs/infra");
+  await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
+});
+
+test("personal repository heading opens the owner's repositories without linking to an organization", async ({ page }) => {
+  await page.goto("/repos/alice/demo");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("alice/demo");
+  await heading.getByRole("link", { name: "alice", exact: true }).click();
+  await expect(page).toHaveURL("/repos?query=alice%2F");
+  await expect(page.getByRole("link", { name: /^Open repository alice\// })).toHaveCount(2);
+  await expect(page.getByRole("link", { name: /^Open repository infra\// })).toHaveCount(0);
+});
 
 async function expectHighlighted(code: Locator) {
   await expect.poll(() => code.evaluate(element => {
