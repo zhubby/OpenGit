@@ -178,13 +178,14 @@ test.describe("real OpenGit notifications", () => {
     await expect(bell).toHaveAttribute("href", "/notifications");
     await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /Notifications/ })).toHaveCount(0);
     await expect(compact.getByRole("status")).toHaveText(String(remaining.length));
-    await expect(compact.locator("[data-notification-id]")).toHaveCount(remaining.length);
-    expect(await compact.locator("[data-notification-id]").evaluateAll(elements => elements.map(element => element.getAttribute("data-notification-id")))).toEqual(remaining.map(notice => notice.event.id));
+    const compactCount = Math.min(8, remaining.length);
+    await expect(compact.locator("[data-notification-id]")).toHaveCount(compactCount);
+    expect(await compact.locator("[data-notification-id]").evaluateAll(elements => elements.map(element => element.getAttribute("data-notification-id")))).toEqual(remaining.slice(0, compactCount).map(notice => notice.event.id));
     const refreshed = page.waitForResponse(response => response.url().includes("/api/notifications?") && response.url().includes("unread=true"));
     await visibleRefresh(page);
     expect((await refreshed).status()).toBe(200);
     await expect(summary).toContainText(`${remaining.length} unread`);
-    await expect(compact.locator("[data-notification-id]")).toHaveCount(remaining.length);
+    await expect(compact.locator("[data-notification-id]")).toHaveCount(compactCount);
     await page.reload();
     await expect(summary).toContainText(`${remaining.length} unread`);
     await expect(bell).toBeVisible();
