@@ -9,28 +9,30 @@
 
 默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
-已部署的兼容 Web-only patch 使用 `./deploy/cluster.sh --deploy-web`，只更新 Web Helm release 并保留 OpenGit StatefulSet、数据库、PVC 和运行时 Secret。完整核心与 Web 升级使用 `./deploy/cluster.sh --deploy`。Web Chart 的 `version` 表示 Chart 结构版本，`appVersion` 表示兼容的 OpenGit Web 版本。
+1.8.0 包含新的头像与邮件 RPC 和数据库格式 21。先备份数据库、应用卷、Web 会话卷及密钥，使用配套版本完整升级。邮件默认关闭，启用步骤见[邮件通知](auth.md#邮件通知)。
+
+仅兼容旧核心的 Web 更新可使用 `./deploy/cluster.sh --deploy-web`，只更新 Web Helm release 并保留 OpenGit StatefulSet、数据库、PVC 和运行时 Secret。完整核心与 Web 升级使用 `./deploy/cluster.sh --deploy`。Web Chart 的 `version` 表示 Chart 结构版本，`appVersion` 表示兼容的 OpenGit Web 版本。
 
 ### 启用仓库导入
 
-1.7.7 的 Web Chart 默认关闭导入。先更新核心和 Web，确认兼容，再设置 `imports.enabled=true`、`imports.image` 和 `imports.lfsOrigin`。后者使用核心 Git HTTPS 地址，证书必须覆盖该服务名。Compose 使用附加的 `deploy/compose.import.yaml`。两种部署都要给 Web 持久存储并保管对应密钥，仅 Web 和导入进程共享套接字。具体配置和轮换风险见[仓库导入](imports.md)。
+1.8.0 的 Web Chart 默认关闭导入。先更新核心和 Web，确认兼容，再设置 `imports.enabled=true`、`imports.image` 和 `imports.lfsOrigin`。后者使用核心 Git HTTPS 地址，证书必须覆盖该服务名。Compose 使用附加的 `deploy/compose.import.yaml`。两种部署都要给 Web 持久存储并保管对应密钥，仅 Web 和导入进程共享套接字。具体配置和轮换风险见[仓库导入](imports.md)。
 
 Web 就绪探针只覆盖会话和核心。上线后另用普通用户核对导入页、凭证管理、来源网络和目标回读。需要停用时先核对在途任务及目标仓库，再关闭开关，保留原有 Web 卷和密钥，避免已保存凭证无法读取。
 
 ### 核心部署
 
-部署模板默认使用 `opengit:1.7.7`。本地构建或导入同一版本镜像。Compose 使用 `OPENGIT_IMAGE`，Helm 使用 `image.repository` 和 `image.tag`。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
+部署模板默认使用 `opengit:1.8.0`。本地构建或导入同一版本镜像。Compose 使用 `OPENGIT_IMAGE`，Helm 使用 `image.repository` 和 `image.tag`。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 
 ## 准备镜像
 
 Linux AMD64 和 ARM64 主机可以从 GHCR 拉取镜像。Compose 配置使用本地镜像，先拉取再设置镜像名。
 
 ```sh
-export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.7.7
+export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.8.0
 docker pull "$OPENGIT_IMAGE"
 ```
 
-Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` 和 `image.tag=1.7.7`。
+Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` 和 `image.tag=1.8.0`。
 
 已有同版本离线包时，解压后进入包目录，运行以下命令。Linux 主机和二进制架构需要一致。
 
@@ -120,7 +122,7 @@ docker compose -f deploy/compose.yaml ps
 
 | 配置 | 默认值 | 用途 |
 |---|---|---|
-| OPENGIT_IMAGE | opengit:1.7.7 | 本机镜像名。使用私有仓库时先拉取镜像 |
+| OPENGIT_IMAGE | opengit:1.8.0 | 本机镜像名。使用私有仓库时先拉取镜像 |
 | OPENGIT_VOLUME | data | 应用命名卷。可改为宿主机专用目录的绝对路径 |
 | OPENGIT_SECRETS_DIR | ./secrets | 相对 Compose 文件解析。也可用绝对路径 |
 | OPENGIT_BIND | 127.0.0.1 | 宿主机监听 IP |
@@ -147,7 +149,7 @@ docker compose -f deploy/compose.yaml up -d --wait
 
 ## Helm
 
-使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.7.7`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
+使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.8.0`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
 
 ### Web BFF Helm 发布
 

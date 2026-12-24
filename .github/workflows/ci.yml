@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 双语字体探针、双平台离线包与镜像发布校验
+# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -249,15 +249,17 @@ jobs:
           test "$latest" = "$digest"
           echo "Published $image:$version and latest at $digest for $GITHUB_SHA"
           cat > notes.md <<EOF
-          ## Web 登录与会话
+          ## 个人设置与邮件通知
 
-          - 密码和个人令牌登录默认勾选「保持登录 30 天」。取消后只设置浏览器会话 Cookie。
-          - 新会话最长 30 天，连续 7 天未续期会退出。正常访问自动续期，后台任务和事件心跳不延长登录时间。
-          - Web 改密后所有设备需重新登录。退出仅注销当前会话。会话查询实时核验上游身份。
+          - 个人资料展示账号信息，支持随机生成像素头像，并同步到全站顶栏。
+          - 界面偏好独立成页，选择语言后立即保存。个人设置与其他页面共用顶栏。
+          - 管理员可在系统邮箱配置 SMTP。用户验证邮箱并启用邮件后，可收到新站内通知的提醒。发信默认关闭。
 
           ## 升级
 
-          本次从 Web 1.7.6 升级到 $version，常驻集群只更新 Web，核心和导入进程沿用 1.7.4，数据库格式保持 20。保留原会话卷、密钥和访问域名，仍有效的旧会话沿用原最晚到期时间。下次登录即可使用新期限。
+          $version 新增核心 RPC，将 SQLite 和 PostgreSQL 的数据库格式从 20 升至 21。请先备份数据库、应用卷和 Web 会话卷，保留原密钥与访问域名，再依次升级核心、Web 和导入进程。回退时需要旧程序和配套的升级前备份。整库恢复会停用发信，恢复后需要重新配置 SMTP 和验证收件地址。
+
+          [邮件配置]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/auth.md#邮件通知) · [数据库升级]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/database.md#升级当前实例)
 
           ## 下载
 
