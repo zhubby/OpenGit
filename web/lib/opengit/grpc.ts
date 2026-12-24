@@ -220,6 +220,7 @@ export type ReadonlyOpenGitClient = {
   setPreference(token: string, input: Message, requestId?: string): Promise<Message>;
   readCode(token: string, input: Message, requestId?: string): Promise<Message>;
   searchCode(token: string, input: Message, requestId?: string): Promise<Message>;
+  searchResources(token: string, input: Message, requestId?: string): Promise<Message>;
   listItems(token: string, input: Message, requestId?: string): Promise<Message>;
   createIssue(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
   updateItem(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -344,6 +345,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     setPreference: (token, input, requestId) => unary(client, "setPreference", input, token, requestId),
     readCode: (token, input, requestId) => unary(client, "readCode", input, token, requestId),
     searchCode: (token, input, requestId) => unary(client, "searchCode", input, token, requestId),
+    searchResources: (token, input, requestId) => unary(client, "searchResources", input, token, requestId),
     listItems: (token, input, requestId) => unary(client, "listItems", input, token, requestId),
     createIssue: (token, input, requestId, idempotencyKey) => unary(client, "createIssue", input, token, requestId, idempotencyKey),
     updateItem: (token, input, requestId) => unary(client, "updateItem", input, token, requestId),

@@ -50,6 +50,15 @@ const TASK_POLICIES: &[TaskPolicy] = &[
         retry_max_seconds: 16,
         submitter: Submitter::InstanceAdmin,
     },
+    TaskPolicy {
+        kind: "search.index",
+        max_concurrency: Some(1),
+        lease_seconds: 120,
+        max_attempts: 5,
+        retry_base_seconds: 2,
+        retry_max_seconds: 30,
+        submitter: Submitter::InstanceAdmin,
+    },
 ];
 
 pub(crate) fn policy(kind: &str) -> Option<&'static TaskPolicy> {
@@ -84,6 +93,9 @@ mod tests {
         let gc = policy("maintenance.gc").expect("gc policy");
         assert_eq!(gc.max_concurrency, Some(1));
         assert_eq!(gc.submitter, Submitter::InstanceAdmin);
+
+        let search = policy("search.index").expect("search index policy");
+        assert_eq!(search.max_concurrency, Some(1));
     }
 
     #[test]

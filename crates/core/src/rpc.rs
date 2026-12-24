@@ -195,6 +195,7 @@ repos::restore_repository(Repo) -> Repository;
 repos::purge_repository(Repo) -> Empty;
 code::read_code(CodeQuery) -> CodeData;
 discovery::search_code(CodeSearch) -> SearchResults;
+discovery::search_resources(SearchResourcesRequest) -> SearchResourcesResults;
 saved::save_search(SavedSearch) -> SavedSearch;
 saved::get_saved_search(SearchKey) -> SavedSearch;
 saved::list_saved_searches(SearchPage) -> SavedSearches;

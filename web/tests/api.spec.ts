@@ -46,6 +46,17 @@ test.describe("BFF security boundary", () => {
     expect((await invalid.json()).error.code).toBe("BAD_REQUEST");
   });
 
+  test("unified fixture search returns typed resources and validates kinds", async ({ request }) => {
+    const response = await request.get("/api/search?query=event&kind=repository&kind=issue&kind=merge_request&limit=20");
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.results.length).toBeGreaterThan(0);
+    expect(payload.data.results.every((item: { kind: string; href: string }) => ["repository", "issue", "merge_request"].includes(item.kind) && item.href.startsWith("/"))).toBeTruthy();
+    const invalid = await request.get("/api/search?query=event&kind=secret");
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).error.code).toBe("BAD_REQUEST");
+  });
+
   test("csrf bootstrap sets a non-HttpOnly token and session is denied", async ({ page }) => {
     const csrf = await page.request.get("/api/auth/csrf");
     expect(csrf.ok()).toBeTruthy();

@@ -1,0 +1,140 @@
+<!--
+[INPUT]: 现有 OpenGit 代码检索、顶栏资源筛选、Issue 全文表、平台任务控制面和 Web BFF。
+[OUTPUT]: 搜索 P0 重构的正式实施计划、协议边界、索引任务骨架和验收矩阵。
+[POS]: 统一搜索的首个垂直切片，保留旧 SearchCode 兼容并为后续资源索引预留扩展点。
+[PROTOCOL]: Update this header, then check AGENTS.md
+-->
+
+# 搜索重构 P0 实施计划
+
+## 目标
+
+将当前分散的顶栏资源筛选、代码搜索和 Issue FTS 逐步收敛到统一的搜索契约。P0 先交付稳定的代码搜索续读、统一结果模型的基础 RPC、真实顶栏搜索入口和可观测的索引任务骨架。Git 对象仍是代码内容事实来源，索引只用于缩小候选范围，所有结果继续按当前会话复核权限。
+
+## 当前基线
+
+- `crates/core/src/discovery.rs` 每次请求扫描 Git 树，使用内存目录快照和 blob trigram 过滤器。
+- 现有 `CodeSearch.after` 是全局数字偏移，分支头、仓库可见集合和权限变化会让跨页结果漂移。
+- `proto/discovery.proto` 只定义代码检索、保存查询、版本比较和发布来源，没有统一资源结果模型。
+- `web/app/api/search/route.ts` 和 `web/components/code-search.tsx` 只覆盖代码搜索。
+- `web/components/command-bar.tsx` 在真实模式主要做本地仓库筛选，尚未统一查询 Issue、MR 和 Release。
+- SQLite 的 Issue FTS5 与 PostgreSQL 的同名表能力不对称。P0 不引入外部搜索服务，也不把 PostgreSQL 普通表误称为全文索引。
+
+## P0 范围
+
+### 1. 统一协议基础
+
+在 `discovery.proto` 增加版本化统一搜索请求和结果类型，至少表达以下范围。
+
+- `repository`
+- `code`
+- `issue`
+- `merge_request`
+- `release`
+
+统一结果携带类型、稳定对象标识、仓库、标题或摘要、路径与行信息、深链所需字段，以及 `partial` 和 `index_lag` 状态。新增 RPC 只承诺 P0 已实现的资源，未接入索引的类型必须返回空结果或明确的能力状态，不能用客户端猜测补齐。
+
+保留 `SearchCode`、`SearchResults`、`SaveSearch` 和相关 CLI 语义，旧客户端继续可用。新协议不得把 Bearer token 或内部对象库路径暴露给 Web。
+
+### 2. 稳定代码搜索续读
+
+固定 `revision` 时，服务端为请求解析并锁定提交 OID，续读游标绑定查询、仓库集合、提交 OID 和排序口径。游标使用不透明字符串，至少能检测伪造、查询变更、提交变更和过期。
+
+权限变化仍在每次请求复核。游标失效返回明确的 `OUT_OF_RANGE` 或等价错误。旧数字 `after` 继续作为兼容输入，新的响应优先返回不透明游标。
+
+### 3. 索引任务骨架
+
+注册 `search.index` 平台任务策略，定义并发、租约、重试和权限。Rust worker 能领取、执行并完成该任务，至少记录仓库、提交和索引状态。P0 不宣称已经建立持久全文代码索引，也不移除旧扫描降级路径。
+
+后续阶段再增加 `search_documents`、`search_blobs`、`search_paths` 和重建命令。索引任务失败必须可观测、可重试，不能影响 Git 写入和权限判断。
+
+### 4. 真实 Web 搜索入口
+
+- `/api/search` 支持统一搜索参数并保留旧代码搜索参数。
+- 顶栏 CommandBar 真实模式调用同源 BFF，显示仓库、代码、Issue、MR、Release 分组和可访问深链。
+- 搜索页把查询和筛选条件写入 URL，支持刷新和分享。
+- 新请求取消旧请求，旧响应不能覆盖新查询。
+- 续读使用不透明字符串游标，fixture 和 remote 返回同一 JSON 结构。
+
+## 非目标
+
+- P0 不实现语义搜索、符号索引、AI 摘要、外部 Elasticsearch/OpenSearch 或跨实例搜索。
+- P0 不改变 Git 权限模型、路径规则或仓库可见性语义。
+- P0 不把 Issue、MR、Wiki、片段和 Release 的全文索引一次性全部实现。资源适配按已有 RPC 能力逐步接入。
+- P0 不修改与搜索无关的个人主页工作台改动。
+
+## 实施顺序
+
+1. 冻结协议和游标错误语义，补 Rust 场景测试。
+2. 注册 `search.index` 任务并接入统一 worker 生命周期。
+3. 更新 Web gRPC 白名单、BFF 投影和 fixture 适配。
+4. 接入 CommandBar、搜索页 URL 状态和请求竞态保护。
+5. 执行 Rust、Web 类型检查、搜索场景和浏览器回归。
+6. 回读 `git status`，确认主页改动仍未被搜索改动吸收。
+
+## 验收矩阵
+
+### 契约与兼容
+
+- 旧 `SearchCode`、保存查询和 `og search` 场景保持通过。
+- 新统一 RPC 的未知范围、非法查询、越权仓库和无效游标返回明确错误。
+- 生成的 Protobuf 描述可被 Web 动态 gRPC 客户端加载。
+
+### 正确性与权限
+
+- 固定提交下连续分页无重复、无跳过，伪造或跨查询游标被拒绝。
+- 分支更新后旧游标失效并要求重新搜索。
+- 撤权后新请求不返回旧仓库内容，保存查询仍只保留条件。
+- 二进制、非 UTF-8、超大文件和扫描预算耗尽继续返回正确的 `incomplete` 或 `partial` 状态。
+
+### Web 交互
+
+- 顶栏能进入仓库、代码、Issue、MR 和 Release 结果。
+- 搜索页刷新后保留查询、筛选和游标状态。
+- 快速连续输入只显示最后一次请求结果，取消请求不产生错误提示。
+- 中英文、桌面、窄屏、空结果、上游错误和 fixture/remote 两种模式均有回归。
+
+### 任务与运行
+
+- `search.index` 任务可提交、领取、续租、完成、失败重试和取消。
+- 服务重启后任务租约按现有平台任务规则恢复。
+- 索引未就绪时查询仍能走旧扫描并明确返回索引延迟状态。
+
+## 后续阶段
+
+- P1 使用仓库写入事件按提交增量构建持久索引，并提供索引健康和重建命令。
+- P1 接入 Issue、MR、Release、Wiki、片段的规范化文档索引。
+- P2 增加相关性排序、字段权重、查询语法和保存查询 UI。
+- P3 再评估符号搜索、语义搜索和外部索引服务。
+
+## P0 实施记录
+
+2026-12-24 已完成 P0 垂直切片。协议、Rust 核心、Go SDK 和 Web 入口分为独立改动，当前工作区已有个人主页和布局相关未提交改动，搜索实现未修改这些文件。
+
+已交付内容如下。
+
+- `CodeSearch` 增加版本化不透明游标，固定 revision 时指纹绑定解析后的提交 OID、查询、仓库范围和路径，旧 `after` 保持兼容。
+- 新增 `SearchResources` RPC，统一返回 repository、code、issue、merge_request 和 release，兼容旧输入 `mr` 并规范输出为 `merge_request`。
+- 统一资源结果带有深链字段、`partial` 和 `index_lag` 状态，游标在每页重新校验可见仓库和权限。
+- 注册 `search.index` 平台任务策略并接入 Rust worker 的领取、执行、完成和失败路径。P0 仍以请求时 Git 扫描作为正确性回退，没有虚报持久全文索引已经完成。
+- `/api/search`、CommandBar 和代码搜索页已接入统一结果、真实上游 RPC、fixture 投影、URL 筛选状态、防抖取消和竞态保护。
+- Go SDK 已由 `sdk/go/generate.sh` 重新生成，包含新消息、RPC 和 `index_lag` 字段。
+
+验证证据如下。
+
+- `cargo fmt --all -- --check`
+- `cargo check -p opengit-core`
+- `cargo test -p opengit-core discovery::tests --lib`，3 项通过
+- `cargo test -p opengit-core platform_task_policy --lib`，2 项通过
+- `bash sdk/go/generate.sh --check`
+- `cd web && npm run typecheck`
+- `cd web && npm run lint`
+- `OPENGIT_TEST_URL=http://127.0.0.1:3110 npx playwright test tests/api.spec.ts --project=desktop --workers=1`，8 项通过
+- `git diff --check`
+
+未覆盖项和边界如下。
+
+- 本轮没有提交、推送或部署，等待后续明确授权。
+- 统一资源查询目前复用现有 Issue、MR 和 Release 读取接口，P1 才建设持久规范化索引和增量写入。
+- 全量集群、跨实例、真实外部账号和物理设备验收不属于本轮本地 P0 验证。
+- 首次 Playwright 直接启动因本机 `127.0.0.1:3110` 已有服务而被 runner 拒绝，随后通过 `OPENGIT_TEST_URL` 复用该服务完成同一 API 测试集，未停止或修改该进程。

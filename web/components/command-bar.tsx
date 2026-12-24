@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 import { PixelKbd } from "./pxlkit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, Users, ShieldCheck } from "lucide-react";
 import { repos, type Repo } from "@/lib/fixtures";
 import { issuesForRepo } from "@/lib/issues";
@@ -50,9 +50,42 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [remoteMatches, setRemoteMatches] = useState<Array<{ href: string; label: string; detail: string; icon: typeof BookMarked }>>([]);
+  const searchRequest = useRef<AbortController | null>(null);
+  const searchSequence = useRef(0);
   const term = query.trim().toLowerCase();
-  const matches = results.filter(item => [item.label, item.detail, item.tags].join(" ").toLowerCase().includes(term));
+  const matches = [...remoteMatches, ...results.filter(item => [item.label, item.detail, item.tags].join(" ").toLowerCase().includes(term))];
   const visibleMatches = matches.slice(0, 12);
+
+  useEffect(() => {
+    if (!remoteRepos || !term) {
+      searchRequest.current?.abort();
+      setRemoteMatches([]);
+      return;
+    }
+    const sequence = ++searchSequence.current;
+    searchRequest.current?.abort();
+    const controller = new AbortController();
+    searchRequest.current = controller;
+    const timer = window.setTimeout(async () => {
+      try {
+        const parameters = new URLSearchParams({ query: query.trim() });
+        parameters.append("kind", "repository");
+        parameters.append("kind", "issue");
+        parameters.append("kind", "merge_request");
+        parameters.append("kind", "release");
+        const response = await fetch(`/api/search?${parameters}`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const payload = await response.json() as { data?: { results?: Array<{ kind?: string; title?: string; summary?: string; href?: string }> } };
+        if (sequence !== searchSequence.current) return;
+        const iconFor = (kind: string) => kind === "issue" ? CircleDot : kind === "merge_request" || kind === "mr" ? GitMerge : BookMarked;
+        setRemoteMatches((payload.data?.results ?? []).map(item => ({ href: item.href ?? "/repos", label: item.title ?? "", detail: item.summary ?? "", icon: iconFor(item.kind ?? "repository") })));
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setRemoteMatches([]);
+      }
+    }, 120);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [query, remoteRepos, term]);
 
   useLayoutEffect(() => {
     function shortcut(e: KeyboardEvent) {

@@ -125,7 +125,12 @@ impl App {
             }
             let claimed = self
                 .execute(String::new(), false, |c| {
-                    platform_tasks::claim(c, Some("maintenance.gc"))
+                    let maintenance = platform_tasks::claim(c, Some("maintenance.gc"))?;
+                    if maintenance.is_some() {
+                        Ok(maintenance)
+                    } else {
+                        platform_tasks::claim(c, Some("search.index"))
+                    }
                 })
                 .await;
             let Some(task) = (match claimed {
@@ -232,6 +237,26 @@ impl App {
                 .await
                 .map(|_| ())
                 .map_err(|status| anyhow::anyhow!(status.to_string()))
+            }
+            "search.index" => {
+                #[derive(Deserialize, Default)]
+                #[serde(deny_unknown_fields)]
+                struct Payload {
+                    #[serde(default)]
+                    repo: String,
+                }
+                let payload: Payload = serde_json::from_str(&task.payload)
+                    .map_err(|_| anyhow::anyhow!("invalid search index task payload"))?;
+                // P0 only establishes the durable execution boundary. The
+                // request-time object scan remains the correctness fallback
+                // until the persistent index writer lands in the next phase.
+                if !payload.repo.is_empty() {
+                    let repo = payload.repo.clone();
+                    self.execute(repo.clone(), false, move |c| c.repo(&repo, 1).map(|_| ()))
+                        .await
+                        .map_err(|status| anyhow::anyhow!(status.to_string()))?;
+                }
+                Ok(())
             }
             // These handlers still depend on the Web session database and the
             // isolated import process. Keep the failure explicit until their

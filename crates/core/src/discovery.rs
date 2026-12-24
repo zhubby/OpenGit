@@ -14,6 +14,157 @@ use std::{
 const MAX_HITS: usize = 200;
 const MAX_BLOB: usize = 2 * 1024 * 1024;
 const MAX_SCAN: usize = 64 * 1024 * 1024;
+const CURSOR_PREFIX: &str = "v2";
+
+fn search_fingerprint(request: &CodeSearch, revision_fingerprint: &str) -> String {
+    let repos = request.repos.join("\x1f");
+    hash(format!(
+        "{}\x1f{}\x1f{}\x1f{}\x1f{}",
+        request.query, repos, request.revision, request.path, revision_fingerprint
+    ))
+}
+
+fn decode_cursor(request: &CodeSearch, revision_fingerprint: &str) -> R<i64> {
+    if request.cursor.is_empty() {
+        return Ok(request.after);
+    }
+    ensure!(
+        request.after == 0,
+        bad("cursor cannot be combined with after")
+    );
+    let mut parts = request.cursor.split('.');
+    ensure!(
+        parts.next() == Some(CURSOR_PREFIX),
+        bad("invalid search cursor")
+    );
+    let fingerprint = parts.next().unwrap_or_default();
+    let offset = parts.next().unwrap_or_default();
+    ensure!(parts.next().is_none(), bad("invalid search cursor"));
+    ensure!(
+        fingerprint == search_fingerprint(request, revision_fingerprint),
+        stale()
+    );
+    let offset = offset
+        .parse::<i64>()
+        .map_err(|_| bad("invalid search cursor"))?;
+    ensure!(offset >= 0, bad("invalid search cursor"));
+    Ok(offset)
+}
+
+fn encode_cursor(request: &CodeSearch, revision_fingerprint: &str, offset: i64) -> String {
+    format!(
+        "{CURSOR_PREFIX}.{}.{}",
+        search_fingerprint(request, revision_fingerprint),
+        offset
+    )
+}
+
+fn resource_fingerprint(request: &SearchResourcesRequest, revision_fingerprint: &str) -> String {
+    hash(format!(
+        "{}\x1f{}\x1f{}\x1f{}\x1f{}\x1f{}",
+        request.query,
+        request.kinds.join("\x1f"),
+        request.repos.join("\x1f"),
+        request.revision,
+        request.path,
+        revision_fingerprint
+    ))
+}
+
+fn resource_offset(request: &SearchResourcesRequest, revision_fingerprint: &str) -> R<i64> {
+    if request.cursor.is_empty() {
+        return Ok(0);
+    }
+    let mut parts = request.cursor.split('.');
+    ensure!(
+        parts.next() == Some(CURSOR_PREFIX),
+        bad("invalid resource cursor")
+    );
+    let fingerprint = resource_fingerprint(request, revision_fingerprint);
+    ensure!(parts.next() == Some(fingerprint.as_str()), stale());
+    let offset = parts
+        .next()
+        .unwrap_or_default()
+        .parse::<i64>()
+        .map_err(|_| bad("invalid resource cursor"))?;
+    ensure!(
+        parts.next().is_none() && offset >= 0,
+        bad("invalid resource cursor")
+    );
+    Ok(offset)
+}
+
+fn encode_resource_cursor(
+    request: &SearchResourcesRequest,
+    revision_fingerprint: &str,
+    offset: i64,
+) -> String {
+    format!(
+        "{CURSOR_PREFIX}.{}.{}",
+        resource_fingerprint(request, revision_fingerprint),
+        offset
+    )
+}
+
+fn revision_fingerprint_for_scope(c: &Ctx, repo_keys: &[String], revision: &str) -> R<String> {
+    if revision.is_empty() {
+        return Ok(String::new());
+    }
+    let mut visible = if repo_keys.is_empty() {
+        let mut visible = Vec::new();
+        let mut after = 0;
+        loop {
+            let page = repos::visible_repositories(
+                c,
+                Page {
+                    after,
+                    limit: 200,
+                    ..Default::default()
+                },
+            )?;
+            if page.repositories.is_empty() {
+                break;
+            }
+            after = page
+                .repositories
+                .last()
+                .map(|repo| repo.cursor)
+                .unwrap_or(after);
+            visible.extend(page.repositories);
+        }
+        visible
+    } else {
+        repo_keys
+            .iter()
+            .map(|key| c.repo(key, 1))
+            .collect::<R<Vec<_>>>()?
+    };
+    visible.sort_by_key(|repo| repo.cursor);
+    visible.dedup_by_key(|repo| repo.cursor);
+    let single_repo = visible.len() == 1;
+    let mut references = Vec::with_capacity(visible.len());
+    for repo in visible {
+        let dir = git::path(c, &repo);
+        let reference = match git::resolve(&dir, revision) {
+            Ok(oid) => oid,
+            Err(error)
+                if error
+                    .downcast_ref::<Status>()
+                    .is_some_and(|status| status.code() == tonic::Code::NotFound)
+                    && !single_repo =>
+            {
+                "missing".to_owned()
+            }
+            Err(error) => return Err(error),
+        };
+        references.push(format!("{}:{}", repo.id, reference));
+    }
+    Ok(hash(references.join("\x1f")))
+}
+
+fn code_revision_fingerprint(c: &Ctx, request: &CodeSearch) -> R<String> {
+    revision_fingerprint_for_scope(c, &request.repos, &request.revision)
+}
 
 fn valid_path(path: &str) -> R<()> {
     if path.is_empty() {
@@ -301,10 +452,13 @@ pub(crate) fn validate_search(request: &CodeSearch) -> R<()> {
 }
 
 pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
+    c.require("code:read")?;
     validate_search(&request)?;
+    let revision_fingerprint = code_revision_fingerprint(c, &request)?;
+    let after = decode_cursor(&request, &revision_fingerprint)?;
     let mut search = Search {
         request: &request,
-        skip: request.after,
+        skip: after,
         max: limit(request.limit) as usize,
         bytes: MAX_SCAN,
         entries: 100_000,
@@ -346,8 +500,292 @@ pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
             }
         }
     }
-    search.result.next = request.after + search.result.hits.len() as i64;
+    search.result.next = after + search.result.hits.len() as i64;
+    if search.result.truncated {
+        search.result.next_cursor =
+            encode_cursor(&request, &revision_fingerprint, search.result.next);
+    }
     Ok(search.result)
+}
+
+pub(crate) fn search_resources(
+    c: &Ctx,
+    mut request: SearchResourcesRequest,
+) -> R<SearchResourcesResults> {
+    ensure!(
+        (1..=512).contains(&request.query.len()) && !request.query.contains(['\0', '\n', '\r']),
+        bad("query")
+    );
+    ensure!(
+        request.repos.len() <= 200
+            && request
+                .repos
+                .iter()
+                .all(|key| !key.contains(['\0', '\n', '\r']))
+            && request.cursor.len() <= 4096,
+        bad("repository count, cursor, or repository key")
+    );
+    ensure!(
+        !request.revision.starts_with("refs/notes/"),
+        bad("revision")
+    );
+    git::validate_revision(&request.revision)?;
+    valid_path(&request.path)?;
+    let max = limit(request.limit) as usize;
+    let kinds = if request.kinds.is_empty() {
+        vec!["repository".to_owned(), "code".to_owned()]
+    } else {
+        request
+            .kinds
+            .iter()
+            .map(|kind| {
+                let kind = kind.to_ascii_lowercase();
+                if kind == "mr" {
+                    "merge_request".to_owned()
+                } else {
+                    kind
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    request.kinds = kinds.clone();
+    ensure!(
+        kinds.iter().all(|kind| matches!(
+            kind.as_str(),
+            "repository" | "code" | "issue" | "merge_request" | "release"
+        )),
+        bad("invalid search kind")
+    );
+    if kinds.iter().any(|kind| kind == "code") {
+        c.require("code:read")?;
+    }
+    if kinds
+        .iter()
+        .any(|kind| kind == "issue" || kind == "merge_request")
+    {
+        c.require("issues:read")?;
+    }
+    if kinds.iter().any(|kind| kind == "release") {
+        c.require("releases:read")?;
+    }
+    let revision_fingerprint =
+        revision_fingerprint_for_scope(c, &request.repos, &request.revision)?;
+    let offset = resource_offset(&request, &revision_fingerprint)? as usize;
+    let query = request.query.to_ascii_lowercase();
+    let mut visible = Vec::new();
+    if request.repos.is_empty() {
+        let mut after = 0;
+        loop {
+            let page = repos::visible_repositories(
+                c,
+                Page {
+                    after,
+                    limit: 200,
+                    ..Default::default()
+                },
+            )?;
+            if page.repositories.is_empty() {
+                break;
+            }
+            after = page
+                .repositories
+                .last()
+                .map(|repo| repo.cursor)
+                .unwrap_or(after);
+            visible.extend(page.repositories);
+        }
+    } else {
+        visible = request
+            .repos
+            .iter()
+            .map(|key| c.repo(key, 1))
+            .collect::<R<Vec<_>>>()?;
+        visible.sort_by_key(|repo| repo.cursor);
+        visible.dedup_by_key(|repo| repo.cursor);
+    }
+    let mut all = Vec::new();
+    for repo in visible {
+        let repo_name = format!("{}/{}", repo.owner, repo.name);
+        if kinds.iter().any(|kind| kind == "repository") {
+            let haystack = format!("{repo_name} {}", repo.description).to_ascii_lowercase();
+            if haystack.contains(&query) {
+                all.push(SearchResource {
+                    kind: "repository".into(),
+                    repo: repo_name.clone(),
+                    title: repo_name.clone(),
+                    snippet: repo.description.clone(),
+                    summary: repo.description.clone(),
+                    url: format!("/repos/{}/{}", repo.owner, repo.name),
+                    href: format!("/repos/{}/{}", repo.owner, repo.name),
+                    score: 1.0,
+                    ..Default::default()
+                });
+            }
+        }
+        if kinds
+            .iter()
+            .any(|kind| kind == "issue" || kind == "merge_request")
+        {
+            let items = crate::issues::list_items(
+                c,
+                Filter {
+                    repo: repo.id.clone(),
+                    query: request.query.clone(),
+                    limit: 200,
+                    ..Default::default()
+                },
+            )?;
+            for item in items.items.into_iter().filter(|item| {
+                (item.kind == "issue" && kinds.iter().any(|kind| kind == "issue"))
+                    || (item.kind == "mr" && kinds.iter().any(|kind| kind == "merge_request"))
+            }) {
+                let segment = if item.kind == "mr" { "pulls" } else { "issues" };
+                all.push(SearchResource {
+                    kind: if item.kind == "mr" {
+                        "merge_request".into()
+                    } else {
+                        item.kind.clone()
+                    },
+                    repo: repo_name.clone(),
+                    number: item.number,
+                    title: item.title.clone(),
+                    snippet: item.body.chars().take(512).collect(),
+                    summary: item.body.chars().take(512).collect(),
+                    url: format!(
+                        "/repos/{}/{}/{}/{}",
+                        repo.owner, repo.name, segment, item.number
+                    ),
+                    href: format!(
+                        "/repos/{}/{}/{}/{}",
+                        repo.owner, repo.name, segment, item.number
+                    ),
+                    score: 1.0,
+                    ..Default::default()
+                });
+            }
+        }
+        if kinds.iter().any(|kind| kind == "release") {
+            for release in releases::list_releases(
+                c,
+                Repo {
+                    repo: repo.id.clone(),
+                },
+            )?
+            .releases
+            .into_iter()
+            .filter(|release| {
+                format!("{} {} {}", release.tag, release.name, release.body)
+                    .to_ascii_lowercase()
+                    .contains(&query)
+            }) {
+                all.push(SearchResource {
+                    kind: "release".into(),
+                    repo: repo_name.clone(),
+                    title: release.name.clone(),
+                    snippet: release.body.chars().take(512).collect(),
+                    summary: release.body.chars().take(512).collect(),
+                    url: format!(
+                        "/repos/{}/{}/releases/{}",
+                        repo.owner, repo.name, release.tag
+                    ),
+                    href: format!(
+                        "/repos/{}/{}/releases/{}",
+                        repo.owner, repo.name, release.tag
+                    ),
+                    score: 1.0,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    if kinds.iter().any(|kind| kind == "code") {
+        let metadata_count = all.len();
+        let code_after = offset.saturating_sub(metadata_count);
+        let code_needed = offset.saturating_add(max) > metadata_count;
+        if !code_needed {
+            let page = all
+                .into_iter()
+                .skip(offset)
+                .take(max + 1)
+                .collect::<Vec<_>>();
+            let truncated = page.len() > max;
+            let mut page = page;
+            page.truncate(max);
+            return Ok(SearchResourcesResults {
+                results: page,
+                next_cursor: if truncated {
+                    encode_resource_cursor(&request, &revision_fingerprint, (offset + max) as i64)
+                } else {
+                    String::new()
+                },
+                truncated,
+                ..Default::default()
+            });
+        }
+        let code = search_code(
+            c,
+            CodeSearch {
+                repos: request.repos.clone(),
+                query: request.query.clone(),
+                revision: request.revision.clone(),
+                path: request.path.clone(),
+                after: code_after as i64,
+                limit: max as i64,
+                ..Default::default()
+            },
+        )?;
+        all.extend(code.hits.into_iter().map(|hit| SearchResource {
+            kind: "code".into(),
+            repo: hit.repo,
+            path: hit.path,
+            number: hit.line,
+            snippet: hit.snippet,
+            summary: "code".into(),
+            oid: hit.oid,
+            score: 1.0,
+            ..Default::default()
+        }));
+        let partial = code.incomplete;
+        let page = all
+            .into_iter()
+            // `code.after` already skipped the metadata prefix when the
+            // cursor is past it. Skip only the prefix that remains in `all`.
+            .skip(offset.min(metadata_count))
+            .take(max + 1)
+            .collect::<Vec<_>>();
+        let truncated = page.len() > max || code.truncated;
+        let mut page = page;
+        page.truncate(max);
+        return Ok(SearchResourcesResults {
+            results: page,
+            next_cursor: if truncated {
+                encode_resource_cursor(&request, &revision_fingerprint, (offset + max) as i64)
+            } else {
+                String::new()
+            },
+            truncated,
+            partial,
+            ..Default::default()
+        });
+    }
+    let page = all
+        .into_iter()
+        .skip(offset)
+        .take(max + 1)
+        .collect::<Vec<_>>();
+    let truncated = page.len() > max;
+    let mut page = page;
+    page.truncate(max);
+    Ok(SearchResourcesResults {
+        results: page,
+        next_cursor: if truncated {
+            encode_resource_cursor(&request, &revision_fingerprint, (offset + max) as i64)
+        } else {
+            String::new()
+        },
+        truncated,
+        ..Default::default()
+    })
 }
 
 fn entry(tree: &Tree<'_>, path: &str) -> R<Option<(Oid, i32)>> {
@@ -620,6 +1058,43 @@ pub(crate) fn get_release_provenance(c: &Ctx, key: ReleaseKey) -> R<ReleaseProve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_round_trip_binds_query_and_offset() {
+        let request = CodeSearch {
+            query: "needle".into(),
+            revision: "main".into(),
+            path: "src".into(),
+            repos: vec!["alice/demo".into()],
+            ..Default::default()
+        };
+        let cursor = encode_cursor(&request, "commit-a", 12);
+        let continued = CodeSearch {
+            cursor,
+            ..request.clone()
+        };
+        assert_eq!(decode_cursor(&continued, "commit-a").unwrap(), 12);
+        assert_eq!(
+            decode_cursor(&continued, "commit-b")
+                .unwrap_err()
+                .downcast_ref::<Status>()
+                .unwrap()
+                .code(),
+            tonic::Code::Aborted
+        );
+        let changed = CodeSearch {
+            query: "other".into(),
+            ..continued
+        };
+        assert_eq!(
+            decode_cursor(&changed, "commit-a")
+                .unwrap_err()
+                .downcast_ref::<Status>()
+                .unwrap()
+                .code(),
+            tonic::Code::Aborted
+        );
+    }
 
     #[test]
     fn trigram_filter_keeps_substrings() {

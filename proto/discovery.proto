@@ -6,7 +6,7 @@
 syntax = "proto3";
 package opengit.v1;
 
-// 跨可见仓库搜索。after 是全局匹配偏移，结果稳定性依赖提交引用，调用方应在同一 revision 下续读。
+// 跨可见仓库搜索。after 保留为兼容偏移，新客户端应优先使用绑定查询和提交引用的不透明 cursor。
 message CodeSearch {
   repeated string repos = 1;
   string query = 2;
@@ -14,6 +14,8 @@ message CodeSearch {
   string path = 4;
   int64 after = 5;
   int64 limit = 6;
+  // 版本化的不透明续读游标。设置后服务端会校验查询指纹和偏移。
+  string cursor = 7;
 }
 // 完整个人令牌专用。按用户和名称保存条件，显式仓库解析为稳定 ID。
 // version 为零表示创建，覆盖时传入当前版本。忽略分页字段。
@@ -41,6 +43,39 @@ message SearchResults {
   bool truncated = 3;
   // 因扫描预算、文件编码或大小限制未覆盖全部文件。与分页标志独立。
   bool incomplete = 4;
+  // 下一页的不透明游标。为空表示没有更多结果。
+  string next_cursor = 5;
+}
+
+// 统一资源搜索契约。P0 提供仓库、代码、Issue、Merge Request 和 Release 的统一结果边界。
+message SearchResourcesRequest {
+  string query = 1;
+  repeated string kinds = 2;
+  repeated string repos = 3;
+  string cursor = 4;
+  int64 limit = 5;
+  string revision = 6;
+  string path = 7;
+}
+message SearchResource {
+  string kind = 1;
+  string repo = 2;
+  string path = 3;
+  int64 number = 4;
+  string title = 5;
+  string snippet = 6;
+  string oid = 7;
+  string url = 8;
+  double score = 9;
+  string summary = 10;
+  string href = 11;
+}
+message SearchResourcesResults {
+  repeated SearchResource results = 1;
+  string next_cursor = 2;
+  bool truncated = 3;
+  bool index_lag = 4;
+  bool partial = 5;
 }
 message VersionComparisonQuery {
   string repo = 1;

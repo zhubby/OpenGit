@@ -8,13 +8,13 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { AlertCircle, ChevronDown, FileCode2, LoaderCircle, Search, SlidersHorizontal } from "lucide-react";
 import type { Repo } from "@/lib/fixtures";
 import { Button } from "@/components/ui/button";
 
 type SearchHit = { repo: string; path: string; line: string; snippet: string; oid: string };
-type SearchResponse = { data: { hits: SearchHit[]; next: string; truncated: boolean; incomplete: boolean }; error?: { message?: string } };
+type SearchResponse = { data: { hits: SearchHit[]; next: string; cursor?: string; truncated: boolean; incomplete?: boolean; partial?: boolean; indexLag?: boolean }; error?: { message?: string } };
 
 function escapeRegExp(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
@@ -39,11 +39,14 @@ export function CodeSearch({ repos, initialQuery = "" }: { repos: Repo[]; initia
   const [path, setPath] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [next, setNext] = useState("0");
+  const [cursor, setCursor] = useState("");
   const [pending, setPending] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
   const [incomplete, setIncomplete] = useState(false);
   const [truncated, setTruncated] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const sequenceRef = useRef(0);
 
   async function search(reset: boolean) {
     const term = query.trim();
@@ -53,27 +56,35 @@ export function CodeSearch({ repos, initialQuery = "" }: { repos: Repo[]; initia
       setSearched(true);
       return;
     }
+    const sequence = ++sequenceRef.current;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setPending(true);
     setError("");
-    const params = new URLSearchParams({ query: term, limit: "50", ...(reset ? {} : { after: next }) });
+    const params = new URLSearchParams({ query: term, limit: "50", ...(reset ? {} : (cursor ? { cursor } : { after: next })) });
     if (selectedRepo) params.set("repo", selectedRepo);
     if (revision.trim()) params.set("revision", revision.trim());
     if (path.trim()) params.set("path", path.trim());
     try {
-      const response = await fetch(`/api/search?${params}`, { cache: "no-store" });
+      const response = await fetch(`/api/search?${params}`, { cache: "no-store", signal: controller.signal });
       const payload = await response.json() as SearchResponse;
       if (!response.ok || !payload.data) throw new Error(payload.error?.message || t("search_failed"));
+      if (sequence !== sequenceRef.current) return;
       setHits(previous => reset ? payload.data.hits : [...previous, ...payload.data.hits]);
       setNext(payload.data.next);
-      setIncomplete(payload.data.incomplete);
+      setCursor(payload.data.cursor ?? "");
+      setIncomplete(Boolean(payload.data.incomplete ?? payload.data.partial));
       setTruncated(payload.data.truncated);
       setSearched(true);
     } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      if (sequence !== sequenceRef.current) return;
       setError(cause instanceof Error ? cause.message : t("search_failed"));
       if (reset) setHits([]);
       setSearched(true);
     } finally {
-      setPending(false);
+      if (sequence === sequenceRef.current) setPending(false);
     }
   }
 
@@ -85,6 +96,12 @@ export function CodeSearch({ repos, initialQuery = "" }: { repos: Repo[]; initia
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (selectedRepo) params.set("repo", selectedRepo);
+    if (revision.trim()) params.set("revision", revision.trim());
+    if (path.trim()) params.set("path", path.trim());
+    window.history.replaceState(null, "", `/search${params.toString() ? `?${params}` : ""}`);
     void search(true);
   }
 
@@ -125,7 +142,7 @@ export function CodeSearch({ repos, initialQuery = "" }: { repos: Repo[]; initia
         </div>
         <pre className="mt-3 overflow-x-auto border border-border bg-background/60 p-3 text-[12px] leading-6 text-muted-foreground"><code><Highlight text={hit.snippet} query={query.trim()} /></code></pre>
       </article>)}
-      {next !== "0" && truncated && <div className="border-t border-border p-4 text-center"><Button variant="outline" onClick={() => void search(false)} disabled={pending}>{pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}{t("load_more")}</Button></div>}
+      {(next !== "0" || cursor) && truncated && <div className="border-t border-border p-4 text-center"><Button variant="outline" onClick={() => void search(false)} disabled={pending}>{pending ? <LoaderCircle className="animate-spin" aria-hidden /> : null}{t("load_more")}</Button></div>}
     </section>}
     {searched && !error && !hits.length && <div className="panel p-10 text-center text-sm text-muted-foreground">{t("no_results")}</div>}
   </div>;

@@ -170,6 +170,10 @@ impl Ctx<'_> {
             | "list_snippets"
             | "list_snippet_versions" => "code:read",
             "read_code" | "verify_signature" | "search_code" | "compare_versions" => "code:read",
+            // Unified search checks the scope required by each requested kind
+            // inside the discovery handler, because a resource query may be
+            // limited to issues, releases, or repositories.
+            "search_resources" => return Ok(()),
             "commit_file" | "commit_files" | "apply_commit" | "change_ref" => "code:write",
             "list_items"
             | "get_item"

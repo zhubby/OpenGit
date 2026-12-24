@@ -127,6 +127,7 @@ const (
 	OpenGit_ImportHistory_FullMethodName                 = "/opengit.v1.OpenGit/ImportHistory"
 	OpenGit_ListHistoryMappings_FullMethodName           = "/opengit.v1.OpenGit/ListHistoryMappings"
 	OpenGit_SearchCode_FullMethodName                    = "/opengit.v1.OpenGit/SearchCode"
+	OpenGit_SearchResources_FullMethodName               = "/opengit.v1.OpenGit/SearchResources"
 	OpenGit_SaveSearch_FullMethodName                    = "/opengit.v1.OpenGit/SaveSearch"
 	OpenGit_GetSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/GetSavedSearch"
 	OpenGit_ListSavedSearches_FullMethodName             = "/opengit.v1.OpenGit/ListSavedSearches"
@@ -344,6 +345,7 @@ type OpenGitClient interface {
 	ImportHistory(ctx context.Context, in *HistoryBatch, opts ...grpc.CallOption) (*HistoryResult, error)
 	ListHistoryMappings(ctx context.Context, in *HistoryQuery, opts ...grpc.CallOption) (*HistoryMappings, error)
 	SearchCode(ctx context.Context, in *CodeSearch, opts ...grpc.CallOption) (*SearchResults, error)
+	SearchResources(ctx context.Context, in *SearchResourcesRequest, opts ...grpc.CallOption) (*SearchResourcesResults, error)
 	SaveSearch(ctx context.Context, in *SavedSearch, opts ...grpc.CallOption) (*SavedSearch, error)
 	GetSavedSearch(ctx context.Context, in *SearchKey, opts ...grpc.CallOption) (*SavedSearch, error)
 	ListSavedSearches(ctx context.Context, in *SearchPage, opts ...grpc.CallOption) (*SavedSearches, error)
@@ -1481,6 +1483,16 @@ func (c *openGitClient) SearchCode(ctx context.Context, in *CodeSearch, opts ...
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SearchResults)
 	err := c.cc.Invoke(ctx, OpenGit_SearchCode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) SearchResources(ctx context.Context, in *SearchResourcesRequest, opts ...grpc.CallOption) (*SearchResourcesResults, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchResourcesResults)
+	err := c.cc.Invoke(ctx, OpenGit_SearchResources_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2653,6 +2665,7 @@ type OpenGitServer interface {
 	ImportHistory(context.Context, *HistoryBatch) (*HistoryResult, error)
 	ListHistoryMappings(context.Context, *HistoryQuery) (*HistoryMappings, error)
 	SearchCode(context.Context, *CodeSearch) (*SearchResults, error)
+	SearchResources(context.Context, *SearchResourcesRequest) (*SearchResourcesResults, error)
 	SaveSearch(context.Context, *SavedSearch) (*SavedSearch, error)
 	GetSavedSearch(context.Context, *SearchKey) (*SavedSearch, error)
 	ListSavedSearches(context.Context, *SearchPage) (*SavedSearches, error)
@@ -3074,6 +3087,9 @@ func (UnimplementedOpenGitServer) ListHistoryMappings(context.Context, *HistoryQ
 }
 func (UnimplementedOpenGitServer) SearchCode(context.Context, *CodeSearch) (*SearchResults, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SearchCode not implemented")
+}
+func (UnimplementedOpenGitServer) SearchResources(context.Context, *SearchResourcesRequest) (*SearchResourcesResults, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchResources not implemented")
 }
 func (UnimplementedOpenGitServer) SaveSearch(context.Context, *SavedSearch) (*SavedSearch, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SaveSearch not implemented")
@@ -5249,6 +5265,24 @@ func _OpenGit_SearchCode_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).SearchCode(ctx, req.(*CodeSearch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_SearchResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchResourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).SearchResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_SearchResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).SearchResources(ctx, req.(*SearchResourcesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7439,6 +7473,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SearchCode",
 			Handler:    _OpenGit_SearchCode_Handler,
+		},
+		{
+			MethodName: "SearchResources",
+			Handler:    _OpenGit_SearchResources_Handler,
 		},
 		{
 			MethodName: "SaveSearch",

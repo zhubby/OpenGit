@@ -10,6 +10,9 @@ import { projectSearchHit } from "@/lib/opengit/contracts";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { getRepoTree, getTreeRoot, type TreeDirectory, type TreeFile } from "@/lib/tree";
 import { repos } from "@/lib/fixtures";
+import { issuesForRepo } from "@/lib/issues";
+import { mergeRequestsForRepo } from "@/lib/reviews";
+import { releaseLinks } from "@/lib/releases";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +34,19 @@ function splitRepo(value: string): [string, string] | null {
 }
 
 type FixtureHit = { repo: string; path: string; line: string; snippet: string; oid: string };
+export type SearchResource = {
+  kind: "repository" | "code" | "issue" | "merge_request" | "release";
+  repo: string;
+  title: string;
+  summary: string;
+  href: string;
+  path?: string;
+  line?: string;
+  snippet?: string;
+  oid?: string;
+  number?: string;
+  updated?: string;
+};
 
 function fixtureFiles(node: TreeDirectory, prefix = ""): Array<{ path: string; file: TreeFile }> {
   const files: Array<{ path: string; file: TreeFile }> = [];
@@ -67,11 +83,59 @@ function fixtureSearch(query: string, selectedRepos: string[], revision: string,
   return { hits, next: (after + BigInt(hits.length)).toString(), truncated: false, incomplete: false };
 }
 
+function fixtureResources(query: string, selectedRepos: string[], kinds: string[], revision: string, path: string, after: bigint, limit: number): { results: SearchResource[]; next: string; truncated: boolean; partial: boolean; indexLag: boolean } {
+  const term = query.toLocaleLowerCase();
+  const allowed = new Set(kinds.length ? kinds : ["repository", "issue", "merge_request", "release", "code"]);
+  const selected = selectedRepos.length ? repos.filter(repo => selectedRepos.includes(`${repo.owner}/${repo.name}`)) : repos;
+  const resources: SearchResource[] = [];
+  for (const repo of selected) {
+    const name = `${repo.owner}/${repo.name}`;
+    if (allowed.has("repository") && [name, repo.description, repo.language].join(" ").toLocaleLowerCase().includes(term)) {
+      resources.push({ kind: "repository", repo: name, title: name, summary: repo.description, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`, updated: repo.updated });
+    }
+    if (allowed.has("issue")) for (const issue of issuesForRepo(name)) {
+      if (!`${issue.title} ${issue.author} ${issue.labels.join(" ")}`.toLocaleLowerCase().includes(term)) continue;
+      resources.push({ kind: "issue", repo: name, title: `#${issue.number} ${issue.title}`, summary: `${name} · ${issue.author}`, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/issues/${issue.number}`, number: String(issue.number), updated: issue.updated });
+    }
+    if (allowed.has("merge_request")) for (const mr of mergeRequestsForRepo(name)) {
+      if (!`${mr.title} ${mr.author} ${mr.source} ${mr.target}`.toLocaleLowerCase().includes(term)) continue;
+      resources.push({ kind: "merge_request", repo: name, title: `!${mr.number} ${mr.title}`, summary: `${name} · ${mr.author}`, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${mr.number}`, number: String(mr.number), updated: mr.updated });
+    }
+  }
+  if (allowed.has("release")) for (const release of releaseLinks) {
+    if (!`${release.label} ${release.detail}`.toLocaleLowerCase().includes(term)) continue;
+    const [owner, name] = release.href.split("/repos/")[1]?.split("/", 3) ?? [];
+    resources.push({ kind: "release", repo: owner && name ? `${owner}/${name}` : "", title: release.label, summary: release.detail, href: release.href });
+  }
+  if (allowed.has("code")) {
+    const code = fixtureSearch(query, selectedRepos, revision, path, BigInt(0), Number.MAX_SAFE_INTEGER);
+    resources.push(...code.hits.map(hit => {
+      const [owner, name] = hit.repo.split("/", 2);
+      const encodedPath = hit.path.split("/").map(encodeURIComponent).join("/");
+      return {
+        kind: "code",
+        repo: hit.repo,
+        title: `${hit.repo}/${hit.path}`,
+        summary: `line ${hit.line}`,
+        href: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/tree/${encodedPath}#L${encodeURIComponent(hit.line)}`,
+        path: hit.path,
+        line: hit.line,
+        snippet: hit.snippet,
+        oid: hit.oid,
+      } satisfies SearchResource;
+    }));
+  }
+  const offset = after > BigInt(Number.MAX_SAFE_INTEGER) ? resources.length : Number(after);
+  const page = resources.slice(offset, offset + limit);
+  const next = (offset + page.length).toString();
+  return { results: page, next, truncated: offset + page.length < resources.length, partial: false, indexLag: false };
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const allowed = new Set(["query", "repo", "revision", "path", "after", "limit"]);
+  const allowed = new Set(["query", "repo", "revision", "path", "after", "cursor", "limit", "kind"]);
   for (const key of url.searchParams.keys()) {
-    if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1 && key !== "repo") return jsonFailure(request, 400, "BAD_REQUEST", "Unknown or repeated query parameter.");
+    if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1 && key !== "repo" && key !== "kind") return jsonFailure(request, 400, "BAD_REQUEST", "Unknown or repeated query parameter.");
   }
   const query = url.searchParams.get("query") ?? "";
   if (!query || !validText(query, 512)) return jsonFailure(request, 400, "BAD_REQUEST", "A valid search query is required.");
@@ -82,11 +146,26 @@ export async function GET(request: Request) {
   if (!validText(revision, 4096) || !validPath(path)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid revision or path filter.");
   const afterRaw = url.searchParams.get("after");
   const after = afterRaw === null ? "0" : strictNonNegativeInt(afterRaw);
+  const cursor = url.searchParams.get("cursor") ?? "";
   const limitRaw = url.searchParams.get("limit");
   const limit = limitRaw === null ? "50" : strictNonNegativeInt(limitRaw);
   if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
 
+  const requestedKinds = url.searchParams.getAll("kind").filter(Boolean);
+  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release"]);
+  if (requestedKinds.some(kind => !allowedKinds.has(kind))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid search result kind.");
+  const kinds = requestedKinds.map(kind => kind === "mr" ? "merge_request" : kind);
+  // Resource mode is explicit through `kind`. Both modes expose the opaque
+  // continuation returned by the upstream contract when available.
+  const resourceMode = kinds.length > 0;
+
   if (webDataMode() === "fixtures") {
+    if (resourceMode) {
+      const resourceAfter = cursor ? strictNonNegativeInt(cursor) : after;
+      if (resourceAfter === null) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
+      const result = fixtureResources(query, rawRepos, kinds, revision, path, BigInt(resourceAfter), Number(limit));
+      return jsonSuccess(request, { ...result, cursor: result.next }, 200, result.next !== "0" ? { nextAfter: result.next, nextCursor: result.next } : undefined);
+    }
     const result = fixtureSearch(query, rawRepos, revision, path, BigInt(after), Number(limit));
     return jsonSuccess(request, result, 200, result.next !== "0" ? { nextAfter: result.next } : undefined);
   }
@@ -94,19 +173,59 @@ export async function GET(request: Request) {
   const session = await requireSession(request);
   if (!isSession(session)) return session;
   try {
+    if (resourceMode) {
+      const response = await requestClient(request).searchResources(session.token, {
+        query,
+        kinds,
+        repos: rawRepos,
+        revision,
+        path,
+        cursor,
+        limit,
+      }, request.headers.get("x-request-id") ?? undefined);
+      const rawResults = response && typeof response === "object" && Array.isArray(response.results) ? response.results : [];
+      const results = rawResults.map(value => {
+        const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
+        return {
+          kind: (String(item.kind) === "mr" ? "merge_request" : ["repository", "code", "issue", "merge_request", "release"].includes(String(item.kind)) ? String(item.kind) : "code") as SearchResource["kind"],
+          repo: String(item.repo ?? ""),
+          title: String(item.title ?? ""),
+          summary: String(item.summary ?? item.snippet ?? ""),
+          href: String(item.href ?? item.url ?? ""),
+          path: item.path ? String(item.path) : undefined,
+          line: item.line ? String(item.line) : undefined,
+          snippet: item.snippet ? String(item.snippet) : undefined,
+          oid: item.oid ? String(item.oid) : undefined,
+          number: item.number ? String(item.number) : undefined,
+          updated: item.updated ? String(item.updated) : undefined,
+        } satisfies SearchResource;
+      });
+      const next = String(response && typeof response === "object" ? response.next ?? response.nextCursor ?? response.next_cursor ?? response.cursor ?? "" : "");
+      if (next && next.length > 4096) return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit returned an invalid search cursor.", true);
+      return jsonSuccess(request, {
+        results,
+        next,
+        cursor: next,
+        truncated: Boolean(response && typeof response === "object" && response.truncated),
+        partial: Boolean(response && typeof response === "object" && (response.partial ?? response.incomplete)),
+        indexLag: Boolean(response && typeof response === "object" && (response.indexLag ?? response.index_lag)),
+      }, 200, next ? { nextAfter: next, nextCursor: next } : undefined);
+    }
     const response = await requestClient(request).searchCode(session.token, {
       repos: rawRepos,
       query,
       revision,
       path,
+      cursor,
       after,
       limit,
     }, request.headers.get("x-request-id") ?? undefined);
     const rawHits = response && typeof response === "object" && Array.isArray(response.hits) ? response.hits : [];
     const hits = rawHits.map(projectSearchHit);
     const next = String(response && typeof response === "object" ? response.next ?? after : after);
+    const nextCursor = String(response && typeof response === "object" ? response.nextCursor ?? response.next_cursor ?? "" : "");
     if (!/^\d+$/.test(next) || BigInt(next) > MAX_INT64 || BigInt(next) < BigInt(after)) return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit returned an invalid search cursor.", true);
-    return jsonSuccess(request, { hits, next, truncated: Boolean(response && typeof response === "object" && response.truncated), incomplete: Boolean(response && typeof response === "object" && response.incomplete) }, 200, BigInt(next) > 0 ? { nextAfter: next } : undefined);
+    return jsonSuccess(request, { hits, next, cursor: nextCursor, truncated: Boolean(response && typeof response === "object" && response.truncated), incomplete: Boolean(response && typeof response === "object" && response.incomplete) }, 200, BigInt(next) > 0 ? { nextAfter: next, ...(nextCursor ? { nextCursor } : {}) } : undefined);
   } catch (error) {
     return upstreamFailure(request, error);
   }
