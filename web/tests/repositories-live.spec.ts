@@ -160,7 +160,7 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
 
     async function toggle(star: boolean) {
       await link.click();
-      const button = page.getByRole("button", { name: star ? "Star" : "Starred", exact: true });
+      const button = page.getByRole("button", { name: star ? /^Star(?: \d+)?$/ : /^Starred(?: \d+)?$/ });
       await expect(button).toHaveAttribute("aria-pressed", String(!star));
       if (star) {
         await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -173,7 +173,7 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
       const saved = page.waitForResponse(response => response.url().endsWith(preference) && response.request().method() === "PATCH");
       await button.click();
       expect((await saved).status()).toBe(200);
-      await expect(page.getByRole("button", { name: star ? "Starred" : "Star", exact: true })).toHaveAttribute("aria-pressed", String(star));
+      await expect(page.getByRole("button", { name: star ? /^Starred(?: \d+)?$/ : /^Star(?: \d+)?$/ })).toHaveAttribute("aria-pressed", String(star));
       expect((await (await owner.request.get(api)).json()).data.preference).toEqual({ ...initial, star });
       await page.getByLabel("alice account", { exact: true }).click();
       await page.getByRole("menuitem", { name: "Stars", exact: true }).click();
