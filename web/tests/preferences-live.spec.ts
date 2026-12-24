@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 共享顶栏与头像生成、凭证弹窗与设置导航、改密后重新登录和退出、双设备头像和语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 共享顶栏与头像生成、凭证弹窗与设置导航、主题语言下拉、独立安全页改密后重新登录和退出、双设备头像和语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -92,7 +92,7 @@ test.describe("real personal language preferences", () => {
         await second.goto("/account/interface");
         await expect(page.locator("html")).toHaveAttribute("lang", language === "zh-CN" ? "zh-CN" : "en");
         await expect(second.locator("html")).toHaveAttribute("lang", language === "en" ? "en" : "zh-CN");
-        await expect(second.locator("#account-language")).toHaveValue(language);
+        await expect(second.locator("#language").getByRole("combobox")).toHaveText(language === "auto" ? "跟随浏览器" : language === "en" ? "English" : "简体中文");
       }
     } finally { await other.close(); }
   });
@@ -128,16 +128,17 @@ test.describe("real personal language preferences", () => {
     await expect(page.locator("#profile")).toContainText("@" + account.login);
     await expect(page.locator("#profile")).toContainText("Personal account");
     await expect(page.locator("#profile")).toContainText("Set up email");
-    await expect(page.locator("#account-language, input[type=file]")).toHaveCount(0);
+    await expect(page.locator("#language, input[type=file], input[type=password]")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Third-party credentials" })).toHaveAttribute("href", "/account/credentials");
-    await expect(page.locator("#account-security time")).toBeVisible();
+    await expect(page.locator("#account-security, #session-heading")).toHaveCount(0);
     await page.getByRole("link", { name: "Interface", exact: true }).click();
     await expect(page).toHaveURL("/account/interface");
     await page.goto("/account/interface?from=account#language");
     await expect(page.getByRole("link", { name: "Interface", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#language").getByRole("button")).toHaveCount(0);
     const response = page.waitForResponse(value => value.url().endsWith("/api/account/preferences") && value.request().method() === "PATCH");
-    await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
+    await page.getByRole("combobox", { name: "Language", exact: true }).click();
+    await page.getByRole("option", { name: "简体中文", exact: true }).click();
     expect((await response).status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("heading", { name: "界面偏好" })).toBeVisible();
@@ -162,7 +163,7 @@ test.describe("real personal language preferences", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await page.getByRole("link", { name: "界面偏好" }).click();
-    await expect(page.locator("#account-language")).toHaveValue("zh-CN");
+    await expect(page.locator("#language").getByRole("combobox")).toHaveText("简体中文");
   });
 
   test("changes the password from compact settings, signs in again and signs out", async ({ page }) => {
@@ -175,9 +176,12 @@ test.describe("real personal language preferences", () => {
     const current = page.getByLabel("Current password", { exact: true });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Profile");
     await expect(current).toBeHidden();
-    await page.locator("#account-security summary").focus();
-    await expect(page.locator("#account-security summary")).toBeFocused();
-    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Current session" })).toHaveCount(0);
+    const security = page.getByRole("link", { name: "Account security", exact: true });
+    await security.focus();
+    await security.press("Enter");
+    await expect(page).toHaveURL("/account/security");
+    await expect(page.getByRole("region", { name: "Current session" }).locator("time")).toBeVisible();
     await expect(current).toBeVisible();
     const replacement = randomUUID();
     await current.fill(account.password);
@@ -195,7 +199,8 @@ test.describe("real personal language preferences", () => {
     await page.getByLabel(account.login + " account", { exact: true }).click();
     await page.getByRole("menuitem", { name: "Personal settings", exact: true }).click();
     await expect(page).toHaveURL("/account/preferences");
-    await page.locator("#account-security").getByRole("button", { name: "Sign out" }).click();
+    await security.click();
+    await page.getByRole("region", { name: "Current session" }).getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/account/preferences");
     await expect(page).toHaveURL(/\/login$/);
@@ -208,10 +213,11 @@ test.describe("real personal language preferences", () => {
     await control(page.request, "preferences-availability", { available: false });
     try {
       const failure = page.waitForResponse(value => value.url().endsWith("/api/account/preferences") && value.request().method() === "PATCH");
-      await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
+      await page.getByRole("combobox", { name: "Language", exact: true }).click();
+      await page.getByRole("option", { name: "简体中文", exact: true }).click();
       expect((await failure).status()).toBe(502);
       await expect(page.locator("#language").getByRole("alert")).toHaveText("Language settings could not be saved. Your selection has been kept.");
-      await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("zh-CN");
+      await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveText("简体中文");
       await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
     } finally { await control(page.request, "preferences-availability", { available: true }); }
     expect((await read(page.request)).language).toBe("en");
@@ -225,11 +231,11 @@ test.describe("real personal language preferences", () => {
       expect((await page.request.get("/api/account/preferences")).status()).toBe(502);
       await page.reload();
       await expect(page.locator("main").getByRole("alert")).toHaveText("Language settings could not be loaded. Please try again.");
-      await expect(page.locator("#account-language")).toHaveCount(0);
+      await expect(page.locator("#language").getByRole("combobox")).toHaveCount(0);
     } finally { await control(page.request, "preferences-availability", { available: true }); }
     await page.getByRole("link", { name: "Try again", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveValue("zh-CN");
+    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveText("简体中文");
   });
 
   test("retains account preferences and the authenticated session across a Web restart", async ({ page }) => {
@@ -240,6 +246,6 @@ test.describe("real personal language preferences", () => {
     expect((await read(page.request)).language).toBe("zh-CN");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveValue("zh-CN");
+    await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveText("简体中文");
   });
 });

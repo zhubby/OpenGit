@@ -27,7 +27,6 @@
   "help": "指定界面语言，或跟随每台设备的浏览器设置。",
   "signedIn": "当前账号为 {login}。",
   "security": "账户安全",
-  "securitySignIn": "登录后可修改密码，管理 SSH 密钥和第三方访问令牌。",
   "securityHelp": "分享远程访问前请修改初始管理员密码。",
   "session": "当前会话",
   "sessionLimit": "最晚到期时间",

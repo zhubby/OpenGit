@@ -27,7 +27,6 @@
   "help": "Choose a language or follow the browser on each device.",
   "signedIn": "Signed in as {login}.",
   "security": "Account security",
-  "securitySignIn": "Sign in to change your password and manage SSH keys and third-party tokens.",
   "securityHelp": "Change the initial administrator password before sharing remote access.",
   "session": "Current session",
   "sessionLimit": "Expires by",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权的 HTTPS 入口、0600 临时管理员令牌、管理员 CLI 和可选升级前会话。
- * [OUTPUT]: 数据格式核对、双语、个人资料与界面语言自动保存、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
+ * [OUTPUT]: 数据格式核对、双语、个人资料与自定义语言下拉与自动保存、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
  * [POS]: 常驻集群非破坏性验收，不修改既有账号语言、仓库或全局运行状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -138,12 +138,13 @@ try {
     const page = await first.primary.newPage();
     try {
       await page.goto("/account/interface?from=cluster#language");
-      await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
+      await page.getByRole("combobox", { name: "Language", exact: true }).click();
+      await page.getByRole("option", { name: "简体中文", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
       await expect(page.getByRole("heading", { name: "界面偏好", exact: true })).toBeVisible();
       assert.equal(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash, "/account/interface?from=cluster#language");
       await page.reload();
-      await expect(page.locator("#account-language")).toHaveValue("zh-CN");
+      await expect(page.locator("#language").getByRole("combobox")).toHaveText("简体中文");
       assert.equal((await preferences(second.primary)).language, "auto");
       const independent = await context("en");
       await login(independent, first);
@@ -151,7 +152,7 @@ try {
       try {
         await other.goto("/account/interface");
         await expect(other.locator("html")).toHaveAttribute("lang", "zh-CN");
-        await expect(other.locator("#account-language")).toHaveValue("zh-CN");
+        await expect(other.locator("#language").getByRole("combobox")).toHaveText("简体中文");
       } finally { await other.close(); }
       assert.equal((await auth(first.primary, "logout", {})).status(), 204);
       await login(first.primary, first);
@@ -167,7 +168,7 @@ try {
       try {
         await page.goto("/account/interface");
         await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        await expect(page.locator("#account-language")).toHaveValue("auto");
+        await expect(page.locator("#language").getByRole("combobox")).toHaveText(locale === "en" ? "Follow browser" : "跟随浏览器");
       } finally { await page.close(); }
     }
     await save(first.primary, "en");

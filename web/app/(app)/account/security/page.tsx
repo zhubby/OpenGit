@@ -1,15 +1,18 @@
 /**
  * [INPUT]: 当前加密会话与服务端数据源配置。
- * [OUTPUT]: 个人设置侧栏中的改密界面和凭证管理入口，未登录时跳转登录。
+ * [OUTPUT]: 改密表单、当前会话到期时间与退出入口，未登录时跳转登录。
  * [POS]: 应用共享顶栏下的账户安全独立页面。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole, Monitor } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/auth/session";
 import { SettingsDashboard } from "@/components/account/settings-dashboard";
 import { PasswordForm } from "@/components/password-form";
+import { DisplayTime } from "@/components/localized-data";
+import { LogoutButton } from "@/components/logout-button";
+
 export async function generateMetadata() { return { title: (await getTranslations("account"))("security") }; }
 export const dynamic = "force-dynamic";
 export default async function SecurityPage() {
@@ -26,6 +29,16 @@ export default async function SecurityPage() {
         {session.login === "opengit" && <p className="text-sm leading-6 text-[var(--amber)]">{t("securityHelp")}</p>}
         <PasswordForm mode="password" />
       </div>
+    </section>
+    <section className="panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="session-heading">
+      <div className="flex items-start gap-3">
+        <Monitor size={17} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
+        <div>
+          <h2 id="session-heading" className="text-sm">{t("session")}</h2>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("sessionLimit")} <DisplayTime value={new Date(session.expiresAt).toISOString()} /></p>
+        </div>
+      </div>
+      <div className="text-sm"><LogoutButton /></div>
     </section>
   </SettingsDashboard>;
 }

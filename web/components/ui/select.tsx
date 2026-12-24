@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 表单字段、当前值和带可选图标的单选列表。
+ * [INPUT]: 表单字段、辅助说明关联、当前值和带可选图标的单选列表。
  * [OUTPUT]: 支持表单和紧凑工具栏的主题化下拉菜单、键盘导航与可提交的表单值。
  * [POS]: 共享选择器。焦点保留在组合框，以 aria-activedescendant 标记浏览项。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 type Option<T> = { value: T; label: string; icon?: ReactNode };
 
-export function Select<T extends string>({ name, label, options, value, onChange, disabled, compact }: {
+export function Select<T extends string>({ name, label, options, value, onChange, disabled, compact, describedBy }: {
   name?: string;
   label: string;
   options: Option<T>[];
@@ -20,6 +20,7 @@ export function Select<T extends string>({ name, label, options, value, onChange
   onChange: (value: T) => void;
   disabled?: boolean;
   compact?: boolean;
+  describedBy?: string;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -81,7 +82,7 @@ export function Select<T extends string>({ name, label, options, value, onChange
     {name && <input type="hidden" name={name} value={current?.value ?? ""} disabled={disabled} />}
     <div className="relative min-w-0">
       <button ref={trigger} id={id} type="button" role="combobox" disabled={disabled || !options.length}
-        aria-labelledby={id + "-label"} aria-expanded={open} aria-controls={open ? id + "-list" : undefined}
+        aria-labelledby={id + "-label"} aria-describedby={describedBy} aria-expanded={open} aria-controls={open ? id + "-list" : undefined}
         aria-activedescendant={open ? id + "-" + active : undefined} aria-haspopup="listbox"
         onClick={() => open ? setActive(null) : show()} onKeyDown={keyDown} onBlur={() => setActive(null)}
         className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 border border-border px-3 text-left hover:border-primary aria-expanded:border-primary disabled:opacity-60",

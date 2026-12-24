@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 当前会话、实时个人资料、本人通知邮箱与演示账号。
- * [OUTPUT]: 个人信息、随机头像、改密与会话管理，邮箱读取失败不影响其他操作。
+ * [OUTPUT]: 个人信息、随机头像与通知邮箱入口，邮箱读取失败不影响其他操作。
  * [POS]: 共用应用顶栏的个人设置默认页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { ArrowRight, ChevronDown, LockKeyhole, Monitor, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, UserRound } from "lucide-react";
 import { currentSession } from "@/lib/auth/session";
 import { readAccount } from "@/lib/admin/server";
 import { webDataMode } from "@/lib/opengit/data-source";
@@ -15,16 +15,12 @@ import { projectEmailPreferences } from "@/lib/mail";
 import { openGitClient } from "@/lib/opengit/grpc";
 import { SettingsDashboard } from "@/components/account/settings-dashboard";
 import { RandomAvatar } from "@/components/account/random-avatar";
-import { DisplayTime } from "@/components/localized-data";
-import { LogoutButton } from "@/components/logout-button";
-import { PasswordForm } from "@/components/password-form";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata() { return { title: (await getTranslations("account"))("profile") }; }
 
 export default async function ProfilePage() {
   const t = await getTranslations("account");
-  const auth = await getTranslations("auth");
   const remote = webDataMode() === "remote";
   const session = remote ? await currentSession() : null;
   if (remote && !session) redirect("/login");
@@ -60,37 +56,6 @@ export default async function ProfilePage() {
           </div>)}
         </dl>
       </div>
-    </section>
-    <section id="account-security" className="panel scroll-mt-5" aria-labelledby="security-heading">
-      <header className="panel-heading">
-        <h2 id="security-heading" className="section-label"><ShieldCheck aria-hidden />{t("security")}</h2>
-      </header>
-      {session ? <>
-        {session.login === "opengit" && <p className="px-4 pt-4 text-sm leading-6 text-[var(--amber)] sm:px-5">{t("securityHelp")}</p>}
-        <details className="group border-b border-border">
-          <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 text-sm transition-colors hover:bg-muted sm:px-5 [&::-webkit-details-marker]:hidden">
-            <LockKeyhole size={17} className="text-muted-foreground" aria-hidden />
-            {auth("changePassword")}
-            <ChevronDown size={17} className="ml-auto text-primary transition-transform group-open:rotate-180" aria-hidden />
-          </summary>
-          <div className="max-w-xl px-4 pb-6 sm:px-5"><PasswordForm mode="password" /></div>
-        </details>
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-          <div className="flex items-start gap-3">
-            <Monitor size={17} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
-            <div>
-              <h3 className="text-sm">{t("session")}</h3>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("sessionLimit")} <DisplayTime value={new Date(session.expiresAt).toISOString()} /></p>
-            </div>
-          </div>
-          <div className="text-sm"><LogoutButton /></div>
-        </div>
-      </> : <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 p-4 sm:p-5">
-        <p className="max-w-md text-sm leading-6 text-muted-foreground">{t("securitySignIn")}</p>
-        <Link href="/login" className="group inline-flex min-h-11 items-center gap-2 text-sm text-primary">
-          {auth("signIn")}<ArrowRight size={16} className="transition-transform group-hover:translate-x-1" aria-hidden />
-        </Link>
-      </div>}
     </section>
   </SettingsDashboard>;
 }
