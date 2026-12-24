@@ -15,9 +15,9 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
 - [sdk/](sdk/AGENTS.md) 提供独立版本的 Go SDK，包含完整协议生成代码、连接管理和逐请求令牌。
 - [proto/](proto/AGENTS.md) 按领域组织消息，统一定义 gRPC 管理接口与可选 Git 双向流。
-- [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。[React Bits 动效](web/README.md#react-bits-动效)用于个人主页、仓库星标和标签切换。仓库概览以[Markdown README](web/components/repository-readme.tsx)为主，[侧栏](web/components/repository-overview-sidebar.tsx)展示仓库介绍、许可文件和最近发布，代码浏览和 README 代码块共用 [Shiki 服务端高亮](web/components/highlighted-code.tsx)。代码页[克隆菜单](web/components/clone-dropdown.tsx)提供 HTTP(S) 和 SSH 地址复制与当前分支归档下载。点击标志返回[个人主页](web/app/(app)/page.tsx)，[顶栏搜索](web/components/command-bar.tsx)进入的[仓库列表](web/app/(app)/repos/)和账户菜单的[星标仓库](web/app/(app)/stars/)共用筛选与自定义排序，真实星标按账号保存。请求级中英双语、跨设备本人语言设置、个人 SSH 公钥管理、异步 Fusion Pixel 字体、账号密码、真实 Admin 门禁与统计审计已落地，此前七套 57 项真实 TLS 及集群双语、Admin 与基础 P0 验收通过，P0.5 另验证真实慢读队列溢出、重新快照和恢复。此前新增建仓、Issue 全流程、MR/Review、组织权限与 Release 创建编辑发布、附件上传下载，十二套 94 项真实 TLS、集群 13 组协作、6 组 Admin 与原 9 项 P0 已通过，部署与长时压力边界见对应版本记录。
+- [web/](web/AGENTS.md) 是独立的 Next.js 终端风格 Web BFF 与交互原型，页面保留 fixtures。[React Bits 动效](web/README.md#react-bits-动效)用于个人主页、仓库星标和标签切换。仓库概览以[Markdown README](web/components/repository-readme.tsx)为主，[侧栏](web/components/repository-overview-sidebar.tsx)展示仓库介绍、许可文件和最近发布，代码浏览和 README 代码块共用 [Shiki 服务端高亮](web/components/highlighted-code.tsx)。代码页[克隆菜单](web/components/clone-dropdown.tsx)提供 HTTP(S) 和 SSH 地址复制与当前分支归档下载。点击标志返回[个人主页](web/app/(app)/page.tsx)，[顶栏搜索](web/components/command-bar.tsx)进入的[仓库列表](web/app/(app)/repos/)和账户菜单的[星标仓库](web/app/(app)/stars/)共用筛选与自定义排序，真实星标按账号保存。请求级中英双语、随机头像、邮件通知与系统邮箱、跨设备本人语言设置、个人 SSH 公钥管理、异步 Fusion Pixel 字体、账号密码、真实 Admin 门禁与统计审计已落地，此前七套 57 项真实 TLS 及集群双语、Admin 与基础 P0 验收通过，P0.5 另验证真实慢读队列溢出、重新快照和恢复。此前新增建仓、Issue 全流程、MR/Review、组织权限与 Release 创建编辑发布、附件上传下载，十二套 94 项真实 TLS、集群 13 组协作、6 组 Admin 与原 9 项 P0 已通过，部署与长时压力边界见对应版本记录。
 - [提交历史与差异](web/README.md#提交历史与差异)从仓库概览、目录或文件页进入。[代码查询](crates/core/src/code.rs)核对仓库、提交可达性与路径权限。[Git 读取层](crates/git/src/read.rs)生成相对空树或直接父提交的有界补丁，[差异视图](web/components/commits/commit-diff.tsx)用 react-diff-view 展示统一及并排布局。协议细节见 [ReadCode](docs/compatibility.md#提交历史与差异)。
-- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 15 增加仓库 Webhook 和投递记录。
+- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，升级与恢复见[数据库指南](docs/database.md)。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
@@ -30,7 +30,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代与保存查询。
 - [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。
-- [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。
+- [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、邮件投递、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。
 - [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试和事务边界。
 - [加密归档](docs/archive.md)、[指标导出](docs/metrics.md)和[负载测试](docs/load.md)说明可选运维工具与验证流程。
 - [发布审查](docs/review.md) 记录版本风险、修复位置与回归测试。
