@@ -88,7 +88,6 @@ test.describe("real OpenGit BFF integration", () => {
     const sessionBody = await session.json();
     expect(sessionBody.data.login).toBe(identity.login);
     expect(JSON.stringify(sessionBody).includes(token as string)).toBe(false);
-    expect(new URL((await request.get("/login")).url()).pathname).toBe("/");
     const repositories = await request.get("/api/repos?limit=1");
     expect(repositories.status(), await repositories.text()).toBe(200);
     const body = await repositories.json();
@@ -231,6 +230,9 @@ test.describe("real OpenGit BFF integration", () => {
     requireRepository();
     await browserLogin(page);
     const identity = await (await context.request.get("/api/session")).json();
+    await page.goto("/login");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("region", { name: "Recent repositories" })).toBeVisible();
     await page.getByLabel(`${identity.data.login} account`, { exact: true }).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
