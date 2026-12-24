@@ -30,6 +30,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("account_mail.sql"),
     include_str!("org_notifications.sql"),
     include_str!("personal_profile.sql"),
+    include_str!("search_index.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {

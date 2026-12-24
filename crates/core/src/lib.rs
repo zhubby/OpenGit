@@ -47,6 +47,7 @@ mod review_history;
 mod rpc;
 mod saved;
 mod scheduler;
+mod search_index;
 mod security;
 mod signatures;
 mod snapshot;

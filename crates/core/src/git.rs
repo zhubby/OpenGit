@@ -316,6 +316,9 @@ pub fn finish(c: &Ctx, r: &Repository) -> R<()> {
                     crate::collaboration::retain(&actor, r, &change)?;
                 }
                 actor.event(&r.id, "push", &encode(&change)?, 0)?;
+                if change.key == format!("refs/heads/{}", r.branch) && change.new != ZERO {
+                    crate::platform_tasks::enqueue_search_index(&actor, r, &change.new)?;
+                }
                 if p.merge > 0 {
                     crate::merge::complete(&actor, r, p.merge, &actual)?;
                 }

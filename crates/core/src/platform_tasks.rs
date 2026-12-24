@@ -419,6 +419,50 @@ pub fn submit_platform_task(c: &Ctx<'_>, input: PlatformTaskSubmit) -> R<Platfor
     load(c, &id)
 }
 
+/// Queue an index build from the same transaction as a successful ref event.
+/// The request key makes repeated push recovery and duplicate event handling idempotent.
+pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
+    ensure!(
+        !revision.is_empty() && crate::git::oid(revision),
+        bad("index revision")
+    );
+    let payload = encode(&serde_json::json!({ "repo": repo.id, "revision": revision }))?;
+    let request_key = format!("{}:{}", repo.id, revision);
+    let timestamp = now();
+    if let Some(state) =
+        c.db.query_row(
+            "SELECT state FROM platform_tasks WHERE actor=? AND kind=? AND request_key=?",
+            params![c.user, "search.index", request_key],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+    {
+        if matches!(state.as_str(), "failed" | "cancelled") {
+            c.db.execute(
+                "UPDATE platform_tasks SET payload=?,state='queued',updated=?,available_at=?,lease_until=0,lease_token='',error='' WHERE actor=? AND kind=? AND request_key=?",
+                params![payload, timestamp, timestamp, c.user, "search.index", request_key],
+            )?;
+        }
+        return Ok(());
+    }
+    c.db.execute(
+        "INSERT INTO platform_tasks
+         (id,actor,kind,payload,request_key,state,attempts,created,updated,lease_until,available_at,error)
+         VALUES(?,?,?,?,?,'queued',0,?,?,0,?,'')",
+        params![
+            id(),
+            c.user,
+            "search.index",
+            payload,
+            request_key,
+            timestamp,
+            timestamp,
+            timestamp,
+        ],
+    )?;
+    Ok(())
+}
+
 pub fn get_platform_task(c: &Ctx<'_>, input: PlatformTaskKey) -> R<PlatformTask> {
     load(c, &input.id)
 }

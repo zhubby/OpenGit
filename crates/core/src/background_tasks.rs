@@ -207,8 +207,30 @@ impl App {
                     task.id, task.attempts
                 );
                 let message = error.to_string();
+                let failed_index = if task.kind == "search.index" {
+                    #[derive(Deserialize)]
+                    struct Payload {
+                        #[serde(default)]
+                        repo: String,
+                        #[serde(default)]
+                        revision: String,
+                    }
+                    serde_json::from_str::<Payload>(&task.payload)
+                        .ok()
+                        .filter(|payload| !payload.repo.is_empty() && !payload.revision.is_empty())
+                } else {
+                    None
+                };
                 let _ = self
                     .execute(String::new(), false, move |c| {
+                        if let Some(payload) = failed_index {
+                            crate::search_index::mark_failed(
+                                c,
+                                &payload.repo,
+                                &payload.revision,
+                                &message,
+                            )?;
+                        }
                         platform_tasks::fail(c, &task, &message)
                     })
                     .await;
@@ -244,17 +266,39 @@ impl App {
                 struct Payload {
                     #[serde(default)]
                     repo: String,
+                    #[serde(default)]
+                    revision: String,
                 }
                 let payload: Payload = serde_json::from_str(&task.payload)
                     .map_err(|_| anyhow::anyhow!("invalid search index task payload"))?;
-                // P0 only establishes the durable execution boundary. The
-                // request-time object scan remains the correctness fallback
-                // until the persistent index writer lands in the next phase.
+                if payload.revision.is_empty() {
+                    return Err(anyhow::anyhow!("search index task requires revision"));
+                }
                 if !payload.repo.is_empty() {
                     let repo = payload.repo.clone();
-                    self.execute(repo.clone(), false, move |c| c.repo(&repo, 1).map(|_| ()))
+                    let revision = payload.revision.clone();
+                    let start = self
+                        .execute(String::new(), false, move |c| {
+                            let repo = c.lookup(&repo)?;
+                            crate::search_index::begin(c, &repo, &revision)
+                        })
                         .await
                         .map_err(|status| anyhow::anyhow!(status.to_string()))?;
+                    if let Some(start) = start {
+                        let repo = payload.repo;
+                        let revision = payload.revision;
+                        self.execute(String::new(), false, move |c| {
+                            let repo = c.lookup(&repo)?;
+                            crate::search_index::build(
+                                c,
+                                &repo,
+                                &revision,
+                                start.previous_revision.as_deref(),
+                            )
+                        })
+                        .await
+                        .map_err(|status| anyhow::anyhow!(status.to_string()))?;
+                    }
                 }
                 Ok(())
             }

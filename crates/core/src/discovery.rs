@@ -343,6 +343,32 @@ impl Search<'_> {
             }
             Err(e) => return Err(e),
         };
+        if !single_repo || crate::path_rules::has_rules(c, repo, "read")? {
+            // Path rules are evaluated per file. Keep the conservative tree
+            // scan when a repository has scoped allow/deny rules.
+        } else if let Some((hits, truncated)) = crate::search_index::search_code(
+            c,
+            repo,
+            &oid,
+            &self.request.query,
+            &self.request.path,
+            self.skip,
+            self.max,
+        )? {
+            for hit in hits {
+                if crate::path_rules::check(c, repo, &hit.path, "read").is_err() {
+                    continue;
+                }
+                if self.result.hits.len() == self.max {
+                    self.result.truncated = true;
+                    return Ok(false);
+                }
+                self.result.hits.push(hit);
+            }
+            self.skip = 0;
+            self.result.truncated = truncated;
+            return Ok(!truncated);
+        }
         let bare = Bare::open_bare(&dir)?;
         let index = &c
             .app
