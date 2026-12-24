@@ -66,6 +66,48 @@ message TokenIdentity {
 message UserPreferences { string language = 1; }
 message Users { repeated User users = 1; }
 
+// 公开资料查询。登录名为空时只允许服务端在本人上下文中补全。
+message ProfileQuery { string login = 1; }
+message ProfilePatch {
+  optional string display = 1;
+  optional string bio = 2;
+  optional string status = 3;
+  optional int64 status_expires = 4;
+  optional string website = 5;
+  int64 version = 6;
+}
+message ProfileRepository {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string description = 4;
+  string branch = 5;
+  bool internal = 6;
+  string language = 7;
+  string updated = 8;
+}
+message PublicProfile {
+  string login = 1;
+  string display = 2;
+  string avatar_seed = 3;
+  string bio = 4;
+  string status = 5;
+  int64 status_expires = 6;
+  string website = 7;
+  repeated string organizations = 8;
+  repeated ProfileRepository pinned = 9;
+  int64 version = 10;
+}
+message PinnedRepositories {
+  repeated string repositories = 1;
+  int64 version = 2;
+}
+// P2-3 的白名单主页区块顺序。P2-0 只冻结契约和默认区块顺序。
+message HomeLayout {
+  repeated string blocks = 1;
+  int64 version = 2;
+}
+
 // 每次最多 200 个账号。没有更换过头像的账号使用默认头像。
 message AvatarQuery { repeated string logins = 1; }
 message AvatarSeeds { map<string,string> seeds = 1; }

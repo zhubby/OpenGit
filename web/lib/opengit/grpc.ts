@@ -193,6 +193,12 @@ export type ReadonlyOpenGitClient = {
   getMonitoring(token: string, requestId?: string): Promise<Message>;
   audit(token: string, input: Message, requestId?: string): Promise<Message>;
   profile(token: string, requestId?: string): Promise<Message>;
+  getPublicProfile(token: string, input: Message, requestId?: string): Promise<Message>;
+  updatePublicProfile(token: string, input: Message, requestId?: string): Promise<Message>;
+  getPinnedRepositories(token: string, requestId?: string): Promise<Message>;
+  updatePinnedRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
+  getHomeLayout(token: string, requestId?: string): Promise<Message>;
+  updateHomeLayout(token: string, input: Message, requestId?: string): Promise<Message>;
   randomizeAvatar(token: string, requestId?: string): Promise<Message>;
   getAvatars(token: string, input: Message, requestId?: string): Promise<Message>;
   getMailSettings(token: string, requestId?: string): Promise<Message>;
@@ -310,6 +316,12 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getMonitoring: (token, requestId) => unary(client, "getMonitoring", {}, token, requestId),
     audit: (token, input, requestId) => unary(client, "audit", input, token, requestId),
     profile: (token, requestId) => unary(client, "profile", {}, token, requestId),
+    getPublicProfile: (token, input, requestId) => unary(client, "getPublicProfile", input, token, requestId),
+    updatePublicProfile: (token, input, requestId) => unary(client, "updatePublicProfile", input, token, requestId),
+    getPinnedRepositories: (token, requestId) => unary(client, "getPinnedRepositories", {}, token, requestId),
+    updatePinnedRepositories: (token, input, requestId) => unary(client, "updatePinnedRepositories", input, token, requestId),
+    getHomeLayout: (token, requestId) => unary(client, "getHomeLayout", {}, token, requestId),
+    updateHomeLayout: (token, input, requestId) => unary(client, "updateHomeLayout", input, token, requestId),
     randomizeAvatar: (token, requestId) => unary(client, "randomizeAvatar", {}, token, requestId),
     getAvatars: (token, input, requestId) => unary(client, "getAvatars", input, token, requestId),
     getMailSettings: (token, requestId) => unary(client, "getMailSettings", {}, token, requestId),

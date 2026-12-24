@@ -15,6 +15,9 @@ import { projectEmailPreferences } from "@/lib/mail";
 import { openGitClient } from "@/lib/opengit/grpc";
 import { SettingsDashboard } from "@/components/account/settings-dashboard";
 import { RandomAvatar } from "@/components/account/random-avatar";
+import { PublicProfileForm } from "@/components/account/public-profile-form";
+import { readPublicProfile } from "@/lib/account/public-profile";
+import { readRepositories } from "@/lib/opengit/data-source";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata() { return { title: (await getTranslations("account"))("profile") }; }
@@ -25,10 +28,12 @@ export default async function ProfilePage() {
   const session = remote ? await currentSession() : null;
   if (remote && !session) redirect("/login");
 
-  const [account, notifications] = session ? await Promise.all([
+  const [account, notifications, publicProfile, repositories] = session ? await Promise.all([
     readAccount(session),
     openGitClient().getEmailPreferences(session.token).then(projectEmailPreferences).catch(() => null),
-  ]) : [{ login: "alice", display: "Alice", admin: true }, { email: "", verified: false }];
+    readPublicProfile(session.token, session.login),
+    readRepositories(),
+  ]) : [{ login: "alice", display: "Alice", admin: true }, { email: "", verified: false }, { login: "alice", display: "Alice", avatarSeed: "", bio: "", status: "", statusExpires: "0", website: "", organizations: [], pinned: [], version: "1" }, []];
   const email = notifications?.email ?? "";
   const details = [
     { label: t("username"), value: "@" + account.login },
@@ -57,5 +62,9 @@ export default async function ProfilePage() {
         </dl>
       </div>
     </section>
+    {session && <section className="panel" aria-labelledby="public-profile-heading">
+      <header className="panel-heading"><h2 id="public-profile-heading" className="section-label"><UserRound aria-hidden />{t("publicProfile")}</h2></header>
+      <div className="p-4 sm:p-5"><PublicProfileForm profile={publicProfile} repositories={repositories.flatMap(repo => repo.id ? [{ id: repo.id, owner: repo.owner, name: repo.name, description: repo.description }] : [])} /></div>
+    </section>}
   </SettingsDashboard>;
 }

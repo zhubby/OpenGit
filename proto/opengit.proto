@@ -29,6 +29,12 @@ service OpenGit {
   rpc Invite(Login) returns (Credential);
   rpc AcceptInvite(Signup) returns (Credential);
   rpc Profile(User) returns (User);
+  rpc GetPublicProfile(ProfileQuery) returns (PublicProfile);
+  rpc UpdatePublicProfile(ProfilePatch) returns (PublicProfile);
+  rpc GetPinnedRepositories(Empty) returns (PinnedRepositories);
+  rpc UpdatePinnedRepositories(PinnedRepositories) returns (PinnedRepositories);
+  rpc GetHomeLayout(Empty) returns (HomeLayout);
+  rpc UpdateHomeLayout(HomeLayout) returns (HomeLayout);
   // 所有已认证令牌均可查询自身身份，不能指定其他账号。
   rpc GetTokenIdentity(Empty) returns (TokenIdentity);
   // 仅完整个人身份可读写本人设置，不接受其他账号标识。

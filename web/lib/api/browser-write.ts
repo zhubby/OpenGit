@@ -7,7 +7,7 @@
 export class WriteFailure extends Error {
   constructor(readonly kind: "conflict" | "forbidden" | "invalid" | "unavailable") { super(kind); }
 }
-export async function browserWrite<T>(path: string, method: "POST" | "PATCH" | "DELETE", data: unknown, key?: string): Promise<T> {
+export async function browserWrite<T>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", data: unknown, key?: string): Promise<T> {
   const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
   const proof = await csrf.json();
   if (!csrf.ok || typeof proof.data?.token !== "string") throw new WriteFailure("unavailable");

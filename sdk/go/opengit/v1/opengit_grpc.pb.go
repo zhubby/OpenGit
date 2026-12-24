@@ -32,6 +32,12 @@ const (
 	OpenGit_Invite_FullMethodName                        = "/opengit.v1.OpenGit/Invite"
 	OpenGit_AcceptInvite_FullMethodName                  = "/opengit.v1.OpenGit/AcceptInvite"
 	OpenGit_Profile_FullMethodName                       = "/opengit.v1.OpenGit/Profile"
+	OpenGit_GetPublicProfile_FullMethodName              = "/opengit.v1.OpenGit/GetPublicProfile"
+	OpenGit_UpdatePublicProfile_FullMethodName           = "/opengit.v1.OpenGit/UpdatePublicProfile"
+	OpenGit_GetPinnedRepositories_FullMethodName         = "/opengit.v1.OpenGit/GetPinnedRepositories"
+	OpenGit_UpdatePinnedRepositories_FullMethodName      = "/opengit.v1.OpenGit/UpdatePinnedRepositories"
+	OpenGit_GetHomeLayout_FullMethodName                 = "/opengit.v1.OpenGit/GetHomeLayout"
+	OpenGit_UpdateHomeLayout_FullMethodName              = "/opengit.v1.OpenGit/UpdateHomeLayout"
 	OpenGit_GetTokenIdentity_FullMethodName              = "/opengit.v1.OpenGit/GetTokenIdentity"
 	OpenGit_GetUserPreferences_FullMethodName            = "/opengit.v1.OpenGit/GetUserPreferences"
 	OpenGit_UpdateUserPreferences_FullMethodName         = "/opengit.v1.OpenGit/UpdateUserPreferences"
@@ -238,6 +244,12 @@ type OpenGitClient interface {
 	Invite(ctx context.Context, in *Login, opts ...grpc.CallOption) (*Credential, error)
 	AcceptInvite(ctx context.Context, in *Signup, opts ...grpc.CallOption) (*Credential, error)
 	Profile(ctx context.Context, in *User, opts ...grpc.CallOption) (*User, error)
+	GetPublicProfile(ctx context.Context, in *ProfileQuery, opts ...grpc.CallOption) (*PublicProfile, error)
+	UpdatePublicProfile(ctx context.Context, in *ProfilePatch, opts ...grpc.CallOption) (*PublicProfile, error)
+	GetPinnedRepositories(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*PinnedRepositories, error)
+	UpdatePinnedRepositories(ctx context.Context, in *PinnedRepositories, opts ...grpc.CallOption) (*PinnedRepositories, error)
+	GetHomeLayout(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*HomeLayout, error)
+	UpdateHomeLayout(ctx context.Context, in *HomeLayout, opts ...grpc.CallOption) (*HomeLayout, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TokenIdentity, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
@@ -517,6 +529,66 @@ func (c *openGitClient) Profile(ctx context.Context, in *User, opts ...grpc.Call
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(User)
 	err := c.cc.Invoke(ctx, OpenGit_Profile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetPublicProfile(ctx context.Context, in *ProfileQuery, opts ...grpc.CallOption) (*PublicProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicProfile)
+	err := c.cc.Invoke(ctx, OpenGit_GetPublicProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdatePublicProfile(ctx context.Context, in *ProfilePatch, opts ...grpc.CallOption) (*PublicProfile, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublicProfile)
+	err := c.cc.Invoke(ctx, OpenGit_UpdatePublicProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetPinnedRepositories(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*PinnedRepositories, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PinnedRepositories)
+	err := c.cc.Invoke(ctx, OpenGit_GetPinnedRepositories_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdatePinnedRepositories(ctx context.Context, in *PinnedRepositories, opts ...grpc.CallOption) (*PinnedRepositories, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PinnedRepositories)
+	err := c.cc.Invoke(ctx, OpenGit_UpdatePinnedRepositories_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetHomeLayout(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*HomeLayout, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HomeLayout)
+	err := c.cc.Invoke(ctx, OpenGit_GetHomeLayout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateHomeLayout(ctx context.Context, in *HomeLayout, opts ...grpc.CallOption) (*HomeLayout, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HomeLayout)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateHomeLayout_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2470,6 +2542,12 @@ type OpenGitServer interface {
 	Invite(context.Context, *Login) (*Credential, error)
 	AcceptInvite(context.Context, *Signup) (*Credential, error)
 	Profile(context.Context, *User) (*User, error)
+	GetPublicProfile(context.Context, *ProfileQuery) (*PublicProfile, error)
+	UpdatePublicProfile(context.Context, *ProfilePatch) (*PublicProfile, error)
+	GetPinnedRepositories(context.Context, *Empty) (*PinnedRepositories, error)
+	UpdatePinnedRepositories(context.Context, *PinnedRepositories) (*PinnedRepositories, error)
+	GetHomeLayout(context.Context, *Empty) (*HomeLayout, error)
+	UpdateHomeLayout(context.Context, *HomeLayout) (*HomeLayout, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
@@ -2698,6 +2776,24 @@ func (UnimplementedOpenGitServer) AcceptInvite(context.Context, *Signup) (*Crede
 }
 func (UnimplementedOpenGitServer) Profile(context.Context, *User) (*User, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Profile not implemented")
+}
+func (UnimplementedOpenGitServer) GetPublicProfile(context.Context, *ProfileQuery) (*PublicProfile, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPublicProfile not implemented")
+}
+func (UnimplementedOpenGitServer) UpdatePublicProfile(context.Context, *ProfilePatch) (*PublicProfile, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdatePublicProfile not implemented")
+}
+func (UnimplementedOpenGitServer) GetPinnedRepositories(context.Context, *Empty) (*PinnedRepositories, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPinnedRepositories not implemented")
+}
+func (UnimplementedOpenGitServer) UpdatePinnedRepositories(context.Context, *PinnedRepositories) (*PinnedRepositories, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdatePinnedRepositories not implemented")
+}
+func (UnimplementedOpenGitServer) GetHomeLayout(context.Context, *Empty) (*HomeLayout, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetHomeLayout not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateHomeLayout(context.Context, *HomeLayout) (*HomeLayout, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateHomeLayout not implemented")
 }
 func (UnimplementedOpenGitServer) GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTokenIdentity not implemented")
@@ -3427,6 +3523,114 @@ func _OpenGit_Profile_Handler(srv interface{}, ctx context.Context, dec func(int
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).Profile(ctx, req.(*User))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetPublicProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProfileQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetPublicProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetPublicProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetPublicProfile(ctx, req.(*ProfileQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdatePublicProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProfilePatch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdatePublicProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdatePublicProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdatePublicProfile(ctx, req.(*ProfilePatch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetPinnedRepositories_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetPinnedRepositories(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetPinnedRepositories_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetPinnedRepositories(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdatePinnedRepositories_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PinnedRepositories)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdatePinnedRepositories(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdatePinnedRepositories_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdatePinnedRepositories(ctx, req.(*PinnedRepositories))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetHomeLayout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetHomeLayout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetHomeLayout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetHomeLayout(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateHomeLayout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HomeLayout)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateHomeLayout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateHomeLayout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateHomeLayout(ctx, req.(*HomeLayout))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -6821,6 +7025,30 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Profile",
 			Handler:    _OpenGit_Profile_Handler,
+		},
+		{
+			MethodName: "GetPublicProfile",
+			Handler:    _OpenGit_GetPublicProfile_Handler,
+		},
+		{
+			MethodName: "UpdatePublicProfile",
+			Handler:    _OpenGit_UpdatePublicProfile_Handler,
+		},
+		{
+			MethodName: "GetPinnedRepositories",
+			Handler:    _OpenGit_GetPinnedRepositories_Handler,
+		},
+		{
+			MethodName: "UpdatePinnedRepositories",
+			Handler:    _OpenGit_UpdatePinnedRepositories_Handler,
+		},
+		{
+			MethodName: "GetHomeLayout",
+			Handler:    _OpenGit_GetHomeLayout_Handler,
+		},
+		{
+			MethodName: "UpdateHomeLayout",
+			Handler:    _OpenGit_UpdateHomeLayout_Handler,
 		},
 		{
 			MethodName: "GetTokenIdentity",

@@ -31,6 +31,7 @@ mod org;
 mod owners;
 mod passwords;
 mod path_rules;
+mod personal_profile;
 mod platform_task_policy;
 mod platform_tasks;
 mod policy;

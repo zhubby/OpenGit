@@ -18,14 +18,14 @@
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织设置、通知开关、成员管理、组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
-- [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，另记仓库导入上线核对和公网限制。
+- [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，P2 格式 23 的部署验收待补，另记仓库导入上线核对和公网限制。
 - [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web 手册打包、live/ready 探针、Ingress SSE 与隔离集群回读流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
 - [validation.md](validation.md) 记录账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[真实协作工作流交付计划](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)和[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
-- [database.md](database.md) 说明两种存储模式、格式 21/22 升级、邮箱重置、组织通知、备份和切换。
+- [database.md](database.md) 说明两种存储模式、格式 21 至 23 升级、邮箱重置、组织通知、个人主页资料、备份和切换。
 - [discovery.md](discovery.md) 说明跨仓搜索、保存查询、版本比较、发布说明与来源证明。
 - [forum.md](forum.md) 说明讨论分类、主题、回复、采纳与关闭。
 - [wiki.md](wiki.md) 说明页面修订、删除和恢复、检索与 Markdown 导出。
