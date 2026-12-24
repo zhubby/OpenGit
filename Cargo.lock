@@ -1644,7 +1644,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "opengit"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-cli"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-core"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "apalis",
@@ -1734,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-git"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "git2",
@@ -1745,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-git-protocol"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "git2",
@@ -1755,7 +1755,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-git-storage"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "flate2",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-http"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -1784,7 +1784,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-proto"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "prost",
  "serde",
@@ -1795,7 +1795,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-remote"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "http",
@@ -1810,7 +1810,7 @@ dependencies = [
 
 [[package]]
 name = "opengit-ssh"
-version = "1.7.6"
+version = "1.7.7"
 dependencies = [
  "anyhow",
  "opengit-core",

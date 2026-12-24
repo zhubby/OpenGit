@@ -9,7 +9,7 @@
 
 OpenGit 是一个自托管的 Git 服务。你可以在网页上管理仓库、跟踪 Issue 和评审代码，用 Git 通过 SSH 或 HTTPS 同步提交，也可以用 `og` 或 gRPC 执行自动化任务。
 
-本手册跟随 **1.7.6** 源码。历史 **1.6.1** 稳定版请查阅[对应版本的文档](https://github.com/zhubby/OpenGit/tree/v1.6.1/docs)。
+本手册跟随 **1.7.7** 源码。历史 **1.6.1** 稳定版请查阅[对应版本的文档](https://github.com/zhubby/OpenGit/tree/v1.6.1/docs)。
 
 ## 第一个仓库
 
