@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 不透明会话 Cookie、任务绑定信息、服务端会话记录和私有存储配置。
- * [OUTPUT]: 加密 SQLite 会话、Cookie 生命周期、后台任务原会话的封存与只读恢复、就绪检查。
+ * [OUTPUT]: 加密 SQLite 会话、可选持久 Cookie、闲置续期、单设备和全账号撤销、任务只读恢复与就绪检查。
  * [POS]: Web BFF 认证与就绪边界，浏览器不接收上游令牌。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -10,12 +10,13 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { cookies } from "next/headers";
-import { deleteEventCursorsForSession } from "@/lib/events/cursor-store";
-import { cancelSessionStreams } from "@/lib/events/stream-registry";
+import { deleteEventCursorsForLogin, deleteEventCursorsForSession } from "@/lib/events/cursor-store";
+import { cancelLoginStreams, cancelSessionStreams } from "@/lib/events/stream-registry";
 
 const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-opengit_session" : "opengit_session";
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const SESSION_IDLE_TTL_MS = 30 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 30 * DAY_MS;
+const SESSION_IDLE_TTL_MS = 7 * DAY_MS;
 const SESSION_KEY_CONTEXT = "opengit-web-session-v1";
 
 export type Session = { id: string; login: string; display: string; admin: boolean; token: string; expiresAt: number };
@@ -159,9 +160,12 @@ function readSession(id: string, interactive: boolean): Session | null {
   return { id, ...payload, expiresAt: row.expires_at };
 }
 
-export async function currentSession(): Promise<Session | null> {
-  const id = (await cookies()).get(SESSION_COOKIE)?.value;
+export function sessionFromCookie(id: string | undefined): Session | null {
   return id && /^[a-f0-9]{64}$/i.test(id) ? readSession(id, true) : null;
+}
+
+export async function currentSession(): Promise<Session | null> {
+  return sessionFromCookie((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
 function taskSessionKey(): Buffer {
@@ -184,13 +188,13 @@ export function restoreTaskSession(sealed: string, binding: string): Session | n
   return readSession(id, false);
 }
 
-export function sessionCookieOptions() {
+export function sessionCookieOptions(remember = true) {
   return {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
-    maxAge: SESSION_TTL_MS / 1000,
+    ...(remember ? { maxAge: SESSION_TTL_MS / 1000 } : {}),
   };
 }
 
@@ -202,15 +206,23 @@ export function createSession(login: string, token: string, display = login, adm
   return { id, login, display, admin, token, expiresAt };
 }
 
-export async function deleteCurrentSession() {
+export function revokeLoginSessions(login: string) {
+  sessionDatabase().prepare("DELETE FROM web_sessions WHERE login = ?").run(login);
+  cancelLoginStreams(login);
+  deleteEventCursorsForLogin(login);
+}
+
+export function revokeSession(id: string) {
+  sessionDatabase().prepare("DELETE FROM web_sessions WHERE id_hash = ?").run(sessionHash(id));
+  cancelSessionStreams(id);
+  deleteEventCursorsForSession(id);
+}
+
+export async function clearSessionCookies() {
   const store = await cookies();
-  const id = store.get(SESSION_COOKIE)?.value;
-  if (id && /^[a-f0-9]{64}$/i.test(id)) {
-    sessionDatabase().prepare("DELETE FROM web_sessions WHERE id_hash = ?").run(sessionHash(id));
-    deleteEventCursorsForSession(id);
-    cancelSessionStreams(id);
-  }
-  store.delete(SESSION_COOKIE);
+  const expired = { ...sessionCookieOptions(), maxAge: 0 };
+  store.set(SESSION_COOKIE, "", expired);
+  store.set(process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf", "", { ...expired, httpOnly: false });
 }
 
 export { SESSION_COOKIE };

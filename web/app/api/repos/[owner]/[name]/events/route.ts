@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 真实会话、仓库路径、epoch、Last-Event-ID 和上游订阅状态。
  * [OUTPUT]: 脱敏 SSE、可区分的恢复/撤权控制帧与经上游代次核验的开流前错误。
- * [POS]: 仓库事件边界，按会话、账号和实例限额并在取消时释放资源。
+ * [POS]: 仓库事件边界，按会话、账号和实例限额，发送事件或心跳前只读复核会话。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { jsonFailure } from "@/lib/api/errors";
-import { currentSession } from "@/lib/auth/session";
+import { activeSession, currentSession } from "@/lib/auth/session";
 import { BoundedEventQueue, encodeHeartbeat, encodeSseEvent, projectPublicEvent, validateEventStreamRequest } from "@/lib/events";
 import { projectRepository, upstreamFailure } from "@/lib/api/opengit";
 import { deleteEventCursorsForRepository, recordIssuedEvent, touchEventCursor, validateEventCursor } from "@/lib/events/cursor-store";
@@ -141,9 +141,16 @@ export async function GET(
         source?.cancel();
         close();
       };
-      unregisterStream = registerSessionStream(session.id, cancelStream);
+      unregisterStream = registerSessionStream(session.id, session.login, cancelStream);
       const expireSession = () => {
-        if (Date.now() < session.expiresAt) return false;
+        if (closed) return true;
+        try {
+          if (activeSession(session)) return false;
+        } catch {
+          // 会话库短时故障允许重新连接，不向客户端报告登录已过期。
+          cancelStream?.();
+          return true;
+        }
         try { controller.enqueue(encoder.encode(controlFrame("session_expired", { retryable: false }))); } catch { /* 已取消。 */ }
         source?.cancel();
         close();

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Web 会话身份、仓库事件代次与客户端确认或上游签发的事件 ID。
- * [OUTPUT]: SQLite 持久化绑定游标、递增签发上界、平台定期清理到期游标与冷初始化失败后重试。
+ * [OUTPUT]: SQLite 持久化绑定游标、递增签发上界、按会话或账号清理、定期过期与冷初始化失败后重试。
  * [POS]: 单 Web 实例的 SSE 持久恢复边界，初始化完整成功后才缓存连接。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -230,6 +230,10 @@ export function touchEventCursor(key: EventCursorKey, now = Date.now()): EventCu
     current.repoId, current.filterVersion, current.epoch,
   );
   return { ...current, updatedAt: now, expiresAt };
+}
+
+export function deleteEventCursorsForLogin(login: string): void {
+  cursorDatabase().prepare("DELETE FROM web_event_cursors WHERE login = ?").run(login);
 }
 
 /** Remove every cursor associated with an opaque session ID. */

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 独立 SQLite 会话库、随机密钥和绑定任务版本的会话引用。
- * [OUTPUT]: 原会话只读恢复、退出与过期、密文篡改和跨任务误用回归。
- * [POS]: 后台任务授权边界，不访问已有会话库和上游服务。
+ * [OUTPUT]: 浏览器续期与重启、单会话和全账号撤销、后台只读恢复及过期边界回归。
+ * [POS]: Web 与后台任务的会话授权边界，不访问已有会话库和上游服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as auth from "../lib/auth/session";
+import { closeEventCursorStoreForTests, recordIssuedEvent, validateEventCursor } from "../lib/events/cursor-store";
+import { registerSessionStream } from "../lib/events/stream-registry";
 
 const previous = { db: process.env.WEB_SESSION_DB, key: process.env.WEB_SESSION_KEY };
 const binding = JSON.stringify(["imports", "alice", "job", 4]);
@@ -26,6 +28,7 @@ test.beforeAll(() => {
 });
 
 test.afterAll(() => {
+  closeEventCursorStoreForTests();
   db?.close();
   auth.closeSessionStoreForTests();
   if (previous.db === undefined) delete process.env.WEB_SESSION_DB; else process.env.WEB_SESSION_DB = previous.db;
@@ -38,6 +41,69 @@ function issue() {
   const hash = createHash("sha256").update(session.id).digest("hex");
   return { session, hash, sealed: auth.sealTaskSession(session, binding) };
 }
+
+test("renews only the seven-day idle window, even after reopening the database", () => {
+  const day = 86_400_000;
+  const originalNow = Date.now;
+  const start = originalNow();
+  let now = start;
+  Date.now = () => now;
+  try {
+    const { session, hash } = issue();
+    const idle = () => db.prepare("SELECT idle_expires_at FROM web_sessions WHERE id_hash=?").get(hash)?.idle_expires_at;
+    expect(auth.sessionCookieOptions().maxAge).toBe(30 * 86400);
+    expect(auth.sessionCookieOptions(false)).not.toHaveProperty("maxAge");
+    expect(session.expiresAt).toBe(start + 30 * day);
+    expect(idle()).toBe(start + 7 * day);
+    const abandoned = issue();
+    auth.closeSessionStoreForTests();
+    for (const elapsed of [6, 12, 18, 24, 29]) {
+      now = start + elapsed * day;
+      expect(auth.sessionFromCookie(session.id)?.expiresAt).toBe(session.expiresAt);
+      expect(idle()).toBe(Math.min(now + 7 * day, session.expiresAt));
+      if (elapsed === 6) {
+        now = start + 7 * day;
+        expect(auth.sessionFromCookie(abandoned.session.id)).toBeNull();
+      }
+    }
+    now = session.expiresAt;
+    expect(auth.sessionFromCookie(session.id)).toBeNull();
+  } finally { Date.now = originalNow; }
+});
+
+test("an upgrade retains valid legacy deadlines and cannot restore expired logins", () => {
+  const { session, hash } = issue();
+  const legacyExpiry = Date.now() + 12 * 3600_000;
+  db.prepare("UPDATE web_sessions SET expires_at=?, idle_expires_at=? WHERE id_hash=?")
+    .run(legacyExpiry, Date.now() + 1800_000, hash);
+  auth.closeSessionStoreForTests();
+  expect(auth.sessionFromCookie(session.id)?.expiresAt).toBe(legacyExpiry);
+  expect(db.prepare("SELECT idle_expires_at FROM web_sessions WHERE id_hash=?").get(hash)?.idle_expires_at).toBe(legacyExpiry);
+  db.prepare("UPDATE web_sessions SET idle_expires_at=0 WHERE id_hash=?").run(hash);
+  expect(auth.sessionFromCookie(session.id)).toBeNull();
+});
+
+test("revoking a login closes only that account's streams, cursors and task sessions", () => {
+  const first = issue();
+  const second = issue();
+  const other = auth.createSession("bob", randomBytes(32).toString("hex"));
+  const closed: string[] = [];
+  const keys = [first.session, second.session, other].map(({ id, login }) => {
+    const key = { sessionId: id, login, repoId: "a".repeat(32), epoch: "test" };
+    registerSessionStream(id, login, () => closed.push(login));
+    recordIssuedEvent(key, "1");
+    return key;
+  });
+  auth.revokeLoginSessions("alice");
+  expect(closed).toEqual(["alice", "alice"]);
+  for (const { session, sealed } of [first, second]) {
+    expect(auth.activeSession(session)).toBe(false);
+    expect(auth.restoreTaskSession(sealed, binding)).toBeNull();
+  }
+  expect(auth.activeSession(other)).toBe(true);
+  expect(keys.map(key => validateEventCursor(key, BigInt(1)).ok)).toEqual([false, false, true]);
+  auth.revokeSession(other.id);
+});
 
 test("reopens the original session without extending the idle or absolute deadline", () => {
   const { session, hash, sealed } = issue();
@@ -69,7 +135,7 @@ test("only seals the random session identifier and rejects altered bindings or c
 test("logout invalidates the binding even when the same login has another active session", () => {
   const original = issue();
   const next = issue();
-  db.prepare("DELETE FROM web_sessions WHERE id_hash=?").run(original.hash);
+  auth.revokeSession(original.session.id);
   expect(auth.restoreTaskSession(original.sealed, binding)).toBeNull();
   expect(auth.restoreTaskSession(next.sealed, binding)).toEqual(next.session);
 });
