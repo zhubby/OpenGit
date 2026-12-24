@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 个人令牌登录、会话、代码、克隆菜单与按分支归档、评论幂等、真实 SSE 事件与退出的进程验收。
+ * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、评论幂等、真实 SSE 与退出的进程验收。
  * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -88,6 +88,7 @@ test.describe("real OpenGit BFF integration", () => {
     const sessionBody = await session.json();
     expect(sessionBody.data.login).toBe(identity.login);
     expect(JSON.stringify(sessionBody).includes(token as string)).toBe(false);
+    expect(new URL((await request.get("/login")).url()).pathname).toBe("/");
     const repositories = await request.get("/api/repos?limit=1");
     expect(repositories.status(), await repositories.text()).toBe(200);
     const body = await repositories.json();

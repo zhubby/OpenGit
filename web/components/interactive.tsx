@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 用户输入的个人令牌、表单提交和 CSRF 预检结果。
+ * [INPUT]: 用户输入的个人令牌、保持登录选择和 CSRF 预检结果。
  * [OUTPUT]: 真实 BFF 会话交换与提交后清空的令牌输入，保留演示入口。
  * [POS]: 登录交互边界，提交按钮显式触发表单事件。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -12,6 +12,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Button } from "./ui/button";
+import { RememberLogin } from "./remember-login";
 
 export function LoginForm({ remote }: { remote: boolean }) {
   const t = useTranslations("auth");
@@ -22,6 +23,7 @@ export function LoginForm({ remote }: { remote: boolean }) {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!remote) return;
+    const remember = new FormData(event.currentTarget).has("remember");
     setError(""); setPending(true);
     try {
       const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
@@ -30,7 +32,7 @@ export function LoginForm({ remote }: { remote: boolean }) {
       const response = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "content-type": "application/json", "x-csrf-token": csrfBody.data.token },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ token, remember }),
       });
       if (!response.ok) throw new FormFailure(t("tokenRejected"));
       setToken("");
@@ -64,6 +66,7 @@ export function LoginForm({ remote }: { remote: boolean }) {
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <p className="text-xs leading-5 text-muted-foreground">{t("tokenHelp")}</p>
+    <RememberLogin disabled={pending} />
     <Button type="submit" disabled={pending} className="h-11 w-full text-sm">{pending ? <><LoaderCircle className="animate-spin" aria-hidden />{t("opening")}</> : <>{t("openSession")} <ArrowRight aria-hidden /></>}</Button>
   </form>;
 }

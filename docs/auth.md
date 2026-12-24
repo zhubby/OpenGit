@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 令牌身份自查、实例指纹、登录、注册、改密、个人 SSH 公钥、分类型个人第三方凭证、一次性初始化、个人导航、Admin 导航与真实门禁与安全运维契约。
+[OUTPUT]: 令牌身份自查、实例指纹、登录、保持登录与撤销、注册、改密、个人 SSH 公钥、分类型个人第三方凭证、一次性初始化、个人导航、Admin 导航与真实门禁与安全运维契约。
 [POS]: 1.7 开发版身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -53,7 +53,7 @@
 
 每个服务进程按来源限制每分钟 30 次密码登录和 10 次注册，同账号的登录与改密共享每分钟 10 次预算。失败请求也计数，超过返回 `RESOURCE_EXHAUSTED`。这些限制独立于通用 `OPENGIT_RATE_PER_MINUTE`，进程重启清空计数。当前 Web BFF 到后端的请求共享 BFF 来源预算，部署多个入口时仍共享账号预算。
 
-改密会撤销当前账号的其他全部个人及服务 Token，保留本次调用 Token，使当前 Web 会话可以继续使用。其他会话下一次访问上游资源时失败。已建立的 SSE 使用既有定期鉴权机制收敛，不承诺在改密返回瞬间全部断开。SSH 公钥不随改密撤销。调用方应提前安排机器人与 Git 凭据更新。
+核心改密接口会撤销当前账号的其他全部个人及服务 Token，保留本次调用 Token。通过 Web 改密成功后，Web 还会撤销该账号在此实例上的全部 Web 会话，清除事件游标并取消活动流。当前浏览器也需要用新密码重新登录。SSH 公钥不随改密撤销。调用方应提前安排机器人与 Git 凭据更新。
 
 已有仅凭 Token 创建的用户没有密码，继续使用原有 Token。当前不提供忘记密码、邮件验证、密码重置或 Token 账号转密码账号流程。
 
@@ -71,17 +71,26 @@
 
 | 路径 | JSON 字段 | 成功响应 |
 | --- | --- | --- |
-| `POST /api/auth/login` | `login`, `password` | 200，用户与到期时间 |
+| `GET /api/session` | 无 | 200，实时核验本人身份，返回登录名与最晚到期时间 |
+| `POST /api/auth/login` | `login`, `password`，可选布尔值 `remember` | 200，用户与到期时间 |
 | `POST /api/auth/register` | `login`, `password` | 201，普通用户与到期时间 |
 | `POST /api/auth/password` | `currentPassword`, `password` | 204 |
-| `POST /api/auth/session` | `token` | 200，保留既有 Token 登录 |
+| `POST /api/auth/session` | `token`，可选布尔值 `remember` | 200，保留既有 Token 登录 |
 | `POST /api/auth/logout` | 无 | 204，删除当前 Web 会话 |
 | `GET /api/account/ssh-keys` | 无 | 200，`data.keys` 为本人的 SSH 密钥摘要列表 |
 | `POST /api/account/ssh-keys` | `title`, `publicKey` | 201，`data.key` 为新密钥摘要 |
 | `PATCH /api/account/ssh-keys/[id]` | `expires` 为未来的 Unix 秒或 0 | 200，`data.key` 为更新后的密钥摘要 |
 | `DELETE /api/account/ssh-keys/[id]` | 无 | 204，删除指定的个人密钥 |
 
-登录和注册会轮换 Web 会话与 CSRF，浏览器只接收不透明 HttpOnly Cookie。后端 Token 加密保存在服务端 SQLite，JSON 不返回 Token 或密码。Web 会话绝对期限 12 小时，闲置期限 30 分钟。登出删除 Web 会话，底层个人 Token 保留至撤销或到期，当前仍沿用默认 90 天个人 Token 生命周期。
+登录和注册会轮换 Web 会话与 CSRF，浏览器只接收不透明 HttpOnly Cookie。后端 Token 加密保存在服务端 SQLite，JSON 不返回 Token 或密码。
+
+### 保持登录与撤销
+
+- 密码和个人 Token 登录默认勾选「保持登录 30 天」。取消勾选会发送 `remember: false`，浏览器收到的会话 Cookie 不设持久期限。使用共享设备时请主动退出，部分浏览器可以恢复上次会话。注册成功及省略该字段的登录默认使用持久 Cookie。
+- 自 1.7.7 起，新 Web 会话最长 30 天，连续 7 天没有续期请求即失效。正常访问和应用页可见时的通知请求会延长闲置期限，最晚到期时间固定。后台任务和事件流心跳只检查会话，不续期。
+- 重新部署时保留 Web 持久卷、会话密钥与访问域名。仍有效的旧会话沿用原最晚到期时间，下次登录使用新期限。升级不会恢复已过期或已撤销的会话。已有有效会话访问 `/login` 时会回到首页。
+- 退出只注销当前 Web 会话。管理员禁用账号或撤销对应 Token 后，下一次身份和资源请求即被拒绝。撤掉单个仓库的权限只影响该仓库。已连接的事件流由上游定期复核授权，Web 在发送心跳和事件前也检查本地会话。
+- 个人 Token 默认有效期仍为 90 天。退出 Web 不会撤销个人 Token。Token 提前到期时，对应 Web 会话也无法继续使用。
 
 ## Web 管理员访问
 

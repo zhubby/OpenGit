@@ -5,7 +5,7 @@
 - [app/account/credentials/](app/account/credentials/) 和 [app/api/account/credentials/](app/api/account/credentials/) 管理 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的个人 Token。新增时密文绑定账号、平台、实例、配置名称和版本，保存后只允许删除，旧自建凭证保留 GitLab 类型。
 - [app/(app)/repos/import/](app/(app)/repos/import/)、[components/imports/](components/imports/) 和 [app/api/imports/](app/api/imports/) 提供双语预检、确认、取消、核验和重试。远端[新建仓库页](app/(app)/repos/new/)提供第三方仓库导入入口。[lib/imports/](lib/imports/) 管理 Web SQLite 业务快照、Rust 本地导入进程、Octokit 和 GitBeaker 历史分页和映射回读。导入任务由 Rust 核心 Apalis 平台入口领取，Web 仅作为第三方执行适配器。
 - [instrumentation.ts](instrumentation.ts) 注册 Web 侧 Rust claim 适配器。[平台调度器](lib/imports/scheduler.ts)通过内部 RPC 领取 `repository.import`，不维护平台级租约恢复、退避或执行槽。旧的 [lib/imports/task-pool.ts](lib/imports/task-pool.ts) 仅保留测试和调用兼容面。
-- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证旧凭证升级、平台和实例隔离、幂等确认、预检名额、取消和恢复。[tests/import-history.spec.ts](tests/import-history.spec.ts) 验证四类来源的 API 路径、父项归属与历史映射。[tests/task-pool.spec.ts](tests/task-pool.spec.ts) 验证有界并发、全局 FIFO、周期唤醒、跨版本重试和排队取消。[任务会话测试](tests/task-session.spec.ts) 验证原会话绑定、撤销与到期。[隔离导入验收](scripts/integration-imports.mjs) 通过一次性 Rust 平台任务库占用导入槽位，验证 Web 重启后跨账号自动恢复、过期会话和旧任务重试。
+- [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证旧凭证升级、平台和实例隔离、幂等确认、预检名额、取消和恢复。[tests/import-history.spec.ts](tests/import-history.spec.ts) 验证四类来源的 API 路径、父项归属与历史映射。[tests/task-pool.spec.ts](tests/task-pool.spec.ts) 验证有界并发、全局 FIFO、周期唤醒、跨版本重试和排队取消。[任务会话测试](tests/task-session.spec.ts) 验证续期、旧版会话、原会话绑定、撤销与到期。[隔离导入验收](scripts/integration-imports.mjs) 通过一次性 Rust 平台任务库占用导入槽位，验证 Web 重启后跨账号自动恢复、过期会话和旧任务重试。
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
 - [i18n/](i18n/) 提供请求级语言、浏览器协商、受控表单错误与领域词典装配，`messages/en/` 和 `messages/zh-CN/` 提供同键 ICU 消息，根布局统一首屏语言与客户端上下文。
 - [components/account/settings-dashboard.tsx](components/account/settings-dashboard.tsx) 为[个人设置概览](app/(auth)/account/preferences/)、[账户安全](app/(auth)/account/security/)、[个人 SSH 密钥](app/(auth)/account/ssh-keys/)、[第三方凭证管理](app/account/credentials/)和管理员[审计日志](app/(auth)/account/audit/)提供账号信息与响应式导航。概览支持展开改密、查看会话期限和退出登录。
@@ -22,8 +22,8 @@
 - [components/terminal.tsx](components/terminal.tsx) 提供顶栏和主导航。点击 OpenGit 标志回到个人主页，账户菜单包含星标仓库和个人设置。新增与账户菜单共用关闭逻辑，在菜单外按下、焦点移到外部或按 Escape 时收起。[tests/header-menu.spec.ts](tests/header-menu.spec.ts) 验证 WebKit 桌面和触屏下的实际跳转、窄屏布局、搜索清空和资源直达。右上角铃铛显示共享未读计数并链接收件箱。远端模式下仅实例管理员可见 Admin 入口。[components/admin/navigation.tsx](components/admin/navigation.tsx) 在健康状态和审计日志之间整页跳转，重新校验权限。
 - [components/global-top-bar.tsx](components/global-top-bar.tsx) 为应用页和账户设置页提供桌面 56px、窄屏 52px 的全局顶栏，复用品牌、资源搜索、通知、创建、账户和返回入口。高度回归见 [tests/prototype.spec.ts](tests/prototype.spec.ts)。
 - [components/auth-method-tabs.tsx](components/auth-method-tabs.tsx) 将密码和个人令牌登录切换为单选标签页。
-- [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌入口保留。
-- [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，`app/api/auth/` 提供显式登录、注册和改密 BFF。
+- [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌与密码登录共享[保持登录选项](components/remember-login.tsx)。
+- [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，[会话管理](lib/auth/session.ts)限制最长 30 天、闲置 7 天，支持单会话撤销与改密后全账号注销，`app/api/auth/` 提供显式登录、注册和改密 BFF。
 - [lib/admin/](lib/admin/) 共用实时 Profile 管理员门禁和固定 Stats/GetMonitoring/Audit 投影，页面与 BFF 各自重新验证身份，计数与审计游标保持字符串，不回退样例。
 - [components/admin/](components/admin/) 展示真实健康及审计游标分页，保留独立 fixture 预览。
 - [tests/admin-live.spec.ts](tests/admin-live.spec.ts) 覆盖九项手册访问、真实管理权限、数据、脱敏、三视口和旧会话撤权恢复，[admin-projection.spec.ts](tests/admin-projection.spec.ts) 回归大整数投影和显示。

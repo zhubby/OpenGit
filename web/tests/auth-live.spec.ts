@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员及凭证管理入口、注册后个人主页、登录、改密、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员、注册、两种登录方式的会话偏好、改密后全端撤权、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -26,8 +26,10 @@ test.describe("real password authentication", () => {
   test("signs in with the initial administrator through the browser", async ({ page, context }) => {
     await page.goto("/login");
     await expect(page.getByText(/initial administrator is opengit/)).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Keep me signed in for 30 days" })).toBeChecked();
     await page.getByLabel("Username", { exact: true }).fill("opengit");
     await page.getByLabel("Password", { exact: true }).fill("opengit");
+    const beforeLogin = Date.now() / 1000;
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await page.getByLabel("opengit account").click();
@@ -37,6 +39,9 @@ test.describe("real password authentication", () => {
     await expect(page.getByRole("heading", { name: "Account security" })).toBeVisible();
     const session = (await context.cookies()).find(value => value.name === "__Host-opengit_session");
     expect(session?.httpOnly && session.secure).toBe(true);
+    const lifetime = 30 * 24 * 60 * 60;
+    expect(session?.expires).toBeGreaterThanOrEqual(Math.floor(beforeLogin) + lifetime - 1);
+    expect(session?.expires).toBeLessThanOrEqual(Date.now() / 1000 + lifetime + 1);
     const response = await post(context.request, "login", { login: "opengit", password: "opengit" });
     expect(response.status()).toBe(200);
     const payload = await response.json();
@@ -46,7 +51,7 @@ test.describe("real password authentication", () => {
     expect((await context.cookies()).find(value => value.name === "__Host-opengit_session")?.value).not.toBe(session?.value);
   });
 
-  test("registers and signs in through the browser at a compact viewport", async ({ page }) => {
+  test("registers and signs in without a persistent cookie at a compact viewport", async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const login = user(); const password = secret();
     await page.goto("/login");
@@ -70,10 +75,18 @@ test.describe("real password authentication", () => {
     await page.getByLabel(`${login} account`).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
+    const remember = page.getByRole("checkbox", { name: "Keep me signed in for 30 days" });
+    await expect(remember).toBeChecked();
+    await remember.uncheck();
+    await page.getByRole("tab", { name: "Personal token login" }).click();
+    await expect(remember).not.toBeChecked();
+    await page.getByRole("tab", { name: "Password login" }).click();
+    await expect(remember).not.toBeChecked();
     await page.getByLabel("Username", { exact: true }).fill(login.toUpperCase());
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
+    expect((await context.cookies()).find(value => value.name === "__Host-opengit_session")?.expires).toBe(-1);
   });
 
   test("rejects invalid credentials, duplicate users and role injection", async ({ request }) => {
@@ -83,6 +96,8 @@ test.describe("real password authentication", () => {
     expect((await created.json()).data.admin).toBe(false);
     expect((await post(request, "register", { login: login.toUpperCase(), password })).status()).toBe(409);
     expect((await post(request, "register", { login: user(), password, admin: true })).status()).toBe(400);
+    expect((await post(request, "register", { login: user(), password, remember: true })).status()).toBe(400);
+    expect((await post(request, "login", { login, password, remember: "false" })).status()).toBe(400);
     for (const data of [{ login, password: "wrong password" }, { login: user(), password: "wrong password" }]) {
       const response = await post(request, "login", data);
       expect(response.status()).toBe(401);
@@ -92,7 +107,7 @@ test.describe("real password authentication", () => {
     expect((await post(request, "login", { login, password: "x".repeat(9000) })).status()).toBe(413);
   });
 
-  test("changes a password through the browser and revokes the other session", async ({ page, browser }) => {
+  test("changing a password revokes both the current and other browser sessions", async ({ page, browser }) => {
     const login = user(); const password = secret(); const replacement = secret();
     expect((await post(page.request, "register", { login, password })).status()).toBe(201);
     const other = await browser.newContext({ locale: "en", baseURL: test.info().project.use.baseURL as string, ignoreHTTPSErrors: true });
@@ -103,9 +118,12 @@ test.describe("real password authentication", () => {
       await page.getByLabel("New password", { exact: true }).fill(replacement);
       await page.getByLabel("Confirm password", { exact: true }).fill(replacement);
       await page.getByRole("button", { name: "Change password", exact: true }).click();
+      await expect(page).toHaveURL("/login?passwordChanged=1");
       await expect(page.getByRole("status")).toContainText("Password changed.");
-      await expect(page.getByLabel("New password", { exact: true })).toHaveValue("");
-      expect((await page.request.get("/api/repos")).status()).toBe(200);
+      await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+      expect((await page.request.get("/api/session")).status()).toBe(401);
+      expect((await other.request.get("/api/session")).status()).toBe(401);
+      expect((await page.request.get("/api/repos")).status()).toBe(401);
       expect((await other.request.get("/api/repos")).status()).toBe(401);
       expect((await post(other.request, "login", { login, password })).status()).toBe(401);
       expect((await post(other.request, "login", { login, password: replacement })).status()).toBe(200);

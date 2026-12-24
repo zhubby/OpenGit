@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 账户菜单、凭证弹窗与设置面板导航、改密和退出、双设备语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 账户菜单、凭证弹窗与设置面板导航、改密后重新登录和退出、双设备语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -141,7 +141,7 @@ test.describe("real personal language preferences", () => {
     await expect(page.locator("#account-language")).toHaveValue("zh-CN");
   });
 
-  test("changes the password from the compact settings overview and signs out", async ({ page }) => {
+  test("changes the password from compact settings, signs in again and signs out", async ({ page }) => {
     const account = await register(page.request);
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto("/");
@@ -161,9 +161,17 @@ test.describe("real personal language preferences", () => {
     await page.getByLabel("New password", { exact: true }).fill(replacement);
     await page.getByLabel("Confirm password").fill(replacement);
     await page.getByRole("button", { name: "Change password" }).click();
-    await expect(page.getByRole("status")).toContainText("Password changed.");
-    await expect(current).toHaveValue("");
+    await expect(page).toHaveURL("/login?passwordChanged=1");
+    await expect(page.getByRole("status")).toContainText("Sign in again with your new password.");
+    expect((await page.request.get("/api/session")).status()).toBe(401);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByLabel("Username", { exact: true }).fill(account.login);
+    await page.getByLabel("Password", { exact: true }).fill(replacement);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await page.getByLabel(account.login + " account", { exact: true }).click();
+    await page.getByRole("menuitem", { name: "Personal settings", exact: true }).click();
+    await expect(page).toHaveURL("/account/preferences");
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/account/preferences");
