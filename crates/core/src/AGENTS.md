@@ -2,7 +2,7 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - lib.rs 导出服务配置、应用和三种协议共用的受限 Git 入口。
-- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook 和已启用的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。每个 worker 独立退避重启，随服务任务集关闭。
+- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook、邮件投递和已启用的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。每个 worker 独立退避重启，随服务任务集关闭。
 - scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
 - platform_task_policy.rs 集中注册任务类型的并发、租约、重试退避和提交权限策略。platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，platform_tasks_tests.rs 覆盖策略和租约回归。控制面提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。
@@ -15,7 +15,8 @@
 - webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny 和显式拒绝优先级。platform_tasks.sql、platform_tasks_lease.sql 和 platform_tasks_schedule.sql 追加格式 18 至 20，保存平台任务、租约和退避时间。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
 - passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要、普通注册、密码登录、本人改密与一次性初始管理员，保持已有同名身份。
-- identity.rs 实例能力与指纹、受限令牌的身份自查、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
+- account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
+- identity.rs 随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
 - org.rs 组织改名、历史 Git 路径保留与安全删除。
 - teams.rs 管理组织默认角色与团队继承，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。

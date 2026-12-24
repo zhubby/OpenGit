@@ -1,5 +1,5 @@
 // [INPUT]: 实例配置、服务进程的 Tokio 任务集和各领域的常驻循环
-// [OUTPUT]: 合并、Webhook 和定时维护的统一启动、故障隔离与退避重启
+// [OUTPUT]: 合并、Webhook、邮件与定时维护的统一启动、故障隔离与退避重启
 // [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -32,6 +32,23 @@ impl App {
                 async move {
                     if let Err(error) = scheduler::run_worker(job, shutdown).await {
                         eprintln!("background worker merge queue failed: {error}");
+                    }
+                }
+            },
+            shutdown.clone(),
+        ));
+
+        let mail = self.clone();
+        let deliveries = PlatformJob::new("email", move || Box::pin(mail.clone().process_mail()));
+        let mail_shutdown = shutdown.clone();
+        services.spawn(supervise(
+            "email",
+            move || {
+                let job = deliveries.clone();
+                let shutdown = mail_shutdown.clone();
+                async move {
+                    if let Err(error) = scheduler::run_worker(job, shutdown).await {
+                        eprintln!("background worker email failed: {error}");
                     }
                 }
             },
@@ -314,7 +331,7 @@ mod tests {
 
     #[tokio::test]
     async fn maintenance_is_registered_only_for_enabled_schedules() -> anyhow::Result<()> {
-        for (verify, gc, count) in [(0, 0, 3), (1, 0, 4), (0, 1, 4), (1, 1, 4)] {
+        for (verify, gc, count) in [(0, 0, 4), (1, 0, 5), (0, 1, 5), (1, 1, 5)] {
             let root = tempfile::tempdir()?;
             let mut app = App::open(root.path())?;
             let upkeep = Arc::get_mut(&mut app.upkeep).unwrap();

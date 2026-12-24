@@ -1,5 +1,5 @@
 // [INPUT]: 两个真实用户、受限令牌、顺序迁移与独立恢复实例
-// [OUTPUT]: 本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
+// [OUTPUT]: 随机头像、邮箱设置、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
 // [POS]: 仅操作测试自建目录与回环 gRPC 服务，不修改常驻集群
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -65,6 +65,62 @@ async fn own_preferences_and_restricted_tokens() {
         call!(c, &alice, get_user_preferences, Empty {}),
         language("zh-CN")
     );
+    let first = call!(c, &alice, randomize_avatar, Empty {});
+    assert_eq!(first.login, "alice");
+    assert_eq!(first.avatar_seed.len(), 32);
+    let second = call!(c, &alice, randomize_avatar, Empty {});
+    assert_ne!(first.avatar_seed, second.avatar_seed);
+    let names = AvatarQuery {
+        logins: vec!["alice".into(), "bob".into()],
+    };
+    let avatars = call!(c, &bob, get_avatars, names);
+    assert_eq!(avatars.seeds.len(), 1);
+    assert_eq!(avatars.seeds["alice"], second.avatar_seed);
+    assert!(
+        call!(c, &bob, profile, User::default())
+            .avatar_seed
+            .is_empty()
+    );
+    assert_eq!(
+        call!(
+            c,
+            &alice,
+            profile,
+            User {
+                avatar_seed: "custom".into(),
+                ..Default::default()
+            }
+        )
+        .avatar_seed,
+        second.avatar_seed
+    );
+    assert_eq!(
+        c.get_avatars(req(
+            &alice,
+            AvatarQuery {
+                logins: vec!["alice".into(); 201]
+            }
+        ))
+        .await
+        .unwrap_err()
+        .code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(
+        c.get_mail_settings(req(&bob, Empty {}))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        c.update_mail_settings(req(&bob, MailSettings::default()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    assert!(!call!(c, &alice, get_email_preferences, Empty {}).available);
     let repo = call!(
         c,
         &alice,
@@ -97,6 +153,34 @@ async fn own_preferences_and_restricted_tokens() {
         },
     ] {
         let token = call!(c, &alice, mint_token, spec);
+        assert_eq!(
+            c.randomize_avatar(req(&token.token, Empty {}))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::PermissionDenied
+        );
+        assert_eq!(
+            c.get_mail_settings(req(&token.token, Empty {}))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::PermissionDenied
+        );
+        assert_eq!(
+            c.get_email_preferences(req(&token.token, Empty {}))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::PermissionDenied
+        );
+        assert_eq!(
+            c.update_email_preferences(req(&token.token, EmailPreferences::default()))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::PermissionDenied
+        );
         assert_eq!(
             c.get_user_preferences(req(&token.token, Empty {}))
                 .await
@@ -139,9 +223,37 @@ async fn preferences_survive_restart_and_restore() {
         .token;
     call!(c, &alice, update_user_preferences, language("zh-CN"));
     call!(c, &bob, update_user_preferences, language("en"));
+    let avatar = call!(c, &alice, randomize_avatar, Empty {}).avatar_seed;
+    let mail = MailSettings {
+        enabled: true,
+        host: "smtp.example.invalid".into(),
+        port: 465,
+        security: "tls".into(),
+        sender: "from@example.invalid".into(),
+        username: "sender".into(),
+        password: "test-only".into(),
+        ..Default::default()
+    };
+    let stored = call!(c, &alice, update_mail_settings, mail);
+    assert!(stored.has_password && stored.password.is_empty());
+    let prefs = EmailPreferences {
+        email: "alice@example.invalid".into(),
+        ..Default::default()
+    };
+    call!(c, &alice, update_email_preferences, prefs);
+    assert!(
+        call!(c, &bob, get_email_preferences, Empty {})
+            .email
+            .is_empty()
+    );
     drop(c);
     drop(server);
     let (server, mut c) = start(&root).await;
+    assert_eq!(
+        call!(c, &alice, profile, User::default()).avatar_seed,
+        avatar
+    );
+    assert_eq!(call!(c, &alice, get_mail_settings, Empty {}), stored);
     assert_eq!(
         call!(c, &alice, get_user_preferences, Empty {}),
         language("zh-CN")
@@ -171,6 +283,15 @@ async fn preferences_survive_restart_and_restore() {
         );
     }
     let (_server, mut c) = start(&dest).await;
+    assert_eq!(
+        call!(c, SECRET, profile, User::default()).avatar_seed,
+        avatar
+    );
+    let restored = call!(c, SECRET, get_mail_settings, Empty {});
+    assert!(!restored.enabled && !restored.has_password && restored.password.is_empty());
+    let restored = call!(c, SECRET, get_email_preferences, Empty {});
+    assert!(!restored.available && !restored.enabled && !restored.verified);
+    assert_eq!(restored.email, "alice@example.invalid");
     assert_eq!(
         call!(c, SECRET, get_user_preferences, Empty {}),
         language("zh-CN")

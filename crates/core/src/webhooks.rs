@@ -1,59 +1,19 @@
 // [INPUT]: 已验证的个人身份、仓库权限、版本、回调地址和只写签名密钥
 // [OUTPUT]: 脱敏订阅、最近投递结果和随仓库事件一同提交的任务
-// [POS]: 仅仓库管理员可配置，签名密钥使用实例卷上的独立密钥加密
+// [POS]: 仅仓库管理员可配置，签名密钥使用实例卷上的独立 Webhook 密钥加密
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+use crate::instance_secrets::Keys;
 use crate::{store::*, webhook_target};
-use ring::{
-    aead,
-    rand::{SecureRandom, SystemRandom},
-};
-use std::io::Write;
 
 const MAX_HOOKS: i64 = 20;
 
-fn random<const N: usize>() -> R<[u8; N]> {
-    let mut value = [0; N];
-    SystemRandom::new()
-        .fill(&mut value)
-        .map_err(|_| blocked("random source unavailable"))?;
-    Ok(value)
-}
-
-fn master(root: &Path, create: bool) -> R<aead::LessSafeKey> {
-    let path = root.join("webhook.key");
-    // 创建只发生在独占写事务内，持久化密钥后才能提交第一条密文。
-    if create && !path.try_exists()? {
-        let mut file = tempfile::NamedTempFile::new_in(root)?;
-        file.write_all(&random::<32>()?)?;
-        file.as_file().sync_all()?;
-        file.persist_noclobber(&path)?;
-        fs::File::open(root)?.sync_all()?;
-    }
-    let bytes = fs::read(path).map_err(|_| blocked("webhook key unavailable"))?;
-    let key = aead::UnboundKey::new(&aead::AES_256_GCM, &bytes)
-        .map_err(|_| blocked("invalid webhook key"))?;
-    Ok(aead::LessSafeKey::new(key))
-}
-
-fn binding(repo: &str, hook: &str, url: &str) -> aead::Aad<String> {
-    aead::Aad::from(format!("{repo}/{hook}/{url}"))
-}
-
-fn seal(root: &Path, repo: &str, hook: &str, url: &str, mut secret: Vec<u8>) -> R<String> {
+fn seal(root: &Path, repo: &str, hook: &str, url: &str, secret: Vec<u8>) -> R<String> {
     ensure!(
         (16..=1024).contains(&secret.len()),
         bad("webhook secret must be 16 to 1024 bytes")
     );
-    let nonce = random::<12>()?;
-    master(root, true)?
-        .seal_in_place_append_tag(
-            aead::Nonce::assume_unique_for_key(nonce),
-            binding(repo, hook, url),
-            &mut secret,
-        )
-        .map_err(|_| blocked("cannot seal webhook key"))?;
-    Ok(format!("{}{}", hex::encode(nonce), hex::encode(secret)))
+    Keys::Webhook.seal(root, format!("{repo}/{hook}/{url}"), secret)
 }
 
 pub(crate) fn open_secret(
@@ -63,14 +23,7 @@ pub(crate) fn open_secret(
     url: &str,
     sealed: &str,
 ) -> R<Vec<u8>> {
-    let invalid = || blocked("replace webhook secret");
-    let mut bytes = hex::decode(sealed).map_err(|_| invalid())?;
-    let (nonce, body) = bytes.split_at_mut_checked(12).ok_or_else(invalid)?;
-    let nonce = aead::Nonce::try_assume_unique_for_key(nonce).map_err(|_| invalid())?;
-    let secret = master(root, false)?
-        .open_in_place(nonce, binding(repo, hook, url), body)
-        .map_err(|_| invalid())?;
-    Ok(secret.to_vec())
+    Keys::Webhook.open(root, format!("{repo}/{hook}/{url}"), sealed)
 }
 
 fn admin(c: &Ctx, repo: &str) -> R<String> {

@@ -1,0 +1,233 @@
+// [INPUT]: 临时 SQLite 实例、个人偏好、仅监听回环地址的 SMTP 接收端
+// [OUTPUT]: 配置权限、凭据绑定、验证频率、事务队列与真实 SMTP 投递回归
+// [POS]: Rust 核心的邮件边界测试，不接触外部发件服务器或收件人
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use super::*;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+    task::JoinSet,
+    time::timeout,
+};
+use tokio_util::sync::CancellationToken;
+
+fn smtp(port: u16) -> MailSettings {
+    MailSettings {
+        enabled: true,
+        host: "127.0.0.1".into(),
+        port: port.into(),
+        security: "local".into(),
+        sender: "system@example.invalid".into(),
+        ..Default::default()
+    }
+}
+
+fn pref() -> EmailPreferences {
+    EmailPreferences {
+        enabled: true,
+        email: "user@example.invalid".into(),
+        ..Default::default()
+    }
+}
+
+fn fixture(root: &Path) -> R<Connection> {
+    let mut db = Connection::local(root)?;
+    crate::migrations::prepare(root, &mut db, Some(id()))?;
+    db.execute_batch(
+        "INSERT INTO principals(name,kind,admin) VALUES('alice','user',true),('bob','user',false);",
+    )?;
+    Ok(db)
+}
+
+fn alice<'a>(db: &'a Connection, root: &'a Path) -> R<Ctx<'a>> {
+    Ok(Ctx {
+        user: "alice".into(),
+        admin: true,
+        cap: 5,
+        ..auth(db, root, "")?
+    })
+}
+
+#[test]
+fn settings_are_admin_only_write_only_and_bound_to_server() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let db = fixture(root.path())?;
+    let mut c = alice(&db, root.path())?;
+    c.admin = false;
+    assert!(get_mail_settings(&c, Empty {}).is_err());
+    assert!(update_mail_settings(&c, smtp(25)).is_err());
+    c.admin = true;
+    c.service = true;
+    assert!(get_mail_settings(&c, Empty {}).is_err());
+    assert!(get_email_preferences(&c, Empty {}).is_err());
+    c.service = false;
+    assert!(!get_mail_settings(&c, Empty {})?.enabled);
+    assert!(update_email_preferences(&c, pref()).is_err());
+    let mut server = smtp(25);
+    server.host = "example.invalid".into();
+    assert!(update_mail_settings(&c, server.clone()).is_err());
+    server.host = "127.0.0.1".into();
+    server.username = "sender".into();
+    server.password = "test-secret".into();
+    assert!(update_mail_settings(&c, server.clone()).is_err());
+    server.host = "smtp.example.invalid".into();
+    server.security = "starttls".into();
+    server.port = 587;
+    let mut saved = update_mail_settings(&c, server)?;
+    assert!(saved.has_password && saved.password.is_empty());
+    assert_eq!(saved, get_mail_settings(&c, Empty {})?);
+    let (_, sealed) = settings(&db)?;
+    assert!(!sealed.contains("test-secret"));
+    assert_eq!(
+        Keys::Mail.open(root.path(), password_binding(&saved), &sealed)?,
+        b"test-secret"
+    );
+    assert_eq!(update_mail_settings(&c, saved.clone())?, saved);
+    saved.host = "other.example.invalid".into();
+    assert!(update_mail_settings(&c, saved.clone()).is_err());
+    assert!(
+        Keys::Mail
+            .open(root.path(), password_binding(&saved), &sealed)
+            .is_err()
+    );
+    saved.username.clear();
+    assert!(!update_mail_settings(&c, saved)?.has_password);
+    Ok(())
+}
+
+#[test]
+fn only_a_current_code_works_and_disable_cannot_bypass_rate_limit() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let db = fixture(root.path())?;
+    let c = alice(&db, root.path())?;
+    update_mail_settings(&c, smtp(2525))?;
+    let mut input = pref();
+    input.verified = true;
+    assert!(!update_email_preferences(&c, input.clone())?.verified);
+    let code = String::from_utf8(challenge(&c, &c.user, &input.email)?.unwrap())?;
+    assert_eq!(code.len(), 6);
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    for _ in 0..MAX_FAILURES {
+        assert!(!verify_email(&c, EmailVerification { code: wrong.into() })?.verified);
+    }
+    assert!(!verify_email(&c, EmailVerification { code })?.verified);
+    update_email_preferences(&c, EmailPreferences::default())?;
+    assert!(update_email_preferences(&c, input.clone()).is_err());
+    db.execute("UPDATE email_preferences SET sent_at=0", [])?;
+    update_email_preferences(&c, input.clone())?;
+    let code = String::from_utf8(challenge(&c, &c.user, &input.email)?.unwrap())?;
+    db.execute(
+        "UPDATE email_preferences SET sent_at=?",
+        [&(now() - LIFETIME)],
+    )?;
+    assert!(!verify_email(&c, EmailVerification { code })?.verified);
+    let mut server = smtp(2525);
+    server.enabled = false;
+    update_mail_settings(&c, server)?;
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM mail_deliveries", [], |r| r
+            .get::<_, i64>(0))?,
+        0
+    );
+    assert!(!update_email_preferences(&c, EmailPreferences::default())?.enabled);
+    Ok(())
+}
+
+// 只接受一封测试邮件。未开放 AUTH，不打印或持久化验证码。
+async fn receive(listener: &TcpListener) -> R<String> {
+    let (stream, _) = listener.accept().await?;
+    let (read, mut write) = stream.into_split();
+    let mut reader = BufReader::new(read).lines();
+    write.write_all(b"220 localhost ready\r\n").await?;
+    let mut data = String::new();
+    while let Some(line) = reader.next_line().await? {
+        if line == "DATA" {
+            write.write_all(b"354 send message\r\n").await?;
+            while let Some(line) = reader.next_line().await? {
+                if line == "." {
+                    break;
+                }
+                data.push_str(&line);
+                data.push('\n');
+            }
+        } else if line == "QUIT" {
+            write.write_all(b"221 bye\r\n").await?;
+            break;
+        } else {
+            assert!(
+                line.starts_with("EHLO ")
+                    || line.starts_with("MAIL FROM:")
+                    || line.starts_with("RCPT TO:<user@example.invalid>")
+            );
+        }
+        write.write_all(b"250 ok\r\n").await?;
+    }
+    Ok(data)
+}
+
+#[tokio::test]
+async fn local_smtp_verifies_then_delivers_only_new_visible_notifications() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let app = App::open(root.path())?;
+    app.run(String::new(), move |c| {
+        c.db.execute(
+            "INSERT INTO principals(name,kind,admin) VALUES('alice','user',true)",
+            [],
+        )?;
+        let account = alice(c.db, c.root)?;
+        let repo = Repository {
+            id: "r".into(),
+            owner: "alice".into(),
+            name: "private".into(),
+            ..Default::default()
+        };
+        c.db.execute(
+            "INSERT INTO repos(id,owner,name,body) VALUES('r','alice','private',?)",
+            [&encode(&repo)?],
+        )?;
+        c.db.execute("INSERT INTO prefs VALUES('r','alice',false,true,false)", [])?;
+        update_mail_settings(&account, smtp(port))?;
+        update_email_preferences(&account, pref())?;
+        c.event("r", "push", "before verification", 0)?;
+        Ok(())
+    })
+    .await?;
+    let cancel = CancellationToken::new();
+    let mut workers = JoinSet::new();
+    app.start_background_tasks(&mut workers, cancel.clone());
+    let verification = timeout(Duration::from_secs(10), receive(&listener)).await??;
+    assert!(verification.contains("Subject: OpenGit verification code"));
+    let code = verification
+        .lines()
+        .find(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_digit()))
+        .unwrap()
+        .to_owned();
+    app.run(String::new(), move |c| {
+        let account = alice(c.db, c.root)?;
+        assert!(verify_email(&account, EmailVerification { code })?.verified);
+        let count = || {
+            c.db.query_row("SELECT count(*) FROM mail_deliveries", [], |r| {
+                r.get::<_, i64>(0)
+            })
+        };
+        assert_eq!(count()?, 0);
+        c.db.execute("UPDATE prefs SET mute=true", [])?;
+        let event = c.event("r", "issue", "muted", 1)?;
+        c.notify("r", event, "alice")?;
+        assert_eq!(count()?, 0);
+        c.db.execute("UPDATE prefs SET mute=false", [])?;
+        let event = c.event("r", "issue", "private details", 2)?;
+        c.notify("r", event, "alice")?;
+        assert_eq!(count()?, 1);
+        Ok(())
+    })
+    .await?;
+    let notice = timeout(Duration::from_secs(10), receive(&listener)).await??;
+    assert!(notice.contains("Subject: OpenGit notification"));
+    assert!(!notice.contains("private"));
+    crate::shutdown_background_tasks(&mut workers, cancel).await;
+    Ok(())
+}

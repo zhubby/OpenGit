@@ -1,5 +1,5 @@
 // [INPUT]: 用户、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -125,6 +125,7 @@ fn user_row(r: &Row) -> R<User> {
         display: r.get(1)?,
         disabled: r.get(2)?,
         admin: r.get(3)?,
+        avatar_seed: r.get(4)?,
     })
 }
 pub fn profile(c: &Ctx, x: User) -> R<User> {
@@ -142,17 +143,46 @@ pub fn profile(c: &Ctx, x: User) -> R<User> {
         )?;
     }
     c.db.query_row(
-        "SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND name=?",
+        "SELECT name,display,disabled,admin,coalesce(a.seed,'') FROM principals LEFT JOIN user_avatars a ON a.login=principals.name WHERE kind='user' AND name=?",
         [&login],
         user_row,
     )
 }
+pub fn randomize_avatar(c: &Ctx, _: Empty) -> R<User> {
+    c.unrestricted()?;
+    c.db.execute(
+        "INSERT INTO user_avatars(login,seed) VALUES(?,?) ON CONFLICT(login) DO UPDATE SET seed=excluded.seed",
+        params![c.user, id()],
+    )?;
+    profile(c, User::default())
+}
+
+pub fn get_avatars(c: &Ctx, input: AvatarQuery) -> R<AvatarSeeds> {
+    c.unrestricted()?;
+    ensure!(input.logins.len() <= 200, bad("too many logins"));
+    let logins = input
+        .logins
+        .iter()
+        .map(|login| name(login))
+        .collect::<R<Vec<_>>>()?;
+    let query = c.db.dialect(
+        "SELECT login,seed FROM user_avatars WHERE login IN (SELECT value FROM json_each(?))",
+        "SELECT login,seed FROM user_avatars WHERE login IN (SELECT jsonb_array_elements_text(?::jsonb))",
+    );
+    let rows = c.db.rows(query, params![encode(&logins)?], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    Ok(AvatarSeeds {
+        seeds: rows.into_iter().collect(),
+    })
+}
+
 pub fn list_users(c: &Ctx, x: Page) -> R<Users> {
     c.unrestricted()?;
     Ok(Users {
         users: list(
             c.db,
-            c.db.dialect("SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND instr(name,?) ORDER BY name LIMIT ? OFFSET ?","SELECT name,display,disabled,admin FROM principals WHERE kind='user' AND strpos(name,?)>0 ORDER BY name LIMIT ? OFFSET ?"),
+            c.db.dialect("SELECT name,display,disabled,admin,coalesce(a.seed,'') FROM principals LEFT JOIN user_avatars a ON a.login=principals.name WHERE kind='user' AND instr(name,?) ORDER BY name LIMIT ? OFFSET ?","SELECT name,display,disabled,admin,coalesce(a.seed,'') FROM principals LEFT JOIN user_avatars a ON a.login=principals.name WHERE kind='user' AND strpos(name,?)>0 ORDER BY name LIMIT ? OFFSET ?"),
             params![x.query, limit(x.limit), x.after],
             user_row,
         )?,

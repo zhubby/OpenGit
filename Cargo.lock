@@ -1706,6 +1706,7 @@ dependencies = [
  "apalis",
  "git2",
  "hex",
+ "lettre",
  "opengit-git",
  "opengit-git-protocol",
  "opengit-git-storage",

@@ -1,5 +1,5 @@
 // [INPUT]: 平台任务策略、持久化队列和租约控制面的测试 fixture
-// [OUTPUT]: 任务类型注册、并发隔离、租约 fencing、恢复和重试回归
+// [OUTPUT]: 含邮件唤醒标志的测试上下文、任务类型注册、并发隔离、租约 fencing、恢复和重试回归
 // [POS]: platform_tasks.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -52,6 +52,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
@@ -116,6 +117,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
@@ -176,6 +178,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
@@ -227,6 +230,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
@@ -315,6 +319,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
@@ -377,6 +382,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
@@ -449,6 +455,7 @@
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),
             journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
             webhook_queued: Cell::new(false),
             app: None,
         };
