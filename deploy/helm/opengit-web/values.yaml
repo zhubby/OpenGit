@@ -7,7 +7,7 @@ replicaCount: 1
 
 image:
   repository: opengit-web
-  tag: "0.1.0"
+  tag: "1.9.0"
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -64,7 +64,7 @@ ingress:
 
 imports:
   enabled: false
-  image: opengit-import:1.8.0
+  image: opengit-import:1.9.0
   lfsOrigin: ""
   gitlabCaSecret: ""
   ghesCaSecret: ""
