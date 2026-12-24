@@ -1,10 +1,10 @@
-# [INPUT]: 803d590 的 1.8.0 核心服务和格式 21，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: ffc147b 的 1.9.0 核心服务和格式 22，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.8.0-803d590@sha256:6a77ef8fb8e407d32b61131cf1cbd08c7e409eb446197639f65086b586e2db0c"
+  tag: "1.9.0-ffc147b@sha256:030efc5c0ae07ddc2f9fa7502bb306510beb132c040469bfb4735c94dadf75f4"
 database:
   mode: postgres
   existingSecret: opengit-postgres
