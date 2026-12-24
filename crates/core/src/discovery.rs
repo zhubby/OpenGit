@@ -1,4 +1,4 @@
-// [INPUT]: 已授权并按仓库 ID 去重的检索范围、Git 引用、发布记录和附件摘要
+// [INPUT]: 跳过展示摘要的可见仓库分页、已授权并按仓库 ID 去重的检索范围、Git 引用、发布记录和附件摘要
 // [OUTPUT]: 跨仓代码搜索、版本比较、自动发布说明和来源信息
 // [POS]: 提交目录和文本三元组按不可变对象索引，检索保护对象库并复核权限与可达性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -313,7 +313,7 @@ pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
     if request.repos.is_empty() {
         let mut cursor = 0;
         'pages: loop {
-            let page = repos::list_repositories(
+            let page = repos::visible_repositories(
                 c,
                 Page {
                     after: cursor,

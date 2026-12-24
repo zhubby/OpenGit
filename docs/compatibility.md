@@ -15,6 +15,7 @@
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
+- `Repository` 的 `stars`、`updated` 和 `language` 是只读仓库摘要。`stars` 统计所有已星标账号，`updated` 为最近一次成功推送的 Unix 秒，空仓库回退建仓事件，`language` 按默认分支文件扩展名推断。旧客户端会忽略这些追加字段，受路径读规则限制的仓库返回 `Unknown`。
 - CreateRepository、CreateIssue、CreateMergeRequest、CreateRelease、Merge、Comment、CommitFile、ChangeRef 支持请求元数据 `idempotency-key`。同令牌和方法下同键重放须保持请求一致。令牌变更后先查状态再重试。
 - [Web 仓库导入](imports.md)依赖 Health 的 `repository_import` 和 `import_empty_guard`。完整个人身份可调用 `AuthorizeRepositoryImport` 和 `RevokeRepositoryImport`。授权仅驻内存，最长 900 秒，不能用于普通管理 RPC。写入须对指定私有空仓原子推送已确认的引用清单，并携带 `opengit.import-empty=<version>`。只读核验可查引用和清单内的 LFS 对象。字段与摘要格式见 [imports.proto](../proto/imports.proto)。
 - Git Smart HTTP 使用 Basic，用户名为账号名，密码为访问令牌。令牌范围和角色上限仍生效。仅本机回环允许明文。HTTP 端口提供 Git 原生协议和 [LFS](lfs.md)。

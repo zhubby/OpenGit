@@ -1,5 +1,5 @@
 // [INPUT]: ../../proto 下的协议模块与 protoc
-// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无 assignees 的旧工作项
+// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无摘要的旧仓库和无 assignees 的旧工作项
 // [POS]: 构建时生成协议，保持单一来源
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -15,6 +15,9 @@ fn main() {
             "#[serde(default, deny_unknown_fields)]",
         )
         .field_attribute(".opengit.v1.Item.assignees", "#[serde(default)]")
+        .field_attribute(".opengit.v1.Repository.stars", "#[serde(default)]")
+        .field_attribute(".opengit.v1.Repository.updated", "#[serde(default)]")
+        .field_attribute(".opengit.v1.Repository.language", "#[serde(default)]")
         .compile_protos(&["../../proto/opengit.proto"], &["../../proto"])
         .expect("生成 gRPC 契约");
 }

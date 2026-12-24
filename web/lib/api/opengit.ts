@@ -95,6 +95,9 @@ export function projectRepository(repository: RpcValue) {
     description: String(repository.description ?? ""), branch: String(repository.branch ?? ""),
     role: String(repository.role ?? "0"), archived: Boolean(repository.archived), internal: Boolean(repository.internal),
     version: String(repository.version ?? "0"),
+    stars: String(repository.stars ?? "0"),
+    updated: String(repository.updated ?? "0"),
+    language: String(repository.language ?? "Unknown"),
     topics: Array.isArray(repository.topics) ? repository.topics.map(String) : [],
   };
 }

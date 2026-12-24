@@ -1,0 +1,210 @@
+// [INPUT]: 当前账号可见的一页仓库、星标偏好、推送和建仓事件、默认分支
+// [OUTPUT]: 星标总数、最近推送时间及按提交缓存的主要语言
+// [POS]: 仅在仓库详情和列表查询返回前补齐摘要，不改变仓库版本和分页游标
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+use crate::{git, path_rules, store::*};
+use git2::{Oid, Repository as Bare, Tree};
+use std::{
+    collections::{BTreeMap, HashMap, VecDeque},
+    sync::Mutex,
+};
+
+const UNKNOWN: &str = "Unknown";
+
+pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
+    if repositories.is_empty() {
+        return Ok(());
+    }
+    // 只统计已通过权限检查的当前页。按事件序号倒序查找可直接利用 event_repo 索引。
+    let ids = repositories.iter().map(|r| &r.id).collect::<Vec<_>>();
+    let source = c.db.dialect(
+        "SELECT value FROM json_each(?)",
+        "SELECT jsonb_array_elements_text(?::jsonb)",
+    );
+    let sql = format!(
+        "WITH page(repo_id) AS ({source})
+         SELECT repo_id,
+            (SELECT count(*) FROM prefs WHERE repo=repo_id AND star),
+            coalesce((SELECT created FROM events
+                      WHERE repo=repo_id AND action IN ('push','repository.created')
+                      ORDER BY id DESC LIMIT 1),0),
+            EXISTS(SELECT 1 FROM path_rules WHERE repo=repo_id AND action='read')
+         FROM page"
+    );
+    let summaries = list(c.db, &sql, params![encode(&ids)?], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            (
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, bool>(3)?,
+            ),
+        ))
+    })?
+    .into_iter()
+    .collect::<HashMap<_, _>>();
+    let can_read_code = c.require("code:read").is_ok();
+    for repo in repositories {
+        let &(stars, updated, has_rules) = summaries.get(&repo.id).ok_or_else(absent)?;
+        repo.stars = stars;
+        repo.updated = updated;
+        // 路径受限时不能从共享缓存推断受限目录的内容。维护中或空仓也不阻断整页。
+        let readable = can_read_code
+            && repo.deleted == 0
+            && !(has_rules && path_rules::has_rules(c, repo, "read")?);
+        repo.language = if readable {
+            language(c, repo).unwrap_or(UNKNOWN)
+        } else {
+            UNKNOWN
+        }
+        .into();
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(crate) struct LanguageCache {
+    entries: Mutex<Entries>,
+}
+
+#[derive(Default)]
+struct Entries {
+    languages: HashMap<Oid, &'static str>,
+    order: VecDeque<Oid>,
+}
+
+impl LanguageCache {
+    fn resolve(&self, bare: &Bare, head: Oid) -> R<&'static str> {
+        if let Some(&language) = self
+            .entries
+            .lock()
+            .map_err(|_| full())?
+            .languages
+            .get(&head)
+        {
+            return Ok(language);
+        }
+        // 不在缓存锁内读取 Git 对象。并发扫描同一个提交时只入队一次。
+        let language = classify(bare, head)?;
+        let mut entries = self.entries.lock().map_err(|_| full())?;
+        if entries.languages.insert(head, language).is_none() {
+            entries.order.push_back(head);
+            if entries.order.len() > 8192
+                && let Some(oldest) = entries.order.pop_front()
+            {
+                entries.languages.remove(&oldest);
+            }
+        }
+        Ok(language)
+    }
+}
+
+fn language(c: &Ctx, repo: &Repository) -> R<&'static str> {
+    let _access = c.app.map(|app| app.upkeep.access(&repo.id)).transpose()?;
+    let bare = Bare::open_bare(git::path(c, repo))?;
+    let head = opengit_git::current(&bare, &format!("refs/heads/{}", repo.branch))?;
+    if head.is_zero() {
+        return Ok(UNKNOWN);
+    }
+    match c.app {
+        Some(app) => app.languages.resolve(&bare, head),
+        None => classify(&bare, head),
+    }
+}
+
+fn classify(bare: &Bare, head: Oid) -> R<&'static str> {
+    let mut counts = BTreeMap::new();
+    let mut remaining = 20_000;
+    visit(
+        bare,
+        &bare.find_commit(head)?.tree()?,
+        0,
+        &mut remaining,
+        &mut counts,
+    )?;
+    // 仅在没有识别出其他源码时使用 Markdown。同票按语言名排序，结果与遍历顺序无关。
+    let fallback = if counts.remove("Markdown").is_some() {
+        "Markdown"
+    } else {
+        UNKNOWN
+    };
+    Ok(counts
+        .into_iter()
+        .max_by_key(|(_, n)| *n)
+        .map_or(fallback, |(name, _)| name))
+}
+
+fn visit(
+    bare: &Bare,
+    tree: &Tree<'_>,
+    depth: usize,
+    remaining: &mut usize,
+    counts: &mut BTreeMap<&'static str, usize>,
+) -> R<()> {
+    if depth >= 128 {
+        return Ok(());
+    }
+    for entry in tree.iter() {
+        if *remaining == 0 {
+            break;
+        }
+        *remaining -= 1;
+        let Ok(name) = entry.name() else { continue };
+        match entry.filemode() {
+            0o040000
+                if !matches!(
+                    name,
+                    "node_modules" | "vendor" | "target" | "dist" | "build" | ".next"
+                ) =>
+            {
+                visit(
+                    bare,
+                    &bare.find_tree(entry.id())?,
+                    depth + 1,
+                    remaining,
+                    counts,
+                )?;
+            }
+            0o100644 | 0o100755 => {
+                if let Some(language) = file_language(name) {
+                    *counts.entry(language).or_default() += 1;
+                }
+            }
+            _ => (),
+        }
+    }
+    Ok(())
+}
+
+fn file_language(name: &str) -> Option<&'static str> {
+    let (_, ext) = name.rsplit_once('.')?;
+    Some(match ext.to_ascii_lowercase().as_str() {
+        "rs" => "Rust",
+        "ts" | "tsx" | "mts" | "cts" => "TypeScript",
+        "js" | "jsx" | "mjs" | "cjs" => "JavaScript",
+        "py" | "pyi" | "pyw" => "Python",
+        "go" => "Go",
+        "java" => "Java",
+        "c" | "h" => "C",
+        "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => "C++",
+        "cs" => "C#",
+        "md" | "markdown" | "mdx" => "Markdown",
+        "sh" | "bash" | "zsh" | "fish" => "Shell",
+        "css" | "scss" | "sass" => "CSS",
+        "html" | "htm" => "HTML",
+        "vue" => "Vue",
+        "swift" => "Swift",
+        "kt" | "kts" => "Kotlin",
+        "php" => "PHP",
+        "rb" => "Ruby",
+        "dart" => "Dart",
+        "lua" => "Lua",
+        "zig" => "Zig",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+#[path = "repository_summary_tests.rs"]
+mod tests;

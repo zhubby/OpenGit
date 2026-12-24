@@ -1,6 +1,6 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
-// [POS]: 业务 RPC 在阻塞线程池访问存储，只读检索共享不可变对象的目录与文本过滤索引
+// [POS]: 业务 RPC 在阻塞线程池访问存储，只读查询共享不可变对象的语言摘要、目录与文本过滤索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
@@ -151,6 +151,7 @@ pub struct App {
     pub(crate) upkeep: Arc<crate::upkeep::Upkeep>,
     pub(crate) limits: Arc<crate::security::Limits>,
     pub(crate) search_index: Arc<crate::discovery::SearchIndex>,
+    pub(crate) languages: Arc<crate::repository_summary::LanguageCache>,
     sqlite: Option<Arc<SqliteWriter>>,
     _lock: Arc<File>,
     slots: Arc<Semaphore>,
@@ -366,6 +367,7 @@ impl App {
             upkeep,
             limits: Arc::new(crate::security::Limits::new()?),
             search_index: Arc::default(),
+            languages: Arc::default(),
             _lock: Arc::new(guard),
             slots: Arc::new(Semaphore::new(32)),
             streams: Arc::new(Semaphore::new(8)),

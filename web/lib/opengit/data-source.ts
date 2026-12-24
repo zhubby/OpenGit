@@ -18,7 +18,7 @@ import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
 
 export type WebDataMode = "fixtures" | "remote";
-export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; internal?: boolean; topics?: string[] };
+export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; internal?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string };
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
@@ -79,7 +79,9 @@ async function readAll<T>(path: string, field: string, pageSize = 200): Promise<
 }
 
 function mapRepository(repository: RemoteRepository): Repo {
-  return { id: repository.id, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars: null, updated: "", language: "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
+  const updated = repository.updated && /^\d+$/.test(repository.updated) ? new Date(Number(repository.updated) * 1000).toISOString() : "";
+  const stars = repository.stars && /^\d+$/.test(repository.stars) ? Number(repository.stars) : 0;
+  return { id: repository.id, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars, updated, language: repository.language || "Unknown", visibility: repository.internal ? "INTERNAL" : "PRIVATE" };
 }
 
 function mapIssue(item: RemoteIssue): Issue {

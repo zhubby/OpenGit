@@ -16,6 +16,9 @@ export type OpenGitRepository = {
   internal: boolean;
   topics: string[];
   cursor: string;
+  stars: string;
+  updated: string;
+  language: string;
 };
 
 export type OpenGitIssue = {
@@ -106,6 +109,9 @@ export function projectRepository(value: unknown): OpenGitRepository {
     internal: asBoolean(item.internal),
     topics: asStringList(item.topics),
     cursor: asString(item.cursor, "0"),
+    stars: asString(item.stars, "0"),
+    updated: asString(item.updated, "0"),
+    language: asString(item.language, "Unknown"),
   };
 }
 

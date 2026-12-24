@@ -25,9 +25,10 @@ export function RepositoryIndex({ repos, starsOnly = false, initialFilter = "" }
   const term = filter.trim().toLowerCase();
   const visible = scope.filter(repo =>
     [repo.owner + "/" + repo.name, repo.language, repo.description].join(" ").toLowerCase().includes(term));
-  const starCount = (repo: Repo) => (repo.stars ?? 0) + Number(isStarred(repo));
+  const starCount = (repo: Repo) => (repo.stars ?? 0) + (remote ? Number(isStarred(repo)) - Number(repo.starred) : Number(isStarred(repo)));
   if (sort === "name") visible.sort((a, b) => a.name.localeCompare(b.name));
   if (sort === "stars") visible.sort((a, b) => starCount(b) - starCount(a));
+  if (sort === "recent") visible.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
 
   if (starsOnly && !scope.length) return (
     <section className="panel flex flex-col items-center gap-4 px-4 py-12 text-center" aria-label={t("repository_results")}>
@@ -37,7 +38,7 @@ export function RepositoryIndex({ repos, starsOnly = false, initialFilter = "" }
     </section>
   );
 
-  const hasCounts = !remote && repos.every(repo => repo.stars !== null);
+  const hasCounts = repos.every(repo => repo.stars !== null);
   const options = [
     { value: "recent", label: t(hasCounts ? "recently_updated" : "repository_order") },
     { value: "name", label: t("name_a_z") },

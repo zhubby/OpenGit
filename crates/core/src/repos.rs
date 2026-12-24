@@ -1,5 +1,5 @@
 // [INPUT]: 用户、组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 仓库授权、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
+// [OUTPUT]: 仓库授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -145,9 +145,16 @@ pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
     save(c, r, "repository.created")
 }
 pub fn get_repository(c: &Ctx, x: Repo) -> R<Repository> {
-    c.repo(&x.repo, 1)
+    let mut repo = c.repo(&x.repo, 1)?;
+    crate::repository_summary::populate(c, std::slice::from_mut(&mut repo))?;
+    Ok(repo)
 }
 pub fn list_repositories(c: &Ctx, x: Page) -> R<Repositories> {
+    let mut page = visible_repositories(c, x)?;
+    crate::repository_summary::populate(c, &mut page.repositories)?;
+    Ok(page)
+}
+pub(crate) fn visible_repositories(c: &Ctx, x: Page) -> R<Repositories> {
     let mut out = Repositories::default();
     let query = x.query.to_ascii_lowercase();
     let mut cursor = x.after;
