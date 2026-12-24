@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前加密会话与服务端数据源配置。
  * [OUTPUT]: 个人设置侧栏中的改密界面和凭证管理入口，未登录时跳转登录。
- * [POS]: 账户安全独立页面，不加载仓库与通知。
+ * [POS]: 应用共享顶栏下的账户安全独立页面。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { LockKeyhole } from "lucide-react";

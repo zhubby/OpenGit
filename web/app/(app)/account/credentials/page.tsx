@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前 OpenGit 账号、完整个人会话和来源站点配置。
  * [OUTPUT]: 个人设置中的第三方代码托管凭证管理。
- * [POS]: 个人安全设置子页，仅提供来源站点、标签和版本。
+ * [POS]: 共享应用顶栏的个人设置子页，仅提供来源站点、标签和版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { getTranslations } from "next-intl/server";

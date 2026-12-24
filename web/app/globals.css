@@ -1,6 +1,6 @@
 /*
  * [INPUT]: PxlKit 主题、shadcn/ui 语义变量、Tailwind 和本地字体。
- * [OUTPUT]: 深墨终端主题、全局顶栏与展开搜索、顶部导航光带、稳定的窄屏字体切换、键盘焦点和低动态效果。
+ * [OUTPUT]: 深墨终端主题、统一的应用顶栏与展开搜索、顶部导航光带、稳定的窄屏字体切换、键盘焦点和低动态效果。
  * [POS]: 全站样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -158,13 +158,10 @@
 .global-top-bar__inner { display: flex; height: 100%; align-items: center; gap: 1.25rem; }
 .global-top-bar__search { min-width: 0; width: min(20rem, 28vw); transition: width 180ms ease; }
 .global-top-bar__actions:has(.command-bar[data-expanded="true"]) .global-top-bar__search { position: absolute; inset-inline: 1rem; top: 9px; z-index: 50; width: auto; max-width: none; }
-.global-top-bar__actions, .global-top-bar__simple-action { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: flex-end; gap: .5rem; }
-.global-top-bar__actions { min-width: 0; }
+.global-top-bar__actions { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: flex-end; gap: .5rem; }
 .global-top-bar__actions > .global-top-bar__search { margin-left: auto; }
 .global-top-bar__icon-button { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 1px solid transparent; }
 .global-top-bar__account-trigger { display: inline-flex; min-height: 44px; align-items: center; gap: .4rem; }
-.global-top-bar__back-link { display: inline-flex; min-height: 36px; align-items: center; gap: .45rem; color: var(--muted); font-size: 12px; transition: color 150ms ease; }
-.global-top-bar__back-link:hover { color: var(--green); }
 .global-brand { font-size: 24px; line-height: 1; }
 .global-brand--compact { min-width: max-content; }
 @media (max-width: 760px) {

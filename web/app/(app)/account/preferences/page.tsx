@@ -1,54 +1,65 @@
 /**
- * [INPUT]: 当前会话、真实本人语言设置或演示配置。
- * [OUTPUT]: 个人设置概览、语言选择、改密和当前会话操作，加载失败不覆盖偏好。
- * [POS]: 不加载仓库和通知的个人设置路由。
+ * [INPUT]: 当前会话、实时个人资料、本人通知邮箱与演示账号。
+ * [OUTPUT]: 个人信息、随机头像、改密与会话管理，邮箱读取失败不影响其他操作。
+ * [POS]: 共用应用顶栏的个人设置默认页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
-import { ArrowRight, ChevronDown, Globe2, LockKeyhole, Monitor, ShieldCheck } from "lucide-react";
+import { getTranslations } from "next-intl/server";
+import { ArrowRight, ChevronDown, LockKeyhole, Monitor, ShieldCheck, UserRound } from "lucide-react";
 import { currentSession } from "@/lib/auth/session";
-import { readUserPreferences } from "@/lib/account/preferences";
-import { isLanguagePreference, type LanguagePreference } from "@/i18n/config";
+import { readAccount } from "@/lib/admin/server";
+import { webDataMode } from "@/lib/opengit/data-source";
+import { projectEmailPreferences } from "@/lib/mail";
+import { openGitClient } from "@/lib/opengit/grpc";
 import { SettingsDashboard } from "@/components/account/settings-dashboard";
-import { LanguageForm } from "@/components/account/language-form";
+import { RandomAvatar } from "@/components/account/random-avatar";
 import { DisplayTime } from "@/components/localized-data";
 import { LogoutButton } from "@/components/logout-button";
 import { PasswordForm } from "@/components/password-form";
 
 export const dynamic = "force-dynamic";
-export async function generateMetadata() { return { title: (await getTranslations("account"))("preferences") }; }
-export default async function PreferencesPage() {
+export async function generateMetadata() { return { title: (await getTranslations("account"))("profile") }; }
+
+export default async function ProfilePage() {
   const t = await getTranslations("account");
   const auth = await getTranslations("auth");
-  const locale = await getLocale();
-  const remote = process.env.OPENGIT_WEB_DATA_SOURCE === "remote";
+  const remote = webDataMode() === "remote";
   const session = remote ? await currentSession() : null;
   if (remote && !session) redirect("/login");
-  let initial: LanguagePreference = "auto";
-  let failed = false;
-  if (session) {
-    try { initial = await readUserPreferences(session.token); } catch { failed = true; }
-  } else {
-    const value = (await cookies()).get("opengit_demo_language")?.value;
-    if (isLanguagePreference(value)) initial = value;
-  }
 
-  return <SettingsDashboard active="preferences" login={session?.login} display={session?.display} session={session ?? undefined} admin={remote ? undefined : true}>
-    <section id="language" aria-labelledby="language-heading" className="panel scroll-mt-5">
+  const [account, notifications] = session ? await Promise.all([
+    readAccount(session),
+    openGitClient().getEmailPreferences(session.token).then(projectEmailPreferences).catch(() => null),
+  ]) : [{ login: "alice", display: "Alice", admin: true }, { email: "", verified: false }];
+  const email = notifications?.email ?? "";
+  const details = [
+    { label: t("username"), value: "@" + account.login },
+    { label: t("displayName"), value: account.display },
+    { label: t("role"), value: t(account.admin ? "administrator" : "user") },
+    { label: t("email"), value: <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {email && <span className="min-w-0">{email}</span>}
+      <Link href="/account/notifications" className="terminal-link inline-flex items-center gap-1">
+        {!notifications ? t("emailUnavailable") : !email ? t("setEmail") : t(notifications.verified ? "verified" : "unverified")}
+        <ArrowRight size={14} aria-hidden />
+      </Link>
+    </div> },
+  ];
+  return <SettingsDashboard active="profile" login={account.login} display={account.display} session={session ?? undefined} admin={account.admin}>
+    <section id="profile" aria-labelledby="profile-heading" className="panel">
       <header className="panel-heading">
-        <h2 id="language-heading" className="section-label"><Globe2 aria-hidden />{t("interface")}</h2>
-        <span className="flex items-center gap-2 text-xs text-primary">
-          <span className="size-1.5 bg-current" aria-hidden />
-          {t("resolved", { language: locale === "zh-CN" ? "简体中文" : "English" })}
-        </span>
+        <h2 id="profile-heading" className="section-label"><UserRound aria-hidden />{t("details")}</h2>
       </header>
-      {failed ? <div className="p-5">
-        <p role="alert" className="mb-4 text-sm text-destructive">{t("readFailure")}</p>
-        <a className="terminal-link" href="/account/preferences">{t("retry")}</a>
-      </div> : <LanguageForm initial={initial} demo={!remote} />}
+      <div className="p-4 sm:p-5">
+        <RandomAvatar login={account.login} />
+        <dl className="mt-5 divide-y divide-border border-t border-border text-sm leading-5">
+          {details.map(({ label, value }) => <div key={label} className="grid items-center gap-1 pt-3 not-last:pb-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-5">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+          </div>)}
+        </dl>
+      </div>
     </section>
     <section id="account-security" className="panel scroll-mt-5" aria-labelledby="security-heading">
       <header className="panel-heading">

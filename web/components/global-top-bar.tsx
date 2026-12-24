@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前路由、搜索数据、账户摘要和共享未读数量。
  * [OUTPUT]: 全站统一高度的顶栏、品牌、可展开搜索和右侧账户操作。
- * [POS]: 应用页与账户页共用的顶层导航，不承载页面内容。
+ * [POS]: 应用与个人设置共用的顶层导航，由应用布局统一提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -96,25 +96,21 @@ function AppActions({ account, unread, path, releases, searchRepos }: { account:
 }
 
 export function GlobalTopBar({
-  mode = "app",
   releases = [],
   searchRepos,
   account = { login: "alice", display: "Demo account", demo: true, admin: true },
   unread = 0,
-  trailing,
 }: {
-  mode?: "app" | "simple";
   releases?: ReleaseLink[];
   searchRepos?: Repo[];
   account?: TopBarAccount;
   unread?: number;
-  trailing?: ReactNode;
 }) {
   const path = usePathname();
   return <header className="global-top-bar border-b border-border bg-[#0d1412]">
     <div className="frame global-top-bar__inner">
       <Brand compact />
-      {mode === "app" ? <AppActions account={account} unread={unread} path={path} releases={releases} searchRepos={searchRepos} /> : <div className="global-top-bar__simple-action">{trailing}</div>}
+      <AppActions account={account} unread={unread} path={path} releases={releases} searchRepos={searchRepos} />
     </div>
   </header>;
 }

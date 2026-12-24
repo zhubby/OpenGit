@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前管理员会话、审计游标和真实 OpenGit 审计事件。
  * [OUTPUT]: 个人设置中的管理员审计日志分页。
- * [POS]: 审计属于个人设置，服务端每次请求重新校验实例管理员权限。
+ * [POS]: 应用共享顶栏下的个人设置，服务端每次请求重新校验实例管理员权限。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { notFound, redirect } from "next/navigation";

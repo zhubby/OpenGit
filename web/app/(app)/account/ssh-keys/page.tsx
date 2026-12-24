@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 远端模式的当前登录会话和本人 SSH 公钥使用记录。
  * [OUTPUT]: 个人 SSH 密钥列表、操作表单或可重试的加载错误。
- * [POS]: 个人设置下的独立页面，仅向客户端传递密钥摘要。
+ * [POS]: 共享应用顶栏的个人设置页面，仅向客户端传递密钥摘要。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { getTranslations } from "next-intl/server";
