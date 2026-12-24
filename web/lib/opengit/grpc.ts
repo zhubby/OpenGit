@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含主页布局与聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -199,6 +199,7 @@ export type ReadonlyOpenGitClient = {
   updatePinnedRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
   getHomeLayout(token: string, requestId?: string): Promise<Message>;
   updateHomeLayout(token: string, input: Message, requestId?: string): Promise<Message>;
+  getHomeStats(token: string, input: Message, requestId?: string): Promise<Message>;
   randomizeAvatar(token: string, requestId?: string): Promise<Message>;
   getAvatars(token: string, input: Message, requestId?: string): Promise<Message>;
   getMailSettings(token: string, requestId?: string): Promise<Message>;
@@ -322,6 +323,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     updatePinnedRepositories: (token, input, requestId) => unary(client, "updatePinnedRepositories", input, token, requestId),
     getHomeLayout: (token, requestId) => unary(client, "getHomeLayout", {}, token, requestId),
     updateHomeLayout: (token, input, requestId) => unary(client, "updateHomeLayout", input, token, requestId),
+    getHomeStats: (token, input, requestId) => unary(client, "getHomeStats", input, token, requestId),
     randomizeAvatar: (token, requestId) => unary(client, "randomizeAvatar", {}, token, requestId),
     getAvatars: (token, input, requestId) => unary(client, "getAvatars", input, token, requestId),
     getMailSettings: (token, requestId) => unary(client, "getMailSettings", {}, token, requestId),

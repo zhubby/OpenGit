@@ -110,6 +110,8 @@
   "contributions": "Contributions",
   "contribution_total": "{count} total contributions",
   "contribution_grid": "Contribution grid with {count} contributions",
+  "languages": "Languages on default branches",
+  "stats_limited": "Some repositories or paths were sampled due to access or size limits.",
   "open_merge_requests": "Open merge requests",
   "no_open_merge_requests": "No open merge requests.",
   "new_repository": "New repository",

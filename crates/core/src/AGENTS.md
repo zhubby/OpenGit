@@ -17,6 +17,7 @@
 - passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要、普通注册、密码登录、本人改密与一次性初始管理员，保持已有同名身份。
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
 - personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
+- home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支计算贡献趋势、语言分布和开放工作项，使用可见性版本缓存并显式标记采样或截断。
 - identity.rs 随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
 - org.rs 组织通知设置、组织改名、历史 Git 路径保留与安全删除。
 - teams.rs 管理组织默认角色与团队继承，供仓库、引用和代码所有者授权共用。

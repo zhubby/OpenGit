@@ -108,6 +108,42 @@ message HomeLayout {
   int64 version = 2;
 }
 
+// 个人主页服务端聚合统计。时间与时间桶均使用 UTC Unix 秒。
+message HomeStatsQuery {
+  int64 window_days = 1;
+  int64 bucket_days = 2;
+  string timezone = 3;
+  string language = 4;
+}
+message HomeStatsBucket {
+  int64 start = 1;
+  int64 end = 2;
+  int64 commits = 3;
+}
+message HomeLanguageStat {
+  string language = 1;
+  int64 files = 2;
+}
+message HomeStats {
+  int64 from = 1;
+  int64 to = 2;
+  int64 window_days = 3;
+  int64 bucket_days = 4;
+  string timezone = 5;
+  string branch_scope = 6;
+  repeated string event_types = 7;
+  repeated HomeStatsBucket commit_trend = 8;
+  repeated HomeLanguageStat languages = 9;
+  int64 total_contributions = 10;
+  int64 repositories = 11;
+  int64 open_issues = 12;
+  int64 open_merge_requests = 13;
+  bool sampled = 14;
+  bool truncated = 15;
+  string visibility_version = 16;
+  string language_filter = 17;
+}
+
 // 每次最多 200 个账号。没有更换过头像的账号使用默认头像。
 message AvatarQuery { repeated string logins = 1; }
 message AvatarSeeds { map<string,string> seeds = 1; }

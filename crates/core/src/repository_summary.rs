@@ -113,6 +113,36 @@ fn language(c: &Ctx, repo: &Repository) -> R<&'static str> {
     }
 }
 
+/// Counts recognized files on a visible repository's default branch. The
+/// caller decides whether path rules permit the aggregate to be exposed.
+pub(crate) fn language_distribution(
+    c: &Ctx,
+    repo: &Repository,
+) -> R<(BTreeMap<String, i64>, bool)> {
+    let _access = c.app.map(|app| app.upkeep.access(&repo.id)).transpose()?;
+    let bare = Bare::open_bare(git::path(c, repo))?;
+    let head = opengit_git::current(&bare, &format!("refs/heads/{}", repo.branch))?;
+    if head.is_zero() {
+        return Ok((BTreeMap::new(), false));
+    }
+    let mut remaining = 20_000;
+    let mut counts = BTreeMap::new();
+    visit(
+        &bare,
+        &bare.find_commit(head)?.tree()?,
+        0,
+        &mut remaining,
+        &mut counts,
+    )?;
+    Ok((
+        counts
+            .into_iter()
+            .map(|(language, count)| (language.to_owned(), count as i64))
+            .collect(),
+        remaining == 0,
+    ))
+}
+
 fn classify(bare: &Bare, head: Oid) -> R<&'static str> {
     let mut counts = BTreeMap::new();
     let mut remaining = 20_000;

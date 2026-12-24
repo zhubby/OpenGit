@@ -21,7 +21,9 @@
 - [instrumentation-client.ts](instrumentation-client.ts) 和 [components/navigation-progress.tsx](components/navigation-progress.tsx) 为站内路由和整页跳转提供顶部加载光带。[tests/navigation-progress.spec.ts](tests/navigation-progress.spec.ts) 验证慢请求、连续跳转、切换分支和减少动态效果。
 - [components/react-bits/](components/react-bits/) 适配 React Bits 的首页山景星光、统计卡片指针光效、星标保存成功反馈和登录与仓库设置面板切换。[动效回归](tests/react-bits.spec.ts) 覆盖桌面、触屏和减少动态效果。上游来源见 [README](README.md#react-bits-动效)，[许可](public/licenses/react-bits.md)随 Web 静态资源分发。
 - [components/home-banner.tsx](components/home-banner.tsx) 在远端模式按真实登录账号显示欢迎信息，保留 fixture 账户。
-- [components/home-stats.tsx](components/home-stats.tsx) 和 [components/home-merge-requests.tsx](components/home-merge-requests.tsx) 提供个人主页活动统计网格与打开的 MR 卡片。
+- [components/home-stats.tsx](components/home-stats.tsx) 和 [components/home-merge-requests.tsx](components/home-merge-requests.tsx) 提供个人主页活动统计网格与打开的 MR 卡片。[lib/home-stats.ts](lib/home-stats.ts) 投影服务端聚合统计，[app/api/home/stats/](app/api/home/stats/) 只接受固定查询参数。
+- [lib/account/home-layout.ts](lib/account/home-layout.ts)、[components/account/home-layout-editor.tsx](components/account/home-layout-editor.tsx) 与 [app/api/account/home-layout/](app/api/account/home-layout/) 提供版本化白名单布局编辑。主页按服务端顺序渲染，配置读取失败回退默认顺序，演示模式不写入远端。
+- [tests/home-projection.spec.ts](tests/home-projection.spec.ts) 回归统计大整数、采样状态、非法查询和主页区块白名单。
 - [components/terminal.tsx](components/terminal.tsx) 提供顶栏、主导航和共享页脚。页脚的开发者署名和 GitHub 链接分别在新标签页打开 [@zhubby](https://github.com/zhubby) 的个人主页和 [OpenGit 仓库](https://github.com/zhubby/OpenGit)。点击 OpenGit 标志回到个人主页，账户菜单包含星标仓库和个人设置。新增与账户菜单共用关闭逻辑，在菜单外按下、焦点移到外部或按 Escape 时收起。[tests/header-menu.spec.ts](tests/header-menu.spec.ts) 验证 WebKit 桌面和触屏下的实际跳转、窄屏布局、搜索清空和资源直达。右上角铃铛显示共享未读计数并链接收件箱。远端模式下仅实例管理员可见 Admin 入口。[components/admin/navigation.tsx](components/admin/navigation.tsx) 在健康状态、系统邮箱与手册之间整页跳转，重新校验权限。
 - [components/global-top-bar.tsx](components/global-top-bar.tsx) 为应用页和账户设置页提供桌面 56px、窄屏 52px 的全局顶栏，复用品牌、资源搜索、通知、创建和账户菜单。高度回归见 [tests/prototype.spec.ts](tests/prototype.spec.ts)。
 - [components/auth-method-tabs.tsx](components/auth-method-tabs.tsx) 将密码和个人令牌登录切换为单选标签页。

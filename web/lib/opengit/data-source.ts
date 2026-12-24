@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，按需读取本人星标、分页日志及指定父提交的补丁，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，统计由服务端聚合，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
+import { readHomeStats, type HomeStats } from "@/lib/home-stats";
 
 export type WebDataMode = "fixtures" | "remote";
 export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; internal?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string };
@@ -36,7 +37,7 @@ export type HomeSummary = {
   mergeRequests: MergeRequestSummary[];
   openMergeRequestCount: number;
   activities: Event[];
-  contributionDays: number[];
+  stats: HomeStats;
 };
 
 export class WebDataSourceError extends Error {
@@ -245,7 +246,6 @@ export async function readCommitLog(repo: string, revision: string, limit = 200)
 export async function readHomeSummary(): Promise<HomeSummary> {
   const repositories = await readRepositoriesWithStars();
   const remote = webDataMode() === "remote";
-  const account = remote ? await currentSession() : null;
   const [allOpenIssues, allMergeRequests, allActivities, allNotifications] = remote
     ? await Promise.all([
       readAcrossRepositories(repositories, repo => readIssues(`${repo.owner}/${repo.name}`)).then(items => items.flat().filter(issue => issue.state === "OPEN")),
@@ -274,17 +274,7 @@ export async function readHomeSummary(): Promise<HomeSummary> {
     .slice(0, 6)
     .map(item => item.repo);
 
-  const contributionDays = Array.from({ length: 90 }, () => 0);
-  if (remote && account) {
-    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
-    const commits = (await readAcrossRepositories(repositories, repo => readCommitLog(`${repo.owner}/${repo.name}`, repo.branch))).flat();
-    for (const commit of commits) {
-      if (commit.author.toLowerCase() !== account.login.toLowerCase()) continue;
-      const timestamp = Number(commit.created) * 1000;
-      const day = Math.floor((Date.now() - timestamp) / (24 * 60 * 60 * 1000));
-      if (timestamp >= cutoff && day >= 0 && day < contributionDays.length) contributionDays[contributionDays.length - 1 - day]++;
-    }
-  }
+  const stats = await readHomeStats();
 
   return {
     repositories,
@@ -296,7 +286,7 @@ export async function readHomeSummary(): Promise<HomeSummary> {
     mergeRequests,
     openMergeRequestCount: allMergeRequests.filter(item => item.state.toLowerCase() === "open" && !item.draft).length,
     activities,
-    contributionDays,
+    stats,
   };
 }
 export async function readRemoteTree(owner: string, name: string, revision: string, path: string[] = []): Promise<RepoTree> {

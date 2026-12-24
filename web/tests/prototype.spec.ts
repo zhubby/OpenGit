@@ -306,6 +306,19 @@ test("home leads with pending work and bounds secondary sections", async ({ page
   await expect(page.getByRole("region", { name: "Personal activity" })).toBeVisible();
 });
 
+test("interface exposes a bounded home layout editor", async ({ page }) => {
+  await page.goto("/account/interface");
+  const layout = page.locator("#home-layout");
+  await expect(layout).toBeVisible();
+  const rows = layout.locator("ol > li");
+  await expect(rows).toHaveCount(7);
+  await expect(rows.nth(0)).toContainText("Welcome");
+  await rows.nth(0).getByRole("button", { name: "Move section down" }).click();
+  await expect(rows.nth(1)).toContainText("Welcome");
+  await layout.getByRole("button", { name: "Save layout" }).click();
+  await expect(layout.getByRole("status")).toContainText("Layout saved.");
+});
+
 test("repository overview replaces activity and copy controls with repository information", async ({ page }) => {
   await page.goto(repo);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("alice/demo");

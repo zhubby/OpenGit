@@ -15,6 +15,7 @@ mod export;
 mod forum;
 mod git;
 mod history;
+mod home_stats;
 mod identity;
 mod import_grants;
 mod instance_secrets;

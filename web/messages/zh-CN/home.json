@@ -110,6 +110,8 @@
   "contributions": "贡献活动",
   "contribution_total": "共 {count} 次贡献",
   "contribution_grid": "贡献网格，共 {count} 次贡献",
+  "languages": "默认分支语言分布",
+  "stats_limited": "部分仓库或路径受访问权限或规模限制，统计使用了有界采样。",
   "open_merge_requests": "打开的 MR",
   "no_open_merge_requests": "暂无打开的 MR。",
   "new_repository": "新建仓库",

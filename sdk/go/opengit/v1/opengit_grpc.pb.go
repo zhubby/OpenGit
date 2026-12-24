@@ -38,6 +38,7 @@ const (
 	OpenGit_UpdatePinnedRepositories_FullMethodName      = "/opengit.v1.OpenGit/UpdatePinnedRepositories"
 	OpenGit_GetHomeLayout_FullMethodName                 = "/opengit.v1.OpenGit/GetHomeLayout"
 	OpenGit_UpdateHomeLayout_FullMethodName              = "/opengit.v1.OpenGit/UpdateHomeLayout"
+	OpenGit_GetHomeStats_FullMethodName                  = "/opengit.v1.OpenGit/GetHomeStats"
 	OpenGit_GetTokenIdentity_FullMethodName              = "/opengit.v1.OpenGit/GetTokenIdentity"
 	OpenGit_GetUserPreferences_FullMethodName            = "/opengit.v1.OpenGit/GetUserPreferences"
 	OpenGit_UpdateUserPreferences_FullMethodName         = "/opengit.v1.OpenGit/UpdateUserPreferences"
@@ -250,6 +251,7 @@ type OpenGitClient interface {
 	UpdatePinnedRepositories(ctx context.Context, in *PinnedRepositories, opts ...grpc.CallOption) (*PinnedRepositories, error)
 	GetHomeLayout(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*HomeLayout, error)
 	UpdateHomeLayout(ctx context.Context, in *HomeLayout, opts ...grpc.CallOption) (*HomeLayout, error)
+	GetHomeStats(ctx context.Context, in *HomeStatsQuery, opts ...grpc.CallOption) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TokenIdentity, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
@@ -589,6 +591,16 @@ func (c *openGitClient) UpdateHomeLayout(ctx context.Context, in *HomeLayout, op
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HomeLayout)
 	err := c.cc.Invoke(ctx, OpenGit_UpdateHomeLayout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetHomeStats(ctx context.Context, in *HomeStatsQuery, opts ...grpc.CallOption) (*HomeStats, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HomeStats)
+	err := c.cc.Invoke(ctx, OpenGit_GetHomeStats_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2548,6 +2560,7 @@ type OpenGitServer interface {
 	UpdatePinnedRepositories(context.Context, *PinnedRepositories) (*PinnedRepositories, error)
 	GetHomeLayout(context.Context, *Empty) (*HomeLayout, error)
 	UpdateHomeLayout(context.Context, *HomeLayout) (*HomeLayout, error)
+	GetHomeStats(context.Context, *HomeStatsQuery) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
@@ -2794,6 +2807,9 @@ func (UnimplementedOpenGitServer) GetHomeLayout(context.Context, *Empty) (*HomeL
 }
 func (UnimplementedOpenGitServer) UpdateHomeLayout(context.Context, *HomeLayout) (*HomeLayout, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateHomeLayout not implemented")
+}
+func (UnimplementedOpenGitServer) GetHomeStats(context.Context, *HomeStatsQuery) (*HomeStats, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetHomeStats not implemented")
 }
 func (UnimplementedOpenGitServer) GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTokenIdentity not implemented")
@@ -3631,6 +3647,24 @@ func _OpenGit_UpdateHomeLayout_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).UpdateHomeLayout(ctx, req.(*HomeLayout))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetHomeStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HomeStatsQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetHomeStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetHomeStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetHomeStats(ctx, req.(*HomeStatsQuery))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7049,6 +7083,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateHomeLayout",
 			Handler:    _OpenGit_UpdateHomeLayout_Handler,
+		},
+		{
+			MethodName: "GetHomeStats",
+			Handler:    _OpenGit_GetHomeStats_Handler,
 		},
 		{
 			MethodName: "GetTokenIdentity",

@@ -145,6 +145,7 @@ personal_profile::get_pinned_repositories(Empty) -> PinnedRepositories;
 personal_profile::update_pinned_repositories(PinnedRepositories) -> PinnedRepositories;
 personal_profile::get_home_layout(Empty) -> HomeLayout;
 personal_profile::update_home_layout(HomeLayout) -> HomeLayout;
+home_stats::get_home_stats(HomeStatsQuery) -> HomeStats;
 identity::get_token_identity(Empty) -> TokenIdentity;
 user_preferences::get_user_preferences(Empty) -> UserPreferences;
 user_preferences::update_user_preferences(UserPreferences) -> UserPreferences;

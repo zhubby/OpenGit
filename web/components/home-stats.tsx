@@ -10,20 +10,24 @@ import { useTranslations } from "next-intl";
 import { Activity, CircleDot, GitMerge } from "lucide-react";
 import { PixelIcon } from "@/components/pixel-icons";
 import { SpotlightCard } from "./react-bits/spotlight-card";
+import type { HomeStats as HomeStatsData } from "@/lib/home-stats";
 
-export function HomeStats({ repoCount, issueCount, mergeRequestCount, contributionDays }: { repoCount: number; issueCount: number; mergeRequestCount: number; contributionDays: number[] }) {
+export function HomeStats({ stats }: { stats: HomeStatsData }) {
   const t = useTranslations("home");
-  const total = contributionDays.reduce((sum, count) => sum + count, 0);
-  const levels = contributionDays.map((count) => count > 3 ? 3 : count > 1 ? 2 : count > 0 ? 1 : 0);
-  const stats = [
-    { label: t("repositories_stat"), value: repoCount, icon: Activity },
-    { label: t("issues_stat"), value: issueCount, icon: CircleDot },
-    { label: t("merge_requests_stat"), value: mergeRequestCount, icon: GitMerge },
+  const total = BigInt(stats.totalContributions);
+  const levels = stats.commitTrend.map(({ commits }) => {
+    const count = BigInt(commits);
+    return count > BigInt("3") ? 3 : count > BigInt("1") ? 2 : count > BigInt("0") ? 1 : 0;
+  });
+  const statCards = [
+    { label: t("repositories_stat"), value: stats.repositories, icon: Activity },
+    { label: t("issues_stat"), value: stats.openIssues, icon: CircleDot },
+    { label: t("merge_requests_stat"), value: stats.openMergeRequests, icon: GitMerge },
   ];
   return <section className="panel" aria-label={t("activity_statistics")}>
     <div className="panel-heading"><h2 className="section-label"><PixelIcon name="feed" />{t("activity_statistics")}</h2><span className="text-xs text-muted-foreground">{t("last_90_days")}</span></div>
     <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
-      {stats.map(({ icon: Icon, label, value }) => (
+      {statCards.map(({ icon: Icon, label, value }) => (
         <SpotlightCard key={label}>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Icon size={14} className="text-primary" aria-hidden />{label}
@@ -33,10 +37,20 @@ export function HomeStats({ repoCount, issueCount, mergeRequestCount, contributi
       ))}
     </div>
     <div className="border-t border-border px-4 py-4 sm:px-5">
-      <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>{t("contributions")}</span><span>{t("contribution_total", { count: total })}</span></div>
-      <div className="grid grid-flow-col grid-rows-5 gap-1" role="img" aria-label={t("contribution_grid", { count: total })}>
+      <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>{t("contributions")}</span><span>{t("contribution_total", { count: total.toString() })}</span></div>
+      <div className="grid grid-flow-col grid-rows-5 gap-1" role="img" aria-label={t("contribution_grid", { count: total.toString() })}>
         {levels.map((level, index) => <span key={index} aria-hidden className={`aspect-square min-w-0 border border-border ${level === 0 ? "bg-muted/40" : level === 1 ? "bg-primary/30" : level === 2 ? "bg-primary/60" : "bg-primary"}`} />)}
       </div>
+    </div>
+    <div className="border-t border-border px-4 py-4 sm:px-5">
+      <div className="mb-2 text-xs text-muted-foreground">{t("languages")}</div>
+      <div className="flex flex-wrap gap-2">
+        {stats.languages.slice(0, 6).map(language => <span key={language.language} className="border border-border px-2 py-1 text-xs">
+          {language.language} <span className="text-muted-foreground">{language.files}</span>
+        </span>)}
+        {!stats.languages.length && <span className="text-xs text-muted-foreground">{t("unknown_language")}</span>}
+      </div>
+      {stats.sampled || stats.truncated ? <p className="mt-2 text-xs text-[var(--amber)]">{t("stats_limited")}</p> : null}
     </div>
   </section>;
 }

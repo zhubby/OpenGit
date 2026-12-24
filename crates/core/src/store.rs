@@ -162,6 +162,8 @@ pub struct App {
     pub(crate) webhook_wake: Arc<tokio::sync::Notify>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    pub(crate) home_stats_cache:
+        Arc<std::sync::Mutex<std::collections::HashMap<String, (i64, HomeStats)>>>,
 }
 struct SqliteWriter {
     // 保留一条无事务的连接，让 SQLite 按正常阈值执行检查点。否则最后一个
@@ -387,6 +389,7 @@ impl App {
             ),
             imports: Arc::default(),
             writes: Default::default(),
+            home_stats_cache: Default::default(),
         })
     }
     pub async fn run<T: Send + 'static>(
