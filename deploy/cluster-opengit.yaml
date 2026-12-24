@@ -1,10 +1,10 @@
-# [INPUT]: d4deb11 的 1.7.4 核心服务，支持提交历史与父提交差异，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: 803d590 的 1.8.0 核心服务和格式 21，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.7.4-d4deb11@sha256:3f23a85fcdba6cf6de8fb3d9c49dda76732859f7ee3ba89b82feded3524b63b9"
+  tag: "1.8.0-803d590@sha256:6a77ef8fb8e407d32b61131cf1cbd08c7e409eb446197639f65086b586e2db0c"
 database:
   mode: postgres
   existingSecret: opengit-postgres
