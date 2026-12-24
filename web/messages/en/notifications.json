@@ -4,6 +4,7 @@
   "notification_could_not_be_marked_as_read": "Notification could not be marked as read.",
   "notification_source_is_unavailable": "Notification source is unavailable.",
   "unread_notifications": "Unread notifications",
+  "pending_items": "Pending items",
   "inbox": "Inbox",
   "unread": "Unread",
   "view_inbox": "View inbox",

@@ -111,5 +111,12 @@
   "contribution_total": "{count} total contributions",
   "contribution_grid": "Contribution grid with {count} contributions",
   "open_merge_requests": "Open merge requests",
-  "no_open_merge_requests": "No open merge requests."
+  "no_open_merge_requests": "No open merge requests.",
+  "new_repository": "New repository",
+  "import_repository": "Import repository",
+  "view_inbox": "View inbox",
+  "continue_work": "Continue working",
+  "my_work": "My work",
+  "no_repositories": "No repositories are available yet.",
+  "no_open_issues": "No open issues need your attention."
 }

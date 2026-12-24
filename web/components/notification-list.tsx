@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
- * [OUTPUT]: 当前语言的真实通知轮询、单条已读、仓库解析跳转，演示模式保留本地操作。
+ * [OUTPUT]: 当前语言的待处理通知或收件箱列表，支持有界展示、真实轮询、单条已读和仓库解析跳转。
  * [POS]: 首页与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,7 +18,7 @@ import type { NotificationRecord } from "@/lib/notifications";
 import { NotificationFailure, notificationPage, useDemo } from "./demo-state";
 import { Button } from "./ui/button";
 
-export function NotificationList({ compact = false, items = fixtureNotifications }: { compact?: boolean; items?: NotificationRecord[] }) {
+export function NotificationList({ compact = false, compactTitle = "unread", items = fixtureNotifications, maxItems }: { compact?: boolean; compactTitle?: "unread" | "pending"; items?: NotificationRecord[]; maxItems?: number }) {
   const t = useTranslations("notifications");
   const eventText = useEventText();
   function noticeText(item: NotificationRecord): string {
@@ -98,10 +98,11 @@ export function NotificationList({ compact = false, items = fixtureNotifications
     finally { setPending(false); }
   }
 
-  return <section className="panel" aria-label={compact ? t("unread_notifications") : t("inbox")}>
+  const displayItems = maxItems === undefined ? visibleItems : visibleItems.slice(0, maxItems);
+  return <section className="panel" aria-label={compact ? t(compactTitle === "pending" ? "pending_items" : "unread_notifications") : t("inbox")}>
     <div className="panel-heading">
       <h2 className="section-label">
-        <PixelIcon name="inbox" />{compact ? t("unread") : t("inbox")}
+        <PixelIcon name="inbox" />{compact ? t(compactTitle === "pending" ? "pending_items" : "unread") : t("inbox")}
         <span className="text-[var(--amber)]" role="status">{unread.length}</span>
       </h2>
       {compact ? <Link href="/notifications" className="terminal-link inline-flex items-center gap-1">{t("view_inbox")} <ArrowRight size={14} aria-hidden /></Link> :
@@ -114,7 +115,7 @@ export function NotificationList({ compact = false, items = fixtureNotifications
     </div>
     {error && <p role="alert" className="p-4 text-sm text-destructive">{error}</p>}
     {!visibleItems.length && <p role="status" className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><CheckCheck size={16} aria-hidden />{t("all_caught_up")}</p>}
-    {visibleItems.map(item => {
+    {displayItems.map(item => {
       const isUnread = remote ? item.unread : unread.includes(item.id);
       return <div key={item.id} data-notification-id={item.id} className="flex items-center gap-2 border-b border-border px-4 last:border-b-0 hover:bg-muted sm:px-5">
         <Link href={item.href} onClick={event => void open(event, item)} aria-disabled={pending || undefined} className="flex min-w-0 flex-1 gap-3 py-4 text-[13px] leading-5 hover:text-primary">

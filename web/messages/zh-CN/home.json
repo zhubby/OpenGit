@@ -111,5 +111,12 @@
   "contribution_total": "共 {count} 次贡献",
   "contribution_grid": "贡献网格，共 {count} 次贡献",
   "open_merge_requests": "打开的 MR",
-  "no_open_merge_requests": "暂无打开的 MR。"
+  "no_open_merge_requests": "暂无打开的 MR。",
+  "new_repository": "新建仓库",
+  "import_repository": "导入仓库",
+  "view_inbox": "查看通知",
+  "continue_work": "继续工作",
+  "my_work": "我的工作",
+  "no_repositories": "暂时没有可用仓库。",
+  "no_open_issues": "没有需要处理的开放议题。"
 }

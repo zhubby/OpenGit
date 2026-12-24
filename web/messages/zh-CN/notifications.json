@@ -4,6 +4,7 @@
   "notification_could_not_be_marked_as_read": "无法将通知标为已读。",
   "notification_source_is_unavailable": "通知来源不可用。",
   "unread_notifications": "未读通知",
+  "pending_items": "待处理事项",
   "inbox": "收件箱",
   "unread": "未读",
   "view_inbox": "查看收件箱",

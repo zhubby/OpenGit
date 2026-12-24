@@ -67,3 +67,4 @@
 - [双语与点阵字体](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)
 - [Web 协作工作流](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)
 - [GitHub 与 GitLab 仓库导入](plans/2026-12-21-005-feat-github-gitlab-import-plan.md)
+- [个人主页工作台与公开个人资料](plans/2026-12-24-006-feat-personal-home-workbench-plan.md)

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例或真实资源，按需读取本人星标、分页日志及指定父提交的补丁，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，按需读取本人星标、分页日志及指定父提交的补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -26,6 +26,18 @@ export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; comm
 export type MergeRequestSummary = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
 export type RemoteCode = { dataBase64: string; truncated: boolean; oid: string };
 export type RemoteCommit = { oid: string; author: string; created: string; summary: string };
+export type HomeSummary = {
+  repositories: Repo[];
+  recentRepositories: Repo[];
+  pendingNotifications: NotificationRecord[];
+  pendingNotificationCount: number;
+  openIssues: Issue[];
+  openIssueCount: number;
+  mergeRequests: MergeRequestSummary[];
+  openMergeRequestCount: number;
+  activities: Event[];
+  contributionDays: number[];
+};
 
 export class WebDataSourceError extends Error {
   constructor(message: string, readonly status = 503) { super(message); this.name = "WebDataSourceError"; }
@@ -176,7 +188,7 @@ export async function readMergeRequests(repo: string): Promise<MergeRequestSumma
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
 }
-export async function readNotifications(): Promise<NotificationRecord[]> {
+export const readNotifications = cache(async (): Promise<NotificationRecord[]> => {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).notifications;
   const notifications: NotificationRecord[] = [];
   let after = "0";
@@ -189,7 +201,7 @@ export async function readNotifications(): Promise<NotificationRecord[]> {
     if (next === null) return notifications;
     after = next;
   }
-}
+});
 export async function readEvents(repo?: string): Promise<Event[]> {
   if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).events.filter((event) => !repo || event.repo === repo);
   if (!repo) return [];
@@ -227,6 +239,65 @@ export async function readCommitLog(repo: string, revision: string, limit = 200)
     if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return [];
     throw error;
   }
+}
+
+/** 聚合个人主页首屏所需的只读数据，保持跨仓读取的并发上限和权限边界。 */
+export async function readHomeSummary(): Promise<HomeSummary> {
+  const repositories = await readRepositoriesWithStars();
+  const remote = webDataMode() === "remote";
+  const account = remote ? await currentSession() : null;
+  const [allOpenIssues, allMergeRequests, allActivities, allNotifications] = remote
+    ? await Promise.all([
+      readAcrossRepositories(repositories, repo => readIssues(`${repo.owner}/${repo.name}`)).then(items => items.flat().filter(issue => issue.state === "OPEN")),
+      readAcrossRepositories(repositories, repo => readMergeRequests(`${repo.owner}/${repo.name}`)).then(items => items.flat()),
+      readAcrossRepositories(repositories, repo => readEvents(`${repo.owner}/${repo.name}`)).then(items => items.flat().sort((a, b) => b.created.localeCompare(a.created))),
+      readNotifications(),
+    ])
+    : await Promise.all([
+      import("@/lib/fixtures").then(({ issues }) => issues.filter(issue => issue.kind !== "mr" && issue.state === "OPEN")),
+      readMergeRequests("alice/demo"),
+      readEvents(),
+      readNotifications(),
+    ]);
+
+  const sortByUpdated = <T extends { updated: string }>(items: T[]) => [...items]
+    .map((item, index) => ({ item, index, timestamp: /^\d+$/.test(item.updated) ? Number(item.updated) : Date.parse(item.updated) || 0 }))
+    .sort((a, b) => b.timestamp - a.timestamp || a.index - b.index)
+    .map(value => value.item);
+  const openIssues = sortByUpdated(allOpenIssues).slice(0, 6);
+  const mergeRequests = sortByUpdated(allMergeRequests).slice(0, 6);
+  const activities = allActivities.slice(0, 8);
+  const pendingNotifications = allNotifications.filter(item => item.unread).slice(0, 8);
+  const recentRepositories = repositories
+    .map((repo, index) => ({ repo, index, timestamp: Date.parse(repo.updated) || 0 }))
+    .sort((a, b) => b.timestamp - a.timestamp || a.index - b.index)
+    .slice(0, 6)
+    .map(item => item.repo);
+
+  const contributionDays = Array.from({ length: 90 }, () => 0);
+  if (remote && account) {
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const commits = (await readAcrossRepositories(repositories, repo => readCommitLog(`${repo.owner}/${repo.name}`, repo.branch))).flat();
+    for (const commit of commits) {
+      if (commit.author.toLowerCase() !== account.login.toLowerCase()) continue;
+      const timestamp = Number(commit.created) * 1000;
+      const day = Math.floor((Date.now() - timestamp) / (24 * 60 * 60 * 1000));
+      if (timestamp >= cutoff && day >= 0 && day < contributionDays.length) contributionDays[contributionDays.length - 1 - day]++;
+    }
+  }
+
+  return {
+    repositories,
+    recentRepositories,
+    pendingNotifications,
+    pendingNotificationCount: allNotifications.filter(item => item.unread).length,
+    openIssues,
+    openIssueCount: allOpenIssues.length,
+    mergeRequests,
+    openMergeRequestCount: allMergeRequests.filter(item => item.state.toLowerCase() === "open" && !item.draft).length,
+    activities,
+    contributionDays,
+  };
 }
 export async function readRemoteTree(owner: string, name: string, revision: string, path: string[] = []): Promise<RepoTree> {
   const code = await readCode(owner, name, { action: "tree", revision, path: path.join("/") });

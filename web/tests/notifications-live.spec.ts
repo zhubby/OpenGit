@@ -171,7 +171,7 @@ test.describe("real OpenGit notifications", () => {
     for (const notice of remaining) expect(firstPageIds.has(notice.event.id)).toBe(false);
     await page.goto("/");
     const summary = page.getByRole("region", { name: "Home summary" });
-    const compact = page.getByRole("region", { name: "Unread notifications" });
+    const compact = page.getByRole("region", { name: "Pending items" });
     await expect(summary).toContainText(`${remaining.length} unread`);
     const bell = page.getByRole("banner").getByRole("link", { name: `Notifications ${remaining.length}`, exact: true });
     await expect(bell).toBeVisible();

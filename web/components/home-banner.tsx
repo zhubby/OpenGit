@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数。
- * [OUTPUT]: 按当前语言和账号显示的终端欢迎栏、像素山景与一次性星光。
+ * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数，以及新建、导入和收件箱入口。
+ * [OUTPUT]: 按当前语言和账号显示的终端欢迎栏、快捷操作、像素山景与一次性星光。
  * [POS]: 个人主页摘要，终端提示符使用主目录，插图不承载业务信息。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,8 +8,10 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { ArrowRight, Download, Plus } from "lucide-react";
 import { useDemo } from "./demo-state";
 import { PixelSky } from "./react-bits/pixel-sky";
+import { Button } from "./ui/button";
 
 export function HomeBanner({ repoCount, issueCount, login = "alice", display = "Alice" }: { repoCount: number; issueCount: number; login?: string; display?: string }) {
   const t = useTranslations("home");
@@ -33,6 +35,11 @@ export function HomeBanner({ repoCount, issueCount, login = "alice", display = "
               <strong className="text-foreground group-hover:text-primary">{count}</strong>{" "}{label}
             </Link>
           ))}
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button asChild size="sm"><Link href="/repos/new"><Plus size={14} aria-hidden />{t("new_repository")}</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link href="/repos/import"><Download size={14} aria-hidden />{t("import_repository")}</Link></Button>
+          <Link href="/notifications" className="terminal-link inline-flex items-center gap-1 px-2 text-xs">{t("view_inbox")} <ArrowRight size={14} aria-hidden /></Link>
         </div>
       </div>
     </section>

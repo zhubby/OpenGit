@@ -273,7 +273,7 @@ test("Stars in the account menu only lists repositories the user has starred", a
 
 test("issue counts, state filter, wrapping and closed detail", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Open issues" }).getByRole("link")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "Open issues" }).locator('a[href^="/repos/alice/demo/issues/"]')).toHaveCount(3);
   await page.getByRole("link", { name: "Open repository alice/demo" }).click();
   await page.getByRole("link", { name: /Issues\s*3/ }).click();
   const panel = page.getByRole("region", { name: "Repository issues" });
@@ -290,6 +290,15 @@ test("issue counts, state filter, wrapping and closed detail", async ({ page }) 
   await expect(page).toHaveURL(repo + "/issues/37");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Document private CA rotation");
   await expect(page.getByRole("button", { name: "Reopen issue" })).toBeDisabled();
+});
+
+test("home leads with pending work and bounds secondary sections", async ({ page }) => {
+  await page.goto("/");
+  const labels = await page.getByRole("main").locator("section[aria-label]").evaluateAll(elements => elements.map(element => element.getAttribute("aria-label")));
+  expect(labels).toEqual(["Home summary", "Pending items", "Recent repositories", "Open issues", "Open merge requests", "Recent activity", "Personal activity"]);
+  await expect(page.getByRole("region", { name: "Pending items" }).locator("[data-notification-id]")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "Recent activity" }).locator("[data-event-id]")).toHaveCount(4);
+  await expect(page.getByRole("region", { name: "Personal activity" })).toBeVisible();
 });
 
 test("repository overview replaces activity and copy controls with repository information", async ({ page }) => {

@@ -9,4 +9,6 @@
 - [2026-12-20-004-feat-web-collaboration-workflows-plan.md](2026-12-20-004-feat-web-collaboration-workflows-plan.md) 记录首批真实仓库、Issue、MR/Review、组织权限和 Release 创建发布、附件上传下载的实现、兼容分页、验收及部署边界。
 - [2026-12-21-005-feat-github-gitlab-import-plan.md](2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 GitHub 和 GitLab 单仓导入、凭证、快照核验、平台调度、授权与中断恢复，以及 LFS 和协作历史迁移。
 
+- [2026-12-24-006-feat-personal-home-workbench-plan.md](2026-12-24-006-feat-personal-home-workbench-plan.md) 记录个人主页工作台 P0/P1 重排和 P2 公开资料、聚合统计、可配置区块规划。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md
