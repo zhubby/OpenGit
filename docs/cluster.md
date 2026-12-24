@@ -445,9 +445,9 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 
 ## 1.10.0 个人主页工作台与 Star 无障碍修正
 
-2026-12-24 将主页工作台和 Star 按钮修正提交 `cfefc8b` 推送到 `main`。修正后的 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51573940192) 中 Web、Linux AMD64、Linux ARM64 和 Web live integration 全部通过。Web live integration 通过 108 项真实 TLS 用例，之前因 Star 数量进入无障碍名称而失败的精确名称检查已恢复为 `Star` / `Starred`，数量继续保留在可见文本。
+2026-12-24 发布 [v1.10.0](https://github.com/zhubby/OpenGit/releases/tag/v1.10.0)，源码提交 `cfefc8b`，部署记录提交 `a61cfe4`。最终标签 [CI 运行](https://github.com/zhubby/OpenGit/actions/runs/51577153978) 的 Web、Linux AMD64、Linux ARM64、Web live integration 和 publish 全部通过，Web live integration 通过 109 项真实 TLS 用例。主页工作台和 Star 按钮修正已恢复 `Star` / `Starred` 的稳定无障碍名称，数量继续保留在可见文本。仓库摘要接口同时返回默认分支源码类型、星标总数和最近更新时间。
 
-本次部署使用 `codehub-release/opengit`，保留 PostgreSQL、应用卷、Web 数据卷、四个运行时 Secret、NodePort 和 Tailscale 入口。核心先升级至 Helm revision 38，再升级 Web 与导入进程。最终 Web revision 为 57，三个 Pod 均 Ready，四个容器重启数均为 0，三个 PVC 仍为 Bound。
+本次部署使用 `codehub-release/opengit`，保留 PostgreSQL、应用卷、Web 数据卷、四个运行时 Secret、NodePort 和 Tailscale 入口。核心 Helm revision 为 39，Web revision 为 57，三个 Pod 均 Ready，四个容器重启数均为 0，三个 PVC 仍为 Bound。
 
 | 组件 | 运行镜像 |
 | --- | --- |
@@ -462,6 +462,7 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 ### 线上主页验收
 
 - Tailscale DNS 恢复后，真实入口 `https://macbook-pro.civet-beta.ts.net:9451/api/live` 和 `/api/ready` 均返回 200。Ready 检查中的 `session` 和 `opengit` 均为 `true`。
+- 登录后的 `/repos` 页面和 `/api/repos` 回读均为 200。`opengit/opengit` 展示为 TypeScript、1 个点赞和 2026-12-22 更新时间，`opengit/test` 展示为 Markdown、0 个点赞和 2026-12-20 更新时间。切换 Most stars 后列表按真实点赞数排序。
 - 使用临时普通账号创建专属仓库、开放 Issue 和开放 MR，真实主页回读到 1 个最近仓库、1 个待处理 Issue、1 个开放 MR 和 5 条活动。Personal activity 统计显示仓库、Issue 和 MR 均为 1。
 - 1440、390 和 320 像素视口均通过主页区域、活动、统计和贡献网格检查，`scrollWidth` 分别等于 1440、390 和 320，没有横向溢出。临时仓库已软删除，账号已禁用，临时管理员令牌已撤销并删除。
 - 本地 `prototype.spec.ts` 与 `react-bits.spec.ts` 三视口共 54 项通过、9 项按 reduced-motion 既有条件跳过。`npm run lint`、`npm run typecheck` 和生产构建均通过。
