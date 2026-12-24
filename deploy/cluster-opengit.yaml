@@ -1,10 +1,10 @@
-# [INPUT]: ffc147b 的 1.9.0 核心服务和格式 22，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: v1.10.0 的核心服务和格式 22，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.9.0-ffc147b@sha256:030efc5c0ae07ddc2f9fa7502bb306510beb132c040469bfb4735c94dadf75f4"
+  tag: "1.10.0-cfefc8b@sha256:ddd142c06b43cc74a672ef46f5e14716715949da1456ef29802f792a05bc77bf"
 database:
   mode: postgres
   existingSecret: opengit-postgres
