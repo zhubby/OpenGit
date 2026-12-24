@@ -63,8 +63,9 @@ test("switching login methods keeps the active form interactive and respects mot
 
 test("only adding a star sparks and changing motion preferences cancels an active burst", async ({ page }) => {
   await page.goto("/repos/alice/terminal-ui");
-  const star = page.getByRole("button", { name: /Star 8/ });
-  const unstar = page.getByRole("button", { name: /Starred 9/ });
+  const star = page.getByRole("button", { name: "Star", exact: true });
+  const unstar = page.getByRole("button", { name: "Starred", exact: true });
+  await expect(star).toContainText("8");
   const burst = page.locator("[data-click-spark]");
   await expect(burst).toHaveCount(0);
   await star.press("Enter");

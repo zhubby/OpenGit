@@ -251,8 +251,12 @@ test("Stars in the account menu only lists repositories the user has starred", a
     await expect(page).toHaveURL("/stars");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Stars");
   };
-  await page.getByRole("button", { name: /Star 8/ }).click();
-  await expect(page.getByRole("button", { name: /Starred 9/ })).toHaveAttribute("aria-pressed", "true");
+  const starButton = page.getByRole("button", { name: "Star", exact: true });
+  await expect(starButton).toContainText("8");
+  await starButton.click();
+  const starredButton = page.getByRole("button", { name: "Starred", exact: true });
+  await expect(starredButton).toHaveAttribute("aria-pressed", "true");
+  await expect(starredButton).toContainText("9");
   await openStars();
   const rows = page.getByRole("link", { name: /^Open repository / });
   await expect(rows).toHaveCount(1);
@@ -264,8 +268,9 @@ test("Stars in the account menu only lists repositories the user has starred", a
   await expect(rows).toHaveCount(1);
   await rows.first().click();
   await expect(page).toHaveURL("/repos/alice/terminal-ui");
-  await page.getByRole("button", { name: /Starred 9/ }).click();
-  await expect(page.getByRole("button", { name: /Star 8/ })).toHaveAttribute("aria-pressed", "false");
+  await starredButton.click();
+  await expect(starButton).toHaveAttribute("aria-pressed", "false");
+  await expect(starButton).toContainText("8");
   await openStars();
   await expect(page.getByText("You haven’t starred any repositories yet.")).toBeVisible();
   await expect(rows).toHaveCount(0);
