@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 OpenGit Web 原型和桌面、手机视口。
- * [OUTPUT]: P1 MR/Release 页面路径、筛选、版本切换与安全标签键回归断言。
+ * [OUTPUT]: P1 MR/Release 只读页面路径、筛选、版本切换与安全标签键回归断言。
  * [POS]: 静态原型验收，不覆盖真实评审、发布或二进制下载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -37,6 +37,7 @@ test("merge request versions switch diff and reviews without enabling writes", a
 
 test("release list filters stable versions and uses encoded tag routes", async ({ page }) => {
   await page.goto(`${repo}/releases`);
+  await expect(page.getByRole("button", { name: "Create release" })).toHaveCount(0);
   const panel = page.getByRole("region", { name: "Releases" });
   await expect(panel.getByRole("link")).toHaveCount(2);
   await panel.getByRole("button", { name: "Stable 2" }).click();

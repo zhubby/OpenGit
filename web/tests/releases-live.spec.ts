@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS OpenGit、真实 gRPC 发布与上传接口及 Web BFF。
- * [OUTPUT]: 概览只列已发布版本、含斜杠标签跳转、草稿可见性、附件字节摘要与真实浏览器下载验收。
+ * [OUTPUT]: 双语弹窗创建、详情页发布、概览草稿可见性、含斜杠标签跳转和附件上传下载验收。
  * [POS]: 自有临时仓库发布读取回归，不修改已有集群数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -88,7 +88,25 @@ test("downloads exact bytes with a safe filename and full digest", async ({ brow
     expect((await context.request.get(`${path}/assets/${key("missing")}`)).status()).toBe(404);
   } finally { await context.close(); }
 });
-test("serves the real release page and browser download at compact Chinese viewport", async ({ browser }) => {
+test("supports the create dialog and real downloads at compact Chinese viewport", async ({ browser }) => {
+  const owner = await actor(browser, tokenFile!, "zh-CN", 320);
+  try {
+    const page = await owner.newPage();
+    await page.setViewportSize({ width: 320, height: 560 });
+    await page.goto(`/repos/${repository}/releases`);
+    const create = page.getByRole("button", { name: "创建发布", exact: true });
+    const dialog = page.getByRole("dialog", { name: "创建发布" });
+    await create.click();
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(create).toBeFocused();
+    await create.click();
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await expect(create).toBeFocused();
+  } finally { await owner.close(); }
+
   const context = await actor(browser, readerFile!, "zh-CN", 320);
   try {
     const page = await context.newPage(); await page.goto(`/repos/${repository}/releases/${key(published)}`);
@@ -112,22 +130,65 @@ test("creates, uploads and publishes a release through the browser BFF", async (
   const createdBytes = Buffer.from("browser release upload\n".repeat(200));
   const createdDigest = createHash("sha256").update(createdBytes).digest("hex");
   try {
-    const proof = await csrf(context.request);
-    const createdResponse = await context.request.post(`/api/repos/${repository}/releases`, { headers: { ...proof, "idempotency-key": randomUUID() }, data: { tag: createdTag, target: "main", name: "Browser draft", body: "Created in the browser", draft: true, prerelease: false } });
-    expect(createdResponse.status(), await createdResponse.text()).toBe(201);
-    const created = (await createdResponse.json()).data.release as Message;
-    expect(created).toMatchObject({ tag: createdTag, draft: true });
-    const uploadProof = await csrf(context.request);
+    const page = await context.newPage();
+    page.setDefaultTimeout(8_000);
+    const api = `/api/repos/${repository}/releases`;
+    const detailPath = `${api}/${key(createdTag)}`;
     const browserFilename = "浏览器 artifact.txt";
-    const uploadResponse = await context.request.post(`/api/repos/${repository}/releases/${key(createdTag)}/assets`, { headers: { ...uploadProof, "x-asset-name-b64url": Buffer.from(browserFilename).toString("base64url"), "x-asset-size": String(createdBytes.length) }, data: createdBytes });
-    expect(uploadResponse.status(), await uploadResponse.text()).toBe(201);
-    expect((await uploadResponse.json()).data.asset).toMatchObject({ name: browserFilename, size: String(createdBytes.length), sha256: createdDigest });
-    const patchProof = await csrf(context.request);
-    const publishedResponse = await context.request.patch(`/api/repos/${repository}/releases/${key(createdTag)}`, { headers: patchProof, data: { version: String(created.version), draft: false } });
-    expect(publishedResponse.status(), await publishedResponse.text()).toBe(200);
-    expect((await publishedResponse.json()).data.release).toMatchObject({ tag: createdTag, draft: false });
-    const detail = await context.request.get(`/api/repos/${repository}/releases/${key(createdTag)}`);
+    await page.goto(`/repos/${repository}/releases`);
+    const create = page.getByRole("button", { name: "Create release", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Create release" });
+    const tag = dialog.getByRole("textbox", { name: "Tag", exact: true });
+    const title = dialog.getByRole("textbox", { name: "Title", exact: true });
+    const submit = dialog.getByRole("button", { name: "Create release", exact: true });
+    await expect(page.getByRole("form", { name: "Create release" })).toHaveCount(0);
+    await create.click();
+    await expect(tag).toBeFocused();
+    await tag.fill("discard");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(create).toBeFocused();
+
+    await create.click();
+    await expect(tag).toHaveValue("");
+    await tag.fill(createdTag);
+    await title.fill("版".repeat(81)); // 243 个 UTF-8 字节，超过 BFF 的 240 字节标题上限。
+    await dialog.getByRole("textbox", { name: "Release notes" }).fill("Created in the browser");
+    await expect(dialog.getByRole("checkbox", { name: "DRAFT" })).toBeChecked();
+    await submit.click();
+    await expect(dialog.getByRole("alert")).toContainText("Check the release fields");
+    await expect(tag).toHaveValue(createdTag);
+    await title.fill("Browser draft");
+    await dialog.getByLabel("Asset upload").setInputFiles({ name: browserFilename, mimeType: "text/plain", buffer: createdBytes });
+    const [creation, upload] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(api) && response.request().method() === "POST"),
+      page.waitForResponse(response => response.url().endsWith(`${detailPath}/assets`) && response.request().method() === "POST"),
+      submit.click(),
+    ]);
+    expect(creation.status()).toBe(201);
+    expect(upload.status()).toBe(201);
+    await expect(page).toHaveURL(`/repos/${repository}/releases/${key(createdTag)}`);
+    await expect(dialog).toHaveCount(0);
+    const expected = {
+      tag: createdTag, title: "Browser draft", body: "Created in the browser",
+      assets: [{ name: browserFilename, size: String(createdBytes.length), sha256: createdDigest }],
+    };
+    const created = await context.request.get(detailPath);
+    expect(created.status()).toBe(200);
+    expect((await created.json()).data.release).toMatchObject({ ...expected, draft: true });
+    const editor = page.getByRole("form", { name: "Edit release" });
+    await expect(editor.getByRole("textbox", { name: "Tag", exact: true })).toBeDisabled();
+    const draft = editor.getByRole("checkbox", { name: "DRAFT" });
+    await draft.uncheck();
+    await expect(draft).not.toBeChecked();
+    const [publication] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(detailPath) && response.request().method() === "PATCH"),
+      editor.getByRole("button", { name: "Save release" }).click(),
+    ]);
+    expect(publication.status()).toBe(200);
+    await expect(editor.getByRole("status")).toHaveText("Release saved.");
+    const detail = await context.request.get(detailPath);
     expect(detail.status()).toBe(200);
-    expect((await detail.json()).data.release.assets).toEqual([expect.objectContaining({ name: browserFilename, sha256: createdDigest })]);
+    expect((await detail.json()).data.release).toMatchObject({ ...expected, draft: false });
   } finally { await context.close(); }
 });
