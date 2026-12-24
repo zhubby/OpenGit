@@ -73,8 +73,11 @@ test.describe("real OpenGit organization and access management", () => {
         await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText(repo);
         await shared.goto(`/repos/${repo}`);
         await expect(shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }))
-          .toHaveAttribute("href", `/repos?query=${name}%2F`);
-        await expect(shared.locator(`a[href="/orgs/${name}"]`)).toHaveCount(0);
+          .toHaveAttribute("href", `/orgs/${name}`);
+        await shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }).click();
+        await expect(shared).toHaveURL(`/orgs/${name}`);
+        await expect(shared.getByRole("region", { name: "Repositories" })).toContainText(repo);
+        await expect(shared.getByRole("region", { name: "Organization members" })).toHaveCount(0);
       } finally {
         expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "0" })).status()).toBe(204);
       }

@@ -215,6 +215,8 @@
   "path_deny": "Deny",
   "load_rules": "Load rules",
   "refresh": "Refresh",
+  "owner_page_title": "{owner} · Repositories",
+  "repository_owner": "Repository owner",
   "organization_page_title": "{org} organization",
   "organization_repositories": "Organization repositories",
   "manage_organization": "Manage organization",

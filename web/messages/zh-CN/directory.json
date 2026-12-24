@@ -215,6 +215,8 @@
   "path_deny": "拒绝",
   "load_rules": "加载规则",
   "refresh": "刷新",
+  "owner_page_title": "{owner} · 仓库",
+  "repository_owner": "仓库所有者",
   "organization_page_title": "{org} 组织",
   "organization_repositories": "组织仓库",
   "manage_organization": "管理组织",

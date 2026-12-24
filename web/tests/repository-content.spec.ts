@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: 仓库标题导航、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 组织和个人仓库的标题导航、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -28,14 +28,20 @@ test("repository heading links independently to the organization and the overvie
   await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
 });
 
-test("personal repository heading opens the owner's repositories without linking to an organization", async ({ page }) => {
+test("personal repository heading opens owner details without organization controls", async ({ page }) => {
   await page.goto("/repos/alice/demo");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("alice/demo");
   await heading.getByRole("link", { name: "alice", exact: true }).click();
-  await expect(page).toHaveURL("/repos?query=alice%2F");
+  await expect(page).toHaveURL("/orgs/alice");
+  await expect(page.getByRole("heading", { name: "alice", level: 1 })).toBeVisible();
+  await expect(page.locator('main a[href^="/orgs/alice/"]')).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Organization members" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Open repository alice\// })).toHaveCount(2);
   await expect(page.getByRole("link", { name: /^Open repository infra\// })).toHaveCount(0);
+  await page.getByRole("link", { name: "Open repository alice/demo", exact: true }).click();
+  await expect(page).toHaveURL("/repos/alice/demo");
+  expect((await page.goto("/orgs/unknown-owner"))?.status()).toBe(404);
 });
 
 async function expectHighlighted(code: Locator) {

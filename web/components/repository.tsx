@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 已匹配仓库、所有者入口、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 独立的所有者和仓库链接、关注和星标操作、分区导航和 Issue 数，提交历史与详情沿用代码分区。
+ * [INPUT]: 已匹配仓库、当前路由、仓库订阅状态和当前账号的仓库偏好。
+ * [OUTPUT]: 直达所有者详情与仓库概览的两个链接、关注和星标操作、分区导航和 Issue 数，提交历史与详情沿用代码分区。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ import { useRepositoryEvents } from "./repository-events";
 import { ClickSpark } from "./react-bits/click-spark";
 import { Button } from "./ui/button";
 
-export function RepoChrome({ repo, ownerHref, issueCount, children }: { repo: Repo; ownerHref: string; issueCount?: number; children: React.ReactNode }) {
+export function RepoChrome({ repo, issueCount, children }: { repo: Repo; issueCount?: number; children: React.ReactNode }) {
   const t = useTranslations("repository");
   const path = usePathname();
   const live = useRepositoryEvents();
@@ -57,7 +57,7 @@ export function RepoChrome({ repo, ownerHref, issueCount, children }: { repo: Re
       <Heading className="flex min-w-0 items-center gap-3 text-xl font-semibold sm:text-2xl">
         <BookMarked className="shrink-0 text-primary" aria-hidden />
         <span className="min-w-0 break-all">
-          <Link href={ownerHref} className="font-normal text-muted-foreground hover:text-primary hover:underline">{repo.owner}</Link>
+          <Link href={`/orgs/${encodeURIComponent(repo.owner)}`} className="font-normal text-muted-foreground hover:text-primary hover:underline">{repo.owner}</Link>
           <span className="font-normal text-muted-foreground">/</span>
           <Link href={base} className="hover:text-primary hover:underline">{repo.name}</Link>
         </span>

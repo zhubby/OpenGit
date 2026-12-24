@@ -1,37 +1,56 @@
 /**
- * [INPUT]: 组织路径、当前会话、组织信息和当前账号可见仓库。
- * [OUTPUT]: 组织概览、仓库列表和成员管理入口。
- * [POS]: 组织主页，成员与策略管理位于同组织的 members 子路由。
+ * [INPUT]: 所有者路径、当前会话、可见组织及仓库。
+ * [OUTPUT]: 组织成员可查看完整概览，其他访问者只能看到该所有者名下获授权的仓库。
+ * [POS]: 仓库标题和组织目录共用的详情页，成员和设置子路由独立鉴权。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
+import { cache } from "react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { SectionTitle } from "@/components/terminal";
-import { OrganizationOverview } from "@/components/access/organization-overview";
-import { webDataMode } from "@/lib/opengit/data-source";
+import { Avatar } from "@/components/pixels";
+import { OrganizationOverview, OwnerRepositories } from "@/components/access/organization-overview";
 import { accessPage } from "@/lib/access/server";
-import { organization as remoteOrganization } from "@/lib/access/data";
-import { readRepositories } from "@/lib/opengit/data-source";
-import { repos as fixtureRepos, type Repo } from "@/lib/fixtures";
+import { organizationOverview } from "@/lib/access/data";
+import { readRepositories, webDataMode } from "@/lib/opengit/data-source";
 import { getMembers, getOrganization } from "@/lib/directory";
 
-export async function generateMetadata({ params }: { params: Promise<{ org: string }> }) {
+const readOrganization = cache(async (owner: string) => {
+  if (webDataMode() === "remote") return accessPage(token => organizationOverview(token, owner));
+  const organization = getOrganization(owner);
+  return organization ? { organization, members: getMembers(owner) ?? [] } : null;
+});
+
+type Props = { params: Promise<{ org: string }> };
+
+export async function generateMetadata({ params }: Props) {
   const { org } = await params;
   const t = await getTranslations("directory");
-  return { title: t("organization_page_title", { org }) };
+  const detail = await readOrganization(org);
+  return { title: detail ? t("organization_page_title", { org }) : t("owner_page_title", { owner: org }) };
 }
 
-export default async function OrganizationPage({ params }: { params: Promise<{ org: string }> }) {
-  const t = await getTranslations("directory");
+export default async function OrganizationPage({ params }: Props) {
   const { org } = await params;
-  if (webDataMode() === "remote") {
-    const [detail, allRepositories] = await Promise.all([accessPage(token => remoteOrganization(token, org)), readRepositories()]);
-    const repositories = allRepositories.filter(repository => repository.owner === detail.organization.name);
-    return <><SectionTitle kicker={t("live_directory")} title={detail.organization.name} detail={detail.organization.description} /><OrganizationOverview organization={detail.organization} repositories={repositories} members={detail.members} /></>;
+  const [t, detail, visible] = await Promise.all([getTranslations("directory"), readOrganization(org), readRepositories()]);
+  const repositories = visible.filter(repo => repo.owner === org);
+  if (detail) {
+    return <>
+      <SectionTitle kicker={t(webDataMode() === "remote" ? "live_directory" : "directory_kicker")} title={org} detail={detail.organization.description} />
+      <OrganizationOverview organization={detail.organization} repositories={repositories} members={detail.members} />
+    </>;
   }
-  const organization = getOrganization(org);
-  if (!organization) notFound();
-  const repositories: Repo[] = fixtureRepos.filter(repository => repository.owner === organization.name);
-  return <><SectionTitle kicker={t("directory_kicker")} title={organization.name} detail={organization.description} /><OrganizationOverview organization={{ name: organization.name, description: organization.description }} repositories={repositories} members={getMembers(org) ?? []} /></>;
+
+  if (!repositories.length) notFound();
+  return <>
+    <header className="mb-6 flex items-center gap-4">
+      <span className="shrink-0 border border-border bg-muted p-3"><Avatar name={org} /></span>
+      <div className="min-w-0">
+        <p className="section-label">{t("repository_owner")}</p>
+        <h1 className="mt-1 break-all font-pixel text-4xl font-semibold sm:text-5xl">{org}</h1>
+      </div>
+    </header>
+    <OwnerRepositories repositories={repositories} />
+  </>;
 }

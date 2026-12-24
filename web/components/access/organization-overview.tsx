@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 当前组织及其可见仓库。
- * [OUTPUT]: 组织概览、成员管理入口和组织仓库列表。
+ * [INPUT]: 所有者、当前账号可见仓库和可选的组织成员信息。
+ * [OUTPUT]: 组织概览、成员管理入口和所有者共用的可见仓库列表。
  * [POS]: 组织主页展示层，仓库行复用全局仓库导航。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -26,9 +26,21 @@ function memberRoleKey(role: string) {
   return role === "owner" || role === "member" ? role : ({ "1": "read", "2": "triage", "3": "write", "4": "maintain", "5": "admin" }[role] ?? "none");
 }
 
-export function OrganizationOverview({ organization, repositories, members }: { organization: Organization; repositories: Repo[]; members: OrganizationMember[] }) {
+export function OwnerRepositories({ repositories, label }: { repositories: Repo[]; label?: string }) {
   const t = useTranslations("directory");
   const common = useTranslations("common");
+  return <section className="panel overflow-hidden" aria-label={label ?? common("repositories")}>
+    <header className="panel-heading">
+      <h2 className="section-label">{common("repositories")}</h2>
+      <span className="text-xs text-muted-foreground">{t("repository_count", { count: repositories.length })}</span>
+    </header>
+    {repositories.map(repo => <RepoRow key={`${repo.owner}/${repo.name}`} repo={repo} />)}
+    {!repositories.length && <p className="p-5 text-sm text-muted-foreground">{t("no_organization_repositories")}</p>}
+  </section>;
+}
+
+export function OrganizationOverview({ organization, repositories, members }: { organization: Organization; repositories: Repo[]; members: OrganizationMember[] }) {
+  const t = useTranslations("directory");
   const visibleMembers = members.filter(member => !member.team).slice(0, 8);
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(16rem,.55fr)]">
     <div className="grid gap-5">
@@ -51,11 +63,7 @@ export function OrganizationOverview({ organization, repositories, members }: { 
         <Link aria-label={t("manage_organization")} href={`/orgs/${encodeURIComponent(organization.name)}/settings`} className="group flex items-center justify-between border border-border p-4 hover:bg-muted"><span><span className="block text-sm font-semibold">{t("manage_organization")}</span><span className="mt-1 block text-xs text-muted-foreground">{t("organization_members_and_policy")}</span></span><ArrowRight size={16} className="text-primary transition-transform group-hover:translate-x-1" aria-hidden /></Link>
       </div>
     </section>
-    <section className="panel overflow-hidden" aria-label={t("organization_repositories")}>
-        <header className="panel-heading"><h2 className="section-label">{common("repositories")}</h2><span className="text-xs text-muted-foreground">{t("repository_count", { count: repositories.length })}</span></header>
-        {repositories.map(repo => <RepoRow key={`${repo.owner}/${repo.name}`} repo={repo} />)}
-        {!repositories.length && <p className="p-5 text-sm text-muted-foreground">{t("no_organization_repositories")}</p>}
-    </section>
+    <OwnerRepositories repositories={repositories} label={t("organization_repositories")} />
     </div>
     <section className="panel overflow-hidden" aria-label={t("organization_members")}>
       <header className="panel-heading"><h2 className="section-label"><UsersRound aria-hidden />{t("members")}</h2><span className="text-xs text-muted-foreground">{t("member_count", { count: members.filter(member => !member.team).length })}</span></header>
