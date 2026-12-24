@@ -1,10 +1,10 @@
-# [INPUT]: 402f71d 的 v1.10.0 核心服务和格式 23，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: aea1d3d 的 v1.10.0 核心服务和格式 24，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.10.0-402f71d@sha256:8d35234d98130b1a402ce58d04d685fe7ae19cd0386c2734a41f5b23531cacec"
+  tag: "1.10.0-aea1d3d@sha256:494e291e543e22c627afc1217570dc54888d7078220655a5d88b888835616747"
 database:
   mode: postgres
   existingSecret: opengit-postgres

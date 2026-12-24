@@ -312,12 +312,16 @@ pub(crate) fn search_code(
     }
     let contains =
         c.db.dialect("instr(content, ?) > 0", "POSITION(? IN content) > 0");
+    let path_filter = c.db.dialect(
+        "(?='' OR path=? OR substr(path,1,?)=?)",
+        "(?='' OR path=? OR substr(path,1,?::integer)=?)",
+    );
     let rows = c.db.rows(
         &format!(
             "SELECT path,number,content FROM search_documents
          WHERE repo=? AND revision=? AND kind='code'
          AND {contains}
-         AND (?='' OR path=? OR substr(path,1,?)=?)
+         AND {path_filter}
          ORDER BY path,number,oid LIMIT ? OFFSET ?"
         ),
         params![
