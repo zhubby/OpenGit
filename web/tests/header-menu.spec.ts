@@ -17,7 +17,10 @@ for (const [trigger, label, path] of [
   test("opens " + label + " from the home page", async ({ page, hasTouch }) => {
     await page.goto("/");
     const button = page.getByLabel(trigger, { exact: true });
-    const item = page.getByRole(trigger === "Create new" ? "link" : "menuitem", { name: label, exact: true });
+    const item = (trigger === "Create new" ? page.getByRole("banner") : page).getByRole(
+      trigger === "Create new" ? "link" : "menuitem",
+      { name: label, exact: true },
+    );
     if (hasTouch) await button.tap();
     else await button.click();
     await expect(item).toBeInViewport({ ratio: 1 });
