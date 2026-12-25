@@ -1,6 +1,6 @@
 // [INPUT]: 可见仓库、目标提交和现有协作元数据
 // [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态，含 Wiki、共享片段与代码符号
-// [POS]: 增量搜索索引构建器。所有写入在平台任务事务内完成，查询仍复核权限
+// [POS]: 按批写入代码，按变更刷新元数据。所有写入在平台任务事务内完成，查询仍复核权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, store::*};
@@ -8,21 +8,21 @@ use git2::{ObjectType, Repository as Bare, Tree};
 
 const MAX_BLOB: usize = 2 * 1024 * 1024;
 const MAX_FILES: usize = 1_000_000;
-const MAX_LINE: usize = 16 * 1024;
+const LINE_BATCH: usize = 512;
 
-fn insert_document(
-    c: &Ctx<'_>,
-    repo: &Repository,
-    revision: &str,
-    kind: &str,
-    path: &str,
+#[derive(Default)]
+struct Document<'a> {
+    kind: &'a str,
+    path: &'a str,
     number: i64,
-    oid: &str,
-    title: &str,
-    summary: &str,
-    content: &str,
+    oid: &'a str,
+    title: &'a str,
+    summary: &'a str,
+    content: &'a str,
     updated: i64,
-) -> R<()> {
+}
+
+fn insert_document(c: &Ctx<'_>, repo: &Repository, revision: &str, doc: Document<'_>) -> R<()> {
     c.db.execute(
         "INSERT INTO search_documents
          (repo,revision,kind,path,number,oid,title,summary,content,updated)
@@ -32,14 +32,7 @@ fn insert_document(
         params![
             repo.id,
             revision,
-            kind,
-            path,
-            number,
-            oid,
-            title,
-            summary,
-            content,
-            updated,
+            doc.kind, doc.path, doc.number, doc.oid, doc.title, doc.summary, doc.content, doc.updated,
         ],
     )?;
     Ok(())
@@ -51,16 +44,26 @@ struct Coverage {
     symbols_partial: bool,
 }
 
+struct TreeIndex<'a> {
+    repo: &'a Repository,
+    bare: &'a Bare,
+    revision: &'a str,
+    previous_revision: Option<&'a str>,
+}
+
 fn visit_tree(
     c: &Ctx<'_>,
-    repo: &Repository,
-    bare: &Bare,
+    index: &TreeIndex<'_>,
     tree: &Tree<'_>,
-    revision: &str,
-    previous_revision: Option<&str>,
     prefix: &str,
     coverage: &mut Coverage,
 ) -> R<()> {
+    let TreeIndex {
+        repo,
+        bare,
+        revision,
+        previous_revision,
+    } = *index;
     for entry in tree.iter() {
         if coverage.files >= MAX_FILES {
             return Err(full().into());
@@ -74,11 +77,8 @@ fn visit_tree(
             Some(ObjectType::Tree) => {
                 visit_tree(
                     c,
-                    repo,
-                    bare,
+                    index,
                     &bare.find_tree(entry.id())?,
-                    revision,
-                    previous_revision,
                     &format!("{path}/"),
                     coverage,
                 )?;
@@ -122,21 +122,28 @@ fn visit_tree(
                     )? > 0 {
                     continue;
                 }
-                for (index, line) in text.lines().enumerate() {
-                    let line = line.chars().take(MAX_LINE).collect::<String>();
-                    insert_document(
-                        c,
-                        repo,
-                        revision,
-                        "code",
-                        &path,
-                        index as i64 + 1,
-                        &oid,
-                        &path,
-                        &format!("line {}", index + 1),
-                        &line,
-                        now(),
+                // 逐批展开 JSON 数组以保留原始行号和换行语义，避免 PostgreSQL 每行一次往返。
+                let rows = c.db.dialect(
+                    "SELECT key + 1 AS n, value AS line FROM json_each(?6)",
+                    "SELECT n, line FROM jsonb_array_elements_text(?6::jsonb) WITH ORDINALITY AS t(line,n)",
+                );
+                let sql = format!(
+                    "INSERT INTO search_documents
+                     (repo,revision,kind,path,number,oid,title,summary,content,updated)
+                     SELECT ?1,?2,'code',?3,?4+n,?5,?3,'line ' || (?4+n),line,?7 FROM ({rows}) AS batch"
+                );
+                let mut lines = text.lines();
+                let mut offset = 0_i64;
+                loop {
+                    let batch = lines.by_ref().take(LINE_BATCH).collect::<Vec<_>>();
+                    if batch.is_empty() {
+                        break;
+                    }
+                    c.db.execute(
+                        &sql,
+                        params![repo.id, revision, path, offset, oid, encode(&batch)?, now()],
                     )?;
+                    offset += batch.len() as i64;
                 }
             }
             _ => {}
@@ -151,14 +158,14 @@ fn index_metadata(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
         c,
         repo,
         revision,
-        "repository",
-        "",
-        0,
-        "",
-        &name,
-        &repo.description,
-        &format!("{name}\n{}", repo.description),
-        now(),
+        Document {
+            kind: "repository",
+            title: &name,
+            summary: &repo.description,
+            content: &format!("{name}\n{}", repo.description),
+            updated: now(),
+            ..Default::default()
+        },
     )?;
     for item in jsons::<Item, _>(
         c.db,
@@ -169,18 +176,19 @@ fn index_metadata(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
             c,
             repo,
             revision,
-            if item.kind == "mr" {
-                "merge_request"
-            } else {
-                "issue"
+            Document {
+                kind: if item.kind == "mr" {
+                    "merge_request"
+                } else {
+                    "issue"
+                },
+                number: item.number,
+                title: &item.title,
+                summary: &item.body,
+                content: &format!("{}\n{}\n{}", item.title, item.body, item.author),
+                updated: item.updated,
+                ..Default::default()
             },
-            "",
-            item.number,
-            "",
-            &item.title,
-            &item.body,
-            &format!("{}\n{}\n{}", item.title, item.body, item.author),
-            item.updated,
         )?;
     }
     for release in jsons::<Release, _>(
@@ -192,14 +200,15 @@ fn index_metadata(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
             c,
             repo,
             revision,
-            "release",
-            "",
-            0,
-            &release.tag,
-            &release.name,
-            &release.body,
-            &format!("{}\n{}\n{}", release.tag, release.name, release.body),
-            release.published.max(release.created),
+            Document {
+                kind: "release",
+                oid: &release.tag,
+                title: &release.name,
+                summary: &release.body,
+                content: &format!("{}\n{}\n{}", release.tag, release.name, release.body),
+                updated: release.published.max(release.created),
+                ..Default::default()
+            },
         )?;
     }
     index_wiki(c, repo, revision)?;
@@ -231,7 +240,19 @@ fn index_wiki(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
     for (path, version, title, body, updated) in pages {
         let content = format!("{path}\n{title}\n{body}");
         insert_document(
-            c, repo, revision, "wiki", &path, version, "", &title, &body, &content, updated,
+            c,
+            repo,
+            revision,
+            Document {
+                kind: "wiki",
+                path: &path,
+                number: version,
+                title: &title,
+                summary: &body,
+                content: &content,
+                updated,
+                ..Default::default()
+            },
         )?;
     }
     Ok(())
@@ -270,7 +291,19 @@ fn index_shared_snippets(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()
         let content = snippet_content(&title, &files);
         let summary = content.chars().take(512).collect::<String>();
         insert_document(
-            c, repo, revision, "snippet", "", version, &id, &title, &summary, &content, updated,
+            c,
+            repo,
+            revision,
+            Document {
+                kind: "snippet",
+                number: version,
+                oid: &id,
+                title: &title,
+                summary: &summary,
+                content: &content,
+                updated,
+                ..Default::default()
+            },
         )?;
     }
     Ok(())
@@ -280,7 +313,12 @@ pub(crate) struct BuildStart {
     pub(crate) previous_revision: Option<String>,
 }
 
-pub(crate) fn begin(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<Option<BuildStart>> {
+pub(crate) fn begin(
+    c: &Ctx<'_>,
+    repo: &Repository,
+    revision: &str,
+    full: bool,
+) -> R<Option<BuildStart>> {
     ensure!(
         !revision.is_empty() && git::oid(revision),
         bad("index revision")
@@ -288,6 +326,26 @@ pub(crate) fn begin(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<Option<
     let dir = git::path(c, repo);
     let head = git::resolve(&dir, &format!("refs/heads/{}", repo.branch)).ok();
     if head.as_deref() != Some(revision) {
+        return Ok(None);
+    }
+    // 同一提交上的协作写入无需重扫 Git。升级前的文档没有符号覆盖，仍须完整构建。
+    if !full
+        && c.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM search_index_revisions
+         WHERE repo=? AND revision=? AND state='ready' AND symbols_ready)",
+            params![repo.id, revision],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        c.db.execute(
+            "DELETE FROM search_documents WHERE repo=? AND revision=? AND kind<>'code'",
+            params![repo.id, revision],
+        )?;
+        index_metadata(c, repo, revision)?;
+        c.db.execute(
+            "UPDATE search_index_revisions SET updated=? WHERE repo=? AND revision=?",
+            params![now(), repo.id, revision],
+        )?;
         return Ok(None);
     }
     let previous_revision = c
@@ -313,7 +371,9 @@ pub(crate) fn begin(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<Option<
         "DELETE FROM search_symbols WHERE repo=? AND revision=?",
         params![repo.id, revision],
     )?;
-    Ok(Some(BuildStart { previous_revision }))
+    Ok(Some(BuildStart {
+        previous_revision: previous_revision.filter(|_| !full),
+    }))
 }
 
 pub(crate) fn build(
@@ -333,11 +393,13 @@ pub(crate) fn build(
     let mut coverage = Coverage::default();
     visit_tree(
         c,
-        repo,
-        &bare,
+        &TreeIndex {
+            repo,
+            bare: &bare,
+            revision,
+            previous_revision,
+        },
         &commit.tree()?,
-        revision,
-        previous_revision,
         "",
         &mut coverage,
     )?;
@@ -368,11 +430,11 @@ pub(crate) fn build(
 }
 
 pub(crate) fn ready(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<bool> {
-    Ok(c.db.query_row(
+    c.db.query_row(
         "SELECT EXISTS(SELECT 1 FROM search_index_revisions WHERE repo=? AND revision=? AND state='ready')",
         params![repo.id, revision],
         |row| row.get(0),
-    )?)
+    )
 }
 
 pub(crate) fn mark_failed(c: &Ctx<'_>, repo: &str, revision: &str, error: &str) -> R<()> {
@@ -385,9 +447,7 @@ pub(crate) fn mark_failed(c: &Ctx<'_>, repo: &str, revision: &str, error: &str) 
     Ok(())
 }
 
-/// Query the persistent code index and include the total matching row count.
-/// The total lets a cross-repository caller consume a global offset even when
-/// an earlier repository contains fewer matches than that offset.
+/// 第三个返回值用于扣减跨仓偏移。只在跳过整仓且偏移非零时额外计数。
 pub(crate) fn search_code_counted(
     c: &Ctx<'_>,
     repo: &Repository,
@@ -406,30 +466,13 @@ pub(crate) fn search_code_counted(
         "(?='' OR path=? OR substr(path,1,?)=?)",
         "(?='' OR path=? OR substr(path,1,?::integer)=?)",
     );
-    let total: i64 = c.db.query_row(
-        &format!(
-            "SELECT COUNT(*) FROM search_documents
-             WHERE repo=? AND revision=? AND kind='code'
-             AND {contains}
-             AND {path_filter}"
-        ),
-        params![
-            repo.id,
-            revision,
-            query,
-            path,
-            path,
-            (path.chars().count() + 1) as i64,
-            format!("{path}/"),
-        ],
-        |row| row.get(0),
-    )?;
+    let filter = format!("repo=? AND revision=? AND kind='code' AND {contains} AND {path_filter}");
+    let prefix = format!("{path}/");
+    let length = prefix.chars().count() as i64;
     let rows = c.db.rows(
         &format!(
             "SELECT path,number,content FROM search_documents
-         WHERE repo=? AND revision=? AND kind='code'
-         AND {contains}
-         AND {path_filter}
+         WHERE {filter}
          ORDER BY path,number,oid LIMIT ? OFFSET ?"
         ),
         params![
@@ -438,21 +481,34 @@ pub(crate) fn search_code_counted(
             query,
             path,
             path,
-            (path.chars().count() + 1) as i64,
-            format!("{path}/"),
+            length,
+            prefix,
             (max + 1) as i64,
             after,
         ],
         |row| {
+            let line: String = row.get(2)?;
+            let at = line.find(query).unwrap_or_default();
+            let start = line.floor_char_boundary(at.saturating_sub(256));
+            let end = line.floor_char_boundary((start + 1024).min(line.len()));
             Ok(SearchHit {
                 repo: format!("{}/{}", repo.owner, repo.name),
                 path: row.get(0)?,
                 line: row.get(1)?,
-                snippet: row.get(2)?,
+                snippet: line[start..end].to_string(),
                 oid: revision.to_owned(),
             })
         },
     )?;
+    let total = if rows.is_empty() && after > 0 {
+        c.db.query_row(
+            &format!("SELECT COUNT(*) FROM search_documents WHERE {filter}"),
+            params![repo.id, revision, query, path, path, length, prefix],
+            |row| row.get(0),
+        )?
+    } else {
+        after.saturating_add(rows.len() as i64)
+    };
     let truncated = rows.len() > max;
     Ok(Some((
         rows.into_iter().take(max).collect(),

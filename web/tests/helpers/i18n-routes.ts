@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数。
- * [OUTPUT]: 提交历史与差异、星标仓库、导入、个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
+ * [OUTPUT]: 提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ export const i18nRoutes = [
   ["(app)/repos/page.tsx", "/repos"],
   ["(app)/stars/page.tsx", "/stars"],
   ["(app)/search/page.tsx", "/search"],
+  ["(app)/users/[login]/page.tsx", "/users/alice"],
   ["(app)/repos/[owner]/[repo]/page.tsx", "/repos/alice/demo"],
   ["(app)/repos/[owner]/[repo]/commits/page.tsx", "/repos/alice/demo/commits"],
   ["(app)/repos/[owner]/[repo]/commit/[oid]/page.tsx", "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111"],

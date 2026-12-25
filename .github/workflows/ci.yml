@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验
+# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、搜索重建与格式 26 升级说明
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -249,19 +249,21 @@ jobs:
           test "$latest" = "$digest"
           echo "Published $image:$version and latest at $digest for $GITHUB_SHA"
           cat > notes.md <<EOF
-          ## 仓库摘要与个人设置
+          ## 搜索与个人主页
 
-          - 仓库列表现在返回默认分支源码类型、星标总数和最近更新时间，并支持真实值排序。
-
-          - 个人资料展示账号信息，支持随机生成像素头像，并同步到全站顶栏。
-          - 界面偏好独立成页，选择语言后立即保存。个人设置与其他页面共用顶栏。
-          - 管理员可在系统邮箱配置 SMTP。用户验证邮箱并启用邮件后，可收到新站内通知的提醒。发信默认关闭。
+          - 顶栏按仓库、代码、Issue、合并请求和发布分组，代码命中可直接打开源文件行。搜索页支持多仓筛选、短语和排除词、保存与重跑查询，也能检索 Wiki 和仓库共享片段。
+          - 新增轻量符号检索，可按名称、语言和声明类型定位常见声明。索引落后时按仓回退到 Git，每次读取都按当前授权复核。
+          - 新增公开个人资料、置顶仓库、个人主页布局和统计。
+          - 搜索游标有效期为 15 分钟。升级、重启或查询范围变化后请从首页重新搜索。保存查询保留条件，运行时重新授权。
 
           ## 升级
 
-          $version 追加仓库摘要 RPC 字段，SQLite 和 PostgreSQL 数据库格式保持不变。请先备份数据库、应用卷和 Web 会话卷，保留原密钥与访问域名，再依次升级核心、Web 和导入进程。回退时需要旧程序和配套的升级前备份。
+          1. 升级至 $version 前先停写并校验数据库、应用卷和 Web 会话卷的配套备份，保留原密钥与访问域名。
+          2. 依次升级核心、Web 和导入进程。SQLite 和 PostgreSQL 均从 1.10.0 稳定版的格式 22 依次升级到格式 26。已有格式 23 至 25 的实例从当前步骤继续。
+          3. 实例管理员执行 \`og search index rebuild --all --wait\`，再用 \`og search index status\` 核对各仓默认分支的文档和符号索引。
+          4. 如需回滚，恢复旧程序和同一备份点的升级前数据。请勿让旧程序直接打开升级后的数据库。
 
-          [接口约定]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/compatibility.md) · [部署]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/deploy.md)
+          [搜索指南]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/discovery.md) · [数据库升级]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/database.md) · [接口约定]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/compatibility.md)
 
           ## 下载
 

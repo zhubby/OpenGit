@@ -1,5 +1,5 @@
 // [INPUT]: 两个真实用户、受限令牌、顺序迁移与独立恢复实例
-// [OUTPUT]: 随机头像、邮箱设置、组织通知、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
+// [OUTPUT]: 只读资料默认值、置顶和布局版本、随机头像、邮箱设置、组织通知、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
 // [POS]: 仅操作测试自建目录与回环 gRPC 服务，不修改常驻集群
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -423,4 +423,53 @@ async fn repository_restore_preserves_current_account_preferences() {
         .title,
         "before backup"
     );
+}
+
+#[tokio::test]
+async fn profile_reads_need_no_writes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let user = activate(&mut c).await;
+    // SQLite 强制保留写锁，PostgreSQL 依赖 RPC 自身的 READ ONLY 事务。
+    let writer = tmp.path().join("meta.db").is_file().then(|| {
+        let db = rusqlite::Connection::open(tmp.path().join("meta.db")).unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        db
+    });
+    let profile = call!(c, &user, get_public_profile, ProfileQuery::default());
+    assert_eq!(profile.login, "alice");
+    assert_eq!(profile.version, 1);
+    assert!(profile.bio.is_empty() && profile.status.is_empty() && profile.website.is_empty());
+    assert_eq!(profile.status_expires, 0);
+    let pins = call!(c, &user, get_pinned_repositories, Empty {});
+    assert_eq!(pins.version, 1);
+    assert!(pins.repositories.is_empty());
+    let mut layout = call!(c, &user, get_home_layout, Empty {});
+    assert_eq!(layout.version, 1);
+    assert_eq!(layout.blocks.first().unwrap(), "welcome");
+    drop(writer);
+    let updated = call!(
+        c,
+        &user,
+        update_public_profile,
+        ProfilePatch {
+            bio: Some("new bio".into()),
+            version: profile.version,
+            ..Default::default()
+        }
+    );
+    assert_eq!(updated.version, 2);
+    assert_eq!(
+        call!(c, &user, get_public_profile, ProfileQuery::default()).bio,
+        "new bio"
+    );
+    assert_eq!(
+        call!(c, &user, get_pinned_repositories, Empty {}).version,
+        2
+    );
+    layout.blocks.reverse();
+    let saved = call!(c, &user, update_home_layout, layout.clone());
+    assert_eq!(saved.version, 2);
+    assert_eq!(saved.blocks, layout.blocks);
+    assert_eq!(call!(c, &user, get_home_layout, Empty {}), saved);
 }

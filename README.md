@@ -15,9 +15,9 @@ Push and pull over SSH or HTTPS. Manage repositories through the [web UI](web/RE
 
 ## Quick start
 
-For the [stable release (1.10.0)](https://github.com/zhubby/OpenGit/releases/tag/v1.10.0), verify `SHA256SUMS` and add the extracted `bin/` directory to your `PATH`.
+For the [stable release (1.11.0)](https://github.com/zhubby/OpenGit/releases/tag/v1.11.0), verify `SHA256SUMS` and add the extracted `bin/` directory to your `PATH`.
 
-To build from source (`1.10.0`), install a Rust 2024 toolchain, a C compiler, `pkg-config`, and `protoc` with proto3 optional support.
+To build from source (`1.11.0`), install a Rust 2024 toolchain, a C compiler, `pkg-config`, and `protoc` with proto3 optional support.
 
 ```sh
 cargo build --locked --release --bins

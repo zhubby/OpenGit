@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,6 +27,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
 };
 function expectedTitle(locale: string, route: string): string {
+  if (route === "/users/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
     "/": ["common", "home"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/stars": ["common", "stars"],
@@ -90,6 +91,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       const [domain, key] = routeHeadings[route];
       await expect(page.locator("h1")).toContainText(translated(locale, domain, key));
     } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
+    else if (route === "/users/alice") await expect(page.locator("h1")).toHaveText("Alice Chen");
     else if (route.includes("/commit/")) await expect(page.locator("h1")).toHaveText("Filter events by cursor");
     else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
     else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Resource explorer");

@@ -1,5 +1,5 @@
 // [INPUT]: 当前身份、账号资料、可见仓库和置顶偏好。
-// [OUTPUT]: 公开个人资料与本人置顶仓库的读取和更新。
+// [OUTPUT]: 公开资料、置顶仓库和布局的只读默认值、可见性过滤和版本化更新。
 // [POS]: P2-0/P2-1 个人资料 RPC，服务端负责资料和仓库可见性。
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -37,33 +37,31 @@ fn valid_website(value: &str) -> bool {
 }
 
 fn profile_row(c: &Ctx, login: &str) -> R<PublicProfile> {
-    let exists: bool = c.db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM principals WHERE kind='user' AND name=? AND NOT disabled)",
-        [&login],
-        |r| r.get(0),
-    )?;
-    ensure!(exists, absent());
-    ensure_profile(c, login)?;
-    let profile = c.db.query_row(
-        "SELECT p.name,p.display,coalesce(a.seed,''),u.bio,u.status,u.status_expires,u.website,u.version
+    // Get* 在只读事务中执行。缺失的偏好按表默认值投影，首次保存时才创建记录。
+    let profile =
+        c.db.query_row(
+            "SELECT p.name,p.display,coalesce(a.seed,''),coalesce(u.bio,''),coalesce(u.status,''),
+                CAST(coalesce(u.status_expires,0) AS BIGINT),coalesce(u.website,''),CAST(coalesce(u.version,1) AS BIGINT)
          FROM principals p LEFT JOIN user_avatars a ON a.login=p.name
          LEFT JOIN user_profiles u ON u.login=p.name
          WHERE p.kind='user' AND p.name=? AND NOT p.disabled",
-        [&login],
-        |r| {
-            Ok(PublicProfile {
-                login: r.get(0)?,
-                display: r.get(1)?,
-                avatar_seed: r.get(2)?,
-                bio: r.get(3)?,
-                status: r.get(4)?,
-                status_expires: r.get(5)?,
-                website: r.get(6)?,
-                version: r.get(7)?,
-                ..Default::default()
-            })
-        },
-    )?;
+            [&login],
+            |r| {
+                Ok(PublicProfile {
+                    login: r.get(0)?,
+                    display: r.get(1)?,
+                    avatar_seed: r.get(2)?,
+                    bio: r.get(3)?,
+                    status: r.get(4)?,
+                    status_expires: r.get(5)?,
+                    website: r.get(6)?,
+                    version: r.get(7)?,
+                    ..Default::default()
+                })
+            },
+        )
+        .optional()?
+        .ok_or_else(absent)?;
     let mut profile = profile;
     if profile.status_expires > 0 && profile.status_expires <= now() {
         profile.status.clear();
@@ -80,13 +78,7 @@ fn profile_row(c: &Ctx, login: &str) -> R<PublicProfile> {
         |r| r.get::<_, String>(0),
     )?;
     for id in ids {
-        let repo = match repos::get_repository(
-            c,
-            Repo {
-                repo: id,
-                ..Default::default()
-            },
-        ) {
+        let repo = match repos::get_repository(c, Repo { repo: id }) {
             Ok(repo) => repo,
             Err(error)
                 if error.downcast_ref::<Status>().is_some_and(|status| {
@@ -141,7 +133,7 @@ pub fn update_public_profile(c: &Ctx, input: ProfilePatch) -> R<PublicProfile> {
     );
     ensure_profile(c, &c.user)?;
     let current: i64 = c.db.query_row(
-        "SELECT version FROM user_profiles WHERE login=?",
+        "SELECT CAST(version AS BIGINT) FROM user_profiles WHERE login=?",
         [&c.user],
         |r| r.get(0),
     )?;
@@ -190,18 +182,21 @@ pub fn update_public_profile(c: &Ctx, input: ProfilePatch) -> R<PublicProfile> {
 
 pub fn get_pinned_repositories(c: &Ctx, _: Empty) -> R<PinnedRepositories> {
     c.unrestricted()?;
-    ensure_profile(c, &c.user)?;
     Ok(PinnedRepositories {
         repositories: c.db.rows(
             "SELECT repo FROM pinned_repositories WHERE login=? ORDER BY position",
             [&c.user],
             |r| r.get(0),
         )?,
-        version: c.db.query_row(
-            "SELECT version FROM user_profiles WHERE login=?",
-            [&c.user],
-            |r| r.get(0),
-        )?,
+        version: c
+            .db
+            .query_row(
+                "SELECT CAST(version AS BIGINT) FROM user_profiles WHERE login=?",
+                [&c.user],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(1),
     })
 }
 
@@ -213,7 +208,7 @@ pub fn update_pinned_repositories(c: &Ctx, input: PinnedRepositories) -> R<Pinne
     );
     ensure_profile(c, &c.user)?;
     let current: i64 = c.db.query_row(
-        "SELECT version FROM user_profiles WHERE login=?",
+        "SELECT CAST(version AS BIGINT) FROM user_profiles WHERE login=?",
         [&c.user],
         |r| r.get(0),
     )?;
@@ -252,12 +247,14 @@ fn ensure_layout(c: &Ctx) -> R<()> {
 }
 
 fn layout_value(c: &Ctx) -> R<HomeLayout> {
-    ensure_layout(c)?;
-    let (blocks, version): (String, i64) = c.db.query_row(
-        "SELECT block_order,version FROM home_layout_preferences WHERE login=?",
-        [&c.user],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    let (blocks, version): (String, i64) =
+        c.db.query_row(
+            "SELECT block_order,CAST(version AS BIGINT) FROM home_layout_preferences WHERE login=?",
+            [&c.user],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .unwrap_or_else(|| (DEFAULT_LAYOUT.join(","), 1));
     Ok(HomeLayout {
         blocks: blocks.split(',').map(str::to_owned).collect(),
         version,
@@ -289,7 +286,7 @@ pub fn update_home_layout(c: &Ctx, input: HomeLayout) -> R<HomeLayout> {
     }
     ensure_layout(c)?;
     let current: i64 = c.db.query_row(
-        "SELECT version FROM home_layout_preferences WHERE login=?",
+        "SELECT CAST(version AS BIGINT) FROM home_layout_preferences WHERE login=?",
         [&c.user],
         |r| r.get(0),
     )?;

@@ -1,5 +1,5 @@
-// [INPUT]: 统一资源查询与知识协作索引测试 fixture
-// [OUTPUT]: P1 索引回退与 P2-1a 相关性评分、稳定排序回归
+// [INPUT]: 隔离实例中的真实 Git 提交、统一资源查询与知识协作索引测试 fixture
+// [OUTPUT]: 混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
 // [POS]: resource_search.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -348,4 +348,251 @@ fn search_query_supports_phrases_and_exclusions() -> R<()> {
     )?);
     assert!(parse_search_query("\"unterminated").is_err());
     Ok(())
+}
+
+fn with_search_instance(test: impl FnOnce(&Ctx<'_>) -> R<()>) -> R<()> {
+    let root = tempfile::tempdir()?;
+    let app = App::open(root.path())?;
+    let db = Connection::local(&app.root)?;
+    db.execute(
+        "INSERT INTO principals(name,kind) VALUES('alice','user')",
+        [],
+    )?;
+    let alice = Ctx {
+        user: "alice".into(),
+        cap: 5,
+        app: Some(&app),
+        ..auth(&db, &app.root, "")?
+    };
+    test(&alice)
+}
+
+fn code_repo(c: &Ctx, name: &str, indexed: bool) -> R<Repository> {
+    let repo = crate::repos::create_repository(
+        c,
+        NewRepo {
+            name: name.into(),
+            ..Default::default()
+        },
+    )?;
+    let commit = crate::code::commit_files(
+        c,
+        FileBatch {
+            files: [
+                (
+                    "src/app.rs",
+                    "needle from OpenGit\nneedle legacy from OpenGit",
+                ),
+                ("src/private.rs", "needle secret"),
+            ]
+            .into_iter()
+            .map(|(path, text)| FileChange {
+                repo: repo.id.clone(),
+                branch: repo.branch.clone(),
+                path: path.into(),
+                content: text.as_bytes().to_vec(),
+                message: "seed search".into(),
+                ..Default::default()
+            })
+            .collect(),
+        },
+    )?;
+    fs::remove_file(c.root.join("pending").join(&repo.id))?;
+    if indexed {
+        crate::search_index::begin(c, &repo, &commit.oid, true)?.expect("current default branch");
+        crate::search_index::build(c, &repo, &commit.oid, None)?;
+    }
+    Ok(repo)
+}
+
+#[test]
+fn partial_issue_fallback_survives_metadata_and_code_pages() -> R<()> {
+    with_search_instance(|c| {
+        let repo = code_repo(c, "mixed", false)?;
+        for number in 1..=201 {
+            let item = Item {
+                repo: repo.id.clone(),
+                number,
+                kind: "issue".into(),
+                title: if matches!(number, 1 | 2 | 201) {
+                    "needle"
+                } else {
+                    "other"
+                }
+                .into(),
+                ..Default::default()
+            };
+            c.db.execute(
+                "INSERT INTO items(repo,number,body) VALUES(?,?,?)",
+                params![repo.id, number, encode(&item)?],
+            )?;
+        }
+        let mut request = SearchResourcesRequest {
+            query: "needle".into(),
+            kinds: vec!["issue".into(), "code".into()],
+            limit: 1,
+            ..Default::default()
+        };
+        for (kind, line) in [
+            ("issue", 1),
+            ("issue", 2),
+            ("code", 1),
+            ("code", 2),
+            ("code", 1),
+        ] {
+            let page = search_resources(c, request.clone())?;
+            assert!(page.index_lag && page.partial, "{page:?}");
+            assert_eq!(page.results.len(), 1);
+            assert_eq!(page.results[0].kind, kind);
+            assert_eq!(page.results[0].number, line);
+            assert_eq!(page.truncated, !page.next_cursor.is_empty());
+            request.cursor = page.next_cursor;
+        }
+        assert!(request.cursor.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn structured_code_search_matches_before_and_after_indexing() -> R<()> {
+    with_search_instance(|c| {
+        let repo = code_repo(c, "phrases", false)?;
+        let request = SearchResourcesRequest {
+            query: "NEEDLE \"from opengit\" -legacy".into(),
+            kinds: vec!["code".into()],
+            repos: vec![repo.id.clone()],
+            ..Default::default()
+        };
+        let before = search_resources(c, request.clone())?;
+        assert_eq!(before.results.len(), 1);
+        assert_eq!(before.results[0].number, 1);
+        let revision = git::resolve(&git::path(c, &repo), "HEAD")?;
+        crate::search_index::begin(c, &repo, &revision, true)?.expect("current default branch");
+        crate::search_index::build(c, &repo, &revision, None)?;
+        let after = search_resources(c, request)?;
+        assert_eq!(before.results, after.results);
+        assert!(!after.partial && !after.truncated);
+        Ok(())
+    })
+}
+
+#[test]
+fn mixed_index_pages_preserve_order_and_apply_rules_per_repo() -> R<()> {
+    with_search_instance(|c| {
+        let first = code_repo(c, "first", true)?;
+        let second = code_repo(c, "second", false)?;
+        let third = code_repo(c, "third", true)?;
+        let last = code_repo(c, "last", true)?;
+        crate::path_rules::set_path_rule(
+            c,
+            PathRule {
+                repo: third.id.clone(),
+                pattern: "src/private.rs".into(),
+                action: "read".into(),
+                effect: "deny".into(),
+                ..Default::default()
+            },
+        )?;
+        let mut request = SearchResourcesRequest {
+            query: "needle".into(),
+            kinds: vec!["code".into()],
+            repos: vec![
+                last.id.clone(),
+                third.id,
+                second.id,
+                first.id,
+                "alice/first".into(),
+            ],
+            limit: 2,
+            ..Default::default()
+        };
+        let mut hits = Vec::new();
+        for index in 0..6 {
+            let page = search_resources(c, request.clone())?;
+            // 首页与下一条候选均来自第一仓的索引，后续页才需要回退扫描。
+            assert_eq!(page.index_lag, index > 0);
+            assert_eq!(page.truncated, !page.next_cursor.is_empty());
+            assert!(!page.partial);
+            hits.extend(
+                page.results
+                    .into_iter()
+                    .map(|hit| (hit.repo, hit.path, hit.number)),
+            );
+            request.cursor = page.next_cursor;
+            if !page.truncated {
+                break;
+            }
+        }
+        assert!(request.cursor.is_empty());
+        let mut expected = Vec::new();
+        for name in ["first", "second", "third", "last"] {
+            let repo = format!("alice/{name}");
+            expected.push((repo.clone(), "src/app.rs".to_owned(), 1));
+            expected.push((repo.clone(), "src/app.rs".to_owned(), 2));
+            if name != "third" {
+                expected.push((repo, "src/private.rs".to_owned(), 1));
+            }
+        }
+        assert_eq!(hits, expected);
+        let all = search_resources(
+            c,
+            SearchResourcesRequest {
+                limit: 200,
+                repos: Vec::new(),
+                ..request
+            },
+        )?;
+        assert!(all.index_lag);
+        assert_eq!(all.results.len(), expected.len());
+        Ok(())
+    })
+}
+
+#[test]
+fn release_projection_and_draft_visibility_match_after_indexing() -> R<()> {
+    with_search_instance(|c| {
+        let repo = code_repo(c, "release-search", false)?;
+        for (tag, draft) in [("v1", false), ("v2", true)] {
+            let release = Release {
+                repo: repo.id.clone(),
+                tag: tag.into(),
+                draft,
+                name: "stable".into(),
+                body: "needle".into(),
+                ..Default::default()
+            };
+            c.db.execute(
+                "INSERT INTO releases(repo,tag,body) VALUES(?,?,?)",
+                params![repo.id, tag, encode(&release)?],
+            )?;
+        }
+        let request = SearchResourcesRequest {
+            query: "needle".into(),
+            kinds: vec!["release".into()],
+            repos: vec![repo.id.clone()],
+            ..Default::default()
+        };
+        let before = search_resources(c, request.clone())?;
+        assert_eq!(before.results.len(), 2);
+        assert!(before.index_lag);
+        let phrase = SearchResourcesRequest {
+            query: "\"stable needle\"".into(),
+            ..request.clone()
+        };
+        let before_phrase = search_resources(c, phrase.clone())?;
+        let revision = git::resolve(&git::path(c, &repo), "HEAD")?;
+        crate::search_index::begin(c, &repo, &revision, true)?.expect("current default branch");
+        crate::search_index::build(c, &repo, &revision, None)?;
+        let after = search_resources(c, request.clone())?;
+        assert!(!after.index_lag);
+        assert_eq!(before.results, after.results);
+        assert_eq!(before_phrase.results, search_resources(c, phrase)?.results);
+        let reader = Repository { role: 1, ..repo };
+        let visible =
+            indexed_metadata_resources(c, &reader, &revision, &request.kinds, &request.query)?
+                .expect("fresh index");
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].oid, "v1");
+        Ok(())
+    })
 }

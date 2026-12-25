@@ -16,7 +16,7 @@
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
 - passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要、普通注册、密码登录、本人改密与一次性初始管理员，保持已有同名身份。
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
-- personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
+- personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。三个只读接口不写入默认记录。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
 - home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支计算贡献趋势、语言分布和开放工作项，使用可见性版本缓存并显式标记采样或截断。
 - identity.rs 随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
 - org.rs 组织通知设置、组织改名、历史 Git 路径保留与安全删除。
@@ -26,11 +26,12 @@
 - transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和撤权复核。
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
 - code.rs 提供可达提交解析、代码读取与归档。提交详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
-- discovery.rs 提供跨仓代码和统一资源搜索、版本比较、发布说明与来源证明。统一资源查询按仓库直接读取与默认分支 revision 对齐的持久索引，metadata 变更、索引未就绪或路径规则存在时回退旧读取路径，并继续实时复核可见性和路径权限。
+- discovery.rs 提供跨仓代码和统一资源搜索、版本比较、发布说明与来源证明。按仓选择持久索引或 Git，回退共享扫描预算，结构化代码查询使用 Git。逐页复核可见性和路径权限。
+- search_cursor.rs 为代码、统一资源和符号检索签发、验证按 RPC 隔离的 15 分钟进程级签名游标。
 - resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和旧路径回退。resource_search_knowledge.rs 适配 Wiki 当前页和仓库共享片段的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
 - discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用 discovery 的权限与路径校验。
 - search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，扩展 Wiki 和仓库共享片段文档类型。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。查询仍需实时复核可见性和路径权限。
-- search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
+- search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
 - search_index_api.rs 提供管理员文档与符号索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。

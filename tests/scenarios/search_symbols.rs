@@ -36,7 +36,6 @@ async fn commit(
             path: (*path).into(),
             content: source.unwrap_or_default().as_bytes().to_vec(),
             delete: source.is_none(),
-            ..Default::default()
         })
         .collect();
     call!(c, token, commit_files, FileBatch { files }).oid

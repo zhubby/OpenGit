@@ -1,5 +1,5 @@
 // [INPUT]: 实例配置、服务进程的 Tokio 任务集和各领域的常驻循环
-// [OUTPUT]: 合并、Webhook、邮件、搜索索引与定时维护的统一启动、故障隔离与退避重启
+// [OUTPUT]: 合并、Webhook、邮件、增量和全量搜索索引与定时维护的统一启动、故障隔离与退避重启
 // [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -283,14 +283,7 @@ impl App {
                     let start = self
                         .execute(String::new(), false, move |c| {
                             let repo = c.lookup(&repo)?;
-                            crate::search_index::begin(c, &repo, &revision).map(|start| {
-                                start.map(|mut start| {
-                                    if full {
-                                        start.previous_revision = None;
-                                    }
-                                    start
-                                })
-                            })
+                            crate::search_index::begin(c, &repo, &revision, full)
                         })
                         .await
                         .map_err(|status| anyhow::anyhow!(status.to_string()))?;

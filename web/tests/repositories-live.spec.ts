@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、符号搜索与提交定位、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
+ * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -275,6 +275,45 @@ async function historyFixture(request: APIRequestContext, temporary: string, bra
   }
   return { run, remote, write, head, commit, base: `/repos/alice/${name}` };
 }
+
+test("runs both saved repositories with an opaque cursor and opens a header code hit", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const owner = await actor(browser, tokenFile!);
+  const name = `scope-${crypto.randomUUID().slice(0, 12)}`;
+  const repos = ["alice/web-p0", "alice/web-other"];
+  const run = `/api/search/saved/${name}/run`;
+  try {
+    const saved = await owner.request.post("/api/search/saved", {
+      headers: await csrf(owner.request),
+      data: { name, resources: { query: "main branch content", kinds: ["code"], repos, path: "src/example.txt" } },
+    });
+    expect(saved.status(), await saved.text()).toBe(201);
+    const first = await owner.request.post(run, { data: { limit: 1 } });
+    expect(first.status(), await first.text()).toBe(200);
+    const { data } = await first.json();
+    expect(data.cursor).toMatch(/[^0-9]/);
+    const next = await owner.request.post(run, { data: { limit: 1, cursor: data.cursor } });
+    expect(next.status(), await next.text()).toBe(200);
+    expect([data.results[0].repo, (await next.json()).data.results[0].repo].sort()).toEqual([...repos].sort());
+    const page = await owner.newPage();
+    await page.goto("/search");
+    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    const hits = page.getByRole("region", { name: "Code search results" });
+    await expect(hits.getByRole("link")).toHaveCount(2);
+    expect(new URL(page.url()).searchParams.getAll("repo").sort()).toEqual([...repos].sort());
+    await page.reload();
+    await expect(hits.getByRole("link")).toHaveCount(2);
+    const bar = page.getByRole("search");
+    await bar.getByRole("textbox").fill("main branch content");
+    const source = bar.getByRole("group", { name: "Code", exact: true }).getByRole("link", { name: /alice\/web-p0\/src\/example.txt:1/ });
+    await expect(source).toHaveAttribute("href", /example\.txt(?:\?ref=[0-9a-f]+)?#L1$/);
+    await source.click();
+    await expect(page.locator("#L1")).toContainText("main branch content");
+  } finally {
+    await owner.request.delete(`/api/search/saved/${name}`, { headers: await csrf(owner.request) });
+    await owner.close();
+  }
+});
 
 test("symbol search links stay pinned when the private branch advances", async ({ browser }) => {
   test.setTimeout(60_000);

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 统一搜索条件、可见仓库和保存查询操作。
- * [OUTPUT]: 代码、资源或符号结果，互斥筛选、游标分页与保存查询管理。
+ * [INPUT]: 多仓统一搜索条件、可见仓库、保存查询与地址栏续读位置。
+ * [OUTPUT]: 代码、资源或符号结果，互斥筛选、刷新续读、按名称运行和管理保存查询。
  * [POS]: 统一搜索页面客户端交互。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -11,18 +11,20 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { AlertCircle, BookOpen, CircleDot, FileCode2, GitMerge, LoaderCircle, Package, Search, Trash2 } from "lucide-react";
+import type { SearchResource as Resource } from "@/lib/search/resources";
 import type { SearchSymbol } from "@/lib/search/symbols";
 import type { Repo } from "@/lib/fixtures";
 import { Button } from "@/components/ui/button";
 
-type Resource = { kind: string; repo: string; title: string; summary: string; href: string; path?: string; line?: string; snippet?: string; number?: string; oid?: string; score?: number };
+type Position = { cursor: string; after: string };
+const start: Position = { cursor: "", after: "" };
 type Hit = { repo: string; path: string; line: string; snippet: string; oid: string };
 type Filters = {
-  query: string; kinds: string[]; repo: string; revision: string; path: string;
+  query: string; kinds: string[]; repos: string[]; saved: string; revision: string; path: string;
   name: string; language: string; symbolKind: string;
 };
 type Saved = { name: string; version: string; resources?: { query: string; kinds: string[]; repos: string[]; revision: string; path: string } };
-type ResponseBody = { data?: { results?: Resource[]; hits?: Hit[]; symbols?: SearchSymbol[]; next?: string; cursor?: string; truncated?: boolean; partial?: boolean; incomplete?: boolean; indexLag?: boolean }; error?: { message?: string } };
+type ResponseBody = { data?: { results?: Resource[]; hits?: Hit[]; symbols?: SearchSymbol[]; next?: string; cursor?: string; truncated?: boolean; partial?: boolean; incomplete?: boolean; indexLag?: boolean }; error?: { message?: string; resyncRequired?: boolean } };
 const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet", "symbol"] as const;
 
 function iconFor(kind: string) { return kind === "issue" ? CircleDot : kind === "merge_request" ? GitMerge : kind === "release" ? Package : kind === "wiki" || kind === "snippet" ? BookOpen : FileCode2; }
@@ -41,12 +43,21 @@ const fieldClass = "h-10 w-full min-w-0 border border-border bg-background px-3 
 function searchParams(filters: Filters, queryKey: "q" | "query") {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set(queryKey, filters.query.trim());
-  for (const key of ["repo", "revision", "path"] as const) if (filters[key]) params.set(key, filters[key]);
+  if (queryKey === "q" && filters.saved) params.set("saved", filters.saved);
+  for (const repo of filters.repos) params.append("repo", repo);
+  for (const key of ["revision", "path"] as const) if (filters[key]) params.set(key, filters[key]);
   for (const kind of filters.kinds) params.append("kind", kind);
   if (filters.kinds.includes("symbol")) {
     for (const key of ["name", "language", "symbolKind"] as const) if (filters[key].trim()) params.set(key, filters[key].trim());
   }
   return params;
+}
+
+function updateLocation(filters: Filters, position: Position) {
+  const params = searchParams(filters, "q");
+  if (position.cursor) params.set("cursor", position.cursor);
+  else if (position.after) params.set("after", position.after);
+  window.history.replaceState(null, "", `/search?${params}`);
 }
 
 function appendPage(previous: Results, data: Results): Results {
@@ -61,7 +72,7 @@ function appendPage(previous: Results, data: Results): Results {
   };
 }
 
-export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filters }) {
+export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; initial: Filters; position: Position }) {
   const t = useTranslations("search");
   const [filters, setFilters] = useState(initial);
   const [results, setResults] = useState<Results>();
@@ -72,7 +83,8 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
   const [saveMessage, setSaveMessage] = useState("");
   const request = useRef<AbortController | null>(null);
 
-  const { query, repo, revision, path } = filters;
+  const [resumed, setResumed] = useState(Boolean(position.cursor || position.after));
+  const { query, repos: selected, revision, path } = filters;
   const symbolMode = filters.kinds.includes("symbol");
   const resourceMode = filters.kinds.length > 0 && !symbolMode;
   const canSearch = Boolean(query.trim() || (symbolMode && filters.name.trim()));
@@ -80,7 +92,8 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
 
   function change(patch: Partial<Filters>) {
     request.current?.abort();
-    setFilters({ ...filters, ...patch });
+    setFilters({ ...filters, saved: "", ...patch });
+    setResumed(false);
     setResults(undefined);
     setPending(false);
     setError("");
@@ -94,27 +107,47 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
     change({ kinds, ...emptySymbolFilters });
   }
 
-  async function run(criteria: Filters, previous?: Results) {
+  async function run(criteria: Filters, from = start, previous?: Results) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    const { signal } = controller;
     setPending(true);
     setError("");
     if (!previous) setResults(undefined);
     const params = searchParams(criteria, "query");
     params.set("limit", "50");
-    if (previous?.cursor) params.set("cursor", previous.cursor);
-    else if (previous?.next) params.set("after", previous.next);
+    if (from.cursor) params.set("cursor", from.cursor);
+    else if (from.after) params.set("after", from.after);
     try {
-      const response = await fetch(`/api/search?${params}`, { cache: "no-store", signal: controller.signal });
+      const response = criteria.saved
+        ? await fetch(`/api/search/saved/${encodeURIComponent(criteria.saved)}/run`, {
+          method: "POST", cache: "no-store", signal, headers: { "content-type": "application/json" },
+          body: JSON.stringify({ cursor: from.cursor, limit: 50 }),
+        })
+        : await fetch(`/api/search?${params}`, { cache: "no-store", signal });
       const body = await response.json() as ResponseBody;
-      if (!response.ok || !body.data) throw new Error(body.error?.message ?? t("search_failed"));
-      if (!controller.signal.aborted) setResults(previous ? appendPage(previous, body.data) : body.data);
+      if (!response.ok || !body.data) {
+        if ((from.cursor || from.after) && (response.status === 400 || response.status === 409 || body.error?.resyncRequired)) {
+          throw new Error(t("stale_page"));
+        }
+        throw new Error(body.error?.message ?? t("search_failed"));
+      }
+      if (!signal.aborted) {
+        setResults(previous ? appendPage(previous, body.data) : body.data);
+        // 仅在成功后记录本页的起始位置，末页也可直接刷新，不用依次重放前页。
+        updateLocation(criteria, from);
+      }
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : t("search_failed"));
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t("search_failed"));
     } finally {
-      if (!controller.signal.aborted) setPending(false);
+      if (!signal.aborted) setPending(false);
     }
+  }
+
+  function more(page: Results) {
+    const from = page.cursor ? { cursor: page.cursor, after: "" } : { cursor: "", after: page.next ?? "" };
+    void run(filters, from, page);
   }
 
   async function loadSaved() {
@@ -129,14 +162,29 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
 
   useEffect(() => {
     void loadSaved();
-    if (initial.query.trim() || (initial.kinds.includes("symbol") && initial.name.trim())) void run(initial);
+    if (initial.saved) {
+      const controller = new AbortController();
+      request.current = controller;
+      setPending(true);
+      // 刷新保存查询时按当前账号重新读取定义，地址栏中的旧筛选条件不能改变保存的范围。
+      void fetch(`/api/search/saved/${encodeURIComponent(initial.saved)}`, { cache: "no-store", signal: controller.signal })
+        .then(async response => {
+          const body = await response.json() as { data?: { search?: Saved } };
+          if (!response.ok || !body.data?.search?.resources) throw new Error();
+          if (!controller.signal.aborted) restore(body.data.search, position);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) { setPending(false); setError(t("search_failed")); }
+        });
+    } else if (initial.query.trim() || (initial.kinds.includes("symbol") && initial.name.trim())) void run(initial, position);
     return () => request.current?.abort();
     // 服务端根据初始参数重新挂载，编辑条件时不自动执行查询。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function search(criteria: Filters) {
-    window.history.replaceState(null, "", `/search?${searchParams(criteria, "q")}`);
+    setResumed(false);
+    updateLocation(criteria, start);
     void run(criteria);
   }
 
@@ -159,7 +207,7 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
     if (symbolMode || !saveName.trim() || !query.trim()) return;
     try {
       const response = await mutation("/api/search/saved", "POST", {
-        name: saveName.trim(), resources: { query: query.trim(), kinds: filters.kinds, repos: repo ? [repo] : [], revision, path },
+        name: saveName.trim(), resources: { query: query.trim(), kinds: filters.kinds.length ? filters.kinds : ["code"], repos: selected, revision, path },
       });
       const body = await response.json() as ResponseBody;
       setSaveMessage(response.ok ? t("saved_success") : body.error?.message ?? t("save_failed"));
@@ -169,19 +217,29 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
 
   async function remove(name: string) {
     try {
-      await mutation(`/api/search/saved/${encodeURIComponent(name)}`, "DELETE");
+      const response = await mutation(`/api/search/saved/${encodeURIComponent(name)}`, "DELETE");
+      if (!response.ok) return;
+      if (filters.saved === name) {
+        const criteria = { ...filters, saved: "" };
+        change(criteria);
+        search(criteria);
+      }
       await loadSaved();
     } catch { /* 保留列表供重试。 */ }
   }
 
-  function restore(item: Saved) {
+  function restore(item: Saved, from = start) {
     if (!item.resources) return;
     const { query, kinds, repos: keys, revision, path } = item.resources;
-    const project = repos.find(value => value.id && value.id === keys[0]);
-    const repo = project ? `${project.owner}/${project.name}` : keys[0] ?? "";
-    const criteria = { query, kinds, repo, revision, path, ...emptySymbolFilters };
+    const names = keys.map(key => {
+      const project = repos.find(value => value.id === key);
+      return project ? `${project.owner}/${project.name}` : key;
+    });
+    const criteria = { query, kinds: kinds.length ? kinds : ["repository", "code"], repos: names, saved: item.name, revision: revision === "HEAD" ? "" : revision, path, ...emptySymbolFilters };
     change(criteria);
-    search(criteria);
+    setResumed(Boolean(from.cursor || from.after));
+    updateLocation(criteria, from);
+    void run(criteria, from);
   }
 
   return <div className="min-w-0 space-y-5">
@@ -206,8 +264,10 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
         </fieldset>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">{t("repository_filter")}
-            <select value={repo} onChange={event => change({ repo: event.target.value })} aria-label={t("repository_filter")} className={fieldClass}>
+            <select value={selected.length === 1 ? selected[0] : selected.length ? "multiple" : ""}
+              onChange={event => change({ repos: event.target.value ? [event.target.value] : [] })} aria-label={t("repository_filter")} className={fieldClass}>
               <option value="">{t("all_repositories")}</option>
+              {selected.length > 1 && <option value="multiple" disabled>{t("selected_repositories", { count: selected.length })}</option>}
               {repos.map(item => <option key={`${item.owner}/${item.name}`} value={`${item.owner}/${item.name}`}>{item.owner}/{item.name}</option>)}
             </select>
           </label>
@@ -224,6 +284,7 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
           ))}
         </div>
       </details>
+      {selected.length > 1 && <p className="break-all text-xs text-muted-foreground">{t("repository_filter")} · {selected.join(", ")}</p>}
       {!symbolMode && <div className="flex flex-wrap gap-2 border-t border-border pt-3">
         <input value={saveName} onChange={event => setSaveName(event.target.value)} placeholder={t("save_name_placeholder")}
           aria-label={t("save_name_label")} className="h-9 min-w-0 flex-1 border border-border bg-background px-3 text-sm" />
@@ -240,6 +301,7 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
         <button type="button" aria-label={t("delete_saved", { name: item.name })} onClick={() => void remove(item.name)}><Trash2 size={15} aria-hidden /></button>
       </div>)}
     </section>}
+    {resumed && <Button variant="outline" onClick={() => search(filters)} disabled={pending}>{t("first_page")}</Button>}
     {error && <div role="alert" className="panel flex gap-3 border-red-500/50 p-4 text-sm"><AlertCircle size={18} className="text-red-400" aria-hidden />{error}</div>}
     {results && <div role="status" className="text-xs text-muted-foreground">
       {t("result_count", { count })}
@@ -252,10 +314,12 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
         const Icon = iconFor(item.kind);
         return <article key={`${item.kind}:${item.repo}:${index}`} className="flex gap-3 border-b border-border p-4 last:border-0">
           <Icon size={16} className="mt-1 shrink-0 text-primary" aria-hidden />
-          <div className="min-w-0 break-words">
-            <Link href={item.href || "/repos"} className="text-sm text-primary hover:underline">{item.title || item.repo}</Link>
-            <p className="text-xs text-muted-foreground">{item.kind} · {item.repo}{item.score === undefined ? "" : ` · ${item.score.toFixed(1)}`}</p>
-            <p className="mt-2 text-sm text-muted-foreground">{item.summary || item.snippet}</p>
+          <div className="min-w-0 flex-1 break-words">
+            <Link href={item.href || "/repos"} className="text-sm text-primary hover:underline">{item.title || item.repo}{item.kind === "code" && ` · ${t("line", { line: item.line ?? "" })}`}</Link>
+            <p className="text-xs text-muted-foreground">{t(`kind_${item.kind}`)} · {item.repo}{item.score === undefined ? "" : ` · ${item.score.toFixed(1)}`}</p>
+            {item.kind === "code"
+              ? <pre className="mt-2 overflow-x-auto text-xs text-muted-foreground"><code><Highlight text={item.snippet ?? ""} query={query.trim()} /></code></pre>
+              : <p className="mt-2 text-sm text-muted-foreground">{item.summary || item.snippet}</p>}
           </div>
         </article>;
       })}
@@ -270,7 +334,7 @@ export function UnifiedSearch({ repos, initial }: { repos: Repo[]; initial: Filt
         <pre className="mt-3 overflow-x-auto border border-border bg-background/60 p-3 text-xs text-muted-foreground"><code><Highlight text={hit.snippet} query={query.trim()} /></code></pre>
       </article>)}
       {results.truncated && <div className="p-4 text-center">
-        <Button variant="outline" onClick={() => void run(filters, results)} disabled={pending}>{t("load_more")}</Button>
+        <Button variant="outline" onClick={() => more(results)} disabled={pending}>{t("load_more")}</Button>
       </div>}
     </section>}
     {results && !count && <div className="panel p-10 text-center text-sm text-muted-foreground">{t(symbolMode ? "no_symbols" : "no_results")}</div>}

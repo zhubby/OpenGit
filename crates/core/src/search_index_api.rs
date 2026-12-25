@@ -99,19 +99,6 @@ fn status(c: &Ctx<'_>, repo: &Repository) -> R<SearchIndexStatus> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::visible_state;
-
-    #[test]
-    fn marks_ready_revision_as_stale_after_default_branch_moves() {
-        assert_eq!(visible_state("ready", "old", "new"), "stale");
-        assert_eq!(visible_state("ready", "same", "same"), "ready");
-        assert_eq!(visible_state("building", "old", "new"), "building");
-        assert_eq!(visible_state("missing", "", "new"), "missing");
-    }
-}
-
 fn by_key(c: &Ctx<'_>, key: &str) -> R<Repository> {
     c.lookup(key)
 }
@@ -185,4 +172,17 @@ pub(crate) fn rebuild_search_index(
         submitted: task_ids.len() as i64,
         task_ids,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::visible_state;
+
+    #[test]
+    fn marks_ready_revision_as_stale_after_default_branch_moves() {
+        assert_eq!(visible_state("ready", "old", "new"), "stale");
+        assert_eq!(visible_state("ready", "same", "same"), "ready");
+        assert_eq!(visible_state("building", "old", "new"), "building");
+        assert_eq!(visible_state("missing", "", "new"), "missing");
+    }
 }

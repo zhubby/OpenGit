@@ -1,6 +1,6 @@
 // [INPUT]: 当前账号可见的仓库、默认分支 Git 对象、主页统计查询窗口和语言筛选。
 // [OUTPUT]: 服务端聚合的贡献趋势、语言分布、开放工作项数量和可见性版本。
-// [POS]: P2-2 个人主页统计 RPC，按权限聚合并缓存有界结果，不让 Web 跨仓拼接长期历史。
+// [POS]: P2-2 个人主页统计 RPC，按同一可见仓库集合聚合并缓存有界结果，不让 Web 跨仓拼接长期历史。
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
 use crate::{path_rules, repos, repository_summary, store::*};
@@ -92,16 +92,16 @@ fn work_counts(c: &Ctx, repo: &Repository) -> R<(i64, i64)> {
     )
 }
 
-fn visibility(c: &Ctx, repositories: &[Repository]) -> R<(String, Vec<(Repository, bool)>)> {
+fn visibility(c: &Ctx, repositories: Vec<Repository>) -> R<(String, Vec<(Repository, bool)>)> {
     let mut material = String::new();
     let mut scoped = Vec::with_capacity(repositories.len());
     for repo in repositories {
-        let restricted = path_rules::has_rules(c, repo, "read")?;
+        let restricted = path_rules::has_rules(c, &repo, "read")?;
         material.push_str(&format!(
             "{}:{}:{}:{}:{};",
             repo.id, repo.version, repo.role, repo.branch, restricted
         ));
-        scoped.push((repo.clone(), restricted));
+        scoped.push((repo, restricted));
     }
     Ok((hash(material), scoped))
 }
@@ -131,13 +131,11 @@ fn commit_trend(
         let mut walk = bare.revwalk()?;
         walk.push(head)?;
         walk.set_sorting(git2::Sort::TIME)?;
-        let mut visited = 0;
-        for oid in walk {
+        for (visited, oid) in walk.enumerate() {
             if visited >= MAX_COMMITS_PER_REPOSITORY {
                 truncated = true;
                 break;
             }
-            visited += 1;
             let oid = oid?;
             if !seen.insert(oid) {
                 continue;
@@ -171,7 +169,6 @@ fn calculate(
     bucket_days: i64,
     timezone: String,
     language_filter: String,
-    repositories: Vec<Repository>,
     visibility_version: String,
     scoped: Vec<(Repository, bool)>,
 ) -> R<HomeStats> {
@@ -205,7 +202,7 @@ fn calculate(
     }
     let mut open_issues = 0;
     let mut open_merge_requests = 0;
-    for repo in &repositories {
+    for (repo, _) in &scoped {
         let (issues, merge_requests) = work_counts(c, repo)?;
         open_issues += issues;
         open_merge_requests += merge_requests;
@@ -237,7 +234,7 @@ fn calculate(
             .map(|(language, files)| HomeLanguageStat { language, files })
             .collect(),
         total_contributions,
-        repositories: repositories.len() as i64,
+        repositories: scoped.len() as i64,
         open_issues,
         open_merge_requests,
         sampled,
@@ -250,8 +247,7 @@ fn calculate(
 pub fn get_home_stats(c: &Ctx, query: HomeStatsQuery) -> R<HomeStats> {
     c.unrestricted()?;
     let (window_days, bucket_days, timezone, language_filter) = query_values(&query)?;
-    let repositories = visible_repositories(c)?;
-    let (visibility_version, scoped) = visibility(c, &repositories)?;
+    let (visibility_version, scoped) = visibility(c, visible_repositories(c)?)?;
     let cache_key = hash(format!(
         "{}:{}:{}:{}:{}:{}",
         c.root.display(),
@@ -275,7 +271,6 @@ pub fn get_home_stats(c: &Ctx, query: HomeStatsQuery) -> R<HomeStats> {
         bucket_days,
         timezone,
         language_filter,
-        repositories,
         visibility_version,
         scoped,
     )?;

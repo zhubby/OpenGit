@@ -1,9 +1,9 @@
 // [INPUT]: 当前会话可见仓库、统一资源查询条件和持久搜索文档
-// [OUTPUT]: 跨仓资源结果、相关性分数、稳定排序及索引延迟状态
-// [POS]: 每仓先核对默认分支 revision 和实时权限，再直接读取索引或回退旧资源读取路径
+// [OUTPUT]: 跨仓资源结果、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
+// [POS]: 每仓核对默认分支与实时权限，按相同的字段、摘要和排序规则投影索引或回退结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{discovery::*, git, releases, repos, resource_search_knowledge, store::*};
+use crate::{discovery::*, git, releases, resource_search_knowledge, store::*};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SearchQuery {
@@ -45,10 +45,15 @@ pub(crate) fn parse_search_query(input: &str) -> R<SearchQuery> {
 }
 
 pub(crate) fn matches_search_query(input: &str, haystack: &str) -> R<bool> {
-    let query = parse_search_query(input)?;
-    let haystack = haystack.to_ascii_lowercase();
-    Ok(query.required.iter().all(|term| haystack.contains(term))
-        && query.excluded.iter().all(|term| !haystack.contains(term)))
+    Ok(parse_search_query(input)?.matches(haystack))
+}
+
+impl SearchQuery {
+    pub(crate) fn matches(&self, haystack: &str) -> bool {
+        let haystack = haystack.to_ascii_lowercase();
+        self.required.iter().all(|term| haystack.contains(term))
+            && self.excluded.iter().all(|term| !haystack.contains(term))
+    }
 }
 
 pub(crate) fn has_structured_query(input: &str) -> bool {
@@ -194,11 +199,9 @@ pub(crate) fn resource_from_index(
         url: url.clone(),
         href: url,
         score: 1.0,
-        ..Default::default()
     }
 }
 
-#[derive(Clone)]
 struct IndexedResourceDocument {
     kind: String,
     number: i64,
@@ -207,9 +210,23 @@ struct IndexedResourceDocument {
     summary: String,
 }
 
-/// Read repository, issue/MR and release documents from a ready index. The
-/// source rows are checked against current metadata before the indexed result
-/// is exposed, because metadata updates do not move a Git revision.
+// 不论是否走索引都按字段换行，短语不能跨标题和正文的边界。
+fn metadata_hit(
+    repo: &Repository,
+    query: &SearchQuery,
+    kind: &str,
+    number: i64,
+    oid: &str,
+    title: &str,
+    summary: &str,
+) -> Option<SearchResource> {
+    let text = format!("{oid}\n{title}\n{summary}");
+    query
+        .matches(&text)
+        .then(|| resource_from_index(repo, kind, number, oid, "", title, summary))
+}
+
+// 协作元数据更新不会移动 Git 引用。按编号和标签顺序逐项校验新鲜度并复用当前草稿状态。
 fn indexed_metadata_resources(
     c: &Ctx<'_>,
     repo: &Repository,
@@ -217,18 +234,21 @@ fn indexed_metadata_resources(
     kinds: &[String],
     query: &str,
 ) -> R<Option<Vec<SearchResource>>> {
+    let wants = |kind: &str| kinds.iter().any(|value| value == kind);
     let documents = c.db.rows(
         "SELECT kind,number,oid,title,summary FROM search_documents
-         WHERE repo=? AND revision=? AND kind IN ('repository','issue','merge_request','release')
-         ORDER BY CASE kind
-             WHEN 'repository' THEN 0
-             WHEN 'issue' THEN 1
-             WHEN 'merge_request' THEN 1
-             ELSE 2
-         END,
-         CASE WHEN kind='release' THEN updated ELSE 0 END DESC,
-         number,oid",
-        params![repo.id, revision],
+         WHERE repo=? AND revision=?
+           AND ((? AND kind='repository') OR (? AND kind='issue')
+             OR (? AND kind='merge_request') OR (? AND kind='release'))
+         ORDER BY kind,number,oid",
+        params![
+            repo.id,
+            revision,
+            wants("repository"),
+            wants("issue"),
+            wants("merge_request"),
+            wants("release")
+        ],
         |row| {
             Ok(IndexedResourceDocument {
                 kind: row.get(0)?,
@@ -239,117 +259,79 @@ fn indexed_metadata_resources(
             })
         },
     )?;
-    let wants = |kind: &str| kinds.iter().any(|value| value == kind);
-    let mut resources = Vec::new();
-
     if wants("repository") {
-        let docs = documents.iter().filter(|doc| doc.kind == "repository");
-        let docs = docs.collect::<Vec<_>>();
+        let mut docs = documents.iter().filter(|doc| doc.kind == "repository");
         let repo_name = format!("{}/{}", repo.owner, repo.name);
-        if docs.len() != 1 || docs[0].title != repo_name || docs[0].summary != repo.description {
+        if docs
+            .next()
+            .is_none_or(|doc| doc.title != repo_name || doc.summary != repo.description)
+            || docs.next().is_some()
+        {
             return Ok(None);
         }
     }
 
-    for kind in ["issue", "merge_request"] {
-        if !wants(kind) {
-            continue;
-        }
-        let expected = jsons::<Item, _>(
+    if wants("issue") || wants("merge_request") {
+        let items = jsons::<Item, _>(
             c.db,
             "SELECT body FROM items WHERE repo=? ORDER BY number",
             [&repo.id],
-        )?
-        .into_iter()
-        .filter(|item| {
-            item.kind
-                == if kind == "merge_request" {
-                    "mr"
-                } else {
-                    "issue"
-                }
-        })
-        .collect::<Vec<_>>();
-        let indexed = documents
-            .iter()
-            .filter(|doc| doc.kind == kind)
-            .collect::<Vec<_>>();
-        if indexed.len() != expected.len()
-            || expected.iter().any(|item| {
-                indexed
-                    .iter()
-                    .find(|doc| doc.number == item.number)
-                    .is_none_or(|doc| doc.title != item.title || doc.summary != item.body)
-            })
-        {
-            return Ok(None);
+        )?;
+        for (kind, source) in [("issue", "issue"), ("merge_request", "mr")] {
+            if !wants(kind) {
+                continue;
+            }
+            let current = items
+                .iter()
+                .filter(|item| item.kind == source)
+                .map(|item| (item.number, &item.title, &item.body));
+            let indexed = documents
+                .iter()
+                .filter(|doc| doc.kind == kind)
+                .map(|doc| (doc.number, &doc.title, &doc.summary));
+            if !current.eq(indexed) {
+                return Ok(None);
+            }
         }
     }
 
+    let mut hidden_tags = std::collections::HashSet::new();
     if wants("release") {
-        let expected = jsons::<Release, _>(
+        let releases = jsons::<Release, _>(
             c.db,
             "SELECT body FROM releases WHERE repo=? ORDER BY tag",
             [&repo.id],
-        )?
-        .into_iter()
-        .collect::<Vec<_>>();
+        )?;
+        let current = releases.iter().map(|r| (&r.tag, &r.name, &r.body));
         let indexed = documents
             .iter()
             .filter(|doc| doc.kind == "release")
-            .collect::<Vec<_>>();
-        if indexed.len() != expected.len()
-            || expected.iter().any(|release| {
-                indexed
-                    .iter()
-                    .find(|doc| doc.oid == release.tag)
-                    .is_none_or(|doc| doc.title != release.name || doc.summary != release.body)
-            })
-        {
+            .map(|doc| (&doc.oid, &doc.title, &doc.summary));
+        if !current.eq(indexed) {
             return Ok(None);
         }
-    }
-
-    for doc in documents {
-        let wanted = match doc.kind.as_str() {
-            "repository" => wants("repository"),
-            "issue" => wants("issue"),
-            "merge_request" => wants("merge_request"),
-            "release" => {
-                wants("release")
-                    && jsons::<Release, _>(
-                        c.db,
-                        "SELECT body FROM releases WHERE repo=? AND tag=?",
-                        params![repo.id, doc.oid],
-                    )?
-                    .first()
-                    .is_some_and(|release| !release.draft || repo.role >= 4)
-            }
-            _ => false,
-        };
-        if !wanted {
-            continue;
-        }
-        let haystack = match doc.kind.as_str() {
-            "repository" | "issue" | "merge_request" => {
-                format!("{}\n{}", doc.title, doc.summary)
-            }
-            "release" => format!("{}\n{}\n{}", doc.oid, doc.title, doc.summary),
-            _ => String::new(),
-        };
-        if matches_search_query(query, &haystack)? {
-            resources.push(resource_from_index(
-                repo,
-                &doc.kind,
-                doc.number,
-                &doc.oid,
-                "",
-                &doc.title,
-                &doc.summary,
-            ));
+        if repo.role < 4 {
+            hidden_tags.extend(releases.into_iter().filter(|r| r.draft).map(|r| r.tag));
         }
     }
-    Ok(Some(resources))
+    let query = parse_search_query(query)?;
+    Ok(Some(
+        documents
+            .into_iter()
+            .filter(|doc| doc.kind != "release" || !hidden_tags.contains(&doc.oid))
+            .filter_map(|doc| {
+                metadata_hit(
+                    repo,
+                    &query,
+                    &doc.kind,
+                    doc.number,
+                    &doc.oid,
+                    &doc.title,
+                    &doc.summary,
+                )
+            })
+            .collect(),
+    ))
 }
 
 fn legacy_metadata_resources(
@@ -358,78 +340,51 @@ fn legacy_metadata_resources(
     kinds: &[String],
     request_query: &str,
 ) -> R<(Vec<SearchResource>, bool)> {
-    let repo_name = format!("{}/{}", repo.owner, repo.name);
+    let wants = |kind: &str| kinds.iter().any(|value| value == kind);
+    let query = parse_search_query(request_query)?;
     let mut resources = Vec::new();
-    let mut fallback_partial = false;
-    if kinds.iter().any(|kind| kind == "repository") {
-        let haystack = format!("{repo_name} {}", repo.description).to_ascii_lowercase();
-        if matches_search_query(request_query, &haystack)? {
-            resources.push(SearchResource {
-                kind: "repository".into(),
-                repo: repo_name.clone(),
-                title: repo_name.clone(),
-                snippet: repo.description.clone(),
-                summary: repo.description.clone(),
-                url: format!("/repos/{}/{}", repo.owner, repo.name),
-                href: format!("/repos/{}/{}", repo.owner, repo.name),
-                score: 1.0,
-                ..Default::default()
-            });
-        }
+    let mut partial = false;
+    if wants("repository") {
+        let repo_name = format!("{}/{}", repo.owner, repo.name);
+        resources.extend(metadata_hit(
+            repo,
+            &query,
+            "repository",
+            0,
+            "",
+            &repo_name,
+            &repo.description,
+        ));
     }
-    if kinds
-        .iter()
-        .any(|kind| kind == "issue" || kind == "merge_request")
-    {
+    if wants("issue") || wants("merge_request") {
         let items = crate::issues::list_items(
             c,
             Filter {
                 repo: repo.id.clone(),
-                query: String::new(),
                 limit: 200,
                 ..Default::default()
             },
         )?;
-        fallback_partial = items.items.len() >= 200;
-        for item in items
-            .items
-            .into_iter()
-            .filter(|item| {
-                (item.kind == "issue" && kinds.iter().any(|kind| kind == "issue"))
-                    || (item.kind == "mr" && kinds.iter().any(|kind| kind == "merge_request"))
-            })
-            .filter(|item| {
-                matches_search_query(request_query, &format!("{}\n{}", item.title, item.body))
-                    .unwrap_or(false)
-            })
-        {
-            let kind = if item.kind == "mr" {
-                "merge_request"
-            } else {
-                "issue"
+        // 旧接口最多返回 200 条，达到边界时提醒调用方可能还有未读文档。
+        partial = items.items.len() >= 200;
+        for item in items.items {
+            let kind = match item.kind.as_str() {
+                "issue" if wants("issue") => "issue",
+                "mr" if wants("merge_request") => "merge_request",
+                _ => continue,
             };
-            let segment = if item.kind == "mr" { "pulls" } else { "issues" };
-            resources.push(SearchResource {
-                kind: kind.into(),
-                repo: repo_name.clone(),
-                number: item.number,
-                title: item.title.clone(),
-                snippet: item.body.chars().take(512).collect(),
-                summary: item.body.chars().take(512).collect(),
-                url: format!(
-                    "/repos/{}/{}/{}/{}",
-                    repo.owner, repo.name, segment, item.number
-                ),
-                href: format!(
-                    "/repos/{}/{}/{}/{}",
-                    repo.owner, repo.name, segment, item.number
-                ),
-                score: 1.0,
-                ..Default::default()
-            });
+            resources.extend(metadata_hit(
+                repo,
+                &query,
+                kind,
+                item.number,
+                "",
+                &item.title,
+                &item.body,
+            ));
         }
     }
-    if kinds.iter().any(|kind| kind == "release") {
+    if wants("release") {
         for release in releases::list_releases(
             c,
             Repo {
@@ -437,39 +392,18 @@ fn legacy_metadata_resources(
             },
         )?
         .releases
-        .into_iter()
-        .filter(|release| {
-            matches_search_query(
-                request_query,
-                &format!("{} {} {}", release.tag, release.name, release.body),
-            )
-            .unwrap_or(false)
-        }) {
-            resources.push(SearchResource {
-                kind: "release".into(),
-                repo: repo_name.clone(),
-                title: release.name.clone(),
-                snippet: release.body.chars().take(512).collect(),
-                summary: release.body.chars().take(512).collect(),
-                url: format!(
-                    "/repos/{}/{}/releases/{}",
-                    repo.owner, repo.name, release.tag
-                ),
-                href: format!(
-                    "/repos/{}/{}/releases/{}",
-                    repo.owner, repo.name, release.tag
-                ),
-                score: 1.0,
-                ..Default::default()
-            });
+        {
+            resources.extend(metadata_hit(
+                repo,
+                &query,
+                "release",
+                0,
+                &release.tag,
+                &release.name,
+                &release.body,
+            ));
         }
     }
-    // list_items has a deliberate 200-row cap. Surface that boundary so the
-    // caller never presents a partial legacy fallback as a complete search.
-    let partial = kinds
-        .iter()
-        .any(|kind| kind == "issue" || kind == "merge_request")
-        && fallback_partial;
     Ok((resources, partial))
 }
 
@@ -537,9 +471,16 @@ pub(crate) fn search_resources(
     if kinds.iter().any(|kind| kind == "wiki" || kind == "snippet") {
         c.require("code:read")?;
     }
-    let revision_fingerprint =
-        revision_fingerprint_for_scope(c, &request.repos, &request.revision)?;
-    let offset = resource_offset(&request, &revision_fingerprint)? as usize;
+    let visible = visible_scope(c, &request.repos)?;
+    let fingerprint = search_fingerprint(
+        c,
+        &visible,
+        &request.query,
+        &request.revision,
+        &request.path,
+        &kinds,
+    )?;
+    let offset = resource_offset(c, &request, &fingerprint)?;
     let query = request.query.to_ascii_lowercase();
     let core_kinds = kinds
         .iter()
@@ -556,37 +497,6 @@ pub(crate) fn search_resources(
         .filter(|kind| matches!(kind.as_str(), "wiki" | "snippet"))
         .cloned()
         .collect::<Vec<_>>();
-    let mut visible = Vec::new();
-    if request.repos.is_empty() {
-        let mut after = 0;
-        loop {
-            let page = repos::visible_repositories(
-                c,
-                Page {
-                    after,
-                    limit: 200,
-                    ..Default::default()
-                },
-            )?;
-            if page.repositories.is_empty() {
-                break;
-            }
-            after = page
-                .repositories
-                .last()
-                .map(|repo| repo.cursor)
-                .unwrap_or(after);
-            visible.extend(page.repositories);
-        }
-    } else {
-        visible = request
-            .repos
-            .iter()
-            .map(|key| c.repo(key, 1))
-            .collect::<R<Vec<_>>>()?;
-        visible.sort_by_key(|repo| repo.cursor);
-        visible.dedup_by_key(|repo| repo.cursor);
-    }
     let metadata_requested = !core_kinds.is_empty() || !knowledge_kinds.is_empty();
     let mut index_lag = false;
     let mut partial = false;
@@ -635,187 +545,58 @@ pub(crate) fn search_resources(
             }
         }
     }
-    // Rank metadata and knowledge documents before calculating the global
-    // offset. Code keeps its established path/line pagination below, while
-    // receiving the same score projection for clients that display it.
-    all = rank_resources(all, &query);
-    if kinds.iter().any(|kind| kind == "code") {
-        let metadata_count = all.len();
-        let code_needed = offset.saturating_add(max) >= metadata_count;
-        if !code_needed {
-            let page = all
-                .into_iter()
-                .skip(offset)
-                .take(max + 1)
-                .collect::<Vec<_>>();
-            let truncated = page.len() > max;
-            let mut page = page;
-            page.truncate(max);
-            return Ok(SearchResourcesResults {
-                results: page,
-                next_cursor: if truncated {
-                    encode_resource_cursor(&request, &revision_fingerprint, (offset + max) as i64)
-                } else {
-                    String::new()
-                },
-                index_lag,
-                truncated,
-                ..Default::default()
-            });
-        }
-        let code_after = offset.saturating_sub(metadata_count);
-        let mut code_hits = Vec::new();
-        let mut code_truncated = false;
-        let direct_code = visible.iter().all(|repo| {
-            !crate::path_rules::has_rules(c, repo, "read").unwrap_or(true)
-                && indexed_revision(c, repo, &request.revision)
-                    .ok()
-                    .flatten()
-                    .is_some()
-        });
-        if direct_code {
-            let mut remaining = code_after;
-            for repo in &visible {
-                let revision =
-                    indexed_revision(c, repo, &request.revision)?.ok_or_else(|| stale())?;
-                let Some((_, _, total)) = crate::search_index::search_code_counted(
-                    c,
-                    repo,
-                    &revision,
-                    &request.query,
-                    &request.path,
-                    0,
-                    0,
-                )?
-                else {
-                    return Err(stale());
-                };
-                let total = total.max(0) as usize;
-                if remaining >= total {
-                    remaining -= total;
-                    continue;
-                }
-                let fetch = max + 1 - code_hits.len();
-                let Some((hits, truncated, _)) = crate::search_index::search_code_counted(
-                    c,
-                    repo,
-                    &revision,
-                    &request.query,
-                    &request.path,
-                    remaining as i64,
-                    fetch,
-                )?
-                else {
-                    return Err(stale());
-                };
-                remaining = 0;
-                code_truncated |= truncated;
-                code_hits.extend(hits.into_iter().map(|hit| {
-                    let mut resource = SearchResource {
-                        kind: "code".into(),
-                        repo: hit.repo,
-                        path: hit.path,
-                        number: hit.line,
-                        snippet: hit.snippet,
-                        summary: "code".into(),
-                        oid: hit.oid,
-                        score: 0.0,
-                        ..Default::default()
-                    };
-                    resource.score = score_resource(&resource, &query);
-                    resource
-                }));
-                if code_hits.len() >= max + 1 || code_truncated {
-                    break;
-                }
-            }
-        } else {
-            let code = search_code(
-                c,
-                CodeSearch {
-                    repos: request.repos.clone(),
-                    query: request.query.clone(),
-                    revision: request.revision.clone(),
-                    path: request.path.clone(),
-                    after: code_after as i64,
-                    limit: max as i64,
-                    ..Default::default()
-                },
-            )?;
-            index_lag |= visible.iter().any(|repo| {
-                indexed_revision(c, repo, &request.revision)
-                    .ok()
-                    .flatten()
-                    .is_none()
-            });
-            code_truncated = code.truncated;
-            partial = code.incomplete;
-            code_hits.extend(code.hits.into_iter().map(|hit| {
-                let mut resource = SearchResource {
-                    kind: "code".into(),
-                    repo: hit.repo,
-                    path: hit.path,
-                    number: hit.line,
-                    snippet: hit.snippet,
-                    summary: "code".into(),
-                    oid: hit.oid,
-                    score: 0.0,
-                    ..Default::default()
-                };
-                resource.score = score_resource(&resource, &query);
-                resource
-            }));
-            index_lag |= visible.iter().any(|repo| {
-                crate::path_rules::has_rules(c, repo, "read").unwrap_or(true)
-                    || indexed_revision(c, repo, &request.revision)
-                        .ok()
-                        .flatten()
-                        .is_none()
-            });
-        }
-        all.extend(code_hits);
-        let page = all
-            .into_iter()
-            // `code.after` already skipped the metadata prefix when the
-            // cursor is past it. Skip only the prefix that remains in `all`.
-            .skip(offset.min(metadata_count))
-            .take(max + 1)
-            .collect::<Vec<_>>();
-        let truncated = page.len() > max || code_truncated;
-        let mut page = page;
-        page.truncate(max);
-        return Ok(SearchResourcesResults {
-            results: page,
-            next_cursor: if truncated {
-                encode_resource_cursor(&request, &revision_fingerprint, (offset + max) as i64)
-            } else {
-                String::new()
-            },
-            index_lag,
-            truncated,
-            partial,
-            ..Default::default()
-        });
-    }
-    let page = all
+    // 元数据和知识文档共用相关性排序。只把超出这段结果的偏移交给代码检索。
+    let code_after = offset.saturating_sub(all.len());
+    let mut page = rank_resources(all, &query)
         .into_iter()
         .skip(offset)
         .take(max + 1)
         .collect::<Vec<_>>();
-    let truncated = page.len() > max;
-    let mut page = page;
+    let mut truncated = page.len() > max;
     page.truncate(max);
+    if !truncated && kinds.iter().any(|kind| kind == "code") {
+        let code_request = CodeSearch {
+            query: request.query.clone(),
+            revision: request.revision.clone(),
+            path: request.path.clone(),
+            ..Default::default()
+        };
+        // 元数据恰好填满页面时仍需检查是否有下一条可读代码命中。
+        let (code, lag) = search_code_page(
+            c,
+            &code_request,
+            &visible,
+            code_after as i64,
+            max - page.len(),
+        )?;
+        partial |= code.incomplete;
+        index_lag |= lag;
+        truncated = code.truncated;
+        page.extend(code.hits.into_iter().map(|hit| {
+            let mut resource = SearchResource {
+                kind: "code".into(),
+                repo: hit.repo,
+                path: hit.path,
+                number: hit.line,
+                snippet: hit.snippet,
+                summary: "code".into(),
+                oid: hit.oid,
+                ..Default::default()
+            };
+            resource.score = score_resource(&resource, &query);
+            resource
+        }));
+    }
     Ok(SearchResourcesResults {
         results: page,
         next_cursor: if truncated {
-            encode_resource_cursor(&request, &revision_fingerprint, (offset + max) as i64)
+            encode_resource_cursor(c, &fingerprint, offset + max)?
         } else {
             String::new()
         },
         index_lag,
         partial,
         truncated,
-        ..Default::default()
     })
 }
 

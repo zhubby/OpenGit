@@ -1,11 +1,10 @@
 // [INPUT]: 已认证读会话、名称和语言筛选、仓库版本与分页游标
 // [OUTPUT]: 指向可达提交原行的符号声明、续页游标和索引及扫描状态
-// [POS]: 复用代码搜索的仓库范围和 Git 快照，授权后校验已读声明顺序，允许跨索引构建续页
+// [POS]: 复用代码搜索的签名游标、仓库范围和 Git 快照，授权后校验已读声明顺序，允许跨索引构建续页
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use super::{Bare, MAX_BLOB, MAX_SCAN, valid_path, visible_scope};
+use super::{Bare, MAX_BLOB, MAX_SCAN, SearchCursor, valid_path, visible_scope};
 use crate::{git, path_rules, search_symbols, store::*};
-use ring::hmac;
 use std::fmt::Write;
 
 const BATCH: usize = 256;
@@ -70,44 +69,6 @@ fn sources(c: &Ctx, q: &SearchSymbolsRequest) -> R<(Vec<Source>, String)> {
         });
     }
     Ok((sources, hex::encode(scope.finalize())))
-}
-
-fn cursor(key: &hmac::Key, fingerprint: &str, offset: usize, prefix: &Sha256) -> String {
-    let digest = hex::encode(prefix.clone().finalize());
-    let body = format!("s1.{fingerprint}.{offset}.{digest}.{}", now() + 900);
-    let tag = hmac::sign(key, body.as_bytes());
-    format!("{body}.{}", hex::encode(tag.as_ref()))
-}
-
-fn resume<'a>(key: &hmac::Key, fingerprint: &str, value: &'a str) -> R<(usize, &'a str)> {
-    if value.is_empty() {
-        return Ok((0, ""));
-    }
-    let invalid = || bad("invalid symbol cursor");
-    let (body, tag) = value.rsplit_once('.').ok_or_else(invalid)?;
-    hmac::verify(
-        key,
-        body.as_bytes(),
-        &hex::decode(tag).map_err(|_| invalid())?,
-    )
-    .map_err(|_| invalid())?;
-    let mut parts = body.split('.');
-    ensure!(parts.next() == Some("s1"), invalid());
-    ensure!(parts.next() == Some(fingerprint), stale());
-    let skip = parts
-        .next()
-        .ok_or_else(invalid)?
-        .parse()
-        .map_err(|_| invalid())?;
-    let digest = parts.next().ok_or_else(invalid)?;
-    let expiry = parts
-        .next()
-        .ok_or_else(invalid)?
-        .parse::<i64>()
-        .map_err(|_| invalid())?;
-    ensure!(parts.next().is_none(), invalid());
-    ensure!(expiry > now(), stale());
-    Ok((skip, digest))
 }
 
 fn url_path(path: &str) -> String {
@@ -330,8 +291,8 @@ pub(crate) fn search_symbols(c: &Ctx, mut q: SearchSymbolsRequest) -> R<SearchSy
     git::validate_revision(&q.revision)?;
     valid_path(&q.path)?;
     let (sources, fingerprint) = sources(c, &q)?;
-    let key = &c.app.ok_or_else(denied)?.symbol_cursor_key;
-    let (skip, expected_prefix) = resume(key, &fingerprint, &q.cursor)?;
+    let key = &c.app.ok_or_else(denied)?.search_cursor_key;
+    let (skip, expected_prefix) = SearchCursor::Symbols.resume(key, &fingerprint, &q.cursor)?;
     let mut page = PageBuilder {
         query: &q,
         max: limit(q.limit) as usize,
@@ -358,11 +319,11 @@ pub(crate) fn search_symbols(c: &Ctx, mut q: SearchSymbolsRequest) -> R<SearchSy
     }
     ensure!(page.skip == 0, stale());
     if page.result.truncated {
-        page.result.next_cursor = cursor(
+        page.result.next_cursor = SearchCursor::Symbols.issue(
             key,
             &fingerprint,
             skip + page.result.symbols.len(),
-            &page.prefix,
+            &hex::encode(page.prefix.finalize()),
         );
     }
     Ok(page.result)
@@ -374,14 +335,20 @@ mod tests {
 
     #[test]
     fn cursor_authenticates_position_and_query() {
+        use ring::hmac;
         let key = hmac::Key::new(hmac::HMAC_SHA256, &[1; 32]);
         let prefix = Sha256::new();
-        let value = cursor(&key, "scope", 17, &prefix);
-        let (position, digest) = resume(&key, "scope", &value).unwrap();
+        let value =
+            SearchCursor::Symbols.issue(&key, "scope", 17, &hex::encode(prefix.clone().finalize()));
+        let (position, digest) = SearchCursor::Symbols.resume(&key, "scope", &value).unwrap();
         assert_eq!(position, 17);
         assert_eq!(digest, hex::encode(prefix.finalize()));
-        assert!(resume(&key, "other", &value).is_err());
-        assert!(resume(&key, "scope", &value.replace(".17.", ".18.")).is_err());
+        assert!(SearchCursor::Symbols.resume(&key, "other", &value).is_err());
+        assert!(
+            SearchCursor::Symbols
+                .resume(&key, "scope", &value.replace(".17.", ".18."))
+                .is_err()
+        );
     }
 
     #[test]

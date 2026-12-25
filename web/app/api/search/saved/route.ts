@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已认证会话或 fixture 模式下的统一资源保存查询定义。
- * [OUTPUT]: 保存查询列表或版本化保存结果。
+ * [OUTPUT]: 统一资源保存查询列表或版本化保存结果，旧版代码查询单独管理。
  * [POS]: 保存查询的显式 BFF 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   const session = await requireSession(request); if (!isSession(session)) return session;
   try {
     const response = await requestClient(request).listSavedSearches(session.token, { after: "", limit: "200" }, request.headers.get("x-request-id") ?? undefined);
-    return jsonSuccess(request, { searches: Array.isArray(response.searches) ? response.searches.map(value => project(value as Record<string, unknown>)) : [] });
+    return jsonSuccess(request, { searches: Array.isArray(response.searches) ? response.searches.filter(value => value?.resources).map(value => project(value)) : [] });
   } catch (error) { return upstreamFailure(request, error); }
 }
 

@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 已认证会话、代码、资源或符号查询、可选筛选项和分页游标。
- * [OUTPUT]: 脱敏的跨仓搜索结果、源码行链接、下一游标和索引状态。
+ * [OUTPUT]: 脱敏的跨仓搜索结果、统一资源和源码行链接、下一游标和索引状态。
  * [POS]: 代码搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { isSession, pathPart, requireSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
+import { projectResources, type SearchResource } from "@/lib/search/resources";
 import { fixtureSymbols, projectSymbol } from "@/lib/search/symbols";
 import { projectSearchHit } from "@/lib/opengit/contracts";
 import { webDataMode } from "@/lib/opengit/data-source";
@@ -75,20 +76,6 @@ function splitRepo(value: string): [string, string] | null {
 }
 
 type FixtureHit = { repo: string; path: string; line: string; snippet: string; oid: string };
-export type SearchResource = {
-  kind: "repository" | "code" | "issue" | "merge_request" | "release" | "wiki" | "snippet";
-  repo: string;
-  title: string;
-  summary: string;
-  href: string;
-  path?: string;
-  line?: string;
-  snippet?: string;
-  oid?: string;
-  number?: string;
-  updated?: string;
-  score?: number;
-};
 function searchScore(query: string, title: string, summary: string, kind: SearchResource["kind"], path = "", snippet = "", oid = ""): number {
   const terms = parseSearchQuery(query)?.required ?? [query.trim().toLocaleLowerCase()];
   const candidate = title.toLocaleLowerCase();
@@ -221,7 +208,7 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
         repo: hit.repo,
         title: `${hit.repo}/${hit.path}`,
         summary: `line ${hit.line}`,
-        href: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/tree/${encodedPath}#L${encodeURIComponent(hit.line)}`,
+        href: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/tree/${encodedPath}${revision ? `?ref=${encodeURIComponent(revision)}` : ""}#L${encodeURIComponent(hit.line)}`,
         path: hit.path,
         line: hit.line,
         snippet: hit.snippet,
@@ -322,34 +309,8 @@ export async function GET(request: Request) {
         cursor,
         limit,
       }, request.headers.get("x-request-id") ?? undefined);
-      const rawResults = response && typeof response === "object" && Array.isArray(response.results) ? response.results : [];
-      const results = rawResults.map(value => {
-        const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
-        return {
-          kind: (String(item.kind) === "mr" ? "merge_request" : ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet"].includes(String(item.kind)) ? String(item.kind) : "code") as SearchResource["kind"],
-          repo: String(item.repo ?? ""),
-          title: String(item.title ?? ""),
-          summary: String(item.summary ?? item.snippet ?? ""),
-          href: String(item.href ?? item.url ?? ""),
-          path: item.path ? String(item.path) : undefined,
-          line: item.line ? String(item.line) : undefined,
-          snippet: item.snippet ? String(item.snippet) : undefined,
-          oid: item.oid ? String(item.oid) : undefined,
-          number: item.number ? String(item.number) : undefined,
-          updated: item.updated ? String(item.updated) : undefined,
-          score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : undefined,
-        } satisfies SearchResource;
-      });
-      const next = String(response && typeof response === "object" ? response.next ?? response.nextCursor ?? response.next_cursor ?? response.cursor ?? "" : "");
-      if (next && next.length > 4096) return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit returned an invalid search cursor.", true);
-      return jsonSuccess(request, {
-        results,
-        next,
-        cursor: next,
-        truncated: Boolean(response && typeof response === "object" && response.truncated),
-        partial: Boolean(response && typeof response === "object" && (response.partial ?? response.incomplete)),
-        indexLag: Boolean(response && typeof response === "object" && (response.indexLag ?? response.index_lag)),
-      }, 200, next ? { nextAfter: next, nextCursor: next } : undefined);
+      const page = projectResources(response, revision);
+      return jsonSuccess(request, page, 200, page.cursor ? { nextAfter: page.cursor, nextCursor: page.cursor } : undefined);
     }
     const response = await requestClient(request).searchCode(session.token, {
       repos: rawRepos,
