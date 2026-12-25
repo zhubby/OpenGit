@@ -1,13 +1,13 @@
 <!--
-[INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、WebKit。
-[OUTPUT]: 个人主页、顶栏资源搜索、星标仓库、仓库标题导航、创建发布弹窗、仓库概览与 README 渲染、源码高亮、提交历史与差异、克隆地址与分支归档、导航反馈与 React Bits 动效、个人资料、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号密码与会话期限、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员手册与健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、Firefox、WebKit。
+[OUTPUT]: 字体缓存、个人主页、顶栏资源搜索、星标仓库、仓库标题导航、创建发布弹窗、仓库概览与 README 渲染、源码高亮、提交历史与差异、克隆地址与分支归档、导航反馈与 React Bits 动效、个人资料、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号密码与会话期限、仓库设置分栏与 Webhook、分类型代码托管凭证与导入、管理员手册与健康审计、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit Web
 
-独立的 React 19、Next.js App Router、shadcn/ui 和 Tailwind CSS 4 应用。界面支持简体中文和英语，默认跟随浏览器语言。使用本地 Fusion Pixel 12px 比例字库显示界面，同系列等宽字库显示代码，字体异步下载，系统字体先展示。保留点阵背景和像素插图。开启系统的减少动态效果选项后，会关闭启动动画、事件高亮过渡和扫描线。
+独立的 React 19、Next.js App Router、shadcn/ui 和 Tailwind CSS 4 应用。界面支持简体中文和英语，默认跟随浏览器语言。使用本地 Fusion Pixel 12px 比例字库显示界面，同系列等宽字库显示代码，按需加载字体分片，等待下载时先显示系统字体。保留点阵背景和像素插图。开启系统的减少动态效果选项后，会关闭启动动画、事件高亮过渡和扫描线。
 
 站内页面跳转等待超过 90 毫秒时，顶部会亮起一条绿色光带。光带的长度仅用于提示仍在加载，页面切换完成后收起。它不占用布局空间，也不阻挡点击。开启减少动态效果时显示静态细条。
 
@@ -88,13 +88,15 @@
 
 字体为固定 Fusion Pixel `2026.11.10` 的简体比例版与等宽版，OFL、来源和 SHA-256 见 `public/fonts/fusion-pixel/manifest.json`。所有受支持 Unicode 码点按不重叠范围分片，浏览器按内容请求，不预加载字体。字体失败时继续使用系统回退，缺字与 emoji 允许系统回退，任意 emoji 不保证固定字格。代码使用原生 12px，保留制表符、原文复制和区域横向滚动。
 
+[Web 配置](next.config.ts) 仅对文件名带 12 位内容摘要的 Fusion Pixel `.woff2` 分片设置 `Cache-Control: public, max-age=31536000, immutable`。浏览器在一年内可直接复用已缓存的分片，普通刷新无需向服务器重新确认。字体内容更新时，生成器会改变文件名。首次访问、缓存被清除或页面用到新字符分片时仍需下载。
+
 ```sh
 npm run check:i18n
 npx playwright install chromium firefox webkit
 npm run test:fonts
 ```
 
-多引擎字体专项使用独立配置，覆盖延迟、失败、真实选字、等宽测量、复制、DPR 2、布局缩放与 Chromium 原生页面缩放。Firefox/WebKit 原生 zoom 和系统剪贴板写入未验。字体生成仅在维护资产时运行 `python3 scripts/build-fonts.py`，先安装 `scripts/build-fonts-requirements.txt` 中固定工具。普通构建使用已提交资产，不下载上游字体。
+多引擎字体专项使用独立配置，覆盖分片缓存头、普通刷新复用、延迟、失败、真实选字、等宽测量、复制、DPR 2、布局缩放与 Chromium 原生页面缩放。Firefox/WebKit 原生 zoom 和系统剪贴板写入未验。字体生成仅在维护资产时运行 `python3 scripts/build-fonts.py`，先安装 `scripts/build-fonts-requirements.txt` 中固定工具。普通构建使用已提交资产，不下载上游字体。
 
 ## 管理员健康与审计
 

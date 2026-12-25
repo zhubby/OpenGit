@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Web 静态字体、已提交的完整 Unicode 分片及受控浏览器下载故障。
- * [OUTPUT]: 字体回退时搜索与探索导航可操作、成功选字、等宽格、原文选择、缩放和 CLS 证据。
+ * [OUTPUT]: 分片缓存头与刷新复用、字体回退时的操作、成功选字、等宽格、原文选择、缩放和 CLS 证据。
  * [POS]: 可在普通 Chromium 回归或独立多引擎字体配置下运行，不需要真实账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,6 +76,7 @@ test("pinned font shards retain full Unicode coverage and source licenses", () =
       const data = readFileSync(resolve(assets, shard.file));
       expect(data.length).toBe(shard.bytes);
       expect(digest(data)).toBe(shard.sha256);
+      expect(shard.file.endsWith(`-${shard.sha256.slice(0, 12)}.woff2`)).toBe(true);
       files.push(shard.file);
       for (const range of shard.unicodeRange.split(",")) {
         const [first, last = first] = range.replace("U+", "").split("-").map(point => parseInt(point, 16));
@@ -91,6 +92,36 @@ test("pinned font shards retain full Unicode coverage and source licenses", () =
   expect(readdirSync(assets).filter(file => file.endsWith(".woff2")).sort()).toEqual(files.sort());
   for (const [file, hash] of Object.entries(manifest.licenses)) expect(digest(readFileSync(resolve(assets, file)))).toBe(hash);
   expect(readFileSync(resolve(assets, "OFL.txt"), "utf8")).toContain("SIL OPEN FONT LICENSE Version 1.1");
+});
+
+test("only fingerprinted Fusion Pixel shards receive immutable caching", async ({ request }) => {
+  const root = "/fonts/fusion-pixel/";
+  for (const { shards } of manifest.fonts) {
+    for (const { file } of shards) {
+      const response = await request.head(root + file);
+      expect(response.status(), file).toBe(200);
+      expect(response.headers()["cache-control"], file).toBe("public, max-age=31536000, immutable");
+    }
+  }
+  for (const file of ["manifest.json", "OFL.txt", "fusion-ui-latin-000000000000.woff2"]) {
+    const response = await request.head(root + file);
+    expect(response.status(), file).toBe(file.endsWith(".woff2") ? 404 : 200);
+    expect(response.headers()["cache-control"] ?? "", file).not.toMatch(/immutable|max-age=31536000/);
+  }
+});
+
+test("ordinary reload reuses cached font shards without revalidation", async ({ page }) => {
+  // 请求拦截会禁用 HTTP 缓存。Firefox 复用已加载的字体时可能不生成资源计时记录。
+  const networkFonts = () => page.evaluate(() => performance.getEntriesByType("resource")
+    .filter(entry => entry.name.endsWith(".woff2") && (entry as PerformanceResourceTiming).transferSize > 0)
+    .map(entry => entry.name));
+  await page.goto("/");
+  const cold = await readyFonts(page);
+  expect(cold.length).toBeGreaterThan(0);
+  expect((await networkFonts()).length).toBeGreaterThan(0);
+  await page.reload();
+  expect(await readyFonts(page)).toEqual(cold);
+  expect(await networkFonts()).toEqual([]);
 });
 
 test("delayed fonts paint fallback and allow search before successful swap", async ({ page }, info) => {

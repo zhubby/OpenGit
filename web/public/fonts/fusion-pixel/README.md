@@ -23,6 +23,8 @@ python3 web/scripts/build-fonts.py --check
 
 `web/app/fonts.css` 由生成器维护，使用 `font-display: swap`，不预加载。较宽的剩余块 face 排在前面，精确的 common/Latin face 排在后面，以便浏览器优先选择小分片。未包含的字形不会被 broad unicode-range 制造成虚假覆盖，字体 cmap 仍决定是否回退。
 
-字体延迟、失败、实际选字和单/双格度量由 `web/tests/fonts.spec.ts` 验收。`web/tests/fonts-native-zoom.spec.ts` 通过一次性 Chromium 扩展验证 100%、125%、150% 和 200% 原生页面缩放。独立多引擎入口为 `web/playwright.fonts.config.ts`，共 26 项。
+分片文件名包含 SHA-256 的前 12 位。`web/next.config.ts` 仅为这类 WOFF2 分片设置一年强缓存。更新字形时须重新生成分片和 CSS，避免沿用旧 URL。
+
+分片缓存头、普通刷新复用、字体延迟、失败、实际选字和单/双格度量由 `web/tests/fonts.spec.ts` 验收。`web/tests/fonts-native-zoom.spec.ts` 通过一次性 Chromium 扩展验证 100%、125%、150% 和 200% 原生页面缩放。独立多引擎入口为 `web/playwright.fonts.config.ts`。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
