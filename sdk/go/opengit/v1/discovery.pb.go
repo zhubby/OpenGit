@@ -568,7 +568,7 @@ func (x *SearchResults) GetNextCursor() string {
 	return ""
 }
 
-// 统一资源搜索契约。P0 提供仓库、代码、Issue、Merge Request 和 Release 的统一结果边界。
+// 统一资源搜索契约。P1 在 P0 资源上增加仓库 Wiki 和共享代码片段。
 type SearchResourcesRequest struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

@@ -47,7 +47,7 @@ message SearchResults {
   string next_cursor = 5;
 }
 
-// 统一资源搜索契约。P0 提供仓库、代码、Issue、Merge Request 和 Release 的统一结果边界。
+// 统一资源搜索契约。P1 在 P0 资源上增加仓库 Wiki 和共享代码片段。
 message SearchResourcesRequest {
   string query = 1;
   repeated string kinds = 2;

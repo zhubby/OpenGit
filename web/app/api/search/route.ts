@@ -35,7 +35,7 @@ function splitRepo(value: string): [string, string] | null {
 
 type FixtureHit = { repo: string; path: string; line: string; snippet: string; oid: string };
 export type SearchResource = {
-  kind: "repository" | "code" | "issue" | "merge_request" | "release";
+  kind: "repository" | "code" | "issue" | "merge_request" | "release" | "wiki" | "snippet";
   repo: string;
   title: string;
   summary: string;
@@ -152,7 +152,7 @@ export async function GET(request: Request) {
   if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
 
   const requestedKinds = url.searchParams.getAll("kind").filter(Boolean);
-  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release"]);
+  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "snippet"]);
   if (requestedKinds.some(kind => !allowedKinds.has(kind))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid search result kind.");
   const kinds = requestedKinds.map(kind => kind === "mr" ? "merge_request" : kind);
   // Resource mode is explicit through `kind`. Both modes expose the opaque
@@ -187,7 +187,7 @@ export async function GET(request: Request) {
       const results = rawResults.map(value => {
         const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
         return {
-          kind: (String(item.kind) === "mr" ? "merge_request" : ["repository", "code", "issue", "merge_request", "release"].includes(String(item.kind)) ? String(item.kind) : "code") as SearchResource["kind"],
+          kind: (String(item.kind) === "mr" ? "merge_request" : ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet"].includes(String(item.kind)) ? String(item.kind) : "code") as SearchResource["kind"],
           repo: String(item.repo ?? ""),
           title: String(item.title ?? ""),
           summary: String(item.summary ?? item.snippet ?? ""),

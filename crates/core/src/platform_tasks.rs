@@ -419,9 +419,13 @@ pub fn submit_platform_task(c: &Ctx<'_>, input: PlatformTaskSubmit) -> R<Platfor
     load(c, &id)
 }
 
-/// Queue an index build from the same transaction as a successful ref event.
-/// The request key makes repeated push recovery and duplicate event handling idempotent.
-pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
+fn enqueue_search_index_request(
+    c: &Ctx<'_>,
+    repo: &Repository,
+    revision: &str,
+    request_key: &str,
+    refresh_succeeded: bool,
+) -> R<()> {
     ensure!(
         !revision.is_empty() && crate::git::oid(revision),
         bad("index revision")
@@ -431,7 +435,6 @@ pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &st
         "revision": revision,
         "full": false
     }))?;
-    let request_key = format!("{}:{}", repo.id, revision);
     let timestamp = now();
     if let Some(state) =
         c.db.query_row(
@@ -441,9 +444,11 @@ pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &st
         )
         .optional()?
     {
-        if matches!(state.as_str(), "failed" | "cancelled") {
+        if matches!(state.as_str(), "failed" | "cancelled")
+            || (refresh_succeeded && state == "succeeded")
+        {
             c.db.execute(
-                "UPDATE platform_tasks SET payload=?,state='queued',updated=?,available_at=?,lease_until=0,lease_token='',error='' WHERE actor=? AND kind=? AND request_key=?",
+                "UPDATE platform_tasks SET payload=?,state='queued',attempts=0,updated=?,available_at=?,lease_until=0,lease_token='',error='' WHERE actor=? AND kind=? AND request_key=?",
                 params![payload, timestamp, timestamp, c.user, "search.index", request_key],
             )?;
         }
@@ -464,6 +469,31 @@ pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &st
             timestamp,
         ],
     )?;
+    Ok(())
+}
+
+/// Queue an index build from the same transaction as a successful ref event.
+/// The request key makes repeated push recovery and duplicate event handling idempotent.
+pub(crate) fn enqueue_search_index(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
+    let request_key = format!("{}:{}", repo.id, revision);
+    enqueue_search_index_request(c, repo, revision, &request_key, false)
+}
+
+/// Queue the current default-branch revision after a non-Git repository write.
+/// Empty repositories have no revision yet and can wait for their first push.
+pub(crate) fn enqueue_current_search_index(c: &Ctx<'_>, repo: &Repository, event_id: i64) -> R<()> {
+    let revision = crate::git::resolve(
+        &crate::git::path(c, repo),
+        &format!("refs/heads/{}", repo.branch),
+    )
+    .ok();
+    if let Some(revision) = revision {
+        // c.event() has already appended the current write event in this
+        // transaction. Binding the task to that monotonic ID keeps a metadata
+        // write that races with a running build from being coalesced away.
+        let request_key = format!("metadata:{}:{}:{}", repo.id, revision, event_id);
+        enqueue_search_index_request(c, repo, &revision, &request_key, true)?;
+    }
     Ok(())
 }
 

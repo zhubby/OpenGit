@@ -65,6 +65,72 @@
     }
 
     #[test]
+    fn metadata_index_refresh_requeues_a_succeeded_revision() -> R<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Connection::local(root.path())?;
+        crate::migrations::prepare(root.path(), &mut db, Some(id()))?;
+        db.execute("INSERT INTO principals(name,kind) VALUES('alice','user')", [])?;
+        let c = Ctx {
+            db: &db,
+            root: root.path(),
+            user: "alice".into(),
+            admin: true,
+            scope: String::new(),
+            permissions: Vec::new(),
+            cap: 5,
+            token: String::new(),
+            service: false,
+            resource: RefCell::new(String::new()),
+            leases: RefCell::new(Vec::new()),
+            journal: RefCell::new(String::new()),
+            mail_queued: Cell::new(false),
+            webhook_queued: Cell::new(false),
+            app: None,
+        };
+        let repo = Repository {
+            id: "0123456789abcdef0123456789abcdef".into(),
+            owner: "alice".into(),
+            name: "demo".into(),
+            branch: "main".into(),
+            ..Default::default()
+        };
+        db.execute(
+            "INSERT INTO repos(id,owner,name,body) VALUES(?,?,?,?)",
+            params![repo.id, repo.owner, repo.name, encode(&repo)?],
+        )?;
+        let key = "metadata:0123456789abcdef0123456789abcdef:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        db.execute(
+            "INSERT INTO platform_tasks(id,actor,kind,payload,request_key,state,attempts,created,updated,lease_until,available_at,error)
+            VALUES(?,?,?,?,?,'succeeded',5,?,?,0,0,'')",
+            params![
+                "task-metadata",
+                "alice",
+                "search.index",
+                "{}",
+                key,
+                now(),
+                now()
+            ],
+        )?;
+        enqueue_search_index_request(
+            &c,
+            &repo,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            key,
+            true,
+        )?;
+        assert_eq!(
+            db.query_row(
+                "SELECT state,attempts FROM platform_tasks WHERE id='task-metadata'",
+                [],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            )?,
+            ("queued".to_owned(), 0)
+        );
+        Ok(())
+    }
+
+    #[test]
     fn claim_renew_complete_and_recover_expired_lease() -> R<()> {
         let root = tempfile::tempdir()?;
         let mut db = Connection::local(root.path())?;

@@ -1,6 +1,6 @@
 // [INPUT]: 经过令牌鉴权的仓库、Wiki 相对路径、Markdown 正文和版本条件
-// [OUTPUT]: 可按快照分页检索的页面、修订历史和仓库事件
-// [POS]: 追加写入版本，删除和恢复均保留历史，每次访问重新检查仓库权限
+// [OUTPUT]: 可按快照分页检索的页面、修订历史、仓库事件和搜索索引任务
+// [POS]: 追加写入版本，删除和恢复均保留历史，并在同一写事务中刷新搜索索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -78,7 +78,9 @@ fn append(c: &Ctx, mut entry: WikiPage, action: &str) -> R<WikiPage> {
             entry.author, entry.updated, entry.action, entry.source_version
         ],
     )?;
-    c.event(&entry.repo, &format!("wiki.{action}"), &entry.path, 0)?;
+    let event_id = c.event(&entry.repo, &format!("wiki.{action}"), &entry.path, 0)?;
+    let repo = c.lookup(&entry.repo)?;
+    crate::platform_tasks::enqueue_current_search_index(c, &repo, event_id)?;
     // 只写令牌可以提交整页，但删除和恢复的响应不能透露以前保存的内容。
     if c.require("code:read").is_err() {
         entry.title.clear();

@@ -1,9 +1,9 @@
 // [INPUT]: 当前会话可见仓库、统一资源查询条件和持久搜索文档
-// [OUTPUT]: 跨仓 repository、code、issue、merge_request、release 结果及索引延迟状态
+// [OUTPUT]: 跨仓 repository、code、issue、merge_request、release、wiki、snippet 结果及索引延迟状态
 // [POS]: 每仓先核对默认分支 revision 和实时权限，再直接读取索引或回退旧资源读取路径
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{discovery::*, git, releases, repos, store::*};
+use crate::{discovery::*, git, releases, repos, resource_search_knowledge, store::*};
 
 fn indexed_revision(c: &Ctx<'_>, repo: &Repository, requested: &str) -> R<Option<String>> {
     let current = match git::resolve(&git::path(c, repo), &format!("refs/heads/{}", repo.branch)) {
@@ -20,11 +20,12 @@ fn indexed_revision(c: &Ctx<'_>, repo: &Repository, requested: &str) -> R<Option
     Ok(Some(current))
 }
 
-fn resource_from_index(
+pub(crate) fn resource_from_index(
     repo: &Repository,
     kind: &str,
     number: i64,
     oid: &str,
+    path: &str,
     title: &str,
     summary: &str,
 ) -> SearchResource {
@@ -33,11 +34,18 @@ fn resource_from_index(
         "issue" => format!("/repos/{repo_name}/issues/{number}"),
         "merge_request" => format!("/repos/{repo_name}/pulls/{number}"),
         "release" => format!("/repos/{repo_name}/releases/{oid}"),
+        "wiki" => format!("/repos/{repo_name}/wiki/{path}"),
+        "snippet" => format!("/repos/{repo_name}/snippets/{oid}"),
         _ => format!("/repos/{repo_name}"),
     };
     SearchResource {
         kind: kind.to_owned(),
         repo: repo_name,
+        path: if kind == "wiki" {
+            path.to_owned()
+        } else {
+            String::new()
+        },
         number,
         title: title.to_owned(),
         snippet: summary.chars().take(512).collect(),
@@ -195,6 +203,7 @@ fn indexed_metadata_resources(
                 &doc.kind,
                 doc.number,
                 &doc.oid,
+                "",
                 &doc.title,
                 &doc.summary,
             ));
@@ -351,7 +360,7 @@ pub(crate) fn search_resources(
     ensure!(
         kinds.iter().all(|kind| matches!(
             kind.as_str(),
-            "repository" | "code" | "issue" | "merge_request" | "release"
+            "repository" | "code" | "issue" | "merge_request" | "release" | "wiki" | "snippet"
         )),
         bad("invalid search kind")
     );
@@ -367,10 +376,28 @@ pub(crate) fn search_resources(
     if kinds.iter().any(|kind| kind == "release") {
         c.require("releases:read")?;
     }
+    if kinds.iter().any(|kind| kind == "wiki" || kind == "snippet") {
+        c.require("code:read")?;
+    }
     let revision_fingerprint =
         revision_fingerprint_for_scope(c, &request.repos, &request.revision)?;
     let offset = resource_offset(&request, &revision_fingerprint)? as usize;
     let query = request.query.to_ascii_lowercase();
+    let core_kinds = kinds
+        .iter()
+        .filter(|kind| {
+            matches!(
+                kind.as_str(),
+                "repository" | "issue" | "merge_request" | "release"
+            )
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let knowledge_kinds = kinds
+        .iter()
+        .filter(|kind| matches!(kind.as_str(), "wiki" | "snippet"))
+        .cloned()
+        .collect::<Vec<_>>();
     let mut visible = Vec::new();
     if request.repos.is_empty() {
         let mut after = 0;
@@ -402,23 +429,53 @@ pub(crate) fn search_resources(
         visible.sort_by_key(|repo| repo.cursor);
         visible.dedup_by_key(|repo| repo.cursor);
     }
-    let metadata_requested = kinds.iter().any(|kind| kind != "code");
+    let metadata_requested = !core_kinds.is_empty() || !knowledge_kinds.is_empty();
     let mut index_lag = false;
     let mut all = Vec::new();
     for repo in &visible {
         if !metadata_requested {
             continue;
         }
-        let indexed = indexed_revision(c, repo, &request.revision)?
-            .and_then(|revision| {
-                indexed_metadata_resources(c, repo, &revision, &kinds, &query).transpose()
-            })
-            .transpose()?;
-        if let Some(resources) = indexed {
-            all.extend(resources);
-        } else {
-            index_lag = true;
-            all.extend(legacy_metadata_resources(c, repo, &kinds, &request.query)?);
+        let revision = indexed_revision(c, repo, &request.revision)?;
+        if !core_kinds.is_empty() {
+            let indexed = revision
+                .as_deref()
+                .map(|revision| indexed_metadata_resources(c, repo, revision, &core_kinds, &query));
+            match indexed.transpose()? {
+                Some(Some(resources)) => all.extend(resources),
+                _ => {
+                    index_lag = true;
+                    all.extend(legacy_metadata_resources(
+                        c,
+                        repo,
+                        &core_kinds,
+                        &request.query,
+                    )?);
+                }
+            }
+        }
+        if !knowledge_kinds.is_empty() {
+            let indexed = revision.as_deref().map(|revision| {
+                resource_search_knowledge::indexed_knowledge_resources(
+                    c,
+                    repo,
+                    revision,
+                    &knowledge_kinds,
+                    &query,
+                )
+            });
+            match indexed.transpose()? {
+                Some(Some(resources)) => all.extend(resources),
+                _ => {
+                    index_lag = true;
+                    all.extend(resource_search_knowledge::legacy_knowledge_resources(
+                        c,
+                        repo,
+                        &knowledge_kinds,
+                        &request.query,
+                    )?);
+                }
+            }
         }
     }
     if kinds.iter().any(|kind| kind == "code") {
@@ -595,115 +652,5 @@ pub(crate) fn search_resources(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::cell::{Cell, RefCell};
-    use tempfile::TempDir;
-
-    fn context<'a>(db: &'a Connection, root: &'a Path) -> Ctx<'a> {
-        Ctx {
-            db,
-            root,
-            user: String::new(),
-            admin: false,
-            scope: String::new(),
-            permissions: Vec::new(),
-            cap: 0,
-            token: String::new(),
-            service: false,
-            resource: RefCell::new(String::new()),
-            leases: RefCell::new(Vec::new()),
-            journal: RefCell::new(String::new()),
-            mail_queued: Cell::new(false),
-            webhook_queued: Cell::new(false),
-            app: None,
-        }
-    }
-
-    fn fixture() -> R<(TempDir, Connection, Repository)> {
-        let root = tempfile::tempdir()?;
-        let mut db = Connection::local(root.path())?;
-        crate::migrations::prepare(root.path(), &mut db, Some(id()))?;
-        db.execute(
-            "INSERT INTO principals(name,kind) VALUES('alice','user')",
-            [],
-        )?;
-        let repo = Repository {
-            id: "repo".into(),
-            owner: "alice".into(),
-            name: "demo".into(),
-            branch: "main".into(),
-            description: "searchable repository".into(),
-            role: 1,
-            ..Default::default()
-        };
-        db.execute(
-            "INSERT INTO repos(id,owner,name,body) VALUES(?,?,?,?)",
-            params![repo.id, repo.owner, repo.name, encode(&repo)?],
-        )?;
-        Ok((root, db, repo))
-    }
-
-    #[test]
-    fn indexed_metadata_matches_current_rows_and_falls_back_when_stale() -> R<()> {
-        let (root, db, repo) = fixture()?;
-        let revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let item = Item {
-            repo: repo.id.clone(),
-            number: 7,
-            kind: "issue".into(),
-            title: "Indexed title".into(),
-            body: "Indexed body".into(),
-            ..Default::default()
-        };
-        db.execute(
-            "INSERT INTO items(repo,number,body) VALUES(?,?,?)",
-            params![repo.id, item.number, encode(&item)?],
-        )?;
-        db.execute(
-            "INSERT INTO search_documents(repo,revision,kind,path,number,oid,title,summary,content)
-             VALUES(?,?, 'repository','',0,'',?,?,?)",
-            params![
-                repo.id,
-                revision,
-                format!("{}/{}", repo.owner, repo.name),
-                repo.description,
-                "repo"
-            ],
-        )?;
-        db.execute(
-            "INSERT INTO search_documents(repo,revision,kind,path,number,oid,title,summary,content)
-             VALUES(?,?, 'issue','',?,?,?, ?,?)",
-            params![
-                repo.id,
-                revision,
-                item.number,
-                "",
-                item.title,
-                item.body,
-                "issue"
-            ],
-        )?;
-        let c = context(&db, root.path());
-        let kinds = vec!["repository".into(), "issue".into()];
-        let resources = indexed_metadata_resources(&c, &repo, revision, &kinds, "indexed")?
-            .expect("fresh index");
-        assert_eq!(resources.len(), 1);
-        assert_eq!(resources[0].kind, "issue");
-        assert_eq!(resources[0].number, item.number);
-
-        db.execute(
-            "UPDATE items SET body=? WHERE repo=? AND number=?",
-            params![
-                encode(&Item {
-                    title: "Changed title".into(),
-                    ..item.clone()
-                })?,
-                repo.id,
-                item.number
-            ],
-        )?;
-        let c = context(&db, root.path());
-        assert!(indexed_metadata_resources(&c, &repo, revision, &kinds, "indexed")?.is_none());
-        Ok(())
-    }
+    include!("resource_search_tests.rs");
 }

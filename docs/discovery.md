@@ -22,7 +22,7 @@ Web 端的 `/search` 页面通过同源 `GET /api/search` 调用相同的 `Searc
 
 服务在 UTF-8 文本中逐行匹配区分大小写的字面量，查询长度为 1 到 512 字节，每行返回一个命中和包含匹配位置的片段。每页默认 50 项，最多 200 项。`truncated` 为真时将 `next` 填入下一页的 `after`。每次请求都复核权限。跨页没有锁定仓库集合或分支头，引用或权限变化可能使偏移量改变。要求稳定结果时可指定单仓和提交 ID。
 
-P1 会在仓库默认分支成功更新后提交幂等的 `search.index` 任务。worker 按提交 revision 写入 `search_index_revisions` 和 `search_documents`，复用前一 revision 中未变化 blob 的逐行文档，失败任务遵循平台租约和退避恢复。统一资源查询会在每个可见仓库的索引 revision 与当前默认分支一致且状态为 `ready` 时直接读取 repository、Issue、MR、Release 和代码文档。读取前仍会核对当前协作表、仓库摘要、发布可见性和路径规则。任一仓库索引缺失、构建中、失败、滞后或元数据已变化时，该仓库回退旧资源读取路径，并在响应中设置 `index_lag`。跨仓代码索引查询按每仓匹配总数消费全局偏移，保持游标分页不跳过结果。
+P1 会在仓库默认分支成功更新后提交幂等的 `search.index` 任务。worker 按提交 revision 写入 `search_index_revisions` 和 `search_documents`，复用前一 revision 中未变化 blob 的逐行文档，失败任务遵循平台租约和退避恢复。统一资源查询会在每个可见仓库的索引 revision 与当前默认分支一致且状态为 `ready` 时直接读取 repository、Issue、MR、Release、Wiki 当前页、仓库共享片段和代码文档。Wiki 仅写入每个路径的未删除当前版本，片段仅写入 `repo IS NOT NULL` 的当前版本，个人私有片段永不进入跨仓索引。Wiki 写入、共享片段创建更新删除会在同一写事务中按当前默认分支 revision 和仓库事件 ID 重新排队 `search.index`，避免运行中构建吞掉新的元数据写入。读取前仍会核对当前 Wiki 正文和版本、共享片段版本和文件内容、仓库摘要、协作表、发布可见性和路径规则。任一仓库索引缺失、构建中、失败、滞后或数据已变化时，该仓库回退旧资源读取路径，并在响应中设置 `index_lag`。跨仓代码索引查询按每仓匹配总数消费全局偏移，保持游标分页不跳过结果。
 
 实例管理员可通过 `GetSearchIndexStatus` 查看每个仓库的持久索引状态，并通过 `RebuildSearchIndex` 触发单仓或全量重建。默认分支已变化而索引仍指向旧 revision 时状态为 `stale`。命令行对应 `og search index status` 和 `og search index rebuild --repo owner/name|--all`，加 `--wait` 等待平台任务终态。重建任务仍由 `search.index` worker 执行，失败会保留错误摘要并遵循平台重试策略。
 

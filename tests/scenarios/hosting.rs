@@ -108,8 +108,8 @@ async fn upgrade_v5_rolls_back_and_retries() {
         db.execute_batch("DROP TABLE history_mappings").unwrap();
         for _ in 0..2 {
             assert!(maintenance(root, "migrate"));
-            assert_eq!(scalar("PRAGMA user_version"), 24);
-            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 24);
+            assert_eq!(scalar("PRAGMA user_version"), 25);
+            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 25);
         }
     }
     let (_server, mut c) = start(root).await;
@@ -124,7 +124,7 @@ async fn upgrade_v5_rolls_back_and_retries() {
     assert_eq!(existing.name, repo.name);
     let health = c.health(Empty {}).await.unwrap().into_inner();
     assert!(health.import_empty_guard);
-    assert_eq!(health.schema_version, 24);
+    assert_eq!(health.schema_version, 25);
     let board = call!(
         c,
         &alice,
@@ -612,7 +612,7 @@ async fn upgrade_v13_preserves_accounts_and_retries_language_table_conflict() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        24
+        25
     );
     let (_server, mut c, _) = spawn_server(root, {
         let mut command = Command::new(SERVER);

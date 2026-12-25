@@ -27,9 +27,9 @@
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
 - code.rs 提供可达提交解析、代码读取与归档。提交详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
 - discovery.rs 提供跨仓代码和统一资源搜索、版本比较、发布说明与来源证明。统一资源查询按仓库直接读取与默认分支 revision 对齐的持久索引，metadata 变更、索引未就绪或路径规则存在时回退旧读取路径，并继续实时复核可见性和路径权限。
-- resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和旧路径回退。
+- resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和旧路径回退。resource_search_knowledge.rs 适配 Wiki 当前页和仓库共享片段的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
 - discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用 discovery 的权限与路径校验。
-- search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。查询仍需实时复核可见性和路径权限。
+- search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，扩展 Wiki 和仓库共享片段文档类型。查询仍需实时复核可见性和路径权限。
 - search_index_api.rs 提供管理员索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。

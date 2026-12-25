@@ -44,6 +44,7 @@ mod releases;
 mod repos;
 mod repository_summary;
 mod resource_search;
+mod resource_search_knowledge;
 mod restore_repo;
 mod review_history;
 mod rpc;

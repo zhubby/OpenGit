@@ -1,6 +1,6 @@
 // [INPUT]: 用户完整令牌或仓库权限、片段标识与多文件文本
-// [OUTPUT]: 私有或仓库共享片段、历史版本、检索摘要与仓库事件
-// [POS]: 作用域随创建固定，所有版本共用当前授权，提交和删除检查版本
+// [OUTPUT]: 私有或仓库共享片段、历史版本、检索摘要、仓库事件和搜索索引任务
+// [POS]: 作用域随创建固定，所有版本共用当前授权，共享片段写入在同一事务中刷新搜索索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -131,7 +131,9 @@ fn record(c: &Ctx, snippet: Snippet, action: &str) -> R<Snippet> {
         ],
     )?;
     if !snippet.repo.is_empty() {
-        c.event(&snippet.repo, action, &snippet.id, 0)?;
+        let event_id = c.event(&snippet.repo, action, &snippet.id, 0)?;
+        let repo = c.lookup(&snippet.repo)?;
+        crate::platform_tasks::enqueue_current_search_index(c, &repo, event_id)?;
     }
     Ok(snippet)
 }
@@ -216,7 +218,9 @@ pub(crate) fn delete_snippet(c: &Ctx, input: SnippetKey) -> R<Empty> {
         stale()
     );
     if !repo.is_empty() {
-        c.event(&repo, "snippet.deleted", &input.id, 0)?;
+        let event_id = c.event(&repo, "snippet.deleted", &input.id, 0)?;
+        let repository = c.lookup(&repo)?;
+        crate::platform_tasks::enqueue_current_search_index(c, &repository, event_id)?;
     }
     Ok(Empty {})
 }
