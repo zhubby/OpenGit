@@ -467,13 +467,41 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 - 1440、390 和 320 像素视口均通过主页区域、活动、统计和贡献网格检查，`scrollWidth` 分别等于 1440、390 和 320，没有横向溢出。临时仓库已软删除，账号已禁用，临时管理员令牌已撤销并删除。
 - 本地 `prototype.spec.ts` 与 `react-bits.spec.ts` 三视口共 54 项通过、9 项按 reduced-motion 既有条件跳过。`npm run lint`、`npm run typecheck` 和生产构建均通过。
 
+## 1.11.0 搜索升级与常驻集群真实验收
+
+2026-12-25 将 v1.11.0 部署到常驻 `codehub-release/opengit`。升级前将核心和 Web 缩容到零，保持 PostgreSQL 运行以取得一致的停写点。PostgreSQL 使用 `pg_dump -Fc` 导出，应用 PVC 和 Web 会话 PVC 通过只读辅助 Pod 归档。备份目录为 `~/.config/opengit-k8s/10.169.1.237/deployment/20261225-v1110-search-upgrade/`，`SHA256SUMS.all` 和 `pg_restore --list` 均回读通过。恢复旧程序必须同时使用这些升级前数据库、应用卷和 Web 卷备份，不能只回滚镜像。
+
+核心 Helm revision 从 42 升到 43，Web revision 为 63。三个运行镜像固定为以下 digest。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.11.0-f2eda0b@sha256:79f11e241de5e4d01b75a00343903e1576107ea038f014383a5c83506cdd57aa` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.11.0-f2eda0b@sha256:27d4915814ad5b1ea7783fe1f91e1129cf7a2814fa770806f88095fbe3fa20b0` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.11.0-f2eda0b@sha256:3c0c9f6efd4d5cc941006c8034ca571d9ccb510ca1b4cea9454644f131f4377b` |
+
+部署回读显示核心、PostgreSQL、Web 和导入进程均 Ready，重启数均为 0。Health 返回 `version=1.11.0`、`database=postgres`、`schema_version=26`。Tailscale HTTPS 的 `/api/live` 和 `/api/ready` 均返回 200，ready 的 `session` 和 `opengit` 检查均为 true。正式部署参数已同步写回 `deploy/cluster-opengit.yaml` 和 `deploy/cluster-web.yaml`，Helm lint 和模板渲染通过。
+
+### 常驻搜索验收
+
+在常驻集群创建临时私有仓库 `admin/search-v1110-20261225104934`，推送提交 `f305c8b2cd006780ffa6d2e70bc9d5b3894fa541`，写入 Wiki 和共享片段。首次索引状态为 `missing`。全量重建任务最终为 `ready`，文档数为 21，符号索引为 ready 且包含 3 个符号。一次等待式重建请求返回 `ResourceExhausted · capacity exceeded`，但任务随后异步成功。第二次不等待重建返回 task ID，并在 2 秒后回读为 ready。这一瞬态错误已保留为部署后缺陷，不能视作客户端等待语义稳定。
+
+真实命中和边界如下。
+
+- `SearchCode` 命中 3 条代码结果，签名 cursor 分页从 1 条续读到剩余 2 条。伪造 cursor 返回 `InvalidArgument`。`src` 目录和 `src/search_fixture.rs` 文件路径过滤均通过。
+- `SearchSymbols` 命中 Rust `search_fixture` 函数，返回 `index_lag=false`。
+- `SearchResources` 命中 repository、code、Wiki 和共享片段。Wiki 和片段持久化内容均能在统一资源结果中返回稳定深链。
+- 保存统一资源查询并执行 `rerun-resources` 成功，按当前权限返回相同资源集合，`index_lag=false`。
+- 临时仓库软删除后，显式资源查询返回 `NotFound`。临时 Wiki、共享片段和保存查询随仓库验收清理，管理员仓库列表回读其 deleted 时间戳。
+
+当前管理员身份没有可见的生产已有仓库，因此没有把空的生产仓库列表误报为生产仓库搜索通过。生产已有仓库的代码、Wiki、片段和权限矩阵仍需使用具备对应仓库读取权限的账号补测。大仓库持续负载、生产故障注入和完整 Web 实例套件也未在常驻集群执行，隔离环境证据仍保留在下方演练记录中。
+
 ## 1.11.0 搜索升级隔离演练
 
-2026-12-25 在 codehub-release 的 opengit 命名空间中使用临时 Pod、独立 PostgreSQL、临时卷和回环 gRPC。只操作新建的两个试验仓库。常驻核心镜像对应的构建 `1.10.0-d824734` 使用格式 24，正式标签 v1.10.0 使用格式 22。演练的起点为格式 24。
+2026-12-25 在 codehub-release 的 opengit 命名空间中使用临时 Pod、独立 PostgreSQL、临时卷和回环 gRPC。只操作新建的两个试验仓库。常驻核心镜像对应的构建 `1.10.0-d824734` 使用格式 24，正式标签 v1.10.0 使用格式 22。演练的起点为格式 24。常驻部署和真实验收见上一节。
 
 1. 停止试验服务，复制其应用目录并用 `pg_dump -Fc` 备份。用 `pg_restore -e` 恢复到独立数据库，用原程序和对应的目录副本回读两个仓库共 4 条代码命中。
 2. 用 1.11.0 候选程序升级原试验库至格式 26。保留 6 条文档，符号尚未重建时从 Git 读取并返回 `index_lag=true`。运行 `og search index rebuild --all --wait` 后两个任务成功，逐仓核对默认分支均为 ready，各有 3 条文档和 2 个符号，覆盖完整。保存的跨仓资源查询命中 4 条，无索引延迟。
 3. 为第二个账号开通两仓读取，禁止其中一仓的文件路径后，命中从 4 条变为 2 条。撤销另一仓权限后，显式包含两仓的已保存查询返回 `NotFound`，可见范围内的符号查询为空。
 4. 停止试验进程，在试验库把一条已完成任务设为执行中且租约过期。重启后该任务第二次领取并成功完成，管理员重跑保存查询仍命中 4 条。这一步模拟过期租约，未强制中断正在写入的数据库事务。
 
-删除临时 Pod 后，回读常驻的三个 Pod 均就绪且重启数为 0。此次未升级常驻服务、挂载其数据卷或执行线上停写。实际升级仍需按[数据库升级流程](database.md#升级当前实例)准备配套备份。
+删除临时 Pod 后，回读常驻的三个 Pod 均就绪且重启数为 0。实际常驻升级已按上一节完成，并按[数据库升级流程](database.md#升级当前实例)保留配套备份。
