@@ -26,7 +26,7 @@ async function org(request: APIRequestContext) {
   const name = unique(); const response = await mutate(request, "/api/orgs", { name, description: "Disposable access acceptance" }, "POST"); expect(response.status()).toBe(201); return name;
 }
 async function repository(request: APIRequestContext, owner: string) {
-  const response = await mutate(request, "/api/repos", { owner, name: "repository", description: "Disposable role boundary", branch: "main", internal: false, readme: true }, "POST"); expect(response.status()).toBe(201); return `${owner}/repository`;
+  const response = await mutate(request, "/api/repos", { owner, name: "repository", description: "Disposable role boundary", branch: "main", public: false, readme: true }, "POST"); expect(response.status()).toBe(201); return `${owner}/repository`;
 }
 async function member(request: APIRequestContext, organization: string, login: string, role = "member") { const response = await mutate(request, `/api/orgs/${organization}/members`, { login, role }); expect(response.status()).toBe(204); }
 async function access(request: APIRequestContext, repo: string, expectedRole: string) { const response = await request.get(`/api/repos/${repo}/access`); expect(response.status()).toBe(200); const value = (await response.json()).data; expect(value.role).toBe(expectedRole); return value; }

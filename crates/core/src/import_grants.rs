@@ -90,7 +90,7 @@ fn target(c: &Ctx, r: &Repository, x: &RepositoryImportRequest, write: bool) -> 
         c.unrestricted()?;
         ensure!(
             !x.verify_only
-                && !r.internal
+                && !r.public
                 && !r.archived
                 && r.transfer_to.is_empty()
                 && identity::owns(c, &r.owner)?,

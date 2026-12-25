@@ -43,25 +43,28 @@ pub(super) async fn handle(app: &App, req: Request) -> Response {
     let (repo, access) = if let Some(access) = credentials(&req) {
         (repo, access)
     } else {
-        let Some(ticket) = req
+        let ticket = req
             .headers()
             .get(header::AUTHORIZATION)
             .and_then(|s| s.to_str().ok())
-            .and_then(|s| s.strip_prefix("Bearer "))
-        else {
-            return challenge();
-        };
-        let size = match *req.method() {
-            Method::GET => None,
-            Method::PUT => match content_length(&req) {
-                Some(n) => Some(n),
-                None => return StatusCode::LENGTH_REQUIRED.into_response(),
-            },
-            _ => return challenge(),
-        };
-        match lfs::redeem(app, ticket, &repo, object, size).await {
-            Ok(auth) => auth,
-            Err(_) => return challenge(),
+            .and_then(|s| s.strip_prefix("Bearer "));
+        if let Some(ticket) = ticket {
+            let size = match *req.method() {
+                Method::GET => None,
+                Method::PUT => match content_length(&req) {
+                    Some(n) => Some(n),
+                    None => return StatusCode::LENGTH_REQUIRED.into_response(),
+                },
+                _ => return challenge(),
+            };
+            match lfs::redeem(app, ticket, &repo, object, size).await {
+                Ok(auth) => auth,
+                Err(_) => return challenge(),
+            }
+        } else {
+            // The core authorization layer permits this access only for a
+            // public repository download and rejects anonymous uploads.
+            (repo, Access::anonymous())
         }
     };
     let result = match *req.method() {

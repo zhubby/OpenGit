@@ -15,12 +15,12 @@ fn account<'a>(app: &'a App, db: &'a Connection, user: &str) -> R<Ctx<'a>> {
     })
 }
 
-fn create(c: &Ctx, name: &str, internal: bool, readme: bool) -> R<Repository> {
+fn create(c: &Ctx, name: &str, public: bool, readme: bool) -> R<Repository> {
     repos::create_repository(
         c,
         NewRepo {
             name: name.into(),
-            internal,
+            public,
             readme,
             ..Default::default()
         },
@@ -57,6 +57,7 @@ fn old_repository_bodies_stars_and_visible_pages() -> R<()> {
     db.execute_batch("INSERT INTO principals(name,kind) VALUES('alice','user'),('bob','user')")?;
     let alice = account(&app, &db, "alice")?;
     let bob = account(&app, &db, "bob")?;
+    let anonymous = auth(&db, &app.root, "")?;
     let first = create(&alice, "first", true, false)?;
     let hidden = create(&alice, "hidden", false, false)?;
     let last = create(&alice, "last", true, true)?;
@@ -73,6 +74,8 @@ fn old_repository_bodies_stars_and_visible_pages() -> R<()> {
     assert_eq!(empty.language, UNKNOWN);
     assert!(empty.updated > 0);
     assert!(get(&bob, &hidden).is_err());
+    assert!(get(&anonymous, &first).is_ok());
+    assert!(get(&anonymous, &hidden).is_err());
     star(&alice, &first, true)?;
     star(&alice, &first, true)?;
     star(&bob, &first, true)?;

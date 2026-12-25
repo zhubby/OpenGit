@@ -21,7 +21,7 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
   const [description, setDescription] = useState(repository?.description ?? "");
   const [branch, setBranch] = useState(repository?.branch ?? "main");
   const [savedBranch, setSavedBranch] = useState(repository?.branch ?? "main");
-  const [internal, setInternal] = useState(repository?.visibility === "INTERNAL");
+  const [publicRepository, setPublicRepository] = useState(repository?.visibility === "PUBLIC");
   const [readme, setReadme] = useState(true);
   const [version, setVersion] = useState(repository?.version ?? "0");
   const [pending, setPending] = useState(false);
@@ -32,7 +32,7 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
     event.preventDefault(); if (busy.current) return;
     busy.current = true; setPending(true); setError(""); setSaved(false);
     try {
-      const input = repository ? { version, description, ...(Number(repository.role) >= 5 ? { internal, ...(branch !== savedBranch ? { branch } : {}) } : {}) } : { owner, name, description, branch, internal, readme };
+      const input = repository ? { version, description, ...(Number(repository.role) >= 5 ? { public: publicRepository, ...(branch !== savedBranch ? { branch } : {}) } : {}) } : { owner, name, description, branch, public: publicRepository, readme };
       const result = await browserWrite<{ repository: { owner: string; name: string; version: string } }>(repository ? `/api/repos/${owner}/${name}` : "/api/repos", repository ? "PATCH" : "POST", input);
       setVersion(result.repository.version); setSavedBranch(branch); setSaved(true);
       if (!repository) router.push(`/repos/${result.repository.owner}/${result.repository.name}`);
@@ -69,7 +69,7 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
         <label className="min-w-0 text-xs text-muted-foreground" htmlFor="repository-description">{t("description")}<textarea id="repository-description" rows={3} maxLength={2048} value={description} onChange={event => setDescription(event.target.value)} className={inputStyle} /></label>
         <label className="min-w-0 text-xs text-muted-foreground">{t("default_branch")}<span className="relative block"><GitBranch aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-primary" /><input required maxLength={240} disabled={Boolean(repository && Number(repository.role) < 5)} value={branch} onChange={event => setBranch(event.target.value)} className={`${inputStyle} pl-10`} /></span>{repository && <span className="mt-1 block text-[11px] leading-5">{t("branch_exists_hint")}</span>}</label>
         <div className="grid gap-3 border-t border-border pt-4 text-sm">
-          <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" disabled={Boolean(repository && Number(repository.role) < 5)} checked={internal} onChange={event => setInternal(event.target.checked)} /><span><span className="block text-foreground">{t("internal_repository")}</span></span></label>
+          <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" disabled={Boolean(repository && Number(repository.role) < 5)} checked={publicRepository} onChange={event => setPublicRepository(event.target.checked)} /><span><span className="block text-foreground">{t("public_repository")}</span></span></label>
           {!repository && <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" checked={readme} onChange={event => setReadme(event.target.checked)} /><span><span className="block text-foreground">{t("initialize_readme")}</span><span className="mt-1 block text-xs text-muted-foreground">{t("initialize_readme_hint")}</span></span></label>}
         </div>
       </section>

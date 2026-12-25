@@ -47,7 +47,7 @@ export function PublicProfileForm({ profile, repositories }: { profile: PublicPr
       }
       if (pinsChanged) {
         const pinned = await browserWrite<{ repositories: string[]; version: string }>("/api/account/pinned-repositories", "PUT", { repositories: selected, version: next.version });
-        const pinnedRows = selected.map(id => repositories.find(repo => repo.id === id)).filter((repo): repo is Repository => Boolean(repo)).map(repo => ({ id: repo.id, owner: repo.owner, name: repo.name, description: repo.description ?? "", branch: "", internal: false, language: "Unknown", updated: "0" }));
+        const pinnedRows = selected.map(id => repositories.find(repo => repo.id === id)).filter((repo): repo is Repository => Boolean(repo)).map(repo => ({ id: repo.id, owner: repo.owner, name: repo.name, description: repo.description ?? "", branch: "", public: false, language: "Unknown", updated: "0" }));
         next = { ...next, pinned: pinnedRows, version: pinned.version };
         setValue(next);
         setSavedProfile(next);

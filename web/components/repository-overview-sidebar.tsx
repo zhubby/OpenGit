@@ -28,7 +28,7 @@ export function RepositoryOverviewSidebar({ repo, licenses, releases }: Props) {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="section-label">{t("about_repository")}</h2>
         <span className="border border-border px-2 py-1 text-[11px] text-muted-foreground">
-          {home(repo.visibility === "INTERNAL" ? "internal" : "private")}
+          {home(repo.visibility === "PUBLIC" ? "public" : "private")}
         </span>
       </header>
       <p className="mt-3 whitespace-pre-line text-sm leading-6">{repo.description.trim() || t("no_description")}</p>

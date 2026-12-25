@@ -506,7 +506,7 @@ mod tests {
             &c,
             NewRepo {
                 name: "needle".into(),
-                internal: true,
+                public: true,
                 ..Default::default()
             },
         )?;
@@ -642,5 +642,191 @@ mod tests {
         }
         assert!(index.order.len() <= ContentIndex::MAX_FILES);
         assert!(index.words <= ContentIndex::MAX_WORDS);
+    }
+
+    #[test]
+    fn anonymous_search_sees_public_repositories_only() -> R<()> {
+        let root = tempfile::tempdir()?;
+        let app = App::open(root.path())?;
+        let db = Connection::local(&app.root)?;
+        db.execute_batch("INSERT INTO principals(name,kind) VALUES('alice','user')")?;
+        let alice = Ctx {
+            user: "alice".into(),
+            cap: 5,
+            app: Some(&app),
+            ..auth(&db, &app.root, "")?
+        };
+        let anonymous = Ctx {
+            app: Some(&app),
+            ..auth(&db, &app.root, "")?
+        };
+        let public = repos::create_repository(
+            &alice,
+            NewRepo {
+                name: "public-search".into(),
+                public: true,
+                ..Default::default()
+            },
+        )?;
+        let private = repos::create_repository(
+            &alice,
+            NewRepo {
+                name: "private-search".into(),
+                ..Default::default()
+            },
+        )?;
+        for (repo, function, marker) in [
+            (&public, "PublicSearchNeedle", "public-search-marker"),
+            (&private, "PrivateSearchNeedle", "private-search-marker"),
+        ] {
+            crate::code::commit_files(
+                &alice,
+                FileBatch {
+                    files: vec![FileChange {
+                        repo: repo.id.clone(),
+                        branch: "main".into(),
+                        path: "src/search.rs".into(),
+                        message: "seed visibility search".into(),
+                        content: format!("pub fn {function}() {{}} // {marker}\n").into_bytes(),
+                        ..Default::default()
+                    }],
+                },
+            )?;
+            fs::remove_file(alice.root.join("pending").join(&repo.id))?;
+        }
+
+        let code = search_code(
+            &anonymous,
+            CodeSearch {
+                query: "public-search-marker".into(),
+                ..Default::default()
+            },
+        )?;
+        assert_eq!(code.hits.len(), 1);
+        assert_eq!(code.hits[0].repo, "alice/public-search");
+
+        let resources = search_resources(
+            &anonymous,
+            SearchResourcesRequest {
+                query: "public-search-marker".into(),
+                kinds: vec!["code".into()],
+                ..Default::default()
+            },
+        )?;
+        assert_eq!(resources.results.len(), 1);
+        assert_eq!(resources.results[0].repo, "alice/public-search");
+
+        let symbols = search_symbols(
+            &anonymous,
+            SearchSymbolsRequest {
+                name: "PublicSearchNeedle".into(),
+                ..Default::default()
+            },
+        )?;
+        assert_eq!(symbols.symbols.len(), 1);
+        assert_eq!(symbols.symbols[0].repo, "alice/public-search");
+
+        crate::wiki::put_wiki_page(
+            &alice,
+            WikiEdit {
+                repo: public.id.clone(),
+                path: "visibility".into(),
+                title: "Public Wiki Visibility".into(),
+                body: "public-wiki-marker".into(),
+                ..Default::default()
+            },
+        )?;
+        crate::wiki::put_wiki_page(
+            &alice,
+            WikiEdit {
+                repo: private.id.clone(),
+                path: "visibility".into(),
+                title: "Private Wiki Visibility".into(),
+                body: "private-wiki-marker".into(),
+                ..Default::default()
+            },
+        )?;
+        crate::snippets::create_snippet(
+            &alice,
+            NewSnippet {
+                repo: public.id.clone(),
+                title: "Public Snippet Visibility".into(),
+                files: vec![SnippetFile {
+                    name: "public.txt".into(),
+                    content: "public-snippet-marker".into(),
+                }],
+            },
+        )?;
+        crate::snippets::create_snippet(
+            &alice,
+            NewSnippet {
+                repo: private.id.clone(),
+                title: "Private Snippet Visibility".into(),
+                files: vec![SnippetFile {
+                    name: "private.txt".into(),
+                    content: "private-snippet-marker".into(),
+                }],
+            },
+        )?;
+        for (query, kind, expected) in [
+            ("public-wiki-marker", "wiki", "alice/public-search"),
+            ("public-snippet-marker", "snippet", "alice/public-search"),
+        ] {
+            let results = search_resources(
+                &anonymous,
+                SearchResourcesRequest {
+                    query: query.into(),
+                    kinds: vec![kind.into()],
+                    ..Default::default()
+                },
+            )?;
+            assert_eq!(results.results.len(), 1);
+            assert_eq!(results.results[0].repo, expected);
+        }
+        for (query, kind) in [
+            ("private-wiki-marker", "wiki"),
+            ("private-snippet-marker", "snippet"),
+        ] {
+            let results = search_resources(
+                &anonymous,
+                SearchResourcesRequest {
+                    query: query.into(),
+                    kinds: vec![kind.into()],
+                    ..Default::default()
+                },
+            )?;
+            assert!(results.results.is_empty());
+        }
+
+        let hidden = search_code(
+            &anonymous,
+            CodeSearch {
+                query: "private-search-marker".into(),
+                ..Default::default()
+            },
+        )?;
+        assert!(hidden.hits.is_empty());
+        let error = search_code(
+            &anonymous,
+            CodeSearch {
+                query: "private-search-marker".into(),
+                repos: vec![private.id],
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(status(error).code(), tonic::Code::NotFound);
+        let error = repos::update_repository(
+            &anonymous,
+            RepoPatch {
+                repo: public.id,
+                public: Some(false),
+                version: public.version,
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(status(error).code(), tonic::Code::PermissionDenied);
+        Ok(())
     }
 }

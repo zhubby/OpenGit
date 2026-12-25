@@ -1,0 +1,4 @@
+-- [INPUT]: 格式 26 的仓库 JSON 记录
+-- [OUTPUT]: 格式 27 可见性字段迁移标记
+-- [POS]: 实际 JSON 回填由 migrations.rs 执行，避免 SQLite/PostgreSQL JSON 方言差异
+-- [PROTOCOL]: Update this header, then check AGENTS.md

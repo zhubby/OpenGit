@@ -226,7 +226,7 @@ BFF 不使用一个通用的 `nextCursor` 字段覆盖所有资源。成功的 J
 | 资源 | 请求限制 | 成功响应的 data 或状态 |
 |---|---|---|
 | 健康、CSRF、会话 | 健康和 CSRF 无参数，只有登录接收 token，退出无正文 | 健康返回 `ready, compatible`。登录和当前会话返回 `login, display, admin, expiresAt`。CSRF 初始化及退出返回 204 |
-| 仓库和偏好 | 列表允许 `query`，固定 `deleted=false`。偏好只接收三个布尔值 | 列表 `repositories[]`，每仓仅含 `id, owner, name, description, branch, role, archived, internal, topics`。详情返回 `repository, preference`，偏好写回 `star, watch, mute`。ID 解析限 `owner, name` |
+| 仓库和偏好 | 列表允许 `query`，固定 `deleted=false`。偏好只接收三个布尔值 | 列表 `repositories[]`，每仓仅含 `id, owner, name, description, branch, role, archived, public, topics`。详情返回 `repository, preference`，偏好写回 `star, watch, mute`。ID 解析限 `owner, name` |
 | 代码 | `action` 从下表选取，`ref` 映射到 revision，按动作接收 path、base。单独的 `action=compare` 仅映射到 CompareVersions，接收 base、head、path | 普通读取见 ReadCodeResponse。比较返回 `base, head, commits[], files[]` 和两组分页元数据 |
 | Issue 与 MR | 列表允许 `state, author, assignee, label, milestone, query`。建单为 `title, body, labels, milestone, assignees`。PATCH 仅允许版本和上文所列字段，省略保留，空数组清空标签。指派为 `version, assignees` | 列表 `items[]`，Issue 详情 `item, timeline[], comments[]`，建单、编辑和指派返回 `item`。仅返回当前类型的字段 |
 | 标签与评论 | 标签为 `name, color, description`，评论为 `body, replyTo?` | 元数据 `labels[], milestones[]`，写入分别返回 `label` 或 `comment` |
@@ -257,7 +257,7 @@ type WebRepository = {
   branch: string
   role: string
   archived: boolean
-  internal: boolean
+  public: boolean
   topics: string[]
 }
 

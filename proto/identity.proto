@@ -82,7 +82,7 @@ message ProfileRepository {
   string name = 3;
   string description = 4;
   string branch = 5;
-  bool internal = 6;
+  bool public = 6;
   string language = 7;
   string updated = 8;
 }

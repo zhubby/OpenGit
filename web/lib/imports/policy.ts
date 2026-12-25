@@ -49,5 +49,5 @@ export async function policy(access: Access, owner: string) {
 export async function target(access: Access, job: Job) {
   const row = await access.client.getRepository(access.session.token, { repo: job.repoId });
   if (row.id !== job.repoId || row.owner !== job.owner || row.name !== job.name || row.branch !== job.snapshot?.branch ||
-    row.version !== job.repoVersion || row.deleted !== "0" || row.internal || row.archived || row.transferTo) throw new JobError("target");
+    row.version !== job.repoVersion || row.deleted !== "0" || row.public || row.archived || row.transferTo) throw new JobError("target");
 }

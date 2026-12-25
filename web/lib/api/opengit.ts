@@ -93,7 +93,7 @@ export function projectRepository(repository: RpcValue) {
   return {
     id: String(repository.id ?? ""), owner: String(repository.owner ?? ""), name: String(repository.name ?? ""),
     description: String(repository.description ?? ""), branch: String(repository.branch ?? ""),
-    role: String(repository.role ?? "0"), archived: Boolean(repository.archived), internal: Boolean(repository.internal),
+    role: String(repository.role ?? "0"), archived: Boolean(repository.archived), public: Boolean(repository.public),
     version: String(repository.version ?? "0"),
     stars: String(repository.stars ?? "0"),
     updated: String(repository.updated ?? "0"),

@@ -69,7 +69,7 @@ fn adapter(cx: &Client, dir: &Path) -> Result<tokio::process::Command> {
 fn check_repo(r: &Repository, path: &str, version: i64, branch: &str) -> Result<()> {
     ensure!(
         !r.archived
-            && !r.internal
+            && !r.public
             && r.transfer_to.is_empty()
             && r.deleted == 0
             && r.branch == branch

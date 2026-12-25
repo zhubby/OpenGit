@@ -189,6 +189,49 @@ pub struct Ctx<'a> {
     pub(crate) webhook_queued: std::cell::Cell<bool>,
     pub app: Option<&'a App>,
 }
+
+fn anonymous_read_method(method: &str) -> bool {
+    matches!(
+        method,
+        "get_repository"
+            | "list_repositories"
+            | "read_code"
+            | "search_code"
+            | "search_resources"
+            | "search_symbols"
+            | "compare_versions"
+            | "verify_signature"
+            | "list_forum_categories"
+            | "get_forum_topic"
+            | "list_forum_topics"
+            | "list_forum_replies"
+            | "get_wiki_page"
+            | "list_wiki_pages"
+            | "list_wiki_history"
+            | "get_snippet"
+            | "list_snippets"
+            | "list_snippet_versions"
+            | "list_items"
+            | "get_item"
+            | "list_metadata"
+            | "list_comments"
+            | "list_comment_page"
+            | "timeline"
+            | "list_reviews"
+            | "list_review_page"
+            | "list_review_history"
+            | "list_checks"
+            | "list_merge_versions"
+            | "merge_status"
+            | "list_relations"
+            | "get_release"
+            | "list_releases"
+            | "list_assets"
+            | "generate_release_notes"
+            | "get_release_provenance"
+    )
+}
+
 pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> {
     let mut c = Ctx {
         db,
@@ -197,7 +240,9 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         admin: false,
         scope: String::new(),
         permissions: Vec::new(),
-        cap: 0,
+        // Anonymous callers can read public repositories. Private repositories still
+        // resolve to role 0 through Ctx::access.
+        cap: 1,
         token: String::new(),
         service: false,
         resource: Default::default(),
@@ -539,21 +584,12 @@ impl App {
                 if method == "register" { 10 } else { 30 },
             )?;
         }
-        let digest = if matches!(
-            method,
-            "health" | "activate" | "accept_invite" | "password_login" | "register"
-        ) {
-            String::new()
-        } else {
-            bearer(&req)?
-        };
         let key = req
             .metadata()
             .get("idempotency-key")
             .and_then(|h| h.to_str().ok())
             .unwrap_or("")
             .to_string();
-        let input = req.into_inner();
         let read_only = method.starts_with("list_")
             || method.starts_with("get_")
             || matches!(
@@ -574,6 +610,23 @@ impl App {
                     | "merge_status"
                     | "verify_signature"
             );
+        let digest = if matches!(
+            method,
+            "health" | "activate" | "accept_invite" | "password_login" | "register"
+        ) || (read_only && anonymous_read_method(method))
+        {
+            // Public repository reads may be called without a token. Repository-level
+            // authorization still runs and only public repositories get role 1.
+            req.metadata()
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.strip_prefix("Bearer "))
+                .map(hash)
+                .unwrap_or_default()
+        } else {
+            bearer(&req)?
+        };
+        let input = req.into_inner();
         // 请求键按令牌和方法全局唯一。同键可指向不同仓库，继续使用独占写事务。
         let repository = repository.filter(|_| key.is_empty() && !read_only);
         self.execute_scoped(digest, read_only, repository, move |c| {

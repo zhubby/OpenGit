@@ -101,9 +101,12 @@ async fn git(
         return StatusCode::NOT_FOUND.into_response();
     };
     let push = service == "git-receive-pack";
-    let Some(access) = credentials(&req) else {
+    let supplied = credentials(&req);
+    if push && supplied.is_none() {
         return challenge();
-    };
+    }
+    let anonymous = supplied.is_none();
+    let access = supplied.unwrap_or_else(Access::anonymous);
     let discovery = protocol == Protocol::Advertise;
     let v2 = !push
         && req
@@ -157,6 +160,7 @@ async fn git(
             return match e.code() {
                 tonic::Code::Unauthenticated => challenge(),
                 tonic::Code::PermissionDenied => StatusCode::FORBIDDEN.into_response(),
+                tonic::Code::NotFound if anonymous => challenge(),
                 tonic::Code::NotFound => StatusCode::NOT_FOUND.into_response(),
                 tonic::Code::FailedPrecondition => StatusCode::CONFLICT.into_response(),
                 tonic::Code::ResourceExhausted => StatusCode::SERVICE_UNAVAILABLE.into_response(),

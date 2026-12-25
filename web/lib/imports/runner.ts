@@ -72,7 +72,7 @@ async function publish(access: Access, job: Job, check: () => void) {
     if (job.creatorHash && job.creatorHash !== creatorHash) throw new JobError("identity");
     save(user, job, { state: "creating", creatorHash }, true);
     const result = await client.createRepository(session.token, {
-      owner: job.owner, name: job.name, branch: snapshot.branch, internal: false, readme: false,
+      owner: job.owner, name: job.name, branch: snapshot.branch, public: false, readme: false,
     }, undefined, "import-" + job.id);
     if (!isId(result.id) || typeof result.version !== "string") throw new JobError("unavailable");
     check();

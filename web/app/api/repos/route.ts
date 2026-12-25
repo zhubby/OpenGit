@@ -21,10 +21,10 @@ export async function POST(request: Request) {
   const csrf = await csrfFailure(request); if (csrf) return csrf;
   if (new URL(request.url).search || request.headers.has("idempotency-key")) return jsonFailure(request, 400, "BAD_REQUEST", "Unsupported creation options.");
   const session = await requireSession(request); if (!isSession(session)) return session;
-  const body = await objectBody(request, ["owner", "name", "description", "branch", "internal", "readme"]);
+  const body = await objectBody(request, ["owner", "name", "description", "branch", "public", "readme"]);
   if (body instanceof Response) return body;
   if (typeof body.owner !== "string" || !pathPart(body.owner) || typeof body.name !== "string" || !pathPart(body.name)
-    || !stringField(body.description) || !branchName(body.branch) || typeof body.internal !== "boolean" || typeof body.readme !== "boolean") {
+    || !stringField(body.description) || !branchName(body.branch) || typeof body.public !== "boolean" || typeof body.readme !== "boolean") {
     return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository fields.");
   }
   try {

@@ -59,7 +59,7 @@ pub(super) enum Action {
         #[arg(long, visible_alias = "readme")]
         add_readme: bool,
         #[arg(long, conflicts_with = "private")]
-        internal: bool,
+        public: bool,
         #[arg(long)]
         private: bool,
         #[arg(long)]
@@ -345,7 +345,7 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
             description,
             default_branch,
             add_readme,
-            internal,
+            public,
             clone: checkout,
             ..
         } => {
@@ -357,7 +357,7 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
                     owner: owner.into(),
                     name: name.into(),
                     description,
-                    internal,
+                    public,
                     branch: default_branch,
                     readme: add_readme
                 }
@@ -466,7 +466,7 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
             "{}/{} · {} · {}{}\n{}",
             r.owner,
             r.name,
-            if r.internal { "内部" } else { "私有" },
+            if r.public { "公开" } else { "私有" },
             r.branch,
             if r.archived { " · 已归档" } else { "" },
             r.description

@@ -13,7 +13,7 @@ export type OpenGitRepository = {
   branch: string;
   role: string;
   archived: boolean;
-  internal: boolean;
+  public: boolean;
   topics: string[];
   cursor: string;
   stars: string;
@@ -106,7 +106,7 @@ export function projectRepository(value: unknown): OpenGitRepository {
     branch: asString(item.branch, "main"),
     role: asString(item.role, "0"),
     archived: asBoolean(item.archived),
-    internal: asBoolean(item.internal),
+    public: asBoolean(item.public),
     topics: asStringList(item.topics),
     cursor: asString(item.cursor, "0"),
     stars: asString(item.stars, "0"),

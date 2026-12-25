@@ -176,7 +176,7 @@ pub(super) async fn resume_target(
     };
     let repo = cx.repository(path).await?;
     ensure!(
-        !repo.internal && !repo.archived && repo.transfer_to.is_empty(),
+        !repo.public && !repo.archived && repo.transfer_to.is_empty(),
         "只能向未归档且没有待处理转移的私有仓库恢复导入"
     );
     ensure!(

@@ -294,7 +294,8 @@ message NewRepo {
   string owner = 1;
   string name = 2;
   string description = 3;
-  bool internal = 4;
+  // Public repositories are readable without repository grants. False keeps the default private.
+  bool public = 4;
   string branch = 5;
   bool readme = 6;
 }
@@ -303,7 +304,7 @@ message Repository {
   string owner = 2;
   string name = 3;
   string description = 4;
-  bool internal = 5;
+  bool public = 5;
   string branch = 6;
   bool archived = 7;
   int64 deleted = 8;
@@ -328,7 +329,7 @@ message RepoPatch {
   int64 version = 2;
   optional string name = 3;
   optional string description = 4;
-  optional bool internal = 5;
+  optional bool public = 5;
   optional bool archived = 6;
   optional string branch = 7;
   optional int64 quota = 8;

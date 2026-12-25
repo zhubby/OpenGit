@@ -33,6 +33,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("search_index.sql"),
     include_str!("search_index_knowledge.sql"),
     include_str!("search_index_symbols.sql"),
+    include_str!("visibility.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {
@@ -78,6 +79,34 @@ fn version(db: &Connection) -> Result<i64> {
         "unsupported OpenGit database format"
     );
     db.query_row("PRAGMA user_version", [], |r| r.get(0))
+}
+
+fn migrate_visibility(db: &Connection) -> Result<()> {
+    let rows = db.rows("SELECT id,body FROM repos", [], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    for (id, body) in rows {
+        let mut value: serde_json::Value = serde_json::from_str(&body)?;
+        let object = value
+            .as_object_mut()
+            .context("repository body must be an object")?;
+        let had_public = object.contains_key("public");
+        let old = object.remove("internal");
+        let had_legacy = old.is_some();
+        if !had_public {
+            object.insert(
+                "public".into(),
+                old.unwrap_or(serde_json::Value::Bool(false)),
+            );
+        }
+        if had_legacy || !had_public {
+            db.execute(
+                "UPDATE repos SET body=? WHERE id=?",
+                params![serde_json::to_string(&value)?, id],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn backfill(root: &Path, db: &Connection) -> Result<()> {
@@ -207,6 +236,9 @@ pub(crate) fn prepare(root: &Path, db: &mut Connection, secret: Option<String>) 
             )?;
             backfill(root, &tx)?;
         }
+        if next == CURRENT {
+            migrate_visibility(&tx)?;
+        }
         tx.execute(
             "INSERT INTO schema_migrations VALUES(?,?,?)",
             params![next, hash(step), now()],
@@ -233,4 +265,49 @@ pub(crate) fn prepare(root: &Path, db: &mut Connection, secret: Option<String>) 
         db.execute_batch("PRAGMA journal_mode=WAL")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visibility_migration_reuses_the_legacy_bool_and_removes_legacy_key() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Connection::local(root.path())?;
+        prepare(root.path(), &mut db, Some(id()))?;
+        db.execute(
+            "INSERT INTO principals(name,kind) VALUES('alice','user')",
+            [],
+        )?;
+        db.execute(
+            "INSERT INTO repos(id,owner,name,body) VALUES(?,?,?,?), (?,?,?,?)",
+            params![
+                "legacy-public",
+                "alice",
+                "public",
+                r#"{"internal":true}"#,
+                "legacy-private",
+                "alice",
+                "private",
+                r#"{"internal":false}"#,
+            ],
+        )?;
+        migrate_visibility(&db)?;
+        let rows = db.rows("SELECT id,body FROM repos ORDER BY id", [], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let values = rows
+            .into_iter()
+            .map(|(id, body)| Ok((id, serde_json::from_str::<serde_json::Value>(&body)?)))
+            .collect::<Result<Vec<_>>>()?;
+        assert_eq!(values[0].1["public"], serde_json::Value::Bool(false));
+        assert_eq!(values[1].1["public"], serde_json::Value::Bool(true));
+        assert!(
+            values
+                .iter()
+                .all(|(_, value)| value.get("internal").is_none())
+        );
+        Ok(())
+    }
 }

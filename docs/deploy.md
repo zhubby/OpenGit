@@ -9,7 +9,7 @@
 
 默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
-1.11.0 从稳定版 1.10.0 的格式 22 依次升至格式 26，已有格式 23 至 25 的实例从当前步骤继续。先停写并校验数据库、应用卷、Web 会话卷及密钥的配套备份，按核心、Web 和导入进程的顺序升级。执行 `og search index rebuild --all --wait` 并用 `og search index status` 核对默认分支和符号索引。恢复旧程序时必须同时恢复升级前备份。详见[数据库指南](database.md)和[检索说明](discovery.md)。
+1.11.0 从稳定版 1.10.0 的格式 22 依次升至格式 27，已有格式 23 至 25 的实例从当前步骤继续。先停写并校验数据库、应用卷、Web 会话卷及密钥的配套备份，按核心、Web 和导入进程的顺序升级。执行 `og search index rebuild --all --wait` 并用 `og search index status` 核对默认分支和符号索引。恢复旧程序时必须同时恢复升级前备份。详见[数据库指南](database.md)和[检索说明](discovery.md)。
 
 仅兼容旧核心的 Web 更新可使用 `./deploy/cluster.sh --deploy-web`，只更新 Web Helm release 并保留 OpenGit StatefulSet、数据库、PVC 和运行时 Secret。完整核心与 Web 升级使用 `./deploy/cluster.sh --deploy`。Web Chart 的 `version` 表示 Chart 结构版本，`appVersion` 表示兼容的 OpenGit Web 版本。
 

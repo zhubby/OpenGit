@@ -72,7 +72,7 @@
   "description": "Description",
   "default_branch": "Default branch",
   "branch_exists_hint": "The default branch must already exist.",
-  "internal_repository": "Visible to signed-in instance users",
+  "public_repository": "Visible to everyone",
   "initialize_readme": "Initialize with README",
   "initialize_readme_hint": "Creates the first commit on the default branch.",
   "save_settings": "Save settings",

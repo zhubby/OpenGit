@@ -4,7 +4,7 @@
  * [POS]: Web 展示数据和静态样例，缺失的远端统计不使用样例填充。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export type Repo = { id?: string; owner: string; name: string; description: string; branch: string; stars: number | null; starred?: boolean; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "INTERNAL" };
+export type Repo = { id?: string; owner: string; name: string; description: string; branch: string; stars: number | null; starred?: boolean; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "PUBLIC" };
 export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; count?: number; created: string; tone?: "green" | "amber" | "blue" };
 export type Issue = { repo: string; number: number | string; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number | null; kind?: "issue" | "mr" };
 export type Notification = { id: string; text: string; time: string; unread: boolean; href: string; activity?: Pick<Event, "actor" | "action" | "number" | "branch" | "count"> };
@@ -12,7 +12,7 @@ export type Notification = { id: string; text: string; time: string; unread: boo
 export const repos: Repo[] = [
   { owner: "alice", name: "demo", description: "A small code host that feels like home.", branch: "main", stars: 12, updated: "2 min ago", language: "Rust", visibility: "PRIVATE" },
   { owner: "alice", name: "terminal-ui", description: "Pixel interfaces for serious tools.", branch: "trunk", stars: 8, updated: "2 hr ago", language: "TypeScript", visibility: "PRIVATE" },
-  { owner: "infra", name: "opengit-docs", description: "Operations, policy, and the long way around.", branch: "main", stars: 31, updated: "yesterday", language: "Markdown", visibility: "INTERNAL" },
+  { owner: "infra", name: "opengit-docs", description: "Operations, policy, and the long way around.", branch: "main", stars: 31, updated: "yesterday", language: "Markdown", visibility: "PUBLIC" },
 ];
 
 export const events: Event[] = [

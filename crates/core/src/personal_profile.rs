@@ -98,7 +98,7 @@ fn profile_row(c: &Ctx, login: &str) -> R<PublicProfile> {
             name: repo.name,
             description: repo.description,
             branch: repo.branch,
-            internal: repo.internal,
+            public: repo.public,
             language: repo.language,
             updated: repo.updated.to_string(),
         });
@@ -323,7 +323,7 @@ mod tests {
             &alice,
             NewRepo {
                 name: "public".into(),
-                internal: true,
+                public: true,
                 ..Default::default()
             },
         )?;
@@ -331,7 +331,7 @@ mod tests {
             &alice,
             NewRepo {
                 name: "private".into(),
-                internal: false,
+                public: false,
                 ..Default::default()
             },
         )?;

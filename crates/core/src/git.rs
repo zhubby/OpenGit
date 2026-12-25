@@ -223,7 +223,7 @@ pub fn publish(
         );
         let expected: i64 = version.parse().map_err(|_| bad("invalid import version"))?;
         ensure!(
-            !r.internal && !r.archived && r.transfer_to.is_empty(),
+            !r.public && !r.archived && r.transfer_to.is_empty(),
             denied()
         );
         ensure!(r.version == expected, stale());

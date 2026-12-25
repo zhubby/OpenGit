@@ -1,4 +1,5 @@
 {
+  "public": "PUBLIC",
   "repos": "repos",
   "open_issues": "open issues",
   "unread": "unread",
@@ -9,7 +10,6 @@
   "no_recent_activity": "No recent activity.",
   "open_repository": "Open repository {name}",
   "private": "PRIVATE",
-  "internal": "INTERNAL",
   "time_min": "{count} min ago",
   "time_hr": "{count} hr ago",
   "time_day": "{count, plural, one {# day ago} other {# days ago}}",

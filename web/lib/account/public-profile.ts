@@ -16,7 +16,7 @@ export type PublicProfile = {
   statusExpires: string;
   website: string;
   organizations: string[];
-  pinned: Array<{ id: string; owner: string; name: string; description: string; branch: string; internal: boolean; language: string; updated: string }>;
+  pinned: Array<{ id: string; owner: string; name: string; description: string; branch: string; public: boolean; language: string; updated: string }>;
   version: string;
 };
 
@@ -34,7 +34,7 @@ export function projectPublicProfile(value: Record<string, unknown>): PublicProf
     organizations: Array.isArray(value.organizations) ? value.organizations.map(String) : [],
     pinned: pinned.map((item) => {
       const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
-      return { id: String(row.id ?? ""), owner: String(row.owner ?? ""), name: String(row.name ?? ""), description: String(row.description ?? ""), branch: String(row.branch ?? ""), internal: Boolean(row.internal), language: String(row.language ?? "Unknown"), updated: int64(row.updated) };
+      return { id: String(row.id ?? ""), owner: String(row.owner ?? ""), name: String(row.name ?? ""), description: String(row.description ?? ""), branch: String(row.branch ?? ""), public: Boolean(row.public), language: String(row.language ?? "Unknown"), updated: int64(row.updated) };
     }),
     version: int64(value.version, "1"),
   };

@@ -45,9 +45,9 @@ impl Ctx<'_> {
                 return Ok(());
             }
         }
-        if r.internal {
+        if r.public {
             r.role = 1;
-            r.sources.push("internal".into());
+            r.sources.push("public".into());
         }
         if owns(self, &r.owner)? {
             r.role = 5;
@@ -121,7 +121,7 @@ pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
         owner,
         name: name(&x.name)?,
         description: x.description,
-        internal: x.internal,
+        public: x.public,
         branch: if x.branch.is_empty() {
             "main".into()
         } else {
@@ -191,14 +191,14 @@ pub fn update_repository(c: &Ctx, x: RepoPatch) -> R<Repository> {
     if r.archived {
         ensure!(x.archived == Some(false), blocked("archived"));
     }
-    if x.archived.is_some() || x.internal.is_some() || x.name.is_some() || x.branch.is_some() {
+    if x.archived.is_some() || x.public.is_some() || x.name.is_some() || x.branch.is_some() {
         ensure!(r.role == 5, denied());
     }
     if let Some(v) = x.archived {
         r.archived = v;
     }
-    if let Some(v) = x.internal {
-        r.internal = v;
+    if let Some(v) = x.public {
+        r.public = v;
     }
     if let Some(v) = x.description {
         r.description = v;
@@ -257,7 +257,7 @@ pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
         reserve(c, &r)?;
         c.db.execute("DELETE FROM grants WHERE repo=?", [&r.id])?;
         c.db.execute("DELETE FROM tokens WHERE repo=?", [&r.id])?;
-        r.internal = false;
+        r.public = false;
     } else {
         c.db.query_row("SELECT 1 FROM principals WHERE name=?", [&target], |_| {
             Ok(())

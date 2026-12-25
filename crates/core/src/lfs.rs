@@ -118,14 +118,25 @@ fn size(db: &Connection, repo: &str, oid: &str) -> R<Option<i64>> {
 }
 
 fn authorize(c: &Ctx, login: Option<String>, repo: &str, operation: Operation) -> R<Repository> {
-    ensure!(
-        login.is_some_and(|s| s.eq_ignore_ascii_case(&c.user)),
-        unauth()
-    );
+    // Public repositories allow anonymous object downloads. Uploads and all
+    // private-repository access still require a matching authenticated login.
+    let anonymous = login.is_none();
+    if let Some(login) = login {
+        ensure!(login.eq_ignore_ascii_case(&c.user), unauth());
+    } else {
+        ensure!(matches!(operation, Operation::Download), unauth());
+    }
     c.require(match operation {
         Operation::Upload => "code:write",
         Operation::Download => "code:read",
     })?;
+    if anonymous {
+        // Check the visibility bit before resolving the repository through the
+        // normal access gate. A private repository must produce an auth
+        // challenge instead of looking like a missing public LFS endpoint.
+        let candidate = c.lookup(repo)?;
+        ensure!(candidate.public, unauth());
+    }
     let repository = c.git_repo(
         repo,
         match operation {

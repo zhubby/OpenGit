@@ -53,7 +53,7 @@ og repo collaborators
 og repo list -L 20 --json
 ```
 
-默认创建私有仓库。已有仓库可用 `og repo clone acme/demo`。在仓库外用 `-R acme/demo` 指定目标。省略时读取 origin。gRPC 地址比对主机和端口。HTTP(S) 与 SSH 地址比对主机名。远端地址不会更改登录服务器。
+默认创建私有仓库。使用 `--public` 创建公开仓库，公开仓库允许匿名读取代码、工作项、Wiki、共享片段和搜索结果。已有仓库可用 `og repo clone acme/demo`。在仓库外用 `-R acme/demo` 指定目标。省略时读取 origin。gRPC 地址比对主机和端口。HTTP(S) 与 SSH 地址比对主机名。远端地址不会更改登录服务器。
 
 - 组织改名用 `og org rename acme platform`。后续管理命令改用新名称。仅在组织内没有项目、仓库和待处理转移时，才可用 `og org delete platform --yes` 删除。参见[组织管理](org.md)。
 - `og repo edit` 修改描述或默认分支。用 `archive` 和 `unarchive` 切换只读状态。

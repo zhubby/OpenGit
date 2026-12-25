@@ -78,7 +78,7 @@ og repo import https://gitlab.com/example/subgroup/api.git acme/api
 
 - `og repo import` 增加可选的 `--dry-run`、`--state <file>`。预检返回清单摘要和限制，带同一状态文件执行时复核快照，变化须重新预检。沿用 [state.rs](../../crates/cli/src/state.rs) 的独占锁和原子替换，导入状态独立版本化。原有无状态命令、清单字段和输出保持兼容。
 - Web 使用 `POST /api/imports` 启动预检，`GET /api/imports` 及 `GET /api/imports/{id}` 读取本人任务，`POST /api/imports/{id}/{confirm,cancel,retry}` 为三条固定操作。变更携带请求键和适用的任务版本，确认绑定预览摘要。创建返回任务 ID，进度由有界轮询读取。使用稳定错误码和双语提示，禁止返回原始 Git 诊断。仓库版本与大整数使用字符串，任务版本使用安全整数。
-- BFF 在确认前复核实际会话、目标所有者和组织策略。先记录建仓意图与幂等键，再以 `internal=false`、`readme=false` 和选定分支调用 `CreateRepository`。把返回的不可变仓库 ID 与版本写入任务，按 ID 重读。名称检查只作提示，最终以建仓事务为准。
+- BFF 在确认前复核实际会话、目标所有者和组织策略。先记录建仓意图与幂等键，再以 `public=false`、`readme=false` 和选定分支调用 `CreateRepository`。把返回的不可变仓库 ID 与版本写入任务，按 ID 重读。名称检查只作提示，最终以建仓事务为准。
 - 核心提供 `AuthorizeRepositoryImport`、`RevokeRepositoryImport` 和能力位。现有 `MintToken` 的代码写入范围无法约束到一次空仓写入。申请导入写权需完整个人身份、当前目标所有权和私有空仓。短期凭据绑定原凭证、操作者、任务、仓库 ID、版本、默认分支、已确认组织策略和有序引用清单摘要。仅放行该仓查询引用与一次受保护的首次写入，不能调用普通管理 RPC、普通推送或其他仓库。授权仅驻内存，服务重启或过期后须重新授权。结果未知时允许本人凭当前读权限重新申请仅核对引用的授权，核验过程不发放写权。旧版本关闭 Web 导入，现有 CLI 仍按原能力位工作。
 - 在 [Git 入口](../../crates/core/src/transport.rs) 识别临时授权。核验只返回现有 Git 引用公告和符号 HEAD，禁止获取对象包。导入写入时在[发布事务](../../crates/core/src/git.rs) 内重新检查父凭证、权限、组织策略、有效期、撤销状态与实际新引用清单。推送必须携带 `opengit.import-empty=<version>` 和原子语义，所有旧 OID 为零，不允许覆盖、删除、附加选项或漏传。提交与撤销排序，写权单次消费，保留短期只读核验能力。审计只记操作者、目标、任务 ID、阶段与结果。
 - 导入进程在预检和确认之间释放源凭据。Web 来源连接只允许用户凭证中保存的 HTTPS 实例。云端禁止访问本机、内网及元数据地址，自建 GitLab 仅允许用户保存的 HTTPS 实例，部署方管理相应的 DNS 和网络出口。校验解析结果与实际连接地址，禁止跨域重定向、任意代理、系统配置继承和 URL 重写。隔离源与目标凭证助手，令牌明文不写命令参数、URL、日志、任务记录、浏览器存储或报告。

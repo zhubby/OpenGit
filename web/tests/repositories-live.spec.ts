@@ -36,7 +36,7 @@ async function setOutsiderRole(request: APIRequestContext, name: string, role: "
   });
   expect(response.status()).toBe(204);
 }
-const fields = (name: string, readme = true) => ({ owner: "alice", name, description: "Repository workflow acceptance", branch: "main", internal: false, readme });
+const fields = (name: string, readme = true) => ({ owner: "alice", name, description: "Repository workflow acceptance", branch: "main", public: false, readme });
 const unique = () => `web-create-${crypto.randomUUID().slice(0, 12)}`;
 
 test("creates a real repository and updates version-bound settings", async ({ browser }) => {

@@ -415,7 +415,7 @@ async fn mirror_export_and_import() {
         "internal",
         "--default-branch",
         "trunk",
-        "--internal",
+        "--public",
     ]);
     og.reject(&["repo", "import", "--resume", upstream, "alice/internal"]);
     let empty = og.run(&["repo", "create", "pending", "--default-branch", "trunk"]);

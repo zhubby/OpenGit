@@ -1,4 +1,5 @@
 {
+  "public": "公开",
   "repos": "个仓库",
   "open_issues": "个开放议题",
   "unread": "条未读",
@@ -9,7 +10,6 @@
   "no_recent_activity": "暂无近期活动。",
   "open_repository": "打开仓库 {name}",
   "private": "私有",
-  "internal": "内部",
   "time_min": "{count} 分钟前",
   "time_hr": "{count} 小时前",
   "time_day": "{count, plural, other {# 天前}}",

@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 import { DisplayTime, EventAction } from "@/components/localized-data";
 import Link from "next/link";
 import { PixelIcon } from "./pixel-icons";
-import { ArrowUpRight, GitBranch, LockKeyhole, Star, Users } from "lucide-react";
+import { ArrowUpRight, GitBranch, Globe2, LockKeyhole, Star } from "lucide-react";
 import type { Event, Repo } from "@/lib/fixtures";
 import { Avatar } from "./pixels";
 import { useDemo } from "./demo-state";
@@ -45,13 +45,13 @@ export function RepoRow({ repo }: { repo: Repo }) {
   const name = repo.owner + "/" + repo.name;
   const saved = isStarred(repo);
   const color = repo.language === "Rust" ? "var(--amber)" : repo.language === "TypeScript" ? "var(--blue)" : "var(--green)";
-  const Privacy = repo.visibility === "PRIVATE" ? LockKeyhole : Users;
+  const Privacy = repo.visibility === "PRIVATE" ? LockKeyhole : Globe2;
   return <Link href={"/repos/" + name} aria-label={t("open_repository", {name})}
     className="group flex items-center justify-between gap-2 border-b border-border px-4 py-4 last:border-b-0 hover:bg-muted sm:px-5">
     <div className="min-w-0">
       <div className="flex items-center gap-2 text-[15px] font-semibold text-primary">
         <span className="break-all"><span className="font-normal text-muted-foreground">{repo.owner}/</span>{repo.name}</span>
-        <Privacy size={13} className="text-muted-foreground" aria-label={t(repo.visibility === "PRIVATE" ? "private" : "internal")} />
+        <Privacy size={13} className="text-muted-foreground" aria-label={t(repo.visibility === "PRIVATE" ? "private" : "public")} />
       </div>
       <p className="mt-1 text-[13px] leading-5">{repo.description}</p>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

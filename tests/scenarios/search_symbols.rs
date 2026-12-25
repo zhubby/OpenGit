@@ -443,7 +443,7 @@ async fn upgrade_v25_keeps_documents_and_falls_back_until_rebuild() {
                   DROP INDEX search_documents_blob;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_partial;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_ready;
-                  DELETE FROM schema_migrations WHERE version=26;";
+                  DELETE FROM schema_migrations WHERE version>=26;";
     if root.join("postgres.id").exists() {
         let (db, connection) = tokio_postgres::connect(
             &env::var("OPENGIT_DATABASE_URL").unwrap(),

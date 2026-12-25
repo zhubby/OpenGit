@@ -226,6 +226,109 @@ async fn saved_resource_search_round_trip_and_legacy_compatibility() {
     assert!(!legacy_results.hits.is_empty());
 }
 
+#[tokio::test]
+async fn anonymous_public_repository_reads_and_searches() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut client) = start(&tmp.path().join("data")).await;
+    let token = activate(&mut client).await;
+    let public = call!(
+        client,
+        &token,
+        create_repository,
+        NewRepo {
+            name: "anonymous-public".into(),
+            public: true,
+            ..Default::default()
+        }
+    );
+    let private = call!(
+        client,
+        &token,
+        create_repository,
+        NewRepo {
+            name: "anonymous-private".into(),
+            ..Default::default()
+        }
+    );
+    for (repo, function, marker) in [
+        (&public, "PublicAnonymousNeedle", "public-anonymous-marker"),
+        (
+            &private,
+            "PrivateAnonymousNeedle",
+            "private-anonymous-marker",
+        ),
+    ] {
+        call!(
+            client,
+            &token,
+            commit_file,
+            FileChange {
+                repo: repo.id.clone(),
+                branch: "main".into(),
+                path: "src/search.rs".into(),
+                message: "seed anonymous visibility".into(),
+                content: format!("pub fn {function}() {{}} // {marker}\n").into_bytes(),
+                ..Default::default()
+            }
+        );
+    }
+
+    let public_read = client
+        .get_repository(Request::new(Repo {
+            repo: public.id.clone(),
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(public_read.public);
+    let private_read = client
+        .get_repository(Request::new(Repo {
+            repo: private.id.clone(),
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(private_read.code(), Code::NotFound);
+
+    let code = client
+        .search_code(Request::new(CodeSearch {
+            query: "public-anonymous-marker".into(),
+            ..Default::default()
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(code.hits.len(), 1);
+    assert_eq!(code.hits[0].repo, "alice/anonymous-public");
+    let hidden = client
+        .search_code(Request::new(CodeSearch {
+            query: "private-anonymous-marker".into(),
+            ..Default::default()
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(hidden.hits.is_empty());
+    let explicit = client
+        .search_resources(Request::new(SearchResourcesRequest {
+            query: "private-anonymous-marker".into(),
+            repos: vec![private.id.clone()],
+            kinds: vec!["code".into()],
+            ..Default::default()
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(explicit.code(), Code::NotFound);
+    let write = client
+        .create_repository(Request::new(NewRepo {
+            name: "anonymous-write".into(),
+            public: true,
+            ..Default::default()
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(write.code(), Code::Unauthenticated);
+}
+
 #[path = "search_cursor.rs"]
 mod search_cursor;
 

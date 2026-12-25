@@ -83,7 +83,7 @@ async fn seed(
             create_repository,
             NewRepo {
                 name: format!("project{n}"),
-                internal: true,
+                public: true,
                 ..Default::default()
             }
         );

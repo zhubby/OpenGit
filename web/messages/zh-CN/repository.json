@@ -72,7 +72,7 @@
   "description": "描述",
   "default_branch": "默认分支",
   "branch_exists_hint": "设置的默认分支必须已经存在。",
-  "internal_repository": "对已登录的实例用户可见",
+  "public_repository": "对所有人公开",
   "initialize_readme": "使用 README 初始化",
   "initialize_readme_hint": "会在默认分支创建首次提交。",
   "save_settings": "保存设置",

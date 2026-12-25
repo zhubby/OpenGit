@@ -44,6 +44,12 @@ pub struct Access {
 }
 
 impl Access {
+    pub fn anonymous() -> Self {
+        Self {
+            digest: String::new(),
+            login: None,
+        }
+    }
     pub fn basic(login: String, token: &str) -> Self {
         Self {
             digest: hash(token),
@@ -83,7 +89,13 @@ pub async fn open(
     app: &App,
     req: Request<tonic::Streaming<Frame>>,
 ) -> Result<Response<Stream<Frame>>, Status> {
-    let digest = bearer(&req)?;
+    let digest = req
+        .metadata()
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(hash)
+        .unwrap_or_default();
     let mut input = req.into_inner();
     let first = timeout(Duration::from_secs(10), input.message())
         .await

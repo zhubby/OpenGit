@@ -63,6 +63,30 @@ async fn lfs_integrity_and_grants() {
     assert_eq!(req("alice", &a, "GET", b""), 404);
     assert_eq!(req("alice", &a, "PUT", b"abc"), 200);
     assert_eq!(req("alice", &a, "PUT", b"abc"), 200);
+    let r = call!(
+        c,
+        &a,
+        update_repository,
+        RepoPatch {
+            repo: r.id.clone(),
+            version: r.version,
+            public: Some(true),
+            ..Default::default()
+        }
+    );
+    assert_eq!(exchange(&urls[0], "", "GET", &path, b"").0, 200);
+    let r = call!(
+        c,
+        &a,
+        update_repository,
+        RepoPatch {
+            repo: r.id.clone(),
+            version: r.version,
+            public: Some(false),
+            ..Default::default()
+        }
+    );
+    assert_eq!(exchange(&urls[0], "", "GET", &path, b"").0, 401);
     assert_eq!(req("bob", &b, "GET", b""), 404);
     call!(
         c,
