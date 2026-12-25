@@ -114,9 +114,13 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   await expect(search).toHaveValue("");
   await search.fill("terminal");
   await search.press("Enter");
-  await expect(page).toHaveURL(/\/repos\?query=terminal$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Repositories");
-  await expect(page.getByRole("link", { name: /Open repository alice\/terminal-ui/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/search\?q=terminal$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Search OpenGit");
+  await expect(page.getByRole("region", { name: "Global search results" })).toContainText("alice/terminal-ui");
+  await page.goto("/search?q=infra");
+  await expect(page.getByRole("region", { name: "Global search results" }).locator('a[href="/orgs/infra"]')).toBeVisible();
+  await page.goto("/search?q=alice");
+  await expect(page.getByRole("region", { name: "Global search results" }).locator('a[href="/users/alice"]')).toBeVisible();
 });
 
 test("the header search replaces Explore with browse, direct fuzzy search, and resource links", async ({ page }) => {
@@ -147,7 +151,7 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   await expect(page).toHaveURL("/repos");
   await page.goto("/");
   await search.press("Enter");
-  await expect(page).toHaveURL("/repos");
+  await expect(page).toHaveURL("/search");
   await search.fill("terminal");
   const repository = page.getByRole("link", { name: /alice\/terminal-ui/ }).first();
   await expect(repository).toBeVisible();
@@ -157,8 +161,8 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   await page.goto("/");
   await search.fill("typescript");
   await search.press("Enter");
-  await expect(page).toHaveURL("/repos?query=typescript");
-  await expect(page.getByRole("link", { name: /Open repository alice\/terminal-ui/ })).toBeVisible();
+  await expect(page).toHaveURL("/search?q=typescript");
+  await expect(page.getByRole("region", { name: "Global search results" })).toContainText("alice/terminal-ui");
 });
 
 test("the global top bar keeps a compact fixed height across app and account pages", async ({ page }) => {
@@ -187,9 +191,9 @@ test("the global top bar keeps a compact fixed height across app and account pag
 });
 
 test("code search filters visible source and links to the matching line", async ({ page }) => {
-  await page.goto("/search?q=stream");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search code");
-  const results = page.getByRole("region", { name: "Code search results" });
+  await page.goto("/search?q=stream&kind=code");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search OpenGit");
+  const results = page.getByRole("region", { name: "Search results" });
   await expect(results).toContainText("alice/demo/crates/core/src/activity.rs");
   await expect(results.locator("mark")).toHaveCount(3);
   await expect(results.locator('a[href*="/repos/alice/demo/tree/crates/core/src/activity.rs"]').first()).toHaveAttribute("href", /#L[1-9]/);
@@ -197,7 +201,7 @@ test("code search filters visible source and links to the matching line", async 
   await page.getByLabel("Repository", { exact: true }).selectOption("alice/demo");
   await page.getByLabel("Path prefix", { exact: true }).fill("docs");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText("No matching code was found.")).toBeVisible();
+  await expect(page.getByText("No matching resources were found.")).toBeVisible();
 });
 
 test("repository directory filters and sorts with keyboard and pointer input", async ({ page, hasTouch }) => {

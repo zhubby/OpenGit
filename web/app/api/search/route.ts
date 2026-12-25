@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 已认证会话、代码、资源或符号查询、可选筛选项和分页游标。
- * [OUTPUT]: 脱敏的跨仓搜索结果、统一资源和源码行链接、下一游标和索引状态。
- * [POS]: 代码搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
+ * [INPUT]: 已认证会话、全局资源、代码或符号查询、可选筛选项和分页游标。
+ * [OUTPUT]: 脱敏的跨仓及目录搜索结果、统一资源和源码行链接、下一游标和索引状态。
+ * [POS]: 全局搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
@@ -15,6 +15,7 @@ import { repos } from "@/lib/fixtures";
 import { issueDescription, issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
 import { releasesForRepo } from "@/lib/releases";
+import { organizations as fixtureOrganizations, getMembers } from "@/lib/directory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -137,6 +138,51 @@ function rankResources(items: SearchResource[]): SearchResource[] {
     .sort((left, right) => (right.score ?? 0) - (left.score ?? 0) || compareResourceKeys(left, right));
 }
 
+function directoryMatch(query: string, value: string): boolean {
+  return matchesSearchQuery(query, value);
+}
+
+async function remoteDirectoryResources(request: Request, token: string, query: string, kinds: string[]): Promise<SearchResource[]> {
+  const client = requestClient(request);
+  const resources: SearchResource[] = [];
+  const organizations = kinds.some(kind => kind === "organization" || kind === "user") ? await (async () => {
+    const response = await client.listOrganizations(token, {});
+    return Array.isArray(response.organizations) ? response.organizations : [];
+  })() : [];
+  for (const value of organizations) {
+    const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    const name = String(item.name ?? "");
+    const description = String(item.description ?? "");
+    if (!name || !directoryMatch(query, `${name} ${description}`)) continue;
+    resources.push({ kind: "organization", repo: name, title: name, summary: description, href: `/orgs/${encodeURIComponent(name)}` });
+  }
+  if (kinds.includes("user")) {
+    const users = new Map<string, { display: string; organizations: string[] }>();
+    await Promise.all(organizations.map(async value => {
+      const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const name = String(item.name ?? "");
+      if (!name) return;
+      const response = await client.listMembers(token, { name });
+      const members = Array.isArray(response.members) ? response.members : [];
+      for (const member of members) {
+        if (!member || typeof member !== "object") continue;
+        const row = member as Record<string, unknown>;
+        const login = String(row.login ?? "");
+        if (!login) continue;
+        const current = users.get(login) ?? { display: String(row.display ?? login), organizations: [] };
+        if (!current.organizations.includes(name)) current.organizations.push(name);
+        users.set(login, current);
+      }
+    }));
+    for (const [login, user] of users) {
+      const summary = `${user.display} · ${user.organizations.join(", ")}`;
+      if (!directoryMatch(query, `${login} ${summary}`)) continue;
+      resources.push({ kind: "user", repo: login, title: `${user.display} (@${login})`, summary, href: `/users/${encodeURIComponent(login)}` });
+    }
+  }
+  return resources;
+}
+
 function fixtureFiles(node: TreeDirectory, prefix = ""): Array<{ path: string; file: TreeFile }> {
   const files: Array<{ path: string; file: TreeFile }> = [];
   for (const [name, child] of Object.entries(node.entries)) {
@@ -176,6 +222,23 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
   const allowed = new Set(kinds.length ? kinds : ["repository", "code"]);
   const selected = selectedRepos.length ? repos.filter(repo => selectedRepos.includes(`${repo.owner}/${repo.name}`)) : repos;
   const resources: SearchResource[] = [];
+  if (allowed.has("organization")) for (const organization of fixtureOrganizations) {
+    if (!matchesSearchQuery(query, `${organization.name} ${organization.description}`)) continue;
+    resources.push({ kind: "organization", repo: organization.name, title: organization.name, summary: organization.description, href: `/orgs/${encodeURIComponent(organization.name)}`, score: searchScore(query, organization.name, organization.description, "repository") });
+  }
+  if (allowed.has("user")) {
+    const users = new Map<string, { display: string; organizations: string[] }>();
+    for (const organization of fixtureOrganizations) for (const member of getMembers(organization.name) ?? []) {
+      const current = users.get(member.login) ?? { display: member.display, organizations: [] };
+      if (!current.organizations.includes(organization.name)) current.organizations.push(organization.name);
+      users.set(member.login, current);
+    }
+    for (const [login, user] of users) {
+      const summary = `${user.display} · ${user.organizations.join(", ")}`;
+      if (!matchesSearchQuery(query, `${login} ${summary}`)) continue;
+      resources.push({ kind: "user", repo: login, title: `${user.display} (@${login})`, summary, href: `/users/${encodeURIComponent(login)}`, score: searchScore(query, login, summary, "repository") });
+    }
+  }
   for (const repo of selected) {
     const name = `${repo.owner}/${repo.name}`;
     if (allowed.has("repository") && matchesSearchQuery(query, [name, repo.description, repo.language].join(" "))) {
@@ -246,7 +309,7 @@ export async function GET(request: Request) {
   if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
 
   const requestedKinds = url.searchParams.getAll("kind").filter(Boolean);
-  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "snippet", "symbol"]);
+  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "snippet", "organization", "user", "symbol"]);
   if (requestedKinds.some(kind => !allowedKinds.has(kind))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid search result kind.");
   const kinds = requestedKinds.map(kind => kind === "mr" ? "merge_request" : kind);
   if (kinds.includes("symbol") && kinds.length > 1) return jsonFailure(request, 400, "BAD_REQUEST", "Symbol search cannot be combined with resource kinds.");
@@ -300,16 +363,23 @@ export async function GET(request: Request) {
       }, 200, next ? { nextCursor: next } : undefined);
     }
     if (resourceMode) {
-      const response = await requestClient(request).searchResources(session.token, {
+      const directoryKinds = kinds.filter(kind => kind === "organization" || kind === "user");
+      const resourceKinds = kinds.filter(kind => kind !== "organization" && kind !== "user");
+      const directory = directoryKinds.length && !cursor ? await remoteDirectoryResources(request, session.token, query, directoryKinds) : [];
+      const response = resourceKinds.length ? await requestClient(request).searchResources(session.token, {
         query,
-        kinds,
+        kinds: resourceKinds,
         repos: rawRepos,
         revision,
         path,
         cursor,
         limit,
-      }, request.headers.get("x-request-id") ?? undefined);
+      }, request.headers.get("x-request-id") ?? undefined) : { results: [], truncated: false, nextCursor: "" };
       const page = projectResources(response, revision);
+      if (directory.length) {
+        const merged = rankResources([...directory, ...page.results]).slice(0, Number(limit));
+        return jsonSuccess(request, { ...page, results: merged, cursor: "", next: "", truncated: false }, 200);
+      }
       return jsonSuccess(request, page, 200, page.cursor ? { nextAfter: page.cursor, nextCursor: page.cursor } : undefined);
     }
     const response = await requestClient(request).searchCode(session.token, {

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 当前账号可见的真实组织列表。
- * [OUTPUT]: 双语组织目录和创建交互，不伪造成员或仓库统计。
- * [POS]: 真实组织入口，创建成功后进入该组织成员管理。
+ * [INPUT]: 当前账号可见的组织列表投影。
+ * [OUTPUT]: 双语组织目录和可扫描的组织概览条目。
+ * [POS]: 组织权限入口，详情页继续承担成员和策略管理。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
@@ -9,28 +9,30 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Building2 } from "lucide-react";
+import { ArrowUpRight, Building2, FolderGit2, UsersRound } from "lucide-react";
 import type { Organization } from "@/lib/access/contracts";
 import { Field, SaveButton, fieldClass, useAccessMutation } from "./forms";
-export function LiveOrganizations({ organizations }: { organizations: Organization[] }) {
-  const t = useTranslations("directory");
-  return <section className="panel" aria-label={t("organization_directory")}>
-    <h2 className="panel-heading section-label">{t("visible_organizations")} · {organizations.length}</h2>
-    {organizations.map(org => <Link key={org.name} href={`/orgs/${encodeURIComponent(org.name)}`} className="block border-t border-border p-5 hover:bg-muted"><p className="break-words text-sm font-semibold text-primary">{org.name}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{org.description}</p></Link>)}
-    {!organizations.length && <p className="p-5 text-sm text-muted-foreground">{t("no_organizations")}</p>}
-  </section>;
-}
+
+export type OrganizationListItem = {
+  name: string;
+  description: string;
+  memberCount?: number;
+  repositoryCount?: number;
+  updated?: string;
+  role?: string;
+};
 
 export function OrganizationForm({ readOnly = false }: { readOnly?: boolean }) {
   const t = useTranslations("directory");
   const router = useRouter();
-  const [name, setName] = useState(""); const [description, setDescription] = useState("");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const mutation = useAccessMutation();
   function submit(event: FormEvent) {
     event.preventDefault();
     void mutation.mutate("/api/orgs", "POST", { name, description }, data => {
-      const org = data.organization as Organization | undefined;
-      if (org) router.push(`/orgs/${encodeURIComponent(org.name)}/members`);
+      const organization = data.organization as Organization | undefined;
+      if (organization) router.push(`/orgs/${encodeURIComponent(organization.name)}/members`);
     });
   }
   return <form className="panel min-w-0 overflow-hidden" aria-label={t("create_organization")} onSubmit={readOnly ? undefined : submit}>
@@ -48,4 +50,35 @@ export function OrganizationForm({ readOnly = false }: { readOnly?: boolean }) {
       <SaveButton pending={mutation.pending} disabled={readOnly}>{t("create_organization")}</SaveButton>
     </footer>
   </form>;
+}
+
+export function OrganizationDirectory({ organizations }: { organizations: OrganizationListItem[] }) {
+  const t = useTranslations("directory");
+  return <section className="panel overflow-hidden" aria-label={t("organization_directory")}>
+    <header className="panel-heading items-end">
+      <div>
+        <h2 className="section-label"><Building2 aria-hidden />{t("visible_organizations")}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{t("directory_list_description")}</p>
+      </div>
+      <span className="font-mono text-xs text-primary">{String(organizations.length).padStart(2, "0")} {t("organization_count_suffix")}</span>
+    </header>
+    {organizations.length ? <div className="divide-y divide-border">
+      {organizations.map((organization, index) => <Link key={organization.name} href={`/orgs/${encodeURIComponent(organization.name)}`} className="group grid gap-4 px-4 py-5 transition-colors hover:bg-muted sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-5">
+        <span className="relative grid size-12 shrink-0 place-items-center border border-primary/45 bg-background text-primary transition-colors group-hover:border-primary" aria-hidden>
+          <Building2 size={21} />
+          <span className="absolute -bottom-px -right-px bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground">{String(index + 1).padStart(2, "0")}</span>
+        </span>
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="break-all text-lg font-semibold text-foreground group-hover:text-primary">{organization.name}</span><span className="border border-primary/40 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-primary">{organization.role ?? t("organization_member")}</span></span>
+          <span className="mt-1 block whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{organization.description || t("no_organization_description")}</span>
+          <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {organization.memberCount !== undefined && <span className="inline-flex items-center gap-1.5"><UsersRound size={13} aria-hidden />{t("member_count", { count: organization.memberCount })}</span>}
+            {organization.repositoryCount !== undefined && <span className="inline-flex items-center gap-1.5"><FolderGit2 size={13} aria-hidden />{t("repository_count", { count: organization.repositoryCount })}</span>}
+            {organization.updated && <span>{t("updated")} {organization.updated}</span>}
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-2 text-xs text-primary sm:justify-self-end">{t("open_organization")} <ArrowUpRight size={15} aria-hidden /></span>
+      </Link>)}
+    </div> : <div className="px-5 py-12 text-center"><Building2 className="mx-auto size-8 text-muted-foreground" aria-hidden /><p className="mt-3 text-sm text-muted-foreground">{t("no_organizations")}</p></div>}
+  </section>;
 }

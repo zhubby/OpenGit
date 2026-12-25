@@ -298,7 +298,7 @@ test("runs both saved repositories with an opaque cursor and opens a header code
     const page = await owner.newPage();
     await page.goto("/search");
     await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
-    const hits = page.getByRole("region", { name: "Code search results" });
+    const hits = page.getByRole("region", { name: "Search results" });
     await expect(hits.getByRole("link")).toHaveCount(2);
     expect(new URL(page.url()).searchParams.getAll("repo").sort()).toEqual([...repos].sort());
     await page.reload();

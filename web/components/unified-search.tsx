@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { AlertCircle, BookOpen, CircleDot, FileCode2, GitMerge, LoaderCircle, Package, Search, Trash2 } from "lucide-react";
+import { AlertCircle, BookOpen, Building2, CircleDot, FileCode2, GitMerge, LoaderCircle, Package, Search, Trash2, UserRound } from "lucide-react";
 import type { SearchResource as Resource } from "@/lib/search/resources";
 import type { SearchSymbol } from "@/lib/search/symbols";
 import type { Repo } from "@/lib/fixtures";
@@ -25,9 +25,10 @@ type Filters = {
 };
 type Saved = { name: string; version: string; resources?: { query: string; kinds: string[]; repos: string[]; revision: string; path: string } };
 type ResponseBody = { data?: { results?: Resource[]; hits?: Hit[]; symbols?: SearchSymbol[]; next?: string; cursor?: string; truncated?: boolean; partial?: boolean; incomplete?: boolean; indexLag?: boolean }; error?: { message?: string; resyncRequired?: boolean } };
-const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet", "symbol"] as const;
+const kinds = ["repository", "code", "organization", "user", "issue", "merge_request", "release", "wiki", "snippet", "symbol"] as const;
+export const globalSearchKinds = kinds.filter(kind => kind !== "symbol");
 
-function iconFor(kind: string) { return kind === "issue" ? CircleDot : kind === "merge_request" ? GitMerge : kind === "release" ? Package : kind === "wiki" || kind === "snippet" ? BookOpen : FileCode2; }
+function iconFor(kind: string) { return kind === "issue" ? CircleDot : kind === "merge_request" ? GitMerge : kind === "release" ? Package : kind === "wiki" || kind === "snippet" ? BookOpen : kind === "organization" ? Building2 : kind === "user" ? UserRound : FileCode2; }
 function escapeRegExp(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 function Highlight({ text, query }: { text: string; query: string }) {
   if (!query || query.includes(" ") || query.includes('"') || query.startsWith("-")) return <>{text}</>;
@@ -40,13 +41,14 @@ type Results = NonNullable<ResponseBody["data"]>;
 const emptySymbolFilters = { name: "", language: "", symbolKind: "" };
 const fieldClass = "h-10 w-full min-w-0 border border-border bg-background px-3 text-sm";
 
-function searchParams(filters: Filters, queryKey: "q" | "query") {
+function searchParams(filters: Filters, queryKey: "q" | "query", compactDefaultKinds = queryKey === "q") {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set(queryKey, filters.query.trim());
   if (queryKey === "q" && filters.saved) params.set("saved", filters.saved);
   for (const repo of filters.repos) params.append("repo", repo);
   for (const key of ["revision", "path"] as const) if (filters[key]) params.set(key, filters[key]);
-  for (const kind of filters.kinds) params.append("kind", kind);
+  const defaultGlobal = globalSearchKinds.length === filters.kinds.length && globalSearchKinds.every(kind => filters.kinds.includes(kind));
+  if (!compactDefaultKinds || !defaultGlobal) for (const kind of filters.kinds) params.append("kind", kind);
   if (filters.kinds.includes("symbol")) {
     for (const key of ["name", "language", "symbolKind"] as const) if (filters[key].trim()) params.set(key, filters[key].trim());
   }
@@ -87,6 +89,7 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
   const { query, repos: selected, revision, path } = filters;
   const symbolMode = filters.kinds.includes("symbol");
   const resourceMode = filters.kinds.length > 0 && !symbolMode;
+  const globalMode = resourceMode && filters.kinds.includes("organization") && filters.kinds.includes("user");
   const canSearch = Boolean(query.trim() || (symbolMode && filters.name.trim()));
   const count = (symbolMode ? results?.symbols : resourceMode ? results?.results : results?.hits)?.length ?? 0;
 
@@ -115,7 +118,8 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
     setPending(true);
     setError("");
     if (!previous) setResults(undefined);
-    const params = searchParams(criteria, "query");
+    // API 请求必须保留默认的全局资源类型。地址栏可以省略它们以保持可读。
+    const params = searchParams(criteria, "query", false);
     params.set("limit", "50");
     if (from.cursor) params.set("cursor", from.cursor);
     else if (from.after) params.set("after", from.after);
@@ -309,7 +313,7 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
       {(results.partial || results.incomplete) && ` · ${t(symbolMode ? "symbol_partial" : "incomplete")}`}
       {results.truncated && ` · ${t("page_limit")}`}
     </div>}
-    {results && count > 0 && <section className="panel" aria-label={t(symbolMode ? "symbol_results_label" : "results_label")}>
+    {results && count > 0 && <section className="panel" aria-label={t(symbolMode ? "symbol_results_label" : globalMode ? "global_results_label" : "results_label")}>
       {resourceMode && results.results?.map((item, index) => {
         const Icon = iconFor(item.kind);
         return <article key={`${item.kind}:${item.repo}:${index}`} className="flex gap-3 border-b border-border p-4 last:border-0">

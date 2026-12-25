@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 地址栏中的搜索模式、关键词、多仓筛选、保存查询名称与续读位置。
- * [OUTPUT]: 可分享和刷新的代码、资源与符号搜索页面。
- * [POS]: 顶部 CommandBar 的代码搜索落点。
+ * [OUTPUT]: 可分享和刷新的全局资源、代码与符号搜索页面。
+ * [POS]: 顶部 CommandBar 的统一搜索落点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { getTranslations } from "next-intl/server";
-import { UnifiedSearch } from "@/components/unified-search";
+import { globalSearchKinds, UnifiedSearch } from "@/components/unified-search";
 import { SectionTitle } from "@/components/terminal";
 import { readRepositories } from "@/lib/opengit/data-source";
 
@@ -22,7 +22,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const repeated = (key: string) => Array.isArray(params[key]) ? params[key] : field(key) ? [field(key)] : [];
   const kinds = repeated("kind").map(kind => kind === "mr" ? "merge_request" : kind);
   const initial = {
-    query: field("q"), kinds: kinds.includes("symbol") ? ["symbol"] : kinds,
+    query: field("q"), kinds: kinds.includes("symbol") ? ["symbol"] : kinds.length ? kinds : globalSearchKinds,
     repos: repeated("repo"), saved: field("saved"), revision: field("revision"), path: field("path"),
     name: field("name"), language: field("language"), symbolKind: field("symbolKind"),
   };

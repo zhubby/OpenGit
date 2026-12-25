@@ -63,6 +63,17 @@ test.describe("BFF security boundary", () => {
     expect((await knowledge.json()).data.results).toEqual([]);
   });
 
+  test("global fixture search returns organizations and users", async ({ request }) => {
+    const response = await request.get("/api/search?query=infra&kind=organization&kind=user&limit=20");
+    expect(response.status()).toBe(200);
+    const results = (await response.json()).data.results as Array<{ kind: string; title: string; href: string }>;
+    expect(results).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "organization", href: "/orgs/infra" }),
+    ]));
+    const userSearch = await request.get("/api/search?query=alice&kind=user&limit=20");
+    expect((await userSearch.json()).data.results).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "user", href: "/users/alice" })]));
+  });
+
   test("search query syntax applies phrases and exclusions consistently", async ({ request }) => {
     const phrase = await request.get('/api/search?query=stream%20%22last%20received%22&repo=alice%2Fdemo&limit=20');
     expect(phrase.status()).toBe(200);

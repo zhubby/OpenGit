@@ -8,7 +8,7 @@ import { isCommitOid } from "@/lib/commit-links";
 import { releaseRouteKey } from "@/lib/releases-live/contracts";
 import { isSafeTreePath, treeHref } from "@/lib/tree";
 
-const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet"] as const;
+const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet", "organization", "user"] as const;
 export type SearchResource = {
   kind: typeof kinds[number];
   repo: string;
@@ -27,6 +27,18 @@ export type SearchResource = {
 function projectResource(value: unknown, revision: string): SearchResource {
   const item = value as Record<string, unknown>;
   const kind = kinds.find(key => key === (item.kind === "mr" ? "merge_request" : item.kind));
+  if (kind === "organization" || kind === "user") {
+    const name = String(item.name ?? item.login ?? item.title ?? "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name)) throw new Error("Invalid directory search resource");
+    return {
+      kind,
+      repo: name,
+      title: String(item.title ?? (kind === "organization" ? name : `@${name}`)),
+      summary: String(item.summary ?? item.description ?? ""),
+      href: kind === "organization" ? `/orgs/${encodeURIComponent(name)}` : `/users/${encodeURIComponent(name)}`,
+      score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : undefined,
+    };
+  }
   const repo = String(item.repo ?? "");
   const [owner, name, ...extra] = repo.split("/");
   if (!kind || !owner || !name || extra.length || !isSafeTreePath([owner, name])) throw new Error("Invalid search resource");

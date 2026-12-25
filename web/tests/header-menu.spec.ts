@@ -29,9 +29,7 @@ for (const [trigger, label, path] of [
     else await item.click();
     await expect(page).toHaveURL(path);
     // 演示模式没有写入权限，建仓页在真实实例中验证。
-    if (path !== "/repos/new") {
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/orgs/new" ? "Create organization" : path === "/account/preferences" ? "Profile" : label);
-    }
+    if (path !== "/repos/new") await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/account/preferences" ? "Profile" : path === "/orgs/new" ? "Create organization" : label);
   });
 }
 
@@ -39,20 +37,20 @@ test("dismisses on outside press, focus change and Escape", async ({ page }) => 
   await page.goto("/");
   const create = page.getByLabel("Create new", { exact: true });
   const account = page.getByLabel("alice account", { exact: true });
-  const organization = page.getByRole("link", { name: "New organization" });
+  const repository = page.getByRole("banner").getByRole("link", { name: "New repository" });
   const settings = page.getByRole("menuitem", { name: "Personal settings" });
   await create.click();
-  await expect(organization).toBeVisible();
+  await expect(repository).toBeVisible();
   await account.click();
-  await expect(organization).toBeHidden();
+  await expect(repository).toBeHidden();
   await expect(settings).toBeVisible();
   await page.getByRole("contentinfo").getByText(/^OpenGit /).click();
   await expect(settings).toBeHidden();
   await create.press("Enter");
-  await organization.focus();
-  await expect(organization).toBeVisible();
+  await repository.focus();
+  await expect(repository).toBeVisible();
   await page.getByRole("textbox", { name: "Search OpenGit" }).focus();
-  await expect(organization).toBeHidden();
+  await expect(repository).toBeHidden();
   await account.press("Enter");
   await settings.press("Escape");
   await expect(settings).toBeHidden();

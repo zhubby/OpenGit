@@ -13,7 +13,7 @@ import { listFixtureSavedSearches, putFixtureSavedSearch } from "@/lib/search/sa
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const KINDS = new Set(["repository", "code", "issue", "merge_request", "mr", "release", "wiki", "snippet"]);
+const KINDS = new Set(["repository", "code", "issue", "merge_request", "mr", "release", "wiki", "snippet", "organization", "user"]);
 function validName(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(value); }
 function validText(value: unknown, max: number): value is string { return typeof value === "string" && value.length > 0 && Buffer.byteLength(value, "utf8") <= max && !/[\u0000-\u001f\u007f]/.test(value); }
 function project(value: Record<string, unknown>) {

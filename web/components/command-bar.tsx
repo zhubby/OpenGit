@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库、代码行、Issue、MR、版本和页面索引、搜索短语和键盘操作。
- * [OUTPUT]: 分组下拉链接直接打开资源与源码行，回车打开全部仓库或按关键词筛选。
+ * [OUTPUT]: 分组下拉链接直接打开资源与源码行，回车进入跨资源全局搜索页。
  * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,21 +11,22 @@ import { PixelKbd } from "./pxlkit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, Users, ShieldCheck } from "lucide-react";
+import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, Users, ShieldCheck, UserRound, Building2 } from "lucide-react";
 import { repos, type Repo } from "@/lib/fixtures";
+import { getMembers, organizations as fixtureOrganizations } from "@/lib/directory";
 import { issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
 import type { SearchResource } from "@/lib/search/resources";
 import type { ReleaseLink } from "@/lib/releases";
 import { navigationStart } from "@/instrumentation-client";
 
-const groups = ["repository", "code", "issue", "merge_request", "release"] as const;
-const icons = { repository: BookMarked, code: Code2, issue: CircleDot, merge_request: GitMerge, release: Archive };
+const groups = ["repository", "code", "organization", "user", "issue", "merge_request", "release"] as const;
+const icons = { repository: BookMarked, code: Code2, organization: Building2, user: UserRound, issue: CircleDot, merge_request: GitMerge, release: Archive };
 type Match = { href: string; label: string; detail: string; icon: typeof BookMarked; group?: string };
 
 function toMatch(item: SearchResource): Match {
   const line = item.kind === "code" ? `:${item.line}` : "";
-  const detail = item.kind === "repository" || item.kind === "code" ? item.summary : item.repo;
+  const detail = item.kind === "repository" || item.kind === "code" || item.kind === "organization" || item.kind === "user" ? item.summary : item.repo;
   return { href: item.href, group: item.kind, label: item.title + line, detail, icon: icons[item.kind as keyof typeof icons] ?? BookMarked };
 }
 
@@ -55,6 +56,8 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
     ...entries,
     ...releases.map(item => ({ ...item, group: "release", icon: Archive, tags: "release" })),
     { href: "/orgs", label: t("organizations"), detail: t("directory"), icon: Users, tags: "teams members" },
+    ...fixtureOrganizations.map(organization => ({ href: `/orgs/${encodeURIComponent(organization.name)}`, group: "organization", label: organization.name, detail: organization.description, icon: Building2, tags: "organization team members" })),
+    ...Array.from(new Map(fixtureOrganizations.flatMap(organization => (getMembers(organization.name) ?? []).map(member => [member.login, member] as const))).values()).map(member => ({ href: `/users/${encodeURIComponent(member.login)}`, group: "user", label: `${member.display} (@${member.login})`, detail: member.teams.join(" · ") || "OpenGit user", icon: UserRound, tags: "user profile member" })),
     ...(admin ? [{ href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
     { href: "/account/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" }] : []),
   ];
@@ -93,7 +96,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
     // 元数据在代码前排序。单独限制代码命中，避免大量议题挤掉全部源码行。
     const timer = window.setTimeout(() => {
       void find(["code"], 3).catch(() => {});
-      if (remoteRepos) void find(["repository", "issue", "merge_request", "release"], 24).catch(() => {});
+      if (remoteRepos) void find(["repository", "organization", "user", "issue", "merge_request", "release"], 24).catch(() => {});
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [open, remoteRepos, text]);
@@ -121,7 +124,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
       onSubmit={e => {
         e.preventDefault();
         window.dispatchEvent(new Event(navigationStart));
-        router.push(term ? `/repos?query=${encodeURIComponent(query.trim())}` : "/repos");
+        router.push(term ? `/search?q=${encodeURIComponent(query.trim())}` : "/search");
         clear();
       }}
       onFocus={() => setOpen(true)}

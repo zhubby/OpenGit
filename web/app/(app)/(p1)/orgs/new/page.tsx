@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前数据源和登录会话。
  * [OUTPUT]: 独立的组织创建表单。
- * [POS]: 顶部新增菜单的组织创建入口。
+ * [POS]: 顶栏和组织目录的创建入口共同落点。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 

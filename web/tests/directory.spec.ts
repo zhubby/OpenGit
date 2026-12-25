@@ -39,11 +39,18 @@ test("organization directory opens details and members filters by name and team"
   await expect(members).not.toContainText("Alice Chen");
 });
 
-test("create menu links to organization and repository forms while repository index stays browse-only", async ({ page }) => {
+test("create menu and organization directory link to the organization form", async ({ page }) => {
   await page.goto("/orgs");
+  await expect(page.getByRole("link", { name: "Create organization", exact: true })).toHaveAttribute("href", "/orgs/new");
+  await expect(page.getByRole("form", { name: "Create organization" })).toHaveCount(0);
   await page.getByLabel("Create new").click();
-  await expect(page.getByRole("link", { name: "New organization" })).toHaveAttribute("href", "/orgs/new");
-  await expect(page.getByRole("link", { name: "New repository" })).toHaveAttribute("href", "/repos/new");
+  const createMenu = page.getByRole("banner");
+  await expect(createMenu.getByRole("link", { name: "New organization" })).toHaveAttribute("href", "/orgs/new");
+  await expect(createMenu.getByRole("link", { name: "New repository" })).toHaveAttribute("href", "/repos/new");
+  await createMenu.getByRole("link", { name: "New organization" }).click();
+  await expect(page).toHaveURL("/orgs/new");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Create organization");
+  await expect(page.getByRole("form", { name: "Create organization" })).toBeVisible();
   await page.goto("/repos");
   await expect(page.getByRole("button", { name: "Create repository" })).toHaveCount(0);
   await expect(page.getByText("LIVE", { exact: true })).toHaveCount(0);

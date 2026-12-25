@@ -32,8 +32,8 @@ test("symbol API intersects filters, matches only names and binds pagination to 
 });
 
 test("switches from code to symbols, refreshes exact filters and opens the declaration line", async ({ page }) => {
-  await page.goto("/search?q=stream");
-  const code = page.getByRole("region", { name: "Code search results" });
+  await page.goto("/search?q=stream&kind=code");
+  const code = page.getByRole("region", { name: "Search results" });
   const symbols = page.getByRole("region", { name: "Symbol search results" });
   const submit = page.getByRole("button", { name: "Search", exact: true });
   await expect(code).toBeVisible();
@@ -90,16 +90,16 @@ test("loads another page, separates lag from partial and clears filters on mode 
   await expect(page.getByText("No matching symbols were found.")).toBeVisible();
   await page.getByRole("checkbox", { name: "Code", exact: true }).check();
   await expect(page.getByRole("checkbox", { name: "Symbols" })).not.toBeChecked();
-  await page.getByLabel("Code search query").fill("stream");
+  await page.getByRole("searchbox", { name: "Search OpenGit" }).fill("stream");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Code search results" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Search results" })).toBeVisible();
   expect(new URL(page.url()).searchParams.has("symbolKind")).toBe(false);
 });
 
 test("restoring a saved resource search replaces active symbol criteria", async ({ page }) => {
   const name = `search-${crypto.randomUUID()}`;
   await page.goto("/search?q=demo&kind=repository");
-  const resources = page.getByRole("region", { name: "Code search results" });
+  const resources = page.getByRole("region", { name: "Search results" });
   await expect(resources).toContainText("alice/demo");
   await page.getByLabel("Saved search name").fill(name);
   await page.getByRole("button", { name: "Save search", exact: true }).click();
@@ -110,7 +110,7 @@ test("restoring a saved resource search replaces active symbol criteria", async 
   await saved.click();
   await expect(resources).toContainText("alice/demo");
   expect(new URL(page.url()).searchParams.getAll("kind")).toEqual(["repository"]);
-  await expect(page.getByLabel("Code search query")).toHaveValue("demo");
+  await expect(page.getByRole("searchbox", { name: "Search OpenGit" })).toHaveValue("demo");
   await page.getByRole("button", { name: `Delete saved search ${name}` }).click();
   await expect(saved).toHaveCount(0);
 });

@@ -52,7 +52,7 @@ test("saves and reruns every selected repository and resumes the last saved resu
     await route.fulfill({ response });
   });
   await page.goto("/search?q=alice&kind=repository&repo=alice%2Fdemo&repo=alice%2Fterminal-ui");
-  const links = page.getByRole("region", { name: "Code search results" }).getByRole("link");
+  const links = page.getByRole("region", { name: "Search results" }).getByRole("link");
   await expect(links).toHaveCount(2);
   await page.getByLabel("Saved search name").fill(name);
   await page.getByRole("button", { name: "Save search", exact: true }).click();
@@ -77,8 +77,7 @@ test("saves and reruns every selected repository and resumes the last saved resu
 });
 
 for (const { query, key, region } of [
-  { query: "q=stream&repo=alice/demo", key: "after", region: "Code search results" },
-  { query: "q=stream&kind=code&repo=alice/demo", key: "cursor", region: "Code search results" },
+  { query: "q=stream&kind=code&repo=alice/demo", key: "cursor", region: "Search results" },
   { query: "q=e&kind=symbol", key: "cursor", region: "Symbol search results" },
 ]) test(`restores the current page and clears pagination on another search for ${query}`, async ({ page }) => {
   await page.route("**/api/search?*", async route => {
