@@ -1,5 +1,5 @@
 // [INPUT]: 可见仓库、目标提交和现有协作元数据
-// [OUTPUT]: 按仓库与提交持久化的搜索文档和可查询的索引状态
+// [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态
 // [POS]: P1 增量搜索索引构建器。所有写入在平台任务事务内完成，查询仍复核权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -298,7 +298,10 @@ pub(crate) fn mark_failed(c: &Ctx<'_>, repo: &str, revision: &str, error: &str) 
     Ok(())
 }
 
-pub(crate) fn search_code(
+/// Query the persistent code index and include the total matching row count.
+/// The total lets a cross-repository caller consume a global offset even when
+/// an earlier repository contains fewer matches than that offset.
+pub(crate) fn search_code_counted(
     c: &Ctx<'_>,
     repo: &Repository,
     revision: &str,
@@ -306,7 +309,7 @@ pub(crate) fn search_code(
     path: &str,
     after: i64,
     max: usize,
-) -> R<Option<(Vec<SearchHit>, bool)>> {
+) -> R<Option<(Vec<SearchHit>, bool, i64)>> {
     if !ready(c, repo, revision)? {
         return Ok(None);
     }
@@ -316,6 +319,24 @@ pub(crate) fn search_code(
         "(?='' OR path=? OR substr(path,1,?)=?)",
         "(?='' OR path=? OR substr(path,1,?::integer)=?)",
     );
+    let total: i64 = c.db.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM search_documents
+             WHERE repo=? AND revision=? AND kind='code'
+             AND {contains}
+             AND {path_filter}"
+        ),
+        params![
+            repo.id,
+            revision,
+            query,
+            path,
+            path,
+            (path.chars().count() + 1) as i64,
+            format!("{path}/"),
+        ],
+        |row| row.get(0),
+    )?;
     let rows = c.db.rows(
         &format!(
             "SELECT path,number,content FROM search_documents
@@ -346,7 +367,11 @@ pub(crate) fn search_code(
         },
     )?;
     let truncated = rows.len() > max;
-    Ok(Some((rows.into_iter().take(max).collect(), truncated)))
+    Ok(Some((
+        rows.into_iter().take(max).collect(),
+        truncated,
+        total,
+    )))
 }
 
 #[cfg(test)]
@@ -416,12 +441,15 @@ mod tests {
             )?;
         }
         let c = context(&db, root.path());
-        let hits = search_code(&c, &repo, revision, "literal %", "src", 0, 50)?
+        let hits = search_code_counted(&c, &repo, revision, "literal %", "src", 0, 50)?
             .expect("ready index")
             .0;
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].path, "src/main.rs");
         assert_eq!(hits[0].oid, revision);
+        let (_, _, total) = search_code_counted(&c, &repo, revision, "literal %", "src", 0, 50)?
+            .expect("ready index");
+        assert_eq!(total, 1);
         Ok(())
     }
 
