@@ -10,6 +10,6 @@
 - [2026-12-21-005-feat-github-gitlab-import-plan.md](2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 GitHub 和 GitLab 单仓导入、凭证、快照核验、平台调度、授权与中断恢复，以及 LFS 和协作历史迁移。
 
 - [2026-12-24-006-feat-personal-home-workbench-plan.md](2026-12-24-006-feat-personal-home-workbench-plan.md) 记录个人主页工作台 P0/P1 重排和 P2 公开资料、聚合统计、可配置区块规划。
-- [2026-12-24-007-feat-search-refactor-plan.md](2026-12-24-007-feat-search-refactor-plan.md) 记录统一搜索 P0 的协议、稳定游标、索引任务骨架、Web 入口和验收矩阵。
+- [2026-12-24-007-feat-search-refactor-plan.md](2026-12-24-007-feat-search-refactor-plan.md) 记录搜索 P0 至 P3 的协议、持久索引、相关性、保存查询、符号检索、语义检索与外部服务评估和验收范围。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

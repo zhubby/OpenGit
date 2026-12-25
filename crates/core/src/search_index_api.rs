@@ -1,5 +1,5 @@
 // [INPUT]: 管理员的搜索索引状态查询和全量重建请求
-// [OUTPUT]: 持久索引健康状态与可恢复的 search.index 平台任务
+// [OUTPUT]: 文档与符号索引健康状态与可恢复的 search.index 平台任务
 // [POS]: 搜索索引管理 API。所有仓库状态来自当前 Git 默认分支，任务复用统一调度器
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -39,7 +39,7 @@ fn status(c: &Ctx<'_>, repo: &Repository) -> R<SearchIndexStatus> {
     let current = current_revision(c, repo).unwrap_or_default();
     let row =
         c.db.query_row(
-            "SELECT revision,state,indexed_at,updated,error
+            "SELECT revision,state,indexed_at,updated,error,symbols_ready,symbols_partial
              FROM search_index_revisions WHERE repo=?",
             [&repo.id],
             |row| {
@@ -49,12 +49,21 @@ fn status(c: &Ctx<'_>, repo: &Repository) -> R<SearchIndexStatus> {
                     row.get::<_, i64>(2)?,
                     row.get::<_, i64>(3)?,
                     row.get::<_, String>(4)?,
+                    row.get::<_, bool>(5)?,
+                    row.get::<_, bool>(6)?,
                 ))
             },
         )
         .optional()?;
-    let (revision, mut state, indexed_at, updated, error) =
-        row.unwrap_or((current.clone(), "missing".into(), 0, 0, String::new()));
+    let (revision, mut state, indexed_at, updated, error, ready, partial) = row.unwrap_or((
+        current.clone(),
+        "missing".into(),
+        0,
+        0,
+        String::new(),
+        false,
+        false,
+    ));
     state = visible_state(&state, &revision, &current);
     let documents = if revision.is_empty() {
         0
@@ -65,7 +74,20 @@ fn status(c: &Ctx<'_>, repo: &Repository) -> R<SearchIndexStatus> {
             |row| row.get::<_, i64>(0),
         )?
     };
+    let symbols_ready = ready && state == "ready" && !current.is_empty();
+    let symbols = if symbols_ready {
+        c.db.query_row(
+            "SELECT COUNT(*) FROM search_symbols WHERE repo=? AND revision=?",
+            params![repo.id, revision],
+            |row| row.get::<_, i64>(0),
+        )?
+    } else {
+        0
+    };
     Ok(SearchIndexStatus {
+        symbols,
+        symbols_ready,
+        symbols_partial: symbols_ready && partial,
         repo: format!("{}/{}", repo.owner, repo.name),
         revision,
         state,

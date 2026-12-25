@@ -1,6 +1,6 @@
 // [INPUT]: 可见仓库、目标提交和现有协作元数据
-// [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态，含 Wiki 和共享片段
-// [POS]: P1 增量搜索索引构建器。所有写入在平台任务事务内完成，查询仍复核权限
+// [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态，含 Wiki、共享片段与代码符号
+// [POS]: 增量搜索索引构建器。所有写入在平台任务事务内完成，查询仍复核权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, store::*};
@@ -45,6 +45,12 @@ fn insert_document(
     Ok(())
 }
 
+#[derive(Default)]
+struct Coverage {
+    files: usize,
+    symbols_partial: bool,
+}
+
 fn visit_tree(
     c: &Ctx<'_>,
     repo: &Repository,
@@ -53,13 +59,16 @@ fn visit_tree(
     revision: &str,
     previous_revision: Option<&str>,
     prefix: &str,
-    files: &mut usize,
+    coverage: &mut Coverage,
 ) -> R<()> {
     for entry in tree.iter() {
-        if *files >= MAX_FILES {
+        if coverage.files >= MAX_FILES {
             return Err(full().into());
         }
-        let Ok(name) = entry.name() else { continue };
+        let Ok(name) = entry.name() else {
+            coverage.symbols_partial = true;
+            continue;
+        };
         let path = format!("{prefix}{name}");
         match entry.kind() {
             Some(ObjectType::Tree) => {
@@ -71,51 +80,48 @@ fn visit_tree(
                     revision,
                     previous_revision,
                     &format!("{path}/"),
-                    files,
+                    coverage,
                 )?;
             }
             Some(ObjectType::Blob) => {
-                *files += 1;
-                let blob = bare.find_blob(entry.id())?;
-                if blob.size() > MAX_BLOB || blob.is_binary() {
+                coverage.files += 1;
+                let supported = crate::search_symbols::language_for_path(&path).is_some();
+                if bare.odb()?.read_header(entry.id())?.0 > MAX_BLOB {
+                    coverage.symbols_partial |= supported;
                     continue;
                 }
-                if let Some(previous_revision) = previous_revision {
-                    let reused = c.db.rows(
-                        "SELECT number,title,summary,content FROM search_documents
-                         WHERE repo=? AND revision=? AND kind='code' AND oid=? ORDER BY number",
-                        params![repo.id, previous_revision, entry.id().to_string()],
-                        |row| {
-                            Ok((
-                                row.get::<_, i64>(0)?,
-                                row.get::<_, String>(1)?,
-                                row.get::<_, String>(2)?,
-                                row.get::<_, String>(3)?,
-                            ))
-                        },
-                    )?;
-                    if !reused.is_empty() {
-                        for (number, title, summary, content) in reused {
-                            insert_document(
-                                c,
-                                repo,
-                                revision,
-                                "code",
-                                &path,
-                                number,
-                                &entry.id().to_string(),
-                                &title,
-                                &summary,
-                                &content,
-                                now(),
-                            )?;
-                        }
-                        continue;
-                    }
+                let blob = bare.find_blob(entry.id())?;
+                if blob.is_binary() || blob.content().contains(&0) {
+                    coverage.symbols_partial |= supported;
+                    continue;
                 }
                 let Ok(text) = std::str::from_utf8(blob.content()) else {
+                    coverage.symbols_partial |= supported;
                     continue;
                 };
+                let oid = entry.id().to_string();
+                crate::search_symbols::index_blob(
+                    c,
+                    repo,
+                    revision,
+                    previous_revision,
+                    &path,
+                    &oid,
+                    text,
+                )?;
+                // 只取同一 blob 的一个源路径，重命名时同步文档标题。
+                if let Some(previous) = previous_revision
+                    && c.db.execute(
+                        "INSERT INTO search_documents
+                         (repo,revision,kind,path,number,oid,title,summary,content,updated)
+                         SELECT repo,?3,kind,?4,number,oid,?4,summary,content,?6 FROM search_documents
+                         WHERE repo=?1 AND revision=?2 AND kind='code' AND oid=?5
+                           AND path=(SELECT MIN(path) FROM search_documents
+                                     WHERE repo=?1 AND revision=?2 AND kind='code' AND oid=?5)",
+                        params![repo.id, previous, revision, path, oid, now()],
+                    )? > 0 {
+                    continue;
+                }
                 for (index, line) in text.lines().enumerate() {
                     let line = line.chars().take(MAX_LINE).collect::<String>();
                     insert_document(
@@ -125,7 +131,7 @@ fn visit_tree(
                         "code",
                         &path,
                         index as i64 + 1,
-                        &entry.id().to_string(),
+                        &oid,
                         &path,
                         &format!("line {}", index + 1),
                         &line,
@@ -295,11 +301,16 @@ pub(crate) fn begin(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<Option<
     c.db.execute(
         "INSERT INTO search_index_revisions(repo,revision,state,indexed_at,updated,error)
          VALUES(?,?, 'building',0,?, '')
-         ON CONFLICT(repo) DO UPDATE SET revision=excluded.revision,state='building',updated=excluded.updated,error=''",
+         ON CONFLICT(repo) DO UPDATE SET revision=excluded.revision,state='building',updated=excluded.updated,error='',
+         symbols_ready=FALSE,symbols_partial=FALSE",
         params![repo.id, revision, now()],
     )?;
     c.db.execute(
         "DELETE FROM search_documents WHERE repo=? AND revision=?",
+        params![repo.id, revision],
+    )?;
+    c.db.execute(
+        "DELETE FROM search_symbols WHERE repo=? AND revision=?",
         params![repo.id, revision],
     )?;
     Ok(Some(BuildStart { previous_revision }))
@@ -319,7 +330,7 @@ pub(crate) fn build(
     let bare = Bare::open_bare(&dir)?;
     let commit = bare.find_commit(revision.parse()?)?;
     index_metadata(c, repo, revision)?;
-    let mut files = 0;
+    let mut coverage = Coverage::default();
     visit_tree(
         c,
         repo,
@@ -328,7 +339,7 @@ pub(crate) fn build(
         revision,
         previous_revision,
         "",
-        &mut files,
+        &mut coverage,
     )?;
     let current: bool = c.db.query_row(
         "SELECT EXISTS(SELECT 1 FROM search_index_revisions
@@ -341,10 +352,15 @@ pub(crate) fn build(
         "DELETE FROM search_documents WHERE repo=? AND revision<>?",
         params![repo.id, revision],
     )?;
+    c.db.execute(
+        "DELETE FROM search_symbols WHERE repo=? AND revision<>?",
+        params![repo.id, revision],
+    )?;
     ensure!(
         c.db.execute(
-        "UPDATE search_index_revisions SET state='ready',indexed_at=?,updated=?,error='' WHERE repo=? AND revision=? AND state='building'",
-        params![now(), now(), repo.id, revision],
+            "UPDATE search_index_revisions SET state='ready',indexed_at=?,updated=?,error='',
+         symbols_ready=TRUE,symbols_partial=? WHERE repo=? AND revision=? AND state='building'",
+            params![now(), now(), coverage.symbols_partial, repo.id, revision],
         )? == 1,
         stale()
     );

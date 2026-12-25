@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 仓库 owner、repo、可选路径和单个 ref 参数。
+ * [INPUT]: 仓库 owner、repo、可选路径、分支或远端可达的完整提交 SHA。
  * [OUTPUT]: 分支、目录或源码、当前路径最近提交与历史入口、双协议克隆地址和按分支归档。
  * [POS]: 仓库代码浏览路由，与总览共享代码树和源码展示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,6 +13,7 @@ import { CodeViewer } from "@/components/code-viewer";
 import { CodeRefSelector } from "@/components/code-ref-selector";
 import { CloneDropdown } from "@/components/clone-dropdown";
 import { LatestCommit } from "@/components/commits/history";
+import { isCommitOid } from "@/lib/commit-links";
 import { readHistory } from "@/lib/commits";
 import { cloneUrls } from "@/lib/opengit/clone-urls";
 import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode } from "@/lib/opengit/data-source";
@@ -60,7 +61,7 @@ function DirectoryListing({ owner, repo, path, revision, node }: Location & { no
   return (
     <section className="panel" aria-label={t("directory_contents")}>
       <h2 className="flex flex-wrap justify-between gap-2 border-b border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)]">
-        <span className="break-all">refs/heads/{revision}</span>
+        <span className="break-all">{isCommitOid(revision) ? revision : `refs/heads/${revision}`}</span>
         <span>{t("entries_count", {count: entries.length})}</span>
       </h2>
       {!entries.length && <p className="px-4 py-10 text-center text-sm text-[var(--muted)]">{t("empty_directory")}</p>}
@@ -105,7 +106,7 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
   if (remote) {
     try {
       refs = await readRemoteRefs(owner, repo);
-      if (!refs.includes(revision)) notFound();
+      if (!refs.includes(revision) && !isCommitOid(revision)) notFound();
       try {
         node = getTreeRoot(await readRemoteTree(owner, repo, revision, path), revision);
       } catch {
@@ -123,7 +124,7 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
   const currentPath = path.join("/");
   // 路径授权允许看文件时，服务端仍可能单独禁止读取提交摘要。
   const latest = await readHistory(owner, repo, revision, currentPath, 1, 1);
-  const archiveHref = remote
+  const archiveHref = remote && refs.includes(revision)
     ? `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`
     : undefined;
   return (

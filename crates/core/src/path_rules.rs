@@ -1,5 +1,5 @@
 // [INPUT]: 当前仓库、路径规则、用户和团队继承关系
-// [OUTPUT]: 路径级读写授权、规则管理及提交路径复核
+// [OUTPUT]: 路径级读写授权与检索规则复用、规则管理及提交路径复核
 // [POS]: 代码 API、Git 传输和合并流程共享的细粒度权限边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -128,7 +128,7 @@ fn rules_for(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<Vec<Path
     Ok(out)
 }
 
-fn all_applicable(c: &Ctx, repo: &Repository, action: &str) -> R<Vec<PathRule>> {
+pub(crate) fn all_applicable(c: &Ctx, repo: &Repository, action: &str) -> R<Vec<PathRule>> {
     let rows = list(
         c.db,
         "SELECT repo,pattern,subject,action,effect,priority,0 FROM path_rules WHERE repo=? AND action=? ORDER BY priority DESC,pattern,subject",
@@ -157,6 +157,10 @@ fn all_applicable(c: &Ctx, repo: &Repository, action: &str) -> R<Vec<PathRule>> 
 /// Check one path. Explicit deny wins over every allow. A matching allow is
 /// required whenever the caller has a path rule for that action.
 pub(crate) fn check(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<()> {
+    check_applicable(&all_applicable(c, repo, action)?, path)
+}
+
+pub(crate) fn check_applicable(applicable: &[PathRule], path: &str) -> R<()> {
     ensure!(
         path.len() <= 4096
             && !path.contains(['\0', '\n', '\r', '\t'])
@@ -166,23 +170,16 @@ pub(crate) fn check(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<(
                     .all(|p| !matches!(p, "" | "." | ".." | ".git"))),
         bad("path")
     );
-    let applicable = all_applicable(c, repo, action)?;
-    let rules = rules_for(c, repo, path, action)?;
-    if rules.iter().any(|rule| rule.effect == "deny") {
-        return Err(denied());
+    let mut allowed = !applicable.iter().any(|rule| rule.effect == "allow");
+    for rule in applicable
+        .iter()
+        .filter(|rule| path_matches(&rule.pattern, path))
+    {
+        ensure!(rule.effect == "allow", denied());
+        allowed = true;
     }
-    if rules.iter().any(|rule| rule.effect == "allow") {
-        return Ok(());
-    }
-    // An allow rule creates an allowlist. Deny-only policies remain a
-    // blacklist, so paths without a matching deny keep repository access.
-    if applicable.iter().any(|rule| rule.effect == "allow") {
-        return Err(denied());
-    }
-    if rules.is_empty() {
-        return Ok(());
-    }
-    Err(denied())
+    ensure!(allowed, denied());
+    Ok(())
 }
 
 fn check_scope(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<()> {

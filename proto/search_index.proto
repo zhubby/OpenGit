@@ -1,5 +1,5 @@
 // [INPUT]: 管理员的持久搜索索引状态查询和重建请求
-// [OUTPUT]: 索引状态、重建任务及可观测错误摘要
+// [OUTPUT]: 文档与符号索引状态、重建任务及可观测错误摘要
 // [POS]: OpenGit 搜索索引管理协议
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -21,6 +21,9 @@ message SearchIndexStatus {
   string error = 6;
   int64 documents = 7;
   string task_id = 8;
+  bool symbols_ready = 9;
+  bool symbols_partial = 10;
+  int64 symbols = 11;
 }
 
 message SearchIndexStatuses {

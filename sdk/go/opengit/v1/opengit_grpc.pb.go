@@ -128,6 +128,7 @@ const (
 	OpenGit_ListHistoryMappings_FullMethodName           = "/opengit.v1.OpenGit/ListHistoryMappings"
 	OpenGit_SearchCode_FullMethodName                    = "/opengit.v1.OpenGit/SearchCode"
 	OpenGit_SearchResources_FullMethodName               = "/opengit.v1.OpenGit/SearchResources"
+	OpenGit_SearchSymbols_FullMethodName                 = "/opengit.v1.OpenGit/SearchSymbols"
 	OpenGit_GetSearchIndexStatus_FullMethodName          = "/opengit.v1.OpenGit/GetSearchIndexStatus"
 	OpenGit_RebuildSearchIndex_FullMethodName            = "/opengit.v1.OpenGit/RebuildSearchIndex"
 	OpenGit_SaveSearch_FullMethodName                    = "/opengit.v1.OpenGit/SaveSearch"
@@ -349,6 +350,7 @@ type OpenGitClient interface {
 	ListHistoryMappings(ctx context.Context, in *HistoryQuery, opts ...grpc.CallOption) (*HistoryMappings, error)
 	SearchCode(ctx context.Context, in *CodeSearch, opts ...grpc.CallOption) (*SearchResults, error)
 	SearchResources(ctx context.Context, in *SearchResourcesRequest, opts ...grpc.CallOption) (*SearchResourcesResults, error)
+	SearchSymbols(ctx context.Context, in *SearchSymbolsRequest, opts ...grpc.CallOption) (*SearchSymbolsResults, error)
 	GetSearchIndexStatus(ctx context.Context, in *SearchIndexQuery, opts ...grpc.CallOption) (*SearchIndexStatuses, error)
 	RebuildSearchIndex(ctx context.Context, in *SearchIndexRebuild, opts ...grpc.CallOption) (*SearchIndexRebuildResult, error)
 	SaveSearch(ctx context.Context, in *SavedSearch, opts ...grpc.CallOption) (*SavedSearch, error)
@@ -1499,6 +1501,16 @@ func (c *openGitClient) SearchResources(ctx context.Context, in *SearchResources
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SearchResourcesResults)
 	err := c.cc.Invoke(ctx, OpenGit_SearchResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) SearchSymbols(ctx context.Context, in *SearchSymbolsRequest, opts ...grpc.CallOption) (*SearchSymbolsResults, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchSymbolsResults)
+	err := c.cc.Invoke(ctx, OpenGit_SearchSymbols_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2702,6 +2714,7 @@ type OpenGitServer interface {
 	ListHistoryMappings(context.Context, *HistoryQuery) (*HistoryMappings, error)
 	SearchCode(context.Context, *CodeSearch) (*SearchResults, error)
 	SearchResources(context.Context, *SearchResourcesRequest) (*SearchResourcesResults, error)
+	SearchSymbols(context.Context, *SearchSymbolsRequest) (*SearchSymbolsResults, error)
 	GetSearchIndexStatus(context.Context, *SearchIndexQuery) (*SearchIndexStatuses, error)
 	RebuildSearchIndex(context.Context, *SearchIndexRebuild) (*SearchIndexRebuildResult, error)
 	SaveSearch(context.Context, *SavedSearch) (*SavedSearch, error)
@@ -3129,6 +3142,9 @@ func (UnimplementedOpenGitServer) SearchCode(context.Context, *CodeSearch) (*Sea
 }
 func (UnimplementedOpenGitServer) SearchResources(context.Context, *SearchResourcesRequest) (*SearchResourcesResults, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SearchResources not implemented")
+}
+func (UnimplementedOpenGitServer) SearchSymbols(context.Context, *SearchSymbolsRequest) (*SearchSymbolsResults, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchSymbols not implemented")
 }
 func (UnimplementedOpenGitServer) GetSearchIndexStatus(context.Context, *SearchIndexQuery) (*SearchIndexStatuses, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSearchIndexStatus not implemented")
@@ -5331,6 +5347,24 @@ func _OpenGit_SearchResources_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).SearchResources(ctx, req.(*SearchResourcesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_SearchSymbols_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchSymbolsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).SearchSymbols(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_SearchSymbols_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).SearchSymbols(ctx, req.(*SearchSymbolsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7579,6 +7613,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SearchResources",
 			Handler:    _OpenGit_SearchResources_Handler,
+		},
+		{
+			MethodName: "SearchSymbols",
+			Handler:    _OpenGit_SearchSymbols_Handler,
 		},
 		{
 			MethodName: "GetSearchIndexStatus",

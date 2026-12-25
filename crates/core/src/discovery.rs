@@ -1,14 +1,17 @@
 // [INPUT]: 跳过展示摘要的可见仓库分页、已授权并按仓库 ID 去重的检索范围、Git 引用、发布记录和附件摘要
-// [OUTPUT]: 跨仓代码与统一资源搜索、版本比较、自动发布说明和来源信息
+// [OUTPUT]: 跨仓代码、符号与统一资源搜索、版本比较、自动发布说明和来源信息
 // [POS]: 统一资源优先读取与默认分支对齐的持久索引，必要时扫描保护对象库并复核权限与可达性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+#[path = "symbol_search.rs"]
+mod symbol_search;
 pub(crate) use crate::discovery_versions::{
     compare_versions, generate_release_notes, get_release_provenance,
 };
 pub(crate) use crate::resource_search::search_resources;
 use crate::{git, repos, store::*};
 use git2::{ObjectType, Oid, Repository as Bare, Tree};
+pub(crate) use symbol_search::search_symbols;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -116,11 +119,7 @@ pub(crate) fn encode_resource_cursor(
     )
 }
 
-pub(crate) fn revision_fingerprint_for_scope(
-    c: &Ctx,
-    repo_keys: &[String],
-    revision: &str,
-) -> R<String> {
+fn visible_scope(c: &Ctx, repo_keys: &[String]) -> R<Vec<Repository>> {
     let mut visible = if repo_keys.is_empty() {
         let mut visible = Vec::new();
         let mut after = 0;
@@ -152,6 +151,15 @@ pub(crate) fn revision_fingerprint_for_scope(
     };
     visible.sort_by_key(|repo| repo.cursor);
     visible.dedup_by_key(|repo| repo.cursor);
+    Ok(visible)
+}
+
+pub(crate) fn revision_fingerprint_for_scope(
+    c: &Ctx,
+    repo_keys: &[String],
+    revision: &str,
+) -> R<String> {
+    let visible = visible_scope(c, repo_keys)?;
     let single_repo = visible.len() == 1;
     let mut references = Vec::with_capacity(visible.len());
     for repo in visible {

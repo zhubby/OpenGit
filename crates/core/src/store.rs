@@ -1,6 +1,6 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
-// [POS]: 业务 RPC 在阻塞线程池访问存储，只读查询共享不可变对象的语言摘要、目录与文本过滤索引
+// [POS]: 业务 RPC 在阻塞线程池访问存储，只读查询共享不可变对象的语言摘要、目录与文本过滤索引，符号游标按进程签名
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
@@ -160,6 +160,7 @@ pub struct App {
     pub(crate) imports: Arc<crate::import_grants::Registry>,
     pub(crate) mail_wake: Arc<tokio::sync::Notify>,
     pub(crate) webhook_wake: Arc<tokio::sync::Notify>,
+    pub(crate) symbol_cursor_key: Arc<ring::hmac::Key>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     pub(crate) home_stats_cache:
@@ -380,6 +381,13 @@ impl App {
                 )
                 .map_err(|_| anyhow::anyhow!("token rotation key unavailable"))?,
             ),
+            symbol_cursor_key: Arc::new(
+                ring::hmac::Key::generate(
+                    ring::hmac::HMAC_SHA256,
+                    &ring::rand::SystemRandom::new(),
+                )
+                .map_err(|_| anyhow::anyhow!("symbol cursor key unavailable"))?,
+            ),
             lfs_key: Arc::new(
                 ring::hmac::Key::generate(
                     ring::hmac::HMAC_SHA256,
@@ -555,6 +563,7 @@ impl App {
                     | "audit"
                     | "read_code"
                     | "search_code"
+                    | "search_symbols"
                     | "search_resources"
                     | "run_saved_search"
                     | "run_saved_resources_search"

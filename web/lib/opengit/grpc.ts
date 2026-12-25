@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含主页布局与聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页布局与聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -221,6 +221,7 @@ export type ReadonlyOpenGitClient = {
   readCode(token: string, input: Message, requestId?: string): Promise<Message>;
   searchCode(token: string, input: Message, requestId?: string): Promise<Message>;
   searchResources(token: string, input: Message, requestId?: string): Promise<Message>;
+  searchSymbols(token: string, input: Message, requestId?: string): Promise<Message>;
   saveSearch(token: string, input: Message, requestId?: string): Promise<Message>;
   getSavedSearch(token: string, input: Message, requestId?: string): Promise<Message>;
   listSavedSearches(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -352,6 +353,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     readCode: (token, input, requestId) => unary(client, "readCode", input, token, requestId),
     searchCode: (token, input, requestId) => unary(client, "searchCode", input, token, requestId),
     searchResources: (token, input, requestId) => unary(client, "searchResources", input, token, requestId),
+    searchSymbols: (token, input, requestId) => unary(client, "searchSymbols", input, token, requestId),
     saveSearch: (token, input, requestId) => unary(client, "saveSearch", input, token, requestId),
     getSavedSearch: (token, input, requestId) => unary(client, "getSavedSearch", input, token, requestId),
     listSavedSearches: (token, input, requestId) => unary(client, "listSavedSearches", input, token, requestId),

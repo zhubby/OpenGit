@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
+[OUTPUT]: 登录、托管、代码与符号搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -127,7 +127,17 @@ og search delete init --yes
 
 `run` 和 `rerun` 的 JSON 包含 `hits`、`next`、`truncated`、`incomplete`。当 `truncated` 为真时，保留原查询参数，将 `next` 传给 `--after` 续读。`incomplete` 单独表示扫描未覆盖全部文件。文本模式在标准错误中显示相应提示。详见[代码检索范围与限制](discovery.md)。
 
-实例管理员可以查看持久索引并提交全量重建任务。状态查询支持单仓或按 rowid 分页列出全部仓库。重建默认只提交任务，`--wait` 会等待每个任务进入终态。
+`og search symbols` 检索[符号声明](discovery.md#检索符号声明)。位置参数按名称子串匹配，`--name` 按完整名称匹配，二者至少提供一项。可按仓库、声明类型、语言、路径和版本缩小范围。
+
+```sh
+og search symbols UserService --repos acme/demo --language rust -L 20 --json
+og search symbols --name handle_request --kind function --path src
+og search symbols handle --repos acme/demo --revision v2 --json
+```
+
+文本输出显示仓库、文件、行号、名称、类型、语言和声明行。JSON 还包含文件 blob ID 和固定到提交的源码链接。出现 `truncated` 时，保留条件并把 `next_cursor` 传给 `--cursor`。出现 `index_lag` 表示部分仓库需要直接检索 Git，`partial` 表示覆盖不完整。
+
+实例管理员可以查看持久索引并提交全量重建任务。状态查询支持单仓或按 rowid 分页列出全部仓库。符号列的 `-` 表示尚未就绪，`0` 表示已经构建且没有提取到声明。JSON 另列 `symbols_ready`、`symbols_partial` 和 `symbols`。重建默认只提交任务，`--wait` 会等待每个任务进入终态。
 
 ```sh
 og search index status --repo acme/demo --json

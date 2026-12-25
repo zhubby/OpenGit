@@ -25,8 +25,8 @@
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[真实协作工作流交付计划](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)和[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
-- [database.md](database.md) 说明两种存储模式、格式 21 至 23 升级、邮箱重置、组织通知、个人主页资料、备份和切换。
-- [discovery.md](discovery.md) 说明跨仓搜索、保存查询、版本比较、发布说明与来源证明。
+- [database.md](database.md) 说明两种存储模式、格式 21 至 26 升级、邮箱重置、组织通知、个人主页资料、搜索索引、备份和切换。
+- [discovery.md](discovery.md) 说明跨仓搜索、轻量符号搜索、保存查询、版本比较、发布说明与来源证明。
 - [forum.md](forum.md) 说明讨论分类、主题、回复、采纳与关闭。
 - [wiki.md](wiki.md) 说明页面修订、删除和恢复、检索与 Markdown 导出。
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。

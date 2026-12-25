@@ -1,5 +1,5 @@
 // [INPUT]: 临时数据库、独立进程与真实 Git 客户端
-// [OUTPUT]: 格式 5 和 7 升级到含本人语言偏好、Webhook、路径权限、平台任务、头像、邮箱、组织通知、个人主页资料和搜索索引的格式 24、迁移失败重试、部署隔离和托管一致性回归
+// [OUTPUT]: 格式 5 和 7 升级到含本人语言偏好、Webhook、路径权限、平台任务、头像、邮箱、组织通知、个人主页资料和搜索索引的格式 26、迁移失败重试、部署隔离和托管一致性回归
 // [POS]: 与发布和协议测试共享回环客户端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -70,7 +70,7 @@ async fn upgrade_v5_rolls_back_and_retries() {
         // 保留真实用户、仓库和已发布脚本的校验记录，还原 1.2.0 的格式 5。
         let db = rusqlite::Connection::open(root.join("meta.db")).unwrap();
         let remove_new =
-            "DROP TABLE search_documents; DROP TABLE search_index_revisions; DROP TABLE home_layout_preferences; DROP TABLE pinned_repositories; DROP TABLE user_profiles; DROP TABLE org_notification_settings; DROP TABLE mail_deliveries; DROP TABLE email_preferences; DROP TABLE mail_settings; DROP TABLE user_avatars; DROP INDEX inbox_event_login; DROP TABLE platform_tasks; DROP TABLE path_rules; DROP TABLE webhook_deliveries; DROP TABLE webhooks; DROP TABLE user_preferences; DROP TABLE passwords; DROP TABLE merge_queue_backoff; DROP TABLE history_mappings;
+            "DROP TABLE search_symbols; DROP TABLE search_documents; DROP TABLE search_index_revisions; DROP TABLE home_layout_preferences; DROP TABLE pinned_repositories; DROP TABLE user_profiles; DROP TABLE org_notification_settings; DROP TABLE mail_deliveries; DROP TABLE email_preferences; DROP TABLE mail_settings; DROP TABLE user_avatars; DROP INDEX inbox_event_login; DROP TABLE platform_tasks; DROP TABLE path_rules; DROP TABLE webhook_deliveries; DROP TABLE webhooks; DROP TABLE user_preferences; DROP TABLE passwords; DROP TABLE merge_queue_backoff; DROP TABLE history_mappings;
             DROP TABLE snippet_versions;
             DROP TABLE snippets; DROP TABLE wiki_revisions; DROP TABLE forum_replies;
             DROP TABLE forum_topics; DROP TABLE forum_categories;";
@@ -108,8 +108,8 @@ async fn upgrade_v5_rolls_back_and_retries() {
         db.execute_batch("DROP TABLE history_mappings").unwrap();
         for _ in 0..2 {
             assert!(maintenance(root, "migrate"));
-            assert_eq!(scalar("PRAGMA user_version"), 25);
-            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 25);
+            assert_eq!(scalar("PRAGMA user_version"), 26);
+            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 26);
         }
     }
     let (_server, mut c) = start(root).await;
@@ -124,7 +124,7 @@ async fn upgrade_v5_rolls_back_and_retries() {
     assert_eq!(existing.name, repo.name);
     let health = c.health(Empty {}).await.unwrap().into_inner();
     assert!(health.import_empty_guard);
-    assert_eq!(health.schema_version, 25);
+    assert_eq!(health.schema_version, 26);
     let board = call!(
         c,
         &alice,
@@ -576,7 +576,7 @@ async fn upgrade_v13_preserves_accounts_and_retries_language_table_conflict() {
     drop(server);
     let db = rusqlite::Connection::open(root.join("meta.db")).unwrap();
     db.execute_batch(
-        "DROP TABLE search_documents; DROP TABLE search_index_revisions; DROP TABLE home_layout_preferences; DROP TABLE pinned_repositories; DROP TABLE user_profiles; DROP TABLE org_notification_settings; DROP TABLE mail_deliveries; DROP TABLE email_preferences; DROP TABLE mail_settings; DROP TABLE user_avatars; DROP INDEX inbox_event_login; DROP TABLE platform_tasks; DROP TABLE path_rules; DROP TABLE webhook_deliveries; DROP TABLE webhooks; DROP TABLE user_preferences;
+        "DROP TABLE search_symbols; DROP TABLE search_documents; DROP TABLE search_index_revisions; DROP TABLE home_layout_preferences; DROP TABLE pinned_repositories; DROP TABLE user_profiles; DROP TABLE org_notification_settings; DROP TABLE mail_deliveries; DROP TABLE email_preferences; DROP TABLE mail_settings; DROP TABLE user_avatars; DROP INDEX inbox_event_login; DROP TABLE platform_tasks; DROP TABLE path_rules; DROP TABLE webhook_deliveries; DROP TABLE webhooks; DROP TABLE user_preferences;
          DELETE FROM schema_migrations WHERE version>=14;
          PRAGMA user_version=13;
          CREATE TABLE user_preferences(conflict TEXT);",
@@ -612,7 +612,7 @@ async fn upgrade_v13_preserves_accounts_and_retries_language_table_conflict() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        25
+        26
     );
     let (_server, mut c, _) = spawn_server(root, {
         let mut command = Command::new(SERVER);

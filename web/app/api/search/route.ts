@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 已认证会话、代码短语、可选仓库/引用/路径和全局分页游标。
- * [OUTPUT]: 脱敏的跨仓搜索结果、相关性分数、下一游标和扫描完整性标记。
+ * [INPUT]: 已认证会话、代码、资源或符号查询、可选筛选项和分页游标。
+ * [OUTPUT]: 脱敏的跨仓搜索结果、源码行链接、下一游标和索引状态。
  * [POS]: 代码搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { isSession, pathPart, requireSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
+import { fixtureSymbols, projectSymbol } from "@/lib/search/symbols";
 import { projectSearchHit } from "@/lib/opengit/contracts";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { getRepoTree, getTreeRoot, type TreeDirectory, type TreeFile } from "@/lib/tree";
@@ -88,7 +89,6 @@ export type SearchResource = {
   updated?: string;
   score?: number;
 };
-
 function searchScore(query: string, title: string, summary: string, kind: SearchResource["kind"], path = "", snippet = "", oid = ""): number {
   const terms = parseSearchQuery(query)?.required ?? [query.trim().toLocaleLowerCase()];
   const candidate = title.toLocaleLowerCase();
@@ -241,13 +241,11 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const allowed = new Set(["query", "repo", "revision", "path", "after", "cursor", "limit", "kind"]);
+  const allowed = new Set(["query", "repo", "revision", "path", "after", "cursor", "limit", "kind", "name", "language", "symbolKind"]);
   for (const key of url.searchParams.keys()) {
     if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1 && key !== "repo" && key !== "kind") return jsonFailure(request, 400, "BAD_REQUEST", "Unknown or repeated query parameter.");
   }
   const query = url.searchParams.get("query") ?? "";
-  if (!query || !validText(query, 512)) return jsonFailure(request, 400, "BAD_REQUEST", "A valid search query is required.");
-  if (!parseSearchQuery(query)) return jsonFailure(request, 400, "BAD_REQUEST", "Search query must contain a required term and closed quoted phrases.");
   const rawRepos = url.searchParams.getAll("repo");
   if (rawRepos.length > 200 || rawRepos.some(value => !splitRepo(value))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository filter.");
   const revision = url.searchParams.get("revision") ?? "";
@@ -261,14 +259,34 @@ export async function GET(request: Request) {
   if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
 
   const requestedKinds = url.searchParams.getAll("kind").filter(Boolean);
-  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "snippet"]);
+  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "snippet", "symbol"]);
   if (requestedKinds.some(kind => !allowedKinds.has(kind))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid search result kind.");
   const kinds = requestedKinds.map(kind => kind === "mr" ? "merge_request" : kind);
-  // Resource mode is explicit through `kind`. Both modes expose the opaque
-  // continuation returned by the upstream contract when available.
-  const resourceMode = kinds.length > 0;
+  if (kinds.includes("symbol") && kinds.length > 1) return jsonFailure(request, 400, "BAD_REQUEST", "Symbol search cannot be combined with resource kinds.");
+  const symbolMode = kinds.length === 1 && kinds[0] === "symbol";
+  const resourceMode = kinds.length > 0 && !symbolMode;
+  const name = url.searchParams.get("name") ?? "";
+  const language = url.searchParams.get("language") ?? "";
+  const kind = url.searchParams.get("symbolKind") ?? "";
+  if (!validText(query, 512) || !validText(cursor, 4096) || (cursor && afterRaw !== null)) {
+    return jsonFailure(request, 400, "BAD_REQUEST", "Invalid search query or pagination.");
+  }
+  if (symbolMode) {
+    if ((!query.trim() && !name.trim()) || !validText(name, 512) || !validText(language, 128) || !validText(kind, 128) || afterRaw !== null) {
+      return jsonFailure(request, 400, "BAD_REQUEST", "Symbol search requires a name or query, valid filters and cursor pagination.");
+    }
+  } else {
+    if (["name", "language", "symbolKind"].some(key => url.searchParams.has(key))) return jsonFailure(request, 400, "BAD_REQUEST", "Symbol filters require kind=symbol.");
+    if (!parseSearchQuery(query)) return jsonFailure(request, 400, "BAD_REQUEST", "Search query must contain a required term and closed quoted phrases.");
+  }
+  const symbolFilters = { repos: rawRepos, query, name, kind, language, path, revision };
 
   if (webDataMode() === "fixtures") {
+    if (symbolMode) {
+      const result = fixtureSymbols(symbolFilters, cursor, Number(limit));
+      if (!result) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid symbol cursor.");
+      return jsonSuccess(request, result, 200, result.cursor ? { nextCursor: result.cursor } : undefined);
+    }
     if (resourceMode) {
       const resourceAfter = cursor ? strictNonNegativeInt(cursor) : after;
       if (resourceAfter === null) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
@@ -282,6 +300,18 @@ export async function GET(request: Request) {
   const session = await requireSession(request);
   if (!isSession(session)) return session;
   try {
+    if (symbolMode) {
+      const response = await requestClient(request).searchSymbols(session.token, { ...symbolFilters, cursor, limit }, request.headers.get("x-request-id") ?? undefined);
+      const symbols = Array.isArray(response.symbols) ? response.symbols.map(projectSymbol) : [];
+      const next = String(response.nextCursor ?? "");
+      if (!validText(next, 4096) || Boolean(next) !== Boolean(response.truncated)) {
+        return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit returned an invalid symbol cursor.", true);
+      }
+      return jsonSuccess(request, {
+        symbols, cursor: next, truncated: Boolean(response.truncated),
+        indexLag: Boolean(response.indexLag), partial: Boolean(response.partial),
+      }, 200, next ? { nextCursor: next } : undefined);
+    }
     if (resourceMode) {
       const response = await requestClient(request).searchResources(session.token, {
         query,

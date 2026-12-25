@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
+ * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、符号搜索与提交定位、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -275,6 +275,51 @@ async function historyFixture(request: APIRequestContext, temporary: string, bra
   }
   return { run, remote, write, head, commit, base: `/repos/alice/${name}` };
 }
+
+test("symbol search links stay pinned when the private branch advances", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const owner = await actor(browser, tokenFile!);
+  const outsider = await actor(browser, outsiderFile!);
+  const temporary = await mkdtemp(path.join(tmpdir(), "opengit-symbols-"));
+  try {
+    const { run, remote, write, commit, base } = await historyFixture(owner.request, temporary, "main");
+    const repo = base.slice("/repos/".length);
+    const file = "search API #1.rs";
+    await write(file, "// declaration\npub fn lookup_name() {}\npub fn lookup_other() {}\n");
+    const tip = await commit("Add symbol declarations");
+    const oid = (await run("rev-parse", `HEAD:${file}`)).stdout.trim();
+    await run("push", remote, "HEAD:refs/heads/main");
+    const filters = new URLSearchParams({ repo, kind: "symbol", language: "rust", symbolKind: "function" });
+    const response = await owner.request.get(`/api/search?${filters}&query=LOOK&limit=1`);
+    expect(response.status(), await response.text()).toBe(200);
+    const { data } = await response.json();
+    const href = `${base}/tree/${encodeURIComponent(file)}?ref=${tip}#L2`;
+    expect(data).toMatchObject({ truncated: true, partial: false, symbols: [{ name: "lookup_name", oid, href }] });
+    const next = await owner.request.get(`/api/search?${filters}&query=LOOK&limit=1&cursor=${encodeURIComponent(data.cursor)}`);
+    expect((await next.json()).data).toMatchObject({ symbols: [{ name: "lookup_other" }], truncated: false, cursor: "" });
+    const privateSearch = await outsider.request.get("/api/search?kind=symbol&name=lookup_name");
+    expect((await privateSearch.json()).data.symbols).toEqual([]);
+
+    const page = await owner.newPage();
+    await page.goto(`/search?${filters}&q=look&name=lookup_name`);
+    const link = page.getByRole("region", { name: "Symbol search results" }).getByRole("link", { name: "lookup_name" });
+    await expect(link).toHaveAttribute("href", href);
+    await write(file, "pub fn replacement() {}\n");
+    await commit("Move the branch after the search");
+    await run("push", remote, "HEAD:refs/heads/main");
+    await link.click();
+    await expect(page.locator("#L2")).toContainText("pub fn lookup_name() {}");
+    expect(new URL(page.url()).searchParams.get("ref")).toBe(tip);
+    await page.reload();
+    await expect(page.locator("#L2")).toContainText("pub fn lookup_name() {}");
+    await page.goto(`${base}/commits?ref=${tip}&path=${encodeURIComponent(file)}`);
+    await expect(page.getByRole("link", { name: "Add symbol declarations" })).toBeVisible();
+  } finally {
+    await owner.close();
+    await outsider.close();
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
 
 test("browses paginated private history, filters by file and opens root and ordinary diffs", async ({ browser }) => {
   test.setTimeout(60_000);

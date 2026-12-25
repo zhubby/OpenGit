@@ -132,6 +132,7 @@ service OpenGit {
   rpc ListHistoryMappings(HistoryQuery) returns (HistoryMappings);
   rpc SearchCode(CodeSearch) returns (SearchResults);
   rpc SearchResources(SearchResourcesRequest) returns (SearchResourcesResults);
+  rpc SearchSymbols(SearchSymbolsRequest) returns (SearchSymbolsResults);
   rpc GetSearchIndexStatus(SearchIndexQuery) returns (SearchIndexStatuses);
   rpc RebuildSearchIndex(SearchIndexRebuild) returns (SearchIndexRebuildResult);
   rpc SaveSearch(SavedSearch) returns (SavedSearch);

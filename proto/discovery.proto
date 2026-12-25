@@ -1,5 +1,5 @@
 // [INPUT]: 可见仓库、查询条件与版本引用
-// [OUTPUT]: 代码搜索、保存查询和版本差异消息
+// [OUTPUT]: 代码和符号搜索、保存查询和版本差异消息
 // [POS]: opengit.v1.OpenGit 的检索协议
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -77,6 +77,40 @@ message SearchResourcesResults {
   repeated SearchResource results = 1;
   string next_cursor = 2;
   bool truncated = 3;
+  bool index_lag = 4;
+  bool partial = 5;
+}
+
+// P3 轻量符号搜索。符号索引只用于缩小候选范围，服务端仍按当前会话复核仓库权限。
+message SearchSymbolsRequest {
+  repeated string repos = 1;
+  // query 按名称子串匹配，name 精确匹配，至少提供一个。各项取交集，忽略 ASCII 大小写。
+  string query = 2;
+  string name = 3;
+  string kind = 4;
+  string language = 5;
+  string path = 6;
+  string revision = 7;
+  string cursor = 8;
+  int64 limit = 9;
+}
+message SearchSymbol {
+  string repo = 1;
+  string path = 2;
+  string name = 3;
+  string kind = 4;
+  string language = 5;
+  int64 line = 6;
+  string signature = 7;
+  // oid 是文件 blob，url 指向查询时解析出的提交和行。
+  string oid = 8;
+  string url = 9;
+}
+message SearchSymbolsResults {
+  repeated SearchSymbol symbols = 1;
+  string next_cursor = 2;
+  bool truncated = 3;
+  // 有仓库需要直接读取 Git。partial 表示扫描或提取不完整，与可翻页的 truncated 独立。
   bool index_lag = 4;
   bool partial = 5;
 }

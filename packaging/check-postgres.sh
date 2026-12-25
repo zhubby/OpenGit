@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的本人偏好及跨引擎设置恢复、账号密码及跨引擎密码恢复、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、检索、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的本人偏好及跨引擎设置恢复、账号密码及跨引擎密码恢复、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、检索、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -40,6 +40,8 @@ for case_name in user_preferences::own_preferences_and_restricted_tokens \
     snippets::private_search_history_and_validation snippets::sharing_scopes_revocation_and_archive snippets::snippet_cli \
     projects::oversized_card_remains_editable projects::first_custom_column_has_a_fresh_id \
     projects::board_visibility_and_restore from_sqlite:projects::board_visibility_and_restore to_sqlite:projects::board_visibility_and_restore \
+    search_symbols::upgrade_v25_keeps_documents_and_falls_back_until_rebuild \
+    search_symbols::index_cli_and_incremental_revision search_symbols::scopes_paths_and_revocation \
     discovery::saved_search_permissions_and_versions discovery::visibility_and_cache \
     mirrors::mirror_preview_and_batch_export hooks::filtered_delivery_and_replay \
     webhooks::webhook_management_requires_personal_admin_and_current_version \

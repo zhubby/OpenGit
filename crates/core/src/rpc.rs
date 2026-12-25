@@ -1,5 +1,5 @@
 // [INPUT]: Protobuf 服务 trait、本人令牌身份、头像、组织通知与邮箱设置、偏好、账号密码与各领域方法
-// [OUTPUT]: OpenGit 服务实现，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
+// [OUTPUT]: OpenGit 服务实现，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、符号检索、个人查询、讨论、Wiki、片段、在线备份、运维监控与历史导入
 // [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -196,6 +196,7 @@ repos::purge_repository(Repo) -> Empty;
 code::read_code(CodeQuery) -> CodeData;
 discovery::search_code(CodeSearch) -> SearchResults;
 discovery::search_resources(SearchResourcesRequest) -> SearchResourcesResults;
+discovery::search_symbols(SearchSymbolsRequest) -> SearchSymbolsResults;
 search_index_api::get_search_index_status(SearchIndexQuery) -> SearchIndexStatuses;
 search_index_api::rebuild_search_index(SearchIndexRebuild) -> SearchIndexRebuildResult;
 saved::save_search(SavedSearch) -> SavedSearch;

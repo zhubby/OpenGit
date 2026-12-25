@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 仓库标识、可选分支、未编码的文件或目录路径与正整数页码。
+ * [INPUT]: 仓库标识、可选分支或可达提交 SHA、未编码的文件或目录路径与正整数页码。
  * [OUTPUT]: 当前分支按路径筛选的提交历史、前后页导航和空仓提示。
  * [POS]: 仓库代码分区的服务端历史路由，保留已删除文件的查询能力。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
@@ -11,7 +11,7 @@ import { notFound } from "next/navigation";
 import { CodeRefSelector } from "@/components/code-ref-selector";
 import { HistoryTimeline } from "@/components/commits/history";
 import { Button } from "@/components/ui/button";
-import { historyHref } from "@/lib/commit-links";
+import { historyHref, isCommitOid } from "@/lib/commit-links";
 import { readHistory } from "@/lib/commits";
 import { readRemoteRefs, readRepository, WebDataSourceError, webDataMode } from "@/lib/opengit/data-source";
 import { getRepoTree, isSafeTreePath, treeHref } from "@/lib/tree";
@@ -45,10 +45,12 @@ export default async function CommitHistoryPage({ params, searchParams }: Props)
   const project = await readRepository(owner, repo);
   if (!project) notFound();
   const revision = ref ?? project.branch;
-  const refs = webDataMode() === "remote"
+  const remote = webDataMode() === "remote";
+  const refs = remote
     ? await readRemoteRefs(owner, repo).catch(historyError)
     : Object.keys(getRepoTree(owner, repo)?.roots ?? {});
-  if (refs.length ? !refs.includes(revision) : revision !== project.branch) notFound();
+  const pinned = remote && isCommitOid(revision) && !refs.includes(revision);
+  if (refs.length ? !pinned && !refs.includes(revision) : revision !== project.branch) notFound();
 
   const heading = <h1 className="text-2xl font-semibold sm:text-3xl">{t("title")}</h1>;
   if (!refs.length) return <>
@@ -60,6 +62,7 @@ export default async function CommitHistoryPage({ params, searchParams }: Props)
   </>;
 
   const { commits, more, truncated, unavailable } = await readHistory(owner, repo, revision, path, page);
+  if (pinned && unavailable) notFound();
   return <>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       {heading}

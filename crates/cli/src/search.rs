@@ -1,4 +1,4 @@
-// [INPUT]: 代码搜索条件、保存查询名称、索引管理请求和 gRPC 会话
+// [INPUT]: 代码与符号搜索条件、保存查询名称、索引管理请求和 gRPC 会话
 // [OUTPUT]: 搜索命中、分页与扫描状态、保存查询定义、索引状态和重建任务结果
 // [POS]: 查询与索引管理通过版本化 OpenGit gRPC 接口执行
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,6 +22,28 @@ pub(super) enum Action {
         path: String,
         #[arg(long, default_value_t = 0)]
         after: i64,
+        #[arg(long, short = 'L', default_value_t = 50)]
+        limit: i64,
+    },
+    /// 查找代码符号声明
+    Symbols {
+        /// 名称子串，可改用 --name 精确匹配
+        #[arg(default_value = "")]
+        query: String,
+        #[arg(long, value_delimiter = ',')]
+        repos: Vec<String>,
+        #[arg(long, default_value = "")]
+        name: String,
+        #[arg(long, default_value = "")]
+        kind: String,
+        #[arg(long, default_value = "")]
+        language: String,
+        #[arg(long, default_value = "")]
+        revision: String,
+        #[arg(long, default_value = "")]
+        path: String,
+        #[arg(long, default_value = "")]
+        cursor: String,
         #[arg(long, short = 'L', default_value_t = 50)]
         limit: i64,
     },
@@ -138,6 +160,42 @@ fn print_hits(cx: &Client, result: &SearchResults) -> Result<()> {
     Ok(())
 }
 
+fn print_symbols(cx: &Client, result: &SearchSymbolsResults) -> Result<()> {
+    if cx.options.json {
+        return cx.show(result, "");
+    }
+    cx.list(
+        &result.symbols,
+        "仓库\t路径\t行\t名称\t类型\t语言\t签名",
+        |symbol| {
+            format!(
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                symbol.repo,
+                symbol.path,
+                symbol.line,
+                symbol.name,
+                symbol.kind,
+                symbol.language,
+                symbol.signature
+            )
+        },
+    )?;
+    if result.truncated {
+        if result.next_cursor.is_empty() {
+            eprintln!("og: 结果已截断");
+        } else {
+            eprintln!("og: 结果已截断，下一页加 --cursor {}", result.next_cursor);
+        }
+    }
+    if result.index_lag {
+        eprintln!("og: 部分仓库未使用符号索引，已直接检索 Git");
+    }
+    if result.partial {
+        eprintln!("og: 符号检索不完整，部分文件被跳过或扫描达到上限");
+    }
+    Ok(())
+}
+
 pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
     match action {
         Action::Index(action) => index(cx, action).await,
@@ -154,6 +212,34 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
             request.limit = limit;
             let result = rpc!(cx, search_code, request);
             print_hits(cx, &result)
+        }
+        Action::Symbols {
+            query,
+            repos,
+            name,
+            kind,
+            language,
+            revision,
+            path,
+            cursor,
+            limit,
+        } => {
+            let result = rpc!(
+                cx,
+                search_symbols,
+                SearchSymbolsRequest {
+                    repos,
+                    query,
+                    name,
+                    kind,
+                    language,
+                    revision,
+                    path,
+                    cursor,
+                    limit,
+                }
+            );
+            print_symbols(cx, &result)
         }
         Action::Save {
             name,
@@ -283,14 +369,21 @@ async fn index(cx: &mut Client, action: IndexAction) -> Result<()> {
             }
             cx.list(
                 &statuses.indexes,
-                "仓库\t状态\t提交\t文档\t更新时间\t错误",
+                "仓库\t状态\t提交\t文档\t符号\t更新时间\t错误",
                 |item| {
                     format!(
-                        "{}\t{}\t{}\t{}\t{}\t{}",
+                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
                         item.repo,
                         item.state,
                         item.revision,
                         item.documents,
+                        if !item.symbols_ready {
+                            "-".to_owned()
+                        } else if item.symbols_partial {
+                            format!("{} (部分)", item.symbols)
+                        } else {
+                            item.symbols.to_string()
+                        },
                         item.updated,
                         item.error
                     )

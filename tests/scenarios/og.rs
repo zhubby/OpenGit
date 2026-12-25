@@ -1,5 +1,5 @@
 // [INPUT]: 真实 og、Git、适配器和回环服务
-// [OUTPUT]: 登录隔离、子进程数据库与登录密钥隔离、仓库定位、协作与发布回归
+// [OUTPUT]: 可复用的隔离 og 进程调用、登录隔离、子进程数据库与登录密钥隔离、仓库定位、协作与发布回归
 // [POS]: 使用私有临时配置目录，不接触用户登录和远端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -32,7 +32,7 @@ fn process(root: &Path, exe: &str) -> Command {
     cmd
 }
 
-fn call_og(root: &Path, args: &[&str], input: &str, ok: bool) -> Value {
+pub(super) fn call_og(root: &Path, args: &[&str], input: &str, ok: bool) -> Value {
     let mut child = process(root, OG)
         .arg("--json")
         .args(args)

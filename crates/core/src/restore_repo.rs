@@ -1,5 +1,5 @@
 // [INPUT]: 同一实例的便携备份、现行授权、仓库 ID 或当前路径和独占锁
-// [OUTPUT]: 单仓预演或替换、关联保护、重放保护、恢复审计与可重入的失败回滚
+// [OUTPUT]: 单仓预演或替换、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
 // [POS]: 停服命令先在独立目录校验，依靠数据库提交标记核对文件切换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -157,6 +157,9 @@ fn replace_content(source: &Connection, db: &Connection, repo: &str) -> R<()> {
     for table in [
         "items",
         "search",
+        "search_symbols",
+        "search_documents",
+        "search_index_revisions",
         "metadata",
         "comments",
         "checks",

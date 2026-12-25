@@ -1,5 +1,5 @@
 // [INPUT]: 评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、代码的逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、代码与符号检索的逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -169,7 +169,8 @@ impl Ctx<'_> {
             | "get_snippet"
             | "list_snippets"
             | "list_snippet_versions" => "code:read",
-            "read_code" | "verify_signature" | "search_code" | "compare_versions" => "code:read",
+            "read_code" | "verify_signature" | "search_code" | "search_symbols"
+            | "compare_versions" => "code:read",
             // Unified search checks the scope required by each requested kind
             // inside the discovery handler, because a resource query may be
             // limited to issues, releases, or repositories.

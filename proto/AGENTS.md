@@ -7,8 +7,8 @@
 
 - identity.proto 定义账号、随机头像、偏好、系统邮箱、密码、令牌签发、本人身份和主页统计/布局的输入和输出。
 - webhooks.proto 定义仓库订阅输入、并发版本、只写签名密钥与最近投递结果。
-- discovery.proto 定义代码检索、统一资源搜索、个人保存查询和版本比较消息。
-- search_index.proto 定义管理员持久搜索索引状态和全量重建消息。
+- discovery.proto 定义代码检索、统一资源搜索、P3 轻量符号搜索、个人保存查询和版本比较消息。
+- search_index.proto 定义管理员文档与符号索引状态和全量重建消息。
 - forum.proto 定义讨论分类、主题、回复与采纳答案消息。
 - wiki.proto 定义 Wiki 编辑、修订、历史与导出分页消息。
 - snippets.proto 定义私有和共享片段、多文件内容和历史版本消息。
