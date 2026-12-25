@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已认证会话、代码短语、可选仓库/引用/路径和全局分页游标。
- * [OUTPUT]: 脱敏的跨仓代码命中、下一游标和扫描完整性标记。
+ * [OUTPUT]: 脱敏的跨仓搜索结果、相关性分数、下一游标和扫描完整性标记。
  * [POS]: 代码搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,9 +10,9 @@ import { projectSearchHit } from "@/lib/opengit/contracts";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { getRepoTree, getTreeRoot, type TreeDirectory, type TreeFile } from "@/lib/tree";
 import { repos } from "@/lib/fixtures";
-import { issuesForRepo } from "@/lib/issues";
+import { issueDescription, issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
-import { releaseLinks } from "@/lib/releases";
+import { releasesForRepo } from "@/lib/releases";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +25,46 @@ function validText(value: string, max: number): boolean {
 
 function validPath(value: string): boolean {
   return !value || (validText(value, 4096) && value.split("/").every(part => part && part !== "." && part !== ".." && !part.toLowerCase().includes(".git")));
+}
+
+function displaySummary(value: string): string {
+  return Array.from(value).slice(0, 512).join("");
+}
+
+type SearchQuery = { required: string[]; excluded: string[] };
+
+function parseSearchQuery(input: string): SearchQuery | null {
+  const required: string[] = [];
+  const excluded: string[] = [];
+  let token = "";
+  let quoted = false;
+  let exclude = false;
+  const flush = () => {
+    if (!token) return;
+    (exclude ? excluded : required).push(token);
+    token = "";
+    exclude = false;
+  };
+  for (const character of input) {
+    if (character === '"') quoted = !quoted;
+    else if (character === "-" && !token && !quoted) exclude = true;
+    else if (/\s/.test(character) && !quoted) flush();
+    else token += character.toLocaleLowerCase();
+  }
+  if (quoted) return null;
+  flush();
+  return required.length ? { required, excluded } : null;
+}
+
+function matchesSearchQuery(input: string, haystack: string): boolean {
+  const query = parseSearchQuery(input);
+  if (!query) return false;
+  const value = haystack.toLocaleLowerCase();
+  return query.required.every(term => value.includes(term)) && query.excluded.every(term => !value.includes(term));
+}
+
+function hasStructuredQuery(input: string): boolean {
+  return input.includes('"') || input.split(/\s+/).some(term => term.startsWith("-")) || input.trim().split(/\s+/).length > 1;
 }
 
 function splitRepo(value: string): [string, string] | null {
@@ -46,7 +86,69 @@ export type SearchResource = {
   oid?: string;
   number?: string;
   updated?: string;
+  score?: number;
 };
+
+function searchScore(query: string, title: string, summary: string, kind: SearchResource["kind"], path = "", snippet = "", oid = ""): number {
+  const terms = parseSearchQuery(query)?.required ?? [query.trim().toLocaleLowerCase()];
+  const candidate = title.toLocaleLowerCase();
+  const normalizedPath = path.toLocaleLowerCase();
+  const normalizedSummary = summary.toLocaleLowerCase();
+  const normalizedSnippet = snippet.toLocaleLowerCase();
+  const normalizedOid = oid.toLocaleLowerCase();
+  if (!terms.length || !terms[0]) return 0;
+  return terms.reduce((score, term) => {
+    if (kind === "code") {
+      if (normalizedSnippet === term) score += 12;
+      else if (normalizedSnippet.includes(term)) score += 10;
+      if (normalizedPath === term) score += 8;
+      else if (normalizedPath.startsWith(term)) score += 6;
+      else if (normalizedPath.includes(term)) score += 4;
+      return score;
+    }
+    if (candidate === term) score += 100;
+    else if (candidate.startsWith(term)) score += 80;
+    else if (candidate.includes(term)) score += 60;
+    if (normalizedOid === term) score += 55;
+    else if (normalizedOid.startsWith(term)) score += 35;
+    else if (normalizedOid.includes(term)) score += 20;
+    if (normalizedPath === term) score += 45;
+    else if (normalizedPath.startsWith(term)) score += 30;
+    else if (normalizedPath.includes(term)) score += 20;
+    if (normalizedSummary.includes(term)) score += 20;
+    if (normalizedSnippet !== normalizedSummary && normalizedSnippet.includes(term)) score += 10;
+    return score;
+  }, 0);
+}
+
+function compareResourceKeys(left: SearchResource, right: SearchResource): number {
+  for (const [leftValue, rightValue] of [
+    [left.kind, right.kind],
+    [left.repo, right.repo],
+    [left.path ?? "", right.path ?? ""],
+  ]) {
+    if (leftValue < rightValue) return -1;
+    if (leftValue > rightValue) return 1;
+  }
+  const leftNumber = left.number && /^\d+$/.test(left.number) ? BigInt(left.number) : null;
+  const rightNumber = right.number && /^\d+$/.test(right.number) ? BigInt(right.number) : null;
+  if (leftNumber !== null && rightNumber !== null && leftNumber !== rightNumber) return leftNumber < rightNumber ? -1 : 1;
+  for (const [leftValue, rightValue] of [
+    [left.number ?? "", right.number ?? ""],
+    [left.oid ?? "", right.oid ?? ""],
+    [left.title, right.title],
+  ]) {
+    if (leftValue < rightValue) return -1;
+    if (leftValue > rightValue) return 1;
+  }
+  return 0;
+}
+
+function rankResources(items: SearchResource[]): SearchResource[] {
+  return items
+    .map(item => ({ ...item, score: item.score ?? 0 }))
+    .sort((left, right) => (right.score ?? 0) - (left.score ?? 0) || compareResourceKeys(left, right));
+}
 
 function fixtureFiles(node: TreeDirectory, prefix = ""): Array<{ path: string; file: TreeFile }> {
   const files: Array<{ path: string; file: TreeFile }> = [];
@@ -73,7 +175,7 @@ function fixtureSearch(query: string, selectedRepos: string[], revision: string,
       if (path && !entry.path.startsWith(`${path}/`) && entry.path !== path) continue;
       for (let index = 0; index < entry.file.lines.length; index += 1) {
         const line = entry.file.lines[index];
-        if (!line.includes(query)) continue;
+        if (hasStructuredQuery(query) ? !matchesSearchQuery(query, line) : !line.includes(query)) continue;
         if (seen++ < after) continue;
         if (hits.length >= limit) return { hits, next: (after + BigInt(hits.length)).toString(), truncated: true, incomplete: false };
         hits.push({ repo: candidate.repo, path: entry.path, line: String(index + 1), snippet: line, oid: entry.file.oid });
@@ -84,28 +186,30 @@ function fixtureSearch(query: string, selectedRepos: string[], revision: string,
 }
 
 function fixtureResources(query: string, selectedRepos: string[], kinds: string[], revision: string, path: string, after: bigint, limit: number): { results: SearchResource[]; next: string; truncated: boolean; partial: boolean; indexLag: boolean } {
-  const term = query.toLocaleLowerCase();
-  const allowed = new Set(kinds.length ? kinds : ["repository", "issue", "merge_request", "release", "code"]);
+  const allowed = new Set(kinds.length ? kinds : ["repository", "code"]);
   const selected = selectedRepos.length ? repos.filter(repo => selectedRepos.includes(`${repo.owner}/${repo.name}`)) : repos;
   const resources: SearchResource[] = [];
   for (const repo of selected) {
     const name = `${repo.owner}/${repo.name}`;
-    if (allowed.has("repository") && [name, repo.description, repo.language].join(" ").toLocaleLowerCase().includes(term)) {
-      resources.push({ kind: "repository", repo: name, title: name, summary: repo.description, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`, updated: repo.updated });
+    if (allowed.has("repository") && matchesSearchQuery(query, [name, repo.description, repo.language].join(" "))) {
+      resources.push({ kind: "repository", repo: name, title: name, summary: repo.description, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`, updated: repo.updated, score: searchScore(query, name, repo.description, "repository") });
     }
     if (allowed.has("issue")) for (const issue of issuesForRepo(name)) {
-      if (!`${issue.title} ${issue.author} ${issue.labels.join(" ")}`.toLocaleLowerCase().includes(term)) continue;
-      resources.push({ kind: "issue", repo: name, title: `#${issue.number} ${issue.title}`, summary: `${name} · ${issue.author}`, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/issues/${issue.number}`, number: String(issue.number), updated: issue.updated });
+      const body = issueDescription(issue).body;
+      if (!matchesSearchQuery(query, `${issue.title} ${issue.author} ${issue.labels.join(" ")} ${body}`)) continue;
+      const summary = displaySummary(body);
+      resources.push({ kind: "issue", repo: name, title: issue.title, summary, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/issues/${issue.number}`, number: String(issue.number), updated: issue.updated, score: searchScore(query, issue.title, summary, "issue") });
     }
     if (allowed.has("merge_request")) for (const mr of mergeRequestsForRepo(name)) {
-      if (!`${mr.title} ${mr.author} ${mr.source} ${mr.target}`.toLocaleLowerCase().includes(term)) continue;
-      resources.push({ kind: "merge_request", repo: name, title: `!${mr.number} ${mr.title}`, summary: `${name} · ${mr.author}`, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${mr.number}`, number: String(mr.number), updated: mr.updated });
+      if (!matchesSearchQuery(query, `${mr.title} ${mr.author} ${mr.source} ${mr.target} ${mr.description}`)) continue;
+      const summary = displaySummary(mr.description);
+      resources.push({ kind: "merge_request", repo: name, title: mr.title, summary, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${mr.number}`, number: String(mr.number), updated: mr.updated, score: searchScore(query, mr.title, summary, "merge_request") });
     }
   }
-  if (allowed.has("release")) for (const release of releaseLinks) {
-    if (!`${release.label} ${release.detail}`.toLocaleLowerCase().includes(term)) continue;
-    const [owner, name] = release.href.split("/repos/")[1]?.split("/", 3) ?? [];
-    resources.push({ kind: "release", repo: owner && name ? `${owner}/${name}` : "", title: release.label, summary: release.detail, href: release.href });
+  if (allowed.has("release")) for (const repo of selected) for (const release of releasesForRepo(`${repo.owner}/${repo.name}`)) {
+    if (!matchesSearchQuery(query, `${release.tag} ${release.title} ${release.body}`)) continue;
+    const summary = displaySummary(release.body);
+    resources.push({ kind: "release", repo: release.repo, title: release.title, summary, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/releases/${release.key}`, oid: release.tag, score: searchScore(query, release.title, summary, "release", "", "", release.tag) });
   }
   if (allowed.has("code")) {
     const code = fixtureSearch(query, selectedRepos, revision, path, BigInt(0), Number.MAX_SAFE_INTEGER);
@@ -122,13 +226,17 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
         line: hit.line,
         snippet: hit.snippet,
         oid: hit.oid,
+        score: searchScore(query, `${hit.repo}/${hit.path}`, "code", "code", hit.path, hit.snippet, hit.oid),
       } satisfies SearchResource;
     }));
   }
-  const offset = after > BigInt(Number.MAX_SAFE_INTEGER) ? resources.length : Number(after);
-  const page = resources.slice(offset, offset + limit);
+  const rankedMetadata = rankResources(resources.filter(item => item.kind !== "code"));
+  const rankedCode = resources.filter(item => item.kind === "code");
+  const ranked = [...rankedMetadata, ...rankedCode];
+  const offset = after > BigInt(Number.MAX_SAFE_INTEGER) ? ranked.length : Number(after);
+  const page = ranked.slice(offset, offset + limit);
   const next = (offset + page.length).toString();
-  return { results: page, next, truncated: offset + page.length < resources.length, partial: false, indexLag: false };
+  return { results: page, next, truncated: offset + page.length < ranked.length, partial: false, indexLag: false };
 }
 
 export async function GET(request: Request) {
@@ -139,6 +247,7 @@ export async function GET(request: Request) {
   }
   const query = url.searchParams.get("query") ?? "";
   if (!query || !validText(query, 512)) return jsonFailure(request, 400, "BAD_REQUEST", "A valid search query is required.");
+  if (!parseSearchQuery(query)) return jsonFailure(request, 400, "BAD_REQUEST", "Search query must contain a required term and closed quoted phrases.");
   const rawRepos = url.searchParams.getAll("repo");
   if (rawRepos.length > 200 || rawRepos.some(value => !splitRepo(value))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository filter.");
   const revision = url.searchParams.get("revision") ?? "";
@@ -198,6 +307,7 @@ export async function GET(request: Request) {
           oid: item.oid ? String(item.oid) : undefined,
           number: item.number ? String(item.number) : undefined,
           updated: item.updated ? String(item.updated) : undefined,
+          score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : undefined,
         } satisfies SearchResource;
       });
       const next = String(response && typeof response === "object" ? response.next ?? response.nextCursor ?? response.next_cursor ?? response.cursor ?? "" : "");

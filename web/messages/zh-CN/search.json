@@ -1,7 +1,7 @@
 {
   "kicker": "OpenGit / 代码搜索",
   "page_title": "搜索代码",
-  "page_description": "按内容、分支或路径搜索当前可见的仓库。",
+  "page_description": "搜索当前可见的仓库、代码、Issue、发布、Wiki 和代码片段。",
   "form_label": "代码搜索表单",
   "query_label": "代码搜索关键词",
   "query_placeholder": "搜索源码…",
@@ -21,5 +21,21 @@
   "load_more": "加载更多",
   "no_results": "没有找到匹配的代码。",
   "incomplete": "搜索达到扫描预算，部分文件可能未覆盖。",
-  "page_limit": "还有更多匹配，请缩小筛选范围。"
+  "page_limit": "还有更多匹配，请缩小筛选范围。",
+  "syntax_help": "空格表示同时匹配，双引号表示短语，-词语表示排除。",
+  "resource_types": "资源类型",
+  "kind_repository": "仓库",
+  "kind_code": "代码",
+  "kind_issue": "Issue",
+  "kind_merge_request": "合并请求",
+  "kind_release": "发布",
+  "kind_wiki": "Wiki",
+  "kind_snippet": "代码片段",
+  "save_name_label": "保存查询名称",
+  "save_name_placeholder": "为查询命名",
+  "save_search": "保存查询",
+  "save_failed": "保存查询失败。",
+  "saved_success": "已保存。",
+  "saved_searches": "已保存查询",
+  "delete_saved": "删除保存查询 {name}"
 }

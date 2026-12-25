@@ -138,6 +138,7 @@ service OpenGit {
   rpc GetSavedSearch(SearchKey) returns (SavedSearch);
   rpc ListSavedSearches(SearchPage) returns (SavedSearches);
   rpc RunSavedSearch(SearchRun) returns (SearchResults);
+  rpc RunSavedResourcesSearch(SearchResourcesRun) returns (SearchResourcesResults);
   rpc DeleteSavedSearch(SearchKey) returns (Empty);
   rpc CompareVersions(VersionComparisonQuery) returns (VersionComparison);
   rpc CommitFile(FileChange) returns (Commit);

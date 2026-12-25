@@ -107,6 +107,44 @@
 - P2 增加相关性排序、字段权重、查询语法和保存查询 UI。
 - P3 再评估符号搜索、语义搜索和外部索引服务。
 
+## P2-1a 相关性排序首切片
+
+2026-12-25 已完成统一资源搜索的相关性评分和稳定排序首切片。该切片保持现有权限复核、持久索引回退和不透明游标契约，未扩展协议字段。
+
+- repository、Issue、MR、Release、Wiki 和共享片段统一使用标题精确匹配、标题前缀匹配、标题包含匹配、标识/路径匹配、摘要和正文匹配的固定权重。结果返回 `SearchResource.score`，分数按降序排列。
+- 远端 Rust 查询和 Web fixture 使用相同的权重常量和稳定 tie-break。稳定键按类型、仓库、路径、数字编号、对象标识和标题排序，避免同分结果因数据库顺序或进程顺序发生漂移。
+- 代码结果继续沿用现有路径和行号分页顺序，返回同一评分投影。统一资源查询在元数据结果耗尽后再消费代码偏移，保持既有跨仓游标语义。
+- Web BFF 透传有限的非负分数，fixture 模式与远端结果使用相同的资源标题、摘要和深链投影。Issue、MR 和 Release fixture 改为使用实际正文和标签字段计算匹配。
+- 核心回归覆盖标题权重高于正文和同分稳定排序。Web API 回归覆盖分数存在、非负和页内降序。
+
+本切片不包含可配置字段权重、分面筛选或语义检索。当前代码结果保持路径/行号顺序，尚未进行全量代码命中集合的全局相关性重排。真实集群中的长时索引延迟、故障恢复和多仓权限验收仍待部署环境执行。
+
+## P2-1b 查询语法、保存查询和 Web 用户路径
+
+2026-12-25 已完成 P2 搜索功能的本地交付闭环。
+
+- 查询解析器支持空格分词、双引号短语和 `-term` 排除词。Rust、Web BFF 和 fixture 对必选词、排除词、未闭合引号及仅排除词使用一致的校验和匹配语义。简单代码查询继续保持原有区分大小写的字面量匹配。
+- 相关性评分对多词查询按每个必选词累加字段权重，远端 Rust 与 Web fixture 采用相同权重和稳定 tie-break。排除词只参与过滤，不增加分数。
+- `SavedSearch` 增加可选 `resources` 条件并保留旧 `CodeSearch` 编码，新增 `RunSavedResourcesSearch` RPC。保存时规范化仓库 ID、资源类型、revision 和 path，执行时重新校验当前权限和索引新鲜度。
+- `og search save-resources` 与 `og search rerun-resources` 提供统一资源保存和重跑。Web `/search` 提供资源类型筛选、语法帮助、查询保存、列表、运行和删除，并保留代码搜索的源码行链接、竞态取消和不透明游标续读。
+- Web BFF 新增 `/api/search/saved`、`/api/search/saved/:name` 和 `/api/search/saved/:name/run`。真实模式调用固定保存查询 RPC，写操作执行同源 CSRF 校验。fixture 模式使用进程内隔离存储，仅供原型和浏览器回归，不宣称跨重启持久化。
+- 旧 Issue/MR 实时回退达到 200 条边界时返回 `partial=true`，避免静默漏结果。持久索引就绪时读取完整规范化文档，仍实时复核协作表、Wiki、共享片段和权限。
+
+## P2 完成状态与验收
+
+P2 的相关性排序、查询语法、统一资源保存查询和 Web 用户路径已完成本地实现与回归。已通过以下检查。
+
+- `cargo fmt --all -- --check`
+- `cargo test --workspace`，113 项通过、1 项忽略
+- `bash sdk/go/generate.sh --check`
+- `cd web && npm run typecheck`
+- `cd web && npm run lint`
+- `cd web && npm run build`
+- `OPENGIT_TEST_URL=http://127.0.0.1:3110 npx playwright test tests/api.spec.ts --project=desktop --workers=1`，10 项通过
+- `git diff --check`
+
+未覆盖项仍需部署环境验证。包括真实集群中的长时索引延迟、worker 故障恢复、跨仓权限矩阵、PostgreSQL 运行实例、真实浏览器多视口完整搜索路径和跨重启保存查询。fixture 保存查询存储是进程内测试替身，不能替代远端数据库持久化验收。P3 继续评估符号索引、语义搜索和外部索引服务。
+
 ## P1 实施记录
 
 2026-12-25 已开始并完成持久化索引与增量构建的首个闭环。

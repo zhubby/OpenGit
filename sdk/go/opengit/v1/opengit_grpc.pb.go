@@ -134,6 +134,7 @@ const (
 	OpenGit_GetSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/GetSavedSearch"
 	OpenGit_ListSavedSearches_FullMethodName             = "/opengit.v1.OpenGit/ListSavedSearches"
 	OpenGit_RunSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/RunSavedSearch"
+	OpenGit_RunSavedResourcesSearch_FullMethodName       = "/opengit.v1.OpenGit/RunSavedResourcesSearch"
 	OpenGit_DeleteSavedSearch_FullMethodName             = "/opengit.v1.OpenGit/DeleteSavedSearch"
 	OpenGit_CompareVersions_FullMethodName               = "/opengit.v1.OpenGit/CompareVersions"
 	OpenGit_CommitFile_FullMethodName                    = "/opengit.v1.OpenGit/CommitFile"
@@ -354,6 +355,7 @@ type OpenGitClient interface {
 	GetSavedSearch(ctx context.Context, in *SearchKey, opts ...grpc.CallOption) (*SavedSearch, error)
 	ListSavedSearches(ctx context.Context, in *SearchPage, opts ...grpc.CallOption) (*SavedSearches, error)
 	RunSavedSearch(ctx context.Context, in *SearchRun, opts ...grpc.CallOption) (*SearchResults, error)
+	RunSavedResourcesSearch(ctx context.Context, in *SearchResourcesRun, opts ...grpc.CallOption) (*SearchResourcesResults, error)
 	DeleteSavedSearch(ctx context.Context, in *SearchKey, opts ...grpc.CallOption) (*Empty, error)
 	CompareVersions(ctx context.Context, in *VersionComparisonQuery, opts ...grpc.CallOption) (*VersionComparison, error)
 	CommitFile(ctx context.Context, in *FileChange, opts ...grpc.CallOption) (*Commit, error)
@@ -1563,6 +1565,16 @@ func (c *openGitClient) RunSavedSearch(ctx context.Context, in *SearchRun, opts 
 	return out, nil
 }
 
+func (c *openGitClient) RunSavedResourcesSearch(ctx context.Context, in *SearchResourcesRun, opts ...grpc.CallOption) (*SearchResourcesResults, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchResourcesResults)
+	err := c.cc.Invoke(ctx, OpenGit_RunSavedResourcesSearch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) DeleteSavedSearch(ctx context.Context, in *SearchKey, opts ...grpc.CallOption) (*Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Empty)
@@ -2696,6 +2708,7 @@ type OpenGitServer interface {
 	GetSavedSearch(context.Context, *SearchKey) (*SavedSearch, error)
 	ListSavedSearches(context.Context, *SearchPage) (*SavedSearches, error)
 	RunSavedSearch(context.Context, *SearchRun) (*SearchResults, error)
+	RunSavedResourcesSearch(context.Context, *SearchResourcesRun) (*SearchResourcesResults, error)
 	DeleteSavedSearch(context.Context, *SearchKey) (*Empty, error)
 	CompareVersions(context.Context, *VersionComparisonQuery) (*VersionComparison, error)
 	CommitFile(context.Context, *FileChange) (*Commit, error)
@@ -3134,6 +3147,9 @@ func (UnimplementedOpenGitServer) ListSavedSearches(context.Context, *SearchPage
 }
 func (UnimplementedOpenGitServer) RunSavedSearch(context.Context, *SearchRun) (*SearchResults, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RunSavedSearch not implemented")
+}
+func (UnimplementedOpenGitServer) RunSavedResourcesSearch(context.Context, *SearchResourcesRun) (*SearchResourcesResults, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RunSavedResourcesSearch not implemented")
 }
 func (UnimplementedOpenGitServer) DeleteSavedSearch(context.Context, *SearchKey) (*Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteSavedSearch not implemented")
@@ -5427,6 +5443,24 @@ func _OpenGit_RunSavedSearch_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_RunSavedResourcesSearch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchResourcesRun)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RunSavedResourcesSearch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RunSavedResourcesSearch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RunSavedResourcesSearch(ctx, req.(*SearchResourcesRun))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_DeleteSavedSearch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SearchKey)
 	if err := dec(in); err != nil {
@@ -7569,6 +7603,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RunSavedSearch",
 			Handler:    _OpenGit_RunSavedSearch_Handler,
+		},
+		{
+			MethodName: "RunSavedResourcesSearch",
+			Handler:    _OpenGit_RunSavedResourcesSearch_Handler,
 		},
 		{
 			MethodName: "DeleteSavedSearch",

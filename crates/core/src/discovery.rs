@@ -357,32 +357,34 @@ impl Search<'_> {
         if !single_repo || crate::path_rules::has_rules(c, repo, "read")? {
             // Path rules are evaluated per file. Keep the conservative tree
             // scan when a repository has scoped allow/deny rules.
-        } else if let Some((hits, truncated, total)) = crate::search_index::search_code_counted(
-            c,
-            repo,
-            &oid,
-            &self.request.query,
-            &self.request.path,
-            self.skip,
-            self.max,
-        )? {
-            if self.skip >= total {
-                self.skip -= total;
-                return Ok(true);
-            }
-            for hit in hits {
-                if crate::path_rules::check(c, repo, &hit.path, "read").is_err() {
-                    continue;
+        } else if !crate::resource_search::has_structured_query(&self.request.query) {
+            if let Some((hits, truncated, total)) = crate::search_index::search_code_counted(
+                c,
+                repo,
+                &oid,
+                &self.request.query,
+                &self.request.path,
+                self.skip,
+                self.max,
+            )? {
+                if self.skip >= total {
+                    self.skip -= total;
+                    return Ok(true);
                 }
-                if self.result.hits.len() == self.max {
-                    self.result.truncated = true;
-                    return Ok(false);
+                for hit in hits {
+                    if crate::path_rules::check(c, repo, &hit.path, "read").is_err() {
+                        continue;
+                    }
+                    if self.result.hits.len() == self.max {
+                        self.result.truncated = true;
+                        return Ok(false);
+                    }
+                    self.result.hits.push(hit);
                 }
-                self.result.hits.push(hit);
+                self.skip = 0;
+                self.result.truncated = truncated;
+                return Ok(!truncated);
             }
-            self.skip = 0;
-            self.result.truncated = truncated;
-            return Ok(!truncated);
         }
         let bare = Bare::open_bare(&dir)?;
         let index = &c
@@ -413,17 +415,18 @@ impl Search<'_> {
             self.bytes -= size;
             // 命中缓存也消耗同样的扫描预算，确保冷、热查询的分页和 incomplete 一致。
             let query = &self.request.query;
-            let candidate = if query.len() < 3 {
-                Some(true)
-            } else {
-                index
-                    .content
-                    .lock()
-                    .map_err(|_| full())?
-                    .filters
-                    .get(id)
-                    .map(|filter| filter.candidate(query))
-            };
+            let candidate =
+                if crate::resource_search::has_structured_query(query) || query.len() < 3 {
+                    Some(true)
+                } else {
+                    index
+                        .content
+                        .lock()
+                        .map_err(|_| full())?
+                        .filters
+                        .get(id)
+                        .map(|filter| filter.candidate(query))
+                };
             if candidate == Some(false) {
                 continue;
             }
@@ -444,9 +447,15 @@ impl Search<'_> {
                     .insert(*id, filter);
             }
             for (n, line) in text.lines().enumerate() {
-                let Some(at) = line.find(query) else {
-                    continue;
+                let matched = if crate::resource_search::has_structured_query(query) {
+                    crate::resource_search::matches_search_query(query, line)?
+                } else {
+                    line.contains(query)
                 };
+                if !matched {
+                    continue;
+                }
+                let at = line.find(query).unwrap_or(0);
                 if self.skip > 0 {
                     self.skip -= 1;
                     continue;

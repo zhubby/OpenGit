@@ -24,12 +24,15 @@ message SavedSearch {
   CodeSearch search = 2;
   int64 version = 3;
   int64 updated = 4;
+  // P2 统一资源查询条件。与 search 互斥，保留旧代码查询字段兼容。
+  SearchResourcesRequest resources = 5;
 }
 message SearchKey { string name = 1; }
 // 以名称排序，after 传上一页末项的名称。
 message SearchPage { string after = 1; int64 limit = 2; }
 message SavedSearches { repeated SavedSearch searches = 1; }
 message SearchRun { string name = 1; int64 after = 2; int64 limit = 3; }
+message SearchResourcesRun { string name = 1; string cursor = 2; int64 limit = 3; }
 message SearchHit {
   string repo = 1;
   string path = 2;

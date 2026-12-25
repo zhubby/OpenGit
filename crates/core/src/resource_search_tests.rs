@@ -1,5 +1,5 @@
 // [INPUT]: 统一资源查询与知识协作索引测试 fixture
-// [OUTPUT]: P0 metadata、Wiki 和共享片段直接索引与安全回退回归
+// [OUTPUT]: P1 索引回退与 P2-1a 相关性评分、稳定排序回归
 // [POS]: resource_search.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -283,5 +283,69 @@ fn indexed_wiki_and_shared_snippet_match_current_content() -> R<()> {
         )?
         .is_none()
     );
+    Ok(())
+}
+
+#[test]
+fn resource_ranking_weights_title_and_has_stable_ties() {
+    let mut resources = vec![
+        SearchResource {
+            kind: "issue".into(),
+            repo: "alice/demo".into(),
+            number: 2,
+            title: "A needle in the title".into(),
+            summary: "body".into(),
+            ..Default::default()
+        },
+        SearchResource {
+            kind: "issue".into(),
+            repo: "alice/demo".into(),
+            number: 1,
+            title: "body".into(),
+            summary: "needle in the body".into(),
+            ..Default::default()
+        },
+    ];
+    resources.reverse();
+    let ranked = rank_resources(resources, "needle");
+    assert_eq!(ranked[0].number, 2);
+    assert!(ranked[0].score > ranked[1].score);
+
+    let tied = rank_resources(
+        vec![
+            SearchResource {
+                kind: "wiki".into(),
+                repo: "z/demo".into(),
+                path: "z".into(),
+                title: "needle".into(),
+                ..Default::default()
+            },
+            SearchResource {
+                kind: "wiki".into(),
+                repo: "a/demo".into(),
+                path: "a".into(),
+                title: "needle".into(),
+                ..Default::default()
+            },
+        ],
+        "needle",
+    );
+    assert_eq!(tied[0].repo, "a/demo");
+}
+
+#[test]
+fn search_query_supports_phrases_and_exclusions() -> R<()> {
+    let query = parse_search_query("stream \"last event\" -legacy")?;
+    assert_eq!(query.required, vec!["stream", "last event"]);
+    assert_eq!(query.excluded, vec!["legacy"]);
+    assert!(matches_search_query(
+        "stream \"last event\" -legacy",
+        "Stream reconnects from the last event"
+    )?);
+    assert!(!matches_search_query(
+        "stream \"last event\" -legacy",
+        "Stream reconnects from the last event in a legacy client"
+    )?);
+    assert!(parse_search_query("\"unterminated").is_err());
     Ok(())
 }

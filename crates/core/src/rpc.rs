@@ -202,6 +202,7 @@ saved::save_search(SavedSearch) -> SavedSearch;
 saved::get_saved_search(SearchKey) -> SavedSearch;
 saved::list_saved_searches(SearchPage) -> SavedSearches;
 saved::run_saved_search(SearchRun) -> SearchResults;
+saved::run_saved_resources_search(SearchResourcesRun) -> SearchResourcesResults;
 saved::delete_saved_search(SearchKey) -> Empty;
 discovery::compare_versions(VersionComparisonQuery) -> VersionComparison;
 code::commit_file(FileChange) -> Commit [repo];

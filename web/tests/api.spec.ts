@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 Web BFF Route Handler 和默认未配置的 OpenGit upstream。
- * [OUTPUT]: 存活/就绪、健康、CSRF、会话和令牌交换的安全边界断言。
+ * [OUTPUT]: BFF 安全边界、统一搜索结果和 P2-1a 相关性排序断言。
  * [POS]: P0 BFF 负向验收，不替代真实 gRPC 集成测试。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -52,12 +52,58 @@ test.describe("BFF security boundary", () => {
     const payload = await response.json();
     expect(payload.data.results.length).toBeGreaterThan(0);
     expect(payload.data.results.every((item: { kind: string; href: string }) => ["repository", "issue", "merge_request"].includes(item.kind) && item.href.startsWith("/"))).toBeTruthy();
+    expect(payload.data.results.every((item: { score?: number }) => typeof item.score === "number" && item.score >= 0)).toBeTruthy();
+    const scores = payload.data.results.map((item: { score: number }) => item.score);
+    expect(scores).toEqual([...scores].sort((left, right) => right - left));
     const invalid = await request.get("/api/search?query=event&kind=secret");
     expect(invalid.status()).toBe(400);
     expect((await invalid.json()).error.code).toBe("BAD_REQUEST");
     const knowledge = await request.get("/api/search?query=needle&kind=wiki&kind=snippet");
     expect(knowledge.status()).toBe(200);
     expect((await knowledge.json()).data.results).toEqual([]);
+  });
+
+  test("search query syntax applies phrases and exclusions consistently", async ({ request }) => {
+    const phrase = await request.get('/api/search?query=stream%20%22last%20received%22&repo=alice%2Fdemo&limit=20');
+    expect(phrase.status()).toBe(200);
+    const phrasePayload = await phrase.json();
+    expect(phrasePayload.data.hits.length).toBeGreaterThan(0);
+    expect(phrasePayload.data.hits.every((hit: { snippet: string }) => hit.snippet.toLowerCase().includes("stream") && hit.snippet.toLowerCase().includes("last received"))).toBeTruthy();
+
+    const excluded = await request.get('/api/search?query=stream%20-legacy&repo=alice%2Fdemo&limit=20');
+    expect(excluded.status()).toBe(200);
+    const excludedPayload = await excluded.json();
+    expect(excludedPayload.data.hits.every((hit: { snippet: string }) => !hit.snippet.toLowerCase().includes("legacy"))).toBeTruthy();
+
+    const unclosed = await request.get('/api/search?query=%22stream');
+    expect(unclosed.status()).toBe(400);
+    expect((await unclosed.json()).error.code).toBe("BAD_REQUEST");
+
+    const onlyExcluded = await request.get('/api/search?query=-legacy');
+    expect(onlyExcluded.status()).toBe(400);
+    expect((await onlyExcluded.json()).error.code).toBe("BAD_REQUEST");
+  });
+
+  test("fixture saved resource searches round-trip and can be removed", async ({ request }) => {
+    const name = `api-${Date.now()}`;
+    const csrf = await request.get("/api/auth/csrf");
+    const token = (await csrf.json()).data.token as string;
+    const headers = { "x-csrf-token": token, origin: new URL(csrf.url()).origin };
+    const saved = await request.post("/api/search/saved", {
+      data: { name, resources: { query: "event", kinds: ["repository", "issue"], repos: ["alice/demo"], revision: "", path: "" } },
+      headers,
+    });
+    expect(saved.status()).toBe(201);
+    expect((await saved.json()).data.search.resources.query).toBe("event");
+    const listed = await request.get("/api/search/saved");
+    expect(listed.status()).toBe(200);
+    expect((await listed.json()).data.searches.some((item: { name: string }) => item.name === name)).toBeTruthy();
+    const run = await request.post(`/api/search/saved/${encodeURIComponent(name)}/run`, { data: { limit: 20 } });
+    expect(run.status()).toBe(200);
+    expect((await run.json()).data.results.length).toBeGreaterThan(0);
+    const removed = await request.delete(`/api/search/saved/${encodeURIComponent(name)}`, { headers });
+    expect(removed.status()).toBe(200);
+    expect((await request.get(`/api/search/saved/${encodeURIComponent(name)}`)).status()).toBe(404);
   });
 
   test("csrf bootstrap sets a non-HttpOnly token and session is denied", async ({ page }) => {

@@ -4,7 +4,10 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
-use opengit_proto::api::{CodeSearch, NewRepo, VersionComparisonQuery};
+use opengit_proto::api::{
+    CodeSearch, NewRepo, SavedSearch, SearchKey, SearchResourcesRequest, SearchResourcesRun,
+    SearchRun, VersionComparisonQuery,
+};
 use std::fs;
 
 #[tokio::test]
@@ -99,6 +102,128 @@ async fn discovery_search_compare_and_provenance() {
     );
     drop(client);
     drop(server);
+}
+
+#[tokio::test]
+async fn saved_resource_search_round_trip_and_legacy_compatibility() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut client) = start(&tmp.path().join("data")).await;
+    let token = activate(&mut client).await;
+    let repo = call!(
+        client,
+        &token,
+        create_repository,
+        NewRepo {
+            name: "saved-resource".into(),
+            ..Default::default()
+        }
+    );
+    call!(
+        client,
+        &token,
+        commit_file,
+        FileChange {
+            repo: repo.id.clone(),
+            branch: "main".into(),
+            path: "README.md".into(),
+            message: "seed resource search".into(),
+            content: b"saved-resource".to_vec(),
+            ..Default::default()
+        }
+    );
+    let condition = SearchResourcesRequest {
+        query: "saved-resource".into(),
+        kinds: vec!["repository".into()],
+        repos: vec![repo.id.clone(), "alice/saved-resource".into()],
+        revision: "HEAD".into(),
+        limit: 200,
+        ..Default::default()
+    };
+    let saved = call!(
+        client,
+        &token,
+        save_search,
+        SavedSearch {
+            name: "resources".into(),
+            resources: Some(condition),
+            ..Default::default()
+        }
+    );
+    assert_eq!(saved.version, 1);
+    assert!(saved.search.is_none());
+    let stored = call!(
+        client,
+        &token,
+        get_saved_search,
+        SearchKey {
+            name: "resources".into()
+        }
+    );
+    let resources = stored.resources.as_ref().expect("resource condition");
+    assert_eq!(resources.repos, vec![repo.id.clone()]);
+    assert_eq!(resources.limit, 0);
+    let results = call!(
+        client,
+        &token,
+        run_saved_resources_search,
+        SearchResourcesRun {
+            name: "resources".into(),
+            limit: 10,
+            ..Default::default()
+        }
+    );
+    assert!(
+        results
+            .results
+            .iter()
+            .any(|item| item.repo == "alice/saved-resource")
+    );
+    assert_eq!(
+        client
+            .save_search(req(
+                &token,
+                SavedSearch {
+                    name: "resources".into(),
+                    resources: Some(SearchResourcesRequest {
+                        query: "other".into(),
+                        ..resources.clone()
+                    }),
+                    version: 0,
+                    ..Default::default()
+                }
+            ))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::AlreadyExists
+    );
+
+    let legacy = call!(
+        client,
+        &token,
+        save_search,
+        SavedSearch {
+            name: "legacy".into(),
+            search: Some(CodeSearch {
+                repos: vec![repo.id],
+                query: "saved-resource".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    );
+    assert!(legacy.search.is_some());
+    let legacy_results = call!(
+        client,
+        &token,
+        run_saved_search,
+        SearchRun {
+            name: "legacy".into(),
+            limit: 10,
+            ..Default::default()
+        }
+    );
+    assert!(!legacy_results.hits.is_empty());
 }
 
 #[tokio::test]

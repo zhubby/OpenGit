@@ -3,7 +3,11 @@
 // [POS]: 统一资源搜索的知识协作索引适配层，所有返回结果仍依赖调用方实时权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{resource_search::resource_from_index, search_index, store::*};
+use crate::{
+    resource_search::{matches_search_query, resource_from_index},
+    search_index,
+    store::*,
+};
 
 #[derive(Clone)]
 struct IndexedKnowledgeDocument {
@@ -129,7 +133,7 @@ pub(crate) fn indexed_knowledge_resources(
         if !wants(&doc.kind) {
             continue;
         }
-        if doc.content.to_ascii_lowercase().contains(query) {
+        if matches_search_query(query, &doc.content)? {
             resources.push(resource_from_index(
                 repo,
                 &doc.kind,
@@ -151,14 +155,10 @@ pub(crate) fn legacy_knowledge_resources(
     request_query: &str,
 ) -> R<Vec<SearchResource>> {
     let repo_name = format!("{}/{}", repo.owner, repo.name);
-    let query = request_query.to_ascii_lowercase();
     let mut resources = Vec::new();
     if kinds.iter().any(|kind| kind == "wiki") {
         for (path, version, title, body) in current_wiki(c, repo)? {
-            if format!("{path}\n{title}\n{body}")
-                .to_ascii_lowercase()
-                .contains(&query)
-            {
+            if matches_search_query(request_query, &format!("{path}\n{title}\n{body}"))? {
                 let url = format!("/repos/{repo_name}/wiki/{path}");
                 resources.push(SearchResource {
                     kind: "wiki".into(),
@@ -178,7 +178,7 @@ pub(crate) fn legacy_knowledge_resources(
     }
     if kinds.iter().any(|kind| kind == "snippet") {
         for (id, version, title, content) in current_snippets(c, repo)? {
-            if content.to_ascii_lowercase().contains(&query) {
+            if matches_search_query(request_query, &content)? {
                 let summary = content.chars().take(512).collect::<String>();
                 resources.push(SearchResource {
                     kind: "snippet".into(),

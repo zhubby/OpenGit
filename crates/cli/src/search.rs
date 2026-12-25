@@ -38,6 +38,21 @@ pub(super) enum Action {
         #[arg(long, default_value_t = 0)]
         version: i64,
     },
+    /// 保存统一资源搜索条件
+    SaveResources {
+        name: String,
+        query: String,
+        #[arg(long, value_delimiter = ',')]
+        kinds: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        repos: Vec<String>,
+        #[arg(long, default_value = "")]
+        revision: String,
+        #[arg(long, default_value = "")]
+        path: String,
+        #[arg(long, default_value_t = 0)]
+        version: i64,
+    },
     /// 列出保存查询
     List {
         #[arg(long, default_value = "")]
@@ -52,6 +67,14 @@ pub(super) enum Action {
         name: String,
         #[arg(long, default_value_t = 0)]
         after: i64,
+        #[arg(long, short = 'L', default_value_t = 50)]
+        limit: i64,
+    },
+    /// 按当前权限执行已保存的统一资源查询
+    RerunResources {
+        name: String,
+        #[arg(long, default_value = "")]
+        cursor: String,
         #[arg(long, short = 'L', default_value_t = 50)]
         limit: i64,
     },
@@ -155,6 +178,37 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
                 format!("已保存查询 {} v{}", saved.name, saved.version),
             )
         }
+        Action::SaveResources {
+            name,
+            query,
+            kinds,
+            repos,
+            revision,
+            path,
+            version,
+        } => {
+            let saved = rpc!(
+                cx,
+                save_search,
+                SavedSearch {
+                    name,
+                    resources: Some(SearchResourcesRequest {
+                        query,
+                        kinds,
+                        repos,
+                        revision,
+                        path,
+                        ..Default::default()
+                    }),
+                    version,
+                    ..Default::default()
+                }
+            );
+            cx.show(
+                &saved,
+                format!("已保存统一资源查询 {} v{}", saved.name, saved.version),
+            )
+        }
         Action::List { after, limit } => {
             let rows = rpc!(cx, list_saved_searches, SearchPage { after, limit });
             cx.list(&rows.searches, "名称\t版本\t更新时间", |search| {
@@ -190,6 +244,22 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
         Action::Rerun { name, after, limit } => {
             let result = rpc!(cx, run_saved_search, SearchRun { name, after, limit });
             print_hits(cx, &result)
+        }
+        Action::RerunResources {
+            name,
+            cursor,
+            limit,
+        } => {
+            let result = rpc!(
+                cx,
+                run_saved_resources_search,
+                SearchResourcesRun {
+                    name,
+                    cursor,
+                    limit
+                }
+            );
+            cx.show(&result, "")
         }
         Action::Delete { name, yes } => {
             ensure!(yes, "删除保存查询需要 --yes");

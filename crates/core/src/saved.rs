@@ -3,16 +3,29 @@
 // [POS]: 查询只保存条件，不保存结果，每次运行复核仓库权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{discovery, store::*};
+use crate::{discovery, git, store::*};
+use serde::{Deserialize, Serialize};
 
 const MAX_BODY: usize = 64 * 1024;
 
+#[derive(Serialize, Deserialize)]
+struct ResourceSavedBody {
+    kind: String,
+    resources: SearchResourcesRequest,
+}
+
 fn row(r: &Row) -> R<SavedSearch> {
+    let body = r.get::<_, String>(1)?;
+    let (search, resources) = match serde_json::from_str::<ResourceSavedBody>(&body) {
+        Ok(saved) if saved.kind == "resources" => (None, Some(saved.resources)),
+        _ => (Some(decode(&body)?), None),
+    };
     Ok(SavedSearch {
         name: r.get(0)?,
-        search: Some(decode(&r.get::<_, String>(1)?)?),
+        search,
         version: r.get(2)?,
         updated: r.get(3)?,
+        resources,
     })
 }
 
@@ -38,6 +51,66 @@ fn normalized(c: &Ctx, mut search: CodeSearch) -> R<CodeSearch> {
     Ok(search)
 }
 
+fn normalized_resources(c: &Ctx, mut request: SearchResourcesRequest) -> R<SearchResourcesRequest> {
+    ensure!(
+        (1..=512).contains(&request.query.len())
+            && !request.query.contains(['\0', '\n', '\r'])
+            && request.cursor.is_empty(),
+        bad("resource search condition")
+    );
+    ensure!(
+        request.repos.len() <= 200
+            && request
+                .repos
+                .iter()
+                .all(|key| !key.contains(['\0', '\n', '\r'])),
+        bad("repository count or repository key")
+    );
+    ensure!(
+        !request.revision.starts_with("refs/notes/"),
+        bad("revision")
+    );
+    git::validate_revision(&request.revision)?;
+    if request.revision.is_empty() {
+        request.revision = "HEAD".into();
+    }
+    discovery::valid_path(&request.path)?;
+    let kinds = if request.kinds.is_empty() {
+        Vec::new()
+    } else {
+        request
+            .kinds
+            .iter()
+            .map(|kind| {
+                let kind = kind.to_ascii_lowercase();
+                if kind == "mr" {
+                    "merge_request".to_owned()
+                } else {
+                    kind
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    ensure!(
+        kinds.iter().all(|kind| matches!(
+            kind.as_str(),
+            "repository" | "code" | "issue" | "merge_request" | "release" | "wiki" | "snippet"
+        )),
+        bad("invalid search kind")
+    );
+    let mut repos = Vec::with_capacity(request.repos.len());
+    for key in request.repos {
+        repos.push(c.repo(&key, 1)?.id);
+    }
+    repos.sort_unstable();
+    repos.dedup();
+    request.repos = repos;
+    request.kinds = kinds;
+    request.cursor.clear();
+    request.limit = 0;
+    Ok(request)
+}
+
 pub(crate) fn save_search(c: &Ctx, input: SavedSearch) -> R<SavedSearch> {
     c.unrestricted()?;
     let name = name(&input.name)?;
@@ -45,8 +118,23 @@ pub(crate) fn save_search(c: &Ctx, input: SavedSearch) -> R<SavedSearch> {
         (0..i64::MAX).contains(&input.version),
         bad("search version")
     );
-    let search = normalized(c, input.search.ok_or_else(|| bad("search condition"))?)?;
-    let body = encode(&search)?;
+    ensure!(
+        input.search.is_some() ^ input.resources.is_some(),
+        bad("exactly one search condition")
+    );
+    let (search, resources, body) = if let Some(search) = input.search {
+        let search = normalized(c, search)?;
+        let body = encode(&search)?;
+        (Some(search), None, body)
+    } else {
+        let resources =
+            normalized_resources(c, input.resources.ok_or_else(|| bad("search condition"))?)?;
+        let body = encode(&ResourceSavedBody {
+            kind: "resources".into(),
+            resources: resources.clone(),
+        })?;
+        (None, Some(resources), body)
+    };
     ensure!(body.len() <= MAX_BODY, full());
     let updated = now();
     let version = if input.version == 0 {
@@ -67,9 +155,10 @@ pub(crate) fn save_search(c: &Ctx, input: SavedSearch) -> R<SavedSearch> {
     };
     Ok(SavedSearch {
         name,
-        search: Some(search),
+        search,
         version,
         updated,
+        resources,
     })
 }
 
@@ -105,6 +194,21 @@ pub(crate) fn run_saved_search(c: &Ctx, input: SearchRun) -> R<SearchResults> {
     search.after = input.after;
     search.limit = input.limit;
     discovery::search_code(c, search)
+}
+
+pub(crate) fn run_saved_resources_search(
+    c: &Ctx,
+    input: SearchResourcesRun,
+) -> R<SearchResourcesResults> {
+    c.unrestricted()?;
+    ensure!(input.limit >= 0, bad("search limit"));
+    let saved = query(c, &name(&input.name)?)?;
+    let mut request = saved
+        .resources
+        .ok_or_else(|| bad("saved search is not a resource search"))?;
+    request.cursor = input.cursor;
+    request.limit = input.limit;
+    discovery::search_resources(c, request)
 }
 
 pub(crate) fn delete_saved_search(c: &Ctx, input: SearchKey) -> R<Empty> {

@@ -221,6 +221,12 @@ export type ReadonlyOpenGitClient = {
   readCode(token: string, input: Message, requestId?: string): Promise<Message>;
   searchCode(token: string, input: Message, requestId?: string): Promise<Message>;
   searchResources(token: string, input: Message, requestId?: string): Promise<Message>;
+  saveSearch(token: string, input: Message, requestId?: string): Promise<Message>;
+  getSavedSearch(token: string, input: Message, requestId?: string): Promise<Message>;
+  listSavedSearches(token: string, input: Message, requestId?: string): Promise<Message>;
+  runSavedSearch(token: string, input: Message, requestId?: string): Promise<Message>;
+  runSavedResourcesSearch(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteSavedSearch(token: string, input: Message, requestId?: string): Promise<Message>;
   listItems(token: string, input: Message, requestId?: string): Promise<Message>;
   createIssue(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
   updateItem(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -346,6 +352,12 @@ export function openGitClient(): ReadonlyOpenGitClient {
     readCode: (token, input, requestId) => unary(client, "readCode", input, token, requestId),
     searchCode: (token, input, requestId) => unary(client, "searchCode", input, token, requestId),
     searchResources: (token, input, requestId) => unary(client, "searchResources", input, token, requestId),
+    saveSearch: (token, input, requestId) => unary(client, "saveSearch", input, token, requestId),
+    getSavedSearch: (token, input, requestId) => unary(client, "getSavedSearch", input, token, requestId),
+    listSavedSearches: (token, input, requestId) => unary(client, "listSavedSearches", input, token, requestId),
+    runSavedSearch: (token, input, requestId) => unary(client, "runSavedSearch", input, token, requestId),
+    runSavedResourcesSearch: (token, input, requestId) => unary(client, "runSavedResourcesSearch", input, token, requestId),
+    deleteSavedSearch: (token, input, requestId) => unary(client, "deleteSavedSearch", input, token, requestId),
     listItems: (token, input, requestId) => unary(client, "listItems", input, token, requestId),
     createIssue: (token, input, requestId, idempotencyKey) => unary(client, "createIssue", input, token, requestId, idempotencyKey),
     updateItem: (token, input, requestId) => unary(client, "updateItem", input, token, requestId),

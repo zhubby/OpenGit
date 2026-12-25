@@ -1,7 +1,7 @@
 {
   "kicker": "OPENGIT / CODE SEARCH",
   "page_title": "Search code",
-  "page_description": "Search visible repositories by content, revision, and path.",
+  "page_description": "Search visible repositories, code, issues, releases, Wiki pages, and snippets.",
   "form_label": "Code search form",
   "query_label": "Code search query",
   "query_placeholder": "Search source code…",
@@ -21,5 +21,21 @@
   "load_more": "Load more",
   "no_results": "No matching code was found.",
   "incomplete": "Search reached its scan budget. Some files may be missing.",
-  "page_limit": "More matches are available. Refine the filters to narrow this search."
+  "page_limit": "More matches are available. Refine the filters to narrow this search.",
+  "syntax_help": "Use spaces for all terms, quotes for a phrase, and -term to exclude a term.",
+  "resource_types": "Resource types",
+  "kind_repository": "Repositories",
+  "kind_code": "Code",
+  "kind_issue": "Issues",
+  "kind_merge_request": "Merge requests",
+  "kind_release": "Releases",
+  "kind_wiki": "Wiki",
+  "kind_snippet": "Snippets",
+  "save_name_label": "Saved search name",
+  "save_name_placeholder": "Name this search",
+  "save_search": "Save search",
+  "save_failed": "The search could not be saved.",
+  "saved_success": "Saved.",
+  "saved_searches": "Saved searches",
+  "delete_saved": "Delete saved search {name}"
 }
