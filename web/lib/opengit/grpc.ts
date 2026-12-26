@@ -217,6 +217,7 @@ export type ReadonlyOpenGitClient = {
   getPreference(token: string, input: Message, requestId?: string): Promise<Message>;
   setPreference(token: string, input: Message, requestId?: string): Promise<Message>;
   readCode(token: string, input: Message, requestId?: string): Promise<Message>;
+  downloadLfs(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
   searchCode(token: string, input: Message, requestId?: string): Promise<Message>;
   searchResources(token: string, input: Message, requestId?: string): Promise<Message>;
   searchSymbols(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -347,6 +348,11 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getPreference: (token, input, requestId) => unary(client, "getPreference", input, token, requestId),
     setPreference: (token, input, requestId) => unary(client, "setPreference", input, token, requestId),
     readCode: (token, input, requestId) => unary(client, "readCode", input, token, requestId),
+    downloadLfs: (token, input, requestId) => {
+      const call = client.DownloadLfs as unknown as ServerStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method DownloadLfs is unavailable.");
+      return call.call(client, input, metadata(token, requestId));
+    },
     searchCode: (token, input, requestId) => unary(client, "searchCode", input, token, requestId),
     searchResources: (token, input, requestId) => unary(client, "searchResources", input, token, requestId),
     searchSymbols: (token, input, requestId) => unary(client, "searchSymbols", input, token, requestId),

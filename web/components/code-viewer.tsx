@@ -5,21 +5,31 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { useTranslations } from "next-intl";
-import { ArrowUpRight, FileCode2 } from "lucide-react";
+import { ArrowUpRight, Download, FileCode2 } from "lucide-react";
 import Link from "next/link";
 import type { TreeFile } from "@/lib/tree";
 import { fileLanguage, HighlightedCode } from "./highlighted-code";
 
 type CodeViewerProps = {
   file: TreeFile;
+  owner?: string;
+  repo?: string;
   path: string[];
   revision: string;
   href?: string;
 };
 
-export function CodeViewer({ file, path, revision, href }: CodeViewerProps) {
+export function CodeViewer({ file, owner, repo, path, revision, href }: CodeViewerProps) {
   const t = useTranslations("repository");
   const name = path.join("/");
+  const pointerLines = [...file.lines];
+  while (pointerLines.at(-1) === "") pointerLines.pop();
+  const pointer = pointerLines[0] === "version https://git-lfs.github.com/spec/v1"
+    && pointerLines.slice(1).some((line) => /^oid sha256:[0-9a-f]{64}$/.test(line))
+    && pointerLines.slice(1).some((line) => /^size \d+$/.test(line))
+    && pointerLines.slice(1).every((line) => /^oid sha256:[0-9a-f]{64}$/.test(line)
+      || /^size \d+$/.test(line) || /^ext-[^\s]+\s+.+$/.test(line));
+  const downloadHref = owner && repo ? `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/lfs?revision=${encodeURIComponent(revision)}&path=${encodeURIComponent(name)}` : undefined;
   return (
     <section className="panel min-w-0" aria-label={t("source_preview")}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
@@ -34,6 +44,10 @@ export function CodeViewer({ file, path, revision, href }: CodeViewerProps) {
         </h2>
         <span className="break-all text-xs text-[var(--muted)]">oid {file.oid}</span>
       </header>
+      {pointer && downloadHref && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel-2)] px-4 py-3 text-xs">
+        <span className="text-[var(--amber)]">{t("lfs_pointer")}</span>
+        <a href={downloadHref} download className="inline-flex items-center gap-1.5 text-[var(--green)] hover:underline"><Download size={14} aria-hidden />{t("download_lfs_file")}</a>
+      </div>}
       <div
         role="region"
         aria-label={t("source_of", {name})}

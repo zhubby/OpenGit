@@ -140,7 +140,7 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
       {!latest.unavailable && <LatestCommit {...location} path={currentPath} commit={latest.commits[0]} />}
       {node.kind === "directory"
         ? <DirectoryListing {...location} node={node} />
-        : <CodeViewer file={node} path={path} revision={revision} />}
+        : <CodeViewer file={node} owner={owner} repo={repo} path={path} revision={revision} />}
     </>
   );
 }

@@ -96,7 +96,7 @@ export default async function RepoPage({ params }: Props) {
             </div>
           )}
         </article>
-        {content.preview && <CodeViewer file={content.preview} path={content.previewPath} revision={revision} />}
+        {content.preview && <CodeViewer file={content.preview} owner={owner} repo={repo} path={content.previewPath} revision={revision} />}
       </div>}
       <RepositoryOverviewSidebar repo={repository} licenses={content?.licenses ?? []} releases={releases} />
     </div>

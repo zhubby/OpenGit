@@ -1,5 +1,5 @@
 // [INPUT]: 当前账号可见的一页仓库、星标偏好、推送和建仓事件、默认分支
-// [OUTPUT]: 星标总数、最近推送时间及按提交缓存的主要语言
+// [OUTPUT]: 星标总数、最近推送时间、按提交缓存的主要语言及 LFS 用量
 // [POS]: 仅在仓库详情和列表查询返回前补齐摘要，不改变仓库版本和分页游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -29,6 +29,8 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
             coalesce((SELECT created FROM events
                       WHERE repo=repo_id AND action IN ('push','repository.created')
                       ORDER BY id DESC LIMIT 1),0),
+            (SELECT count(*) FROM lfs_objects WHERE repo=repo_id),
+            coalesce((SELECT sum(size) FROM lfs_objects WHERE repo=repo_id),0),
             EXISTS(SELECT 1 FROM path_rules WHERE repo=repo_id AND action='read')
          FROM page"
     );
@@ -38,7 +40,9 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
             (
                 row.get::<_, i64>(1)?,
                 row.get::<_, i64>(2)?,
-                row.get::<_, bool>(3)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, bool>(5)?,
             ),
         ))
     })?
@@ -46,9 +50,19 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
     .collect::<HashMap<_, _>>();
     let can_read_code = c.require("code:read").is_ok();
     for repo in repositories {
-        let &(stars, updated, has_rules) = summaries.get(&repo.id).ok_or_else(absent)?;
+        let &(stars, updated, lfs_objects, lfs_bytes, has_rules) =
+            summaries.get(&repo.id).ok_or_else(absent)?;
         repo.stars = stars;
         repo.updated = updated;
+        // LFS 用量属于仓库运营信息，仅仓库维护者及管理员可见，避免把私有对象
+        // 数量暴露给普通读取者。quota 字段仍按原有仓库投影返回。
+        if repo.role >= 4 {
+            repo.lfs_objects = lfs_objects;
+            repo.lfs_bytes = lfs_bytes;
+        } else {
+            repo.lfs_objects = 0;
+            repo.lfs_bytes = 0;
+        }
         // 路径受限时不能从共享缓存推断受限目录的内容。维护中或空仓也不阻断整页。
         let readable = can_read_code
             && repo.deleted == 0

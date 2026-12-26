@@ -100,6 +100,7 @@ const (
 	OpenGit_RestoreRef_FullMethodName                    = "/opengit.v1.OpenGit/RestoreRef"
 	OpenGit_ListDeletedRefs_FullMethodName               = "/opengit.v1.OpenGit/ListDeletedRefs"
 	OpenGit_ReadCode_FullMethodName                      = "/opengit.v1.OpenGit/ReadCode"
+	OpenGit_DownloadLfs_FullMethodName                   = "/opengit.v1.OpenGit/DownloadLfs"
 	OpenGit_CreateForumCategory_FullMethodName           = "/opengit.v1.OpenGit/CreateForumCategory"
 	OpenGit_ListForumCategories_FullMethodName           = "/opengit.v1.OpenGit/ListForumCategories"
 	OpenGit_DeleteForumCategory_FullMethodName           = "/opengit.v1.OpenGit/DeleteForumCategory"
@@ -322,6 +323,7 @@ type OpenGitClient interface {
 	RestoreRef(ctx context.Context, in *RefChange, opts ...grpc.CallOption) (*Commit, error)
 	ListDeletedRefs(ctx context.Context, in *Repo, opts ...grpc.CallOption) (*DeletedRefs, error)
 	ReadCode(ctx context.Context, in *CodeQuery, opts ...grpc.CallOption) (*CodeData, error)
+	DownloadLfs(ctx context.Context, in *LfsFileQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
 	CreateForumCategory(ctx context.Context, in *ForumCategory, opts ...grpc.CallOption) (*ForumCategory, error)
 	ListForumCategories(ctx context.Context, in *Repo, opts ...grpc.CallOption) (*ForumCategories, error)
 	DeleteForumCategory(ctx context.Context, in *ForumCategory, opts ...grpc.CallOption) (*Empty, error)
@@ -1226,6 +1228,25 @@ func (c *openGitClient) ReadCode(ctx context.Context, in *CodeQuery, opts ...grp
 	}
 	return out, nil
 }
+
+func (c *openGitClient) DownloadLfs(ctx context.Context, in *LfsFileQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[0], OpenGit_DownloadLfs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[LfsFileQuery, Chunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type OpenGit_DownloadLfsClient = grpc.ServerStreamingClient[Chunk]
 
 func (c *openGitClient) CreateForumCategory(ctx context.Context, in *ForumCategory, opts ...grpc.CallOption) (*ForumCategory, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -2219,7 +2240,7 @@ func (c *openGitClient) IsPlatformTaskCancelled(ctx context.Context, in *Platfor
 
 func (c *openGitClient) Git(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Frame, Frame], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[0], OpenGit_Git_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[1], OpenGit_Git_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2232,7 +2253,7 @@ type OpenGit_GitClient = grpc.BidiStreamingClient[Frame, Frame]
 
 func (c *openGitClient) Archive(ctx context.Context, in *CodeQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[1], OpenGit_Archive_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[2], OpenGit_Archive_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2251,7 +2272,7 @@ type OpenGit_ArchiveClient = grpc.ServerStreamingClient[Chunk]
 
 func (c *openGitClient) Upload(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Chunk, Asset], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[2], OpenGit_Upload_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[3], OpenGit_Upload_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2264,7 +2285,7 @@ type OpenGit_UploadClient = grpc.ClientStreamingClient[Chunk, Asset]
 
 func (c *openGitClient) Download(ctx context.Context, in *AssetKey, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[3], OpenGit_Download_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[4], OpenGit_Download_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2283,7 +2304,7 @@ type OpenGit_DownloadClient = grpc.ServerStreamingClient[Chunk]
 
 func (c *openGitClient) Subscribe(ctx context.Context, in *EventQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Event], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[4], OpenGit_Subscribe_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[5], OpenGit_Subscribe_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2302,7 +2323,7 @@ type OpenGit_SubscribeClient = grpc.ServerStreamingClient[Event]
 
 func (c *openGitClient) Export(ctx context.Context, in *Repo, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[5], OpenGit_Export_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[6], OpenGit_Export_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2686,6 +2707,7 @@ type OpenGitServer interface {
 	RestoreRef(context.Context, *RefChange) (*Commit, error)
 	ListDeletedRefs(context.Context, *Repo) (*DeletedRefs, error)
 	ReadCode(context.Context, *CodeQuery) (*CodeData, error)
+	DownloadLfs(*LfsFileQuery, grpc.ServerStreamingServer[Chunk]) error
 	CreateForumCategory(context.Context, *ForumCategory) (*ForumCategory, error)
 	ListForumCategories(context.Context, *Repo) (*ForumCategories, error)
 	DeleteForumCategory(context.Context, *ForumCategory) (*Empty, error)
@@ -3058,6 +3080,9 @@ func (UnimplementedOpenGitServer) ListDeletedRefs(context.Context, *Repo) (*Dele
 }
 func (UnimplementedOpenGitServer) ReadCode(context.Context, *CodeQuery) (*CodeData, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReadCode not implemented")
+}
+func (UnimplementedOpenGitServer) DownloadLfs(*LfsFileQuery, grpc.ServerStreamingServer[Chunk]) error {
+	return status.Errorf(codes.Unimplemented, "method DownloadLfs not implemented")
 }
 func (UnimplementedOpenGitServer) CreateForumCategory(context.Context, *ForumCategory) (*ForumCategory, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateForumCategory not implemented")
@@ -4846,6 +4871,17 @@ func _OpenGit_ReadCode_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _OpenGit_DownloadLfs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(LfsFileQuery)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(OpenGitServer).DownloadLfs(m, &grpc.GenericServerStream[LfsFileQuery, Chunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type OpenGit_DownloadLfsServer = grpc.ServerStreamingServer[Chunk]
 
 func _OpenGit_CreateForumCategory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ForumCategory)
@@ -8012,6 +8048,11 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "DownloadLfs",
+			Handler:       _OpenGit_DownloadLfs_Handler,
+			ServerStreams: true,
+		},
 		{
 			StreamName:    "Git",
 			Handler:       _OpenGit_Git_Handler,

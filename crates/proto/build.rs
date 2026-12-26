@@ -19,6 +19,8 @@ fn main() {
         .field_attribute(".opengit.v1.Repository.stars", "#[serde(default)]")
         .field_attribute(".opengit.v1.Repository.updated", "#[serde(default)]")
         .field_attribute(".opengit.v1.Repository.language", "#[serde(default)]")
+        .field_attribute(".opengit.v1.Repository.lfs_objects", "#[serde(default)]")
+        .field_attribute(".opengit.v1.Repository.lfs_bytes", "#[serde(default)]")
         .compile_protos(&["../../proto/opengit.proto"], &["../../proto"])
         .expect("生成 gRPC 契约");
 }

@@ -199,3 +199,43 @@ fn pushes_and_default_branch_changes_refresh_language_with_access_checks() -> R<
     assert_eq!(get(&alice, &repo)?.language, "TypeScript");
     Ok(())
 }
+
+#[test]
+fn lfs_usage_is_only_visible_to_maintainers() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let app = App::open(root.path())?;
+    let db = connect(&app.root)?;
+    db.execute_batch("INSERT INTO principals(name,kind) VALUES('alice','user'),('bob','user')")?;
+    let alice = account(&app, &db, "alice")?;
+    let bob = account(&app, &db, "bob")?;
+    let repo = create(&alice, "assets", true, false)?;
+    db.execute(
+        "INSERT INTO lfs_objects(repo,oid,size) VALUES(?,?,?),(?,?,?)",
+        params![
+            repo.id,
+            "a".repeat(64),
+            7_i64,
+            repo.id,
+            "b".repeat(64),
+            11_i64,
+        ],
+    )?;
+
+    let reader = get(&bob, &repo)?;
+    assert_eq!(reader.lfs_objects, 0);
+    assert_eq!(reader.lfs_bytes, 0);
+
+    repos::set_collaborator(
+        &alice,
+        Grant {
+            repo: repo.id.clone(),
+            login: "bob".into(),
+            role: 4,
+            ..Default::default()
+        },
+    )?;
+    let maintainer = get(&bob, &repo)?;
+    assert_eq!(maintainer.lfs_objects, 2);
+    assert_eq!(maintainer.lfs_bytes, 18);
+    Ok(())
+}

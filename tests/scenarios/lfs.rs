@@ -339,3 +339,171 @@ async fn real_lfs_roundtrip_and_restore() {
     run(&dst, SECRET, &["lfs", "pull"]);
     assert_eq!(fs::read(dst.join("file.bin")).unwrap(), payload);
 }
+
+#[tokio::test]
+async fn lfs_web_download_rpc_resolves_pointer_and_enforces_path_rules() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    let (_server, mut c, urls) = launch(&root, true).await;
+    let alice = activate(&mut c).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "demo".into(),
+            ..Default::default()
+        }
+    );
+    let oid = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert_eq!(
+        request(
+            &urls[0],
+            "alice",
+            &alice,
+            "PUT",
+            &format!("objects/{oid}"),
+            b"abc"
+        ),
+        200
+    );
+    let pointer = format!("version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 3\n");
+    let commit = call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.id.clone(),
+            branch: "main".into(),
+            path: "assets/file.bin".into(),
+            content: pointer.as_bytes().to_vec(),
+            message: "add lfs pointer".into(),
+            ..Default::default()
+        }
+    );
+    let mut stream = c
+        .download_lfs(req(
+            &alice,
+            LfsFileQuery {
+                repo: repo.id.clone(),
+                revision: commit.oid.clone(),
+                path: "assets/file.bin".into(),
+            },
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.message().await.unwrap() {
+        body.extend_from_slice(&chunk.data);
+    }
+    assert_eq!(body, b"abc");
+
+    call!(
+        c,
+        &alice,
+        set_path_rule,
+        PathRule {
+            repo: repo.id.clone(),
+            pattern: "assets/**".into(),
+            subject: "*".into(),
+            action: "read".into(),
+            effect: "deny".into(),
+            ..Default::default()
+        }
+    );
+    let denied = c
+        .download_lfs(req(
+            &alice,
+            LfsFileQuery {
+                repo: repo.id.clone(),
+                revision: commit.oid,
+                path: "assets/file.bin".into(),
+            },
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(denied.code(), tonic::Code::PermissionDenied);
+}
+
+#[tokio::test]
+async fn lfs_web_download_rpc_rejects_non_pointer_and_mismatched_pointer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    let (_server, mut c, urls) = launch(&root, true).await;
+    let alice = activate(&mut c).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "demo".into(),
+            ..Default::default()
+        }
+    );
+    let plain = call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.id.clone(),
+            branch: "main".into(),
+            path: "plain.txt".into(),
+            content: b"plain".to_vec(),
+            message: "plain".into(),
+            ..Default::default()
+        }
+    );
+    let error = c
+        .download_lfs(req(
+            &alice,
+            LfsFileQuery {
+                repo: repo.id.clone(),
+                revision: plain.oid.clone(),
+                path: "plain.txt".into(),
+            },
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), tonic::Code::InvalidArgument);
+
+    let oid = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert_eq!(
+        request(
+            &urls[0],
+            "alice",
+            &alice,
+            "PUT",
+            &format!("objects/{oid}"),
+            b"abc"
+        ),
+        200
+    );
+    let pointer = format!("version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 4\n");
+    let mismatch = call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.id.clone(),
+            branch: "main".into(),
+            path: "bad.bin".into(),
+            content: pointer.as_bytes().to_vec(),
+            message: "bad pointer".into(),
+            expected: plain.oid,
+            ..Default::default()
+        }
+    );
+    let error = c
+        .download_lfs(req(
+            &alice,
+            LfsFileQuery {
+                repo: repo.id,
+                revision: mismatch.oid,
+                path: "bad.bin".into(),
+            },
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), tonic::Code::FailedPrecondition);
+}

@@ -6,7 +6,7 @@
  */
 import type { ActivityItem } from "./home-activity";
 
-export type Repo = { id?: string; owner: string; name: string; description: string; branch: string; stars: number | null; starred?: boolean; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "PUBLIC" };
+export type Repo = { id?: string; owner: string; name: string; description: string; branch: string; stars: number | null; starred?: boolean; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "PUBLIC"; lfsObjects?: string; lfsBytes?: string; quota?: string };
 export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; count?: number; created: string; tone?: "green" | "amber" | "blue" };
 export type Issue = { repo: string; number: number | string; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number | null; kind?: "issue" | "mr" };
 export type Notification = { id: string; text: string; time: string; unread: boolean; href: string; activity?: Pick<Event, "actor" | "action" | "number" | "branch" | "count"> };

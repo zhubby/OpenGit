@@ -104,6 +104,7 @@ service OpenGit {
   rpc RestoreRef(RefChange) returns (Commit);
   rpc ListDeletedRefs(Repo) returns (DeletedRefs);
   rpc ReadCode(CodeQuery) returns (CodeData);
+  rpc DownloadLfs(LfsFileQuery) returns (stream Chunk);
   rpc CreateForumCategory(ForumCategory) returns (ForumCategory);
   rpc ListForumCategories(Repo) returns (ForumCategories);
   rpc DeleteForumCategory(ForumCategory) returns (Empty);
@@ -322,6 +323,10 @@ message Repository {
   int64 updated = 18;
   // 默认分支主要语言。空仓、无法判断或无整仓读取权限时为 Unknown。
   string language = 19;
+  // LFS 对象数量，仅仓库维护者及管理员可见。
+  int64 lfs_objects = 20;
+  // LFS 对象占用字节数，仅仓库维护者及管理员可见。
+  int64 lfs_bytes = 21;
 }
 message Repositories { repeated Repository repositories = 1; }
 message RepoPatch {
@@ -395,6 +400,12 @@ message CodeData {
   // 与本次代码授权使用同一个仓库快照，允许客户端识别查询间发生的转移。
   string repository_id = 4;
   string owner = 5;
+}
+// 从指定提交的 Git LFS pointer 解析并下载实际对象。路径权限按 pointer 文件路径校验。
+message LfsFileQuery {
+  string repo = 1;
+  string revision = 2;
+  string path = 3;
 }
 message FileChange {
   string repo = 1;

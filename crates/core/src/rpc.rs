@@ -47,6 +47,7 @@ macro_rules! routes {
             type ArchiveStream = Stream<Chunk>;
             type SubscribeStream = Stream<Event>;
             type ExportStream = Stream<Chunk>;
+            type DownloadLfsStream = Stream<Chunk>;
 
             async fn git(&self, req: Request<tonic::Streaming<Frame>>) -> Result<Response<Self::GitStream>, Status> {
                 self.peer(&req)?;
@@ -71,6 +72,10 @@ macro_rules! routes {
             async fn export(&self, req: Request<Repo>) -> Result<Response<Self::ExportStream>, Status> {
                 self.peer(&req)?;
                 crate::export::export(self, req).await
+            }
+            async fn download_lfs(&self, req: Request<LfsFileQuery>) -> Result<Response<Self::DownloadLfsStream>, Status> {
+                self.peer(&req)?;
+                crate::lfs::download_file(self, req).await
             }
         }
     }

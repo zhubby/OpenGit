@@ -85,5 +85,11 @@
   "write_unavailable": "暂时无法确认操作结果，请检查是否已成功后再重试。",
   "empty_repository": "此仓库为空。",
   "empty_repository_hint": "请使用 Git 向配置的默认分支推送首次提交。",
-  "unknown_time": "更新时间未知"
+  "unknown_time": "更新时间未知",
+  "lfs_usage": "Git LFS 存储",
+  "lfs_objects": "对象数量",
+  "lfs_storage": "已用存储",
+  "lfs_quota": "仓库配额",
+  "lfs_pointer": "Git LFS 指针文件",
+  "download_lfs_file": "下载原文件"
 }

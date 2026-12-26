@@ -19,6 +19,9 @@ export type OpenGitRepository = {
   stars: string;
   updated: string;
   language: string;
+  lfsObjects: string;
+  lfsBytes: string;
+  quota: string;
 };
 
 export type OpenGitIssue = {
@@ -112,6 +115,9 @@ export function projectRepository(value: unknown): OpenGitRepository {
     stars: asString(item.stars, "0"),
     updated: asString(item.updated, "0"),
     language: asString(item.language, "Unknown"),
+    lfsObjects: asString(item.lfsObjects ?? item.lfs_objects, "0"),
+    lfsBytes: asString(item.lfsBytes ?? item.lfs_bytes, "0"),
+    quota: asString(item.quota, "0"),
   };
 }
 

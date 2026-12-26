@@ -20,7 +20,7 @@ import { describeActivities, latestActivities, repositoryActivity, type Activity
 import { readHomeStats, type HomeStats } from "@/lib/home-stats";
 
 export type WebDataMode = "fixtures" | "remote";
-export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; public?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string };
+export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; public?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string; lfsObjects?: string; lfsBytes?: string; quota?: string };
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
@@ -95,7 +95,7 @@ async function readAll<T>(path: string, field: string, pageSize = 200): Promise<
 function mapRepository(repository: RemoteRepository): Repo {
   const updated = repository.updated && /^\d+$/.test(repository.updated) ? new Date(Number(repository.updated) * 1000).toISOString() : "";
   const stars = repository.stars && /^\d+$/.test(repository.stars) ? Number(repository.stars) : 0;
-  return { id: repository.id, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars, updated, language: repository.language || "Unknown", visibility: repository.public ? "PUBLIC" : "PRIVATE" };
+  return { id: repository.id, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars, updated, language: repository.language || "Unknown", visibility: repository.public ? "PUBLIC" : "PRIVATE", lfsObjects: String(repository.lfsObjects ?? "0"), lfsBytes: String(repository.lfsBytes ?? "0"), quota: String(repository.quota ?? "0") };
 }
 
 function mapIssue(item: RemoteIssue): Issue {

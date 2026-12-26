@@ -9,6 +9,7 @@ import { readRepository, webDataMode } from "@/lib/opengit/data-source";
 import { RepositoryForm } from "@/components/repository-form";
 import { RepositorySettingsTabs } from "@/components/repository-settings-tabs";
 import { WebhookSettings } from "@/components/webhooks/settings";
+import { LfsUsage } from "@/components/lfs-usage";
 
 export default async function SettingsPage({ params }: { params: Promise<{ owner: string; repo: string }> }) {
   const { owner, repo } = await params;
@@ -17,7 +18,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ owner
   if (!repository || (repository.role !== "4" && repository.role !== "5")) notFound();
   const path = `${repository.owner}/${repository.name}`;
   return <RepositorySettingsTabs key={path}
-    general={<RepositoryForm login={owner} repository={repository} />}
+    general={<div className="grid gap-5"><RepositoryForm login={owner} repository={repository} /><LfsUsage repository={repository} /></div>}
     webhooks={repository.role === "5" ? <WebhookSettings repo={path} /> : null}
   />;
 }

@@ -98,6 +98,9 @@ export function projectRepository(repository: RpcValue) {
     stars: String(repository.stars ?? "0"),
     updated: String(repository.updated ?? "0"),
     language: String(repository.language ?? "Unknown"),
+    lfsObjects: String(repository.lfsObjects ?? repository.lfs_objects ?? "0"),
+    lfsBytes: String(repository.lfsBytes ?? repository.lfs_bytes ?? "0"),
+    quota: String(repository.quota ?? "0"),
     topics: Array.isArray(repository.topics) ? repository.topics.map(String) : [],
   };
 }

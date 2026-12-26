@@ -8,11 +8,12 @@ use crate::{
     store::*,
     transport::{self, Stream},
 };
+use git2::{ObjectType, Repository as Bare};
 use ring::hmac;
 use std::{collections::HashMap, time::Instant};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
-    time::timeout,
+    time::{Duration, timeout},
 };
 
 #[derive(Clone, Copy, serde::Deserialize)]
@@ -415,16 +416,133 @@ pub async fn download(
     Ok((length, stream))
 }
 
+/// 通过 gRPC 按仓库路径解析 LFS pointer 并下载原文件。
+///
+/// 与 Git LFS 的对象 ID 入口不同，这条路径先执行文件路径规则，再读取
+/// pointer 对应的对象，避免仅凭 oid 绕过路径授权。
+pub async fn download_file(
+    app: &App,
+    req: Request<LfsFileQuery>,
+) -> Result<Response<Stream<Chunk>>, Status> {
+    let digest = crate::store::bearer(&req)?;
+    let x = req.into_inner();
+    if !(!x.repo.is_empty()
+        && !x.revision.is_empty()
+        && !x.path.is_empty()
+        && x.path.len() <= 4096
+        && !x.path.contains(['\0', '\n', '\r', '\t'])
+        && x.path
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".." | ".git")))
+    {
+        return Err(Status::invalid_argument("invalid LFS file path"));
+    }
+    let permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| Status::unavailable("streams busy"))?;
+    let (id, _length, source) = app
+        .run(digest.clone(), {
+            let x = x.clone();
+            move |c| {
+                c.require("code:read")?;
+                let r = c.repo(&x.repo, 1)?;
+                crate::path_rules::check(c, &r, &x.path, "read")?;
+                let dir = git::path(c, &r);
+                let revision = git::resolve(&dir, &x.revision)?;
+                let bare = Bare::open_bare(&dir)?;
+                let commit = bare.find_commit(revision.parse()?)?;
+                let entry = commit.tree()?.get_path(std::path::Path::new(&x.path))?;
+                ensure!(
+                    entry.kind() == Some(ObjectType::Blob),
+                    bad("LFS path is not a file")
+                );
+                let blob = bare.find_blob(entry.id())?;
+                let (oid, declared) =
+                    pointer(blob.content()).ok_or_else(|| bad("file is not an LFS pointer"))?;
+                let registered = size(c.db, &r.id, oid)?.ok_or_else(absent)?;
+                ensure!(registered == declared, blocked("LFS pointer size mismatch"));
+                let file = path(&dir, oid)?;
+                let meta = fs::symlink_metadata(&file)?;
+                ensure!(
+                    meta.is_file() && meta.len() == registered as u64,
+                    blocked("LFS file damaged")
+                );
+                Ok((r.id, registered, fs::File::open(file)?))
+            }
+        })
+        .await?;
+    let app = app.clone();
+    let stream = transport::pipe(move |tx| async move {
+        let _permit = permit;
+        let mut file = tokio::fs::File::from_std(source);
+        let mut checked = Instant::now();
+        loop {
+            let mut chunk = vec![0; 65536];
+            let n = file.read(&mut chunk).await?;
+            if n == 0 {
+                break;
+            }
+            if checked.elapsed() >= Duration::from_secs(2) {
+                let key = id.clone();
+                let repo = x.repo.clone();
+                let file_path = x.path.clone();
+                app.run(digest.clone(), move |c| {
+                    let r = c.repo(&repo, 1)?;
+                    crate::path_rules::check(c, &r, &file_path, "read")?;
+                    ensure!(r.id == key, denied());
+                    Ok(())
+                })
+                .await?;
+                checked = Instant::now();
+            }
+            chunk.truncate(n);
+            if timeout(
+                Duration::from_secs(30),
+                tx.send(Ok(Chunk {
+                    meta: None,
+                    data: chunk,
+                })),
+            )
+            .await?
+            .is_err()
+            {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .into_inner();
+    Ok(Response::new(stream))
+}
+
 fn pointer(bytes: &[u8]) -> Option<(&str, i64)> {
-    let mut lines = std::str::from_utf8(bytes).ok()?.lines();
-    if lines.next()? != "version https://git-lfs.github.com/spec/v1" {
+    let lines = std::str::from_utf8(bytes).ok()?.lines().collect::<Vec<_>>();
+    if lines.first()? != &"version https://git-lfs.github.com/spec/v1" {
         return None;
     }
     let oid = lines
-        .find(|v| !v.starts_with("ext-"))?
-        .strip_prefix("oid sha256:")?;
-    let length = lines.next()?.strip_prefix("size ")?.parse().ok()?;
-    (valid(oid) && length >= 0 && lines.next().is_none()).then_some((oid, length))
+        .iter()
+        .skip(1)
+        .find_map(|line| line.strip_prefix("oid sha256:"))?;
+    let length = lines
+        .iter()
+        .skip(1)
+        .find_map(|line| line.strip_prefix("size "))?
+        .parse()
+        .ok()?;
+    (valid(oid)
+        && length >= 0
+        && lines.iter().skip(1).all(|line| {
+            line.starts_with("oid sha256:")
+                || line.starts_with("size ")
+                || line.strip_prefix("ext-").is_some_and(|rest| {
+                    rest.split_once(char::is_whitespace)
+                        .is_some_and(|(name, value)| !name.is_empty() && !value.trim().is_empty())
+                })
+        }))
+    .then_some((oid, length))
 }
 
 // 只传播本次复制的可达指针，避免模板和跨仓评审暴露源仓其他分支的附件。
