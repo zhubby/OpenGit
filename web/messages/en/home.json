@@ -17,6 +17,7 @@
   "open_repository": "Open repository {name}",
   "private": "PRIVATE",
   "time_min": "{count} min ago",
+  "time_sec": "{count} sec ago",
   "time_hr": "{count} hr ago",
   "time_day": "{count, plural, one {# day ago} other {# days ago}}",
   "time_week": "{count, plural, one {# week ago} other {# weeks ago}}",

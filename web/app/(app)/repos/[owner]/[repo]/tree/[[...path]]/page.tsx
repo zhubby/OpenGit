@@ -13,10 +13,11 @@ import { CodeViewer } from "@/components/code-viewer";
 import { CodeRefSelector } from "@/components/code-ref-selector";
 import { CloneDropdown } from "@/components/clone-dropdown";
 import { LatestCommit } from "@/components/commits/history";
-import { isCommitOid } from "@/lib/commit-links";
+import { RelativeTime } from "@/components/localized-data";
+import { commitHref, isCommitOid } from "@/lib/commit-links";
 import { readHistory } from "@/lib/commits";
 import { cloneUrls } from "@/lib/opengit/clone-urls";
-import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode } from "@/lib/opengit/data-source";
+import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode, type RemoteCommit } from "@/lib/opengit/data-source";
 import { findTreeNode, getRepoTree, getTreeRoot, isSafeTreePath, treeHref, type TreeDirectory, type TreeNode } from "@/lib/tree";
 
 type TreePageProps = {
@@ -25,6 +26,7 @@ type TreePageProps = {
 };
 
 type Location = { owner: string; repo: string; path: string[]; revision: string };
+type DirectoryEntry = { name: string; child: TreeNode; commit?: RemoteCommit };
 
 function Breadcrumbs({ owner, repo, path, revision }: Location) {
   const t = useTranslations("repository");
@@ -51,12 +53,32 @@ function Breadcrumbs({ owner, repo, path, revision }: Location) {
   );
 }
 
-function DirectoryListing({ owner, repo, path, revision, node }: Location & { node: TreeDirectory }) {
-  const t = useTranslations("repository");
+async function readDirectoryEntries(owner: string, repo: string, path: string[], revision: string, node: TreeDirectory): Promise<DirectoryEntry[]> {
   const entries = Object.entries(node.entries).sort(([a, first], [b, second]) => {
     if (first.kind === second.kind) return a.localeCompare(b);
     return first.kind === "directory" ? -1 : 1;
   });
+  const result = new Array<DirectoryEntry>(entries.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, entries.length) }, async () => {
+    while (next < entries.length) {
+      const index = next++;
+      const [name, child] = entries[index];
+      let commit: RemoteCommit | undefined;
+      try {
+        const history = await readHistory(owner, repo, revision, [...path, name].join("/"), 1, 1);
+        commit = history.commits[0];
+      } catch {
+        // 目录仍可浏览。提交摘要缺失时显示可读的回退状态。
+      }
+      result[index] = { name, child, commit };
+    }
+  }));
+  return result;
+}
+
+function DirectoryListing({ owner, repo, path, revision, entries }: Location & { entries: DirectoryEntry[] }) {
+  const t = useTranslations("repository");
 
   return (
     <section className="panel" aria-label={t("directory_contents")}>
@@ -64,20 +86,35 @@ function DirectoryListing({ owner, repo, path, revision, node }: Location & { no
         <span className="break-all">{isCommitOid(revision) ? revision : `refs/heads/${revision}`}</span>
         <span>{t("entries_count", {count: entries.length})}</span>
       </h2>
+      {!!entries.length && <div className="hidden grid-cols-[minmax(13rem,1.3fr)_minmax(0,2fr)_minmax(8rem,auto)] gap-4 border-b border-[var(--line)] px-4 py-2 text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] sm:grid">
+        <span>{t("file_name")}</span><span>{t("latest_commit")}</span><span className="text-right">{t("last_modified")}</span>
+      </div>}
       {!entries.length && <p className="px-4 py-10 text-center text-sm text-[var(--muted)]">{t("empty_directory")}</p>}
-      {entries.map(([name, child]) => (
-        <Link key={name} href={treeHref(owner, repo, [...path, name], revision)}
-          className="group flex items-center gap-3 border-b border-[var(--line)] px-4 py-3.5 text-sm last:border-0 hover:bg-[var(--panel-2)]">
-          {child.kind === "directory" ? (
-            <Folder aria-hidden="true" className="size-4 shrink-0 text-[var(--green)]" />
-          ) : (
-            <FileText aria-hidden="true" className="size-4 shrink-0 text-[var(--blue)]" />
-          )}
-          <span className="min-w-0 flex-1 break-all group-hover:text-[var(--green)]">{name}</span>
-          <span className="shrink-0 text-xs text-[var(--muted)]">
-            {child.kind === "directory" ? t("directory") : `oid ${child.oid}`}
-          </span>
-        </Link>
+      {entries.map(({ name, child, commit }) => (
+        <div key={name} role="row" className="grid grid-cols-1 gap-2 border-b border-[var(--line)] px-4 py-3.5 text-sm last:border-0 hover:bg-[var(--panel-2)] sm:grid-cols-[minmax(13rem,1.3fr)_minmax(0,2fr)_minmax(8rem,auto)] sm:items-center sm:gap-4">
+          <div role="cell" className="min-w-0">
+            <Link href={treeHref(owner, repo, [...path, name], revision)} aria-label={`${name} ${child.kind === "directory" ? t("directory") : `oid ${child.oid}`}`}
+              className="group flex min-w-0 items-center gap-3 text-sm">
+              {child.kind === "directory" ? (
+                <Folder aria-hidden="true" className="size-4 shrink-0 text-[var(--green)]" />
+              ) : (
+                <FileText aria-hidden="true" className="size-4 shrink-0 text-[var(--blue)]" />
+              )}
+              <span className="min-w-0 break-all group-hover:text-[var(--green)]">{name}</span>
+            </Link>
+          </div>
+          <div role="cell" className="min-w-0 pl-7 sm:pl-0">
+            {commit ? <Link href={commitHref(owner, repo, commit.oid, revision, [...path, name].join("/"))} prefetch={false}
+              className="block min-w-0 hover:text-[var(--green)] hover:underline" title={commit.summary}>
+              <span className="block truncate font-medium">{commit.summary || t("no_commit_message")}</span>
+              <span className="mt-1 block truncate text-xs text-[var(--muted)]">{commit.author} · {commit.oid.slice(0, 7)}</span>
+            </Link> : <span className="text-xs text-[var(--muted)]">{t("no_commit_info")}</span>}
+          </div>
+          <div role="cell" className="pl-7 text-xs text-[var(--muted)] sm:pl-0 sm:text-right">
+            <span className="sm:hidden">{t("last_modified")} · </span>
+            {commit ? <RelativeTime value={commit.created} /> : t("unknown_time")}
+          </div>
+        </div>
       ))}
     </section>
   );
@@ -124,6 +161,9 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
   const currentPath = path.join("/");
   // 路径授权允许看文件时，服务端仍可能单独禁止读取提交摘要。
   const latest = await readHistory(owner, repo, revision, currentPath, 1, 1);
+  const directoryEntries = node.kind === "directory"
+    ? await readDirectoryEntries(owner, repo, path, revision, node)
+    : undefined;
   const archiveHref = remote && refs.includes(revision)
     ? `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/archive?ref=${encodeURIComponent(revision)}`
     : undefined;
@@ -139,7 +179,7 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
       <div className="mb-3"><Breadcrumbs {...location} /></div>
       {!latest.unavailable && <LatestCommit {...location} path={currentPath} commit={latest.commits[0]} />}
       {node.kind === "directory"
-        ? <DirectoryListing {...location} node={node} />
+        ? <DirectoryListing {...location} entries={directoryEntries ?? []} />
         : <CodeViewer file={node} owner={owner} repo={repo} path={path} revision={revision} />}
     </>
   );

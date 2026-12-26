@@ -19,6 +19,39 @@ export function DisplayTime({ value }: { value: string }) {
   return <>{value}</>;
 }
 
+function parseDisplayDate(value: string): Date | null {
+  const date = /^\d{1,12}$/.test(value)
+    ? new Date(Number(value) * 1000)
+    : /^\d{4}-\d{2}-\d{2}/.test(value)
+      ? new Date(value)
+      : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** 代码目录使用短的相对时间，完整时间保留在 title 中供核对。 */
+export function RelativeTime({ value }: { value: string }) {
+  const t = useTranslations("home");
+  const format = useFormatter();
+  const date = parseDisplayDate(value);
+  if (!date) return <>{value}</>;
+  const elapsed = Math.max(0, Date.now() - date.getTime());
+  const seconds = Math.floor(elapsed / 1000);
+  const message = seconds < 5
+    ? t("time_now")
+    : seconds < 60
+      ? t("time_sec", { count: seconds })
+      : seconds < 3600
+        ? t("time_min", { count: Math.floor(seconds / 60) })
+        : seconds < 86400
+          ? t("time_hr", { count: Math.floor(seconds / 3600) })
+          : seconds < 604800
+            ? t("time_day", { count: Math.floor(seconds / 86400) })
+            : seconds < 2419200
+              ? t("time_week", { count: Math.floor(seconds / 604800) })
+              : format.dateTime(date, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+  return <time dateTime={date.toISOString()} title={date.toISOString()} suppressHydrationWarning>{message}</time>;
+}
+
 const knownActions: Record<string, string> = {
   "issue.created": "issue_created", "issue.updated": "issue_updated", "issue.closed": "issue_closed", "issue.reopened": "issue_reopened", "issue.assigned": "issue_assigned",
   "mr.created": "mr_created", "mr.updated": "mr_updated", "mr.merged": "mr_merged", "mr.closed": "mr_closed", "mr.refreshed": "mr_refreshed", "mr.preview": "mr_preview",

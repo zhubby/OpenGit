@@ -17,6 +17,7 @@
   "open_repository": "打开仓库 {name}",
   "private": "私有",
   "time_min": "{count} 分钟前",
+  "time_sec": "{count} 秒前",
   "time_hr": "{count} 小时前",
   "time_day": "{count, plural, other {# 天前}}",
   "time_week": "{count, plural, other {# 周前}}",
