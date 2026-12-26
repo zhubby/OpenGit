@@ -5,7 +5,9 @@
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
-import { isSession, requireSession, upstreamFailure } from "@/lib/api/opengit";
+import { isSession, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
+import { csrfFailure, readJsonBody, RequestBodyTooLargeError } from "@/lib/api/security";
+import { object } from "@/lib/access/validation";
 import { organization } from "@/lib/access/data";
 import { noQuery, orgPath } from "@/lib/access/routes";
 export const runtime = "nodejs"; export const dynamic = "force-dynamic";
@@ -14,4 +16,22 @@ export async function GET(request: Request, context: { params: Promise<{ org: st
   const session = await requireSession(request); if (!isSession(session)) return session;
   const org = await orgPath(context.params); if (!org) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid organization path.");
   try { return jsonSuccess(request, await organization(session.token, org)); } catch (error) { return upstreamFailure(request, error); }
+}
+
+export async function PATCH(request: Request, context: { params: Promise<{ org: string }> }) {
+  const csrf = await csrfFailure(request); if (csrf) return csrf;
+  const query = noQuery(request); if (query) return query;
+  const session = await requireSession(request); if (!isSession(session)) return session;
+  const org = await orgPath(context.params); if (!org) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid organization path.");
+  let value: unknown;
+  try { value = await readJsonBody(request, 8192); }
+  catch (error) { return jsonFailure(request, error instanceof RequestBodyTooLargeError ? 413 : 400, "BAD_REQUEST", "Invalid JSON body."); }
+  const body = object(value, ["description", "avatarSeed"]);
+  if (!body || typeof body.description !== "string" || body.description.length > 4096 || typeof body.avatarSeed !== "string" || !/^[a-f0-9]{32}$/.test(body.avatarSeed)) {
+    return jsonFailure(request, 400, "BAD_REQUEST", "Invalid organization details.");
+  }
+  try {
+    const organization = await requestClient(request).updateOrganization(session.token, { org, description: body.description, avatarSeed: body.avatarSeed }, request.headers.get("x-request-id") ?? undefined);
+    return jsonSuccess(request, { organization: { name: String(organization.name ?? org), description: String(organization.description ?? body.description), avatarSeed: String(organization.avatarSeed ?? body.avatarSeed) } });
+  } catch (error) { return upstreamFailure(request, error); }
 }

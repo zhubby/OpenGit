@@ -1,5 +1,7 @@
 {
   "title": "通知",
+  "notifications": "通知",
+  "notificationsCount": "通知（{count}）",
   "notifications_could_not_be_refreshed": "无法刷新通知。",
   "notification_could_not_be_marked_as_read": "无法将通知标为已读。",
   "notification_source_is_unavailable": "通知来源不可用。",
@@ -21,6 +23,8 @@
   "Unread": "未读",
   "mark_as_read_item": "标为已读 {text}",
   "added_reviewer": "你被添加为变更的评审者",
+  "pending_tasks": "进行中的任务",
+  "no_pending_tasks": "当前没有进行中的任务。",
   "kicker": "个人主页 / 收件箱",
   "poll": "轮询 30秒",
   "demo": "演示",

@@ -9,13 +9,14 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
-import { Bell, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, ShieldCheck, Star, Terminal } from "lucide-react";
+import { Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, ShieldCheck, Star, Terminal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
 import { CommandBar } from "./command-bar";
 import { Avatar, Brand } from "./pixels";
 import { LogoutButton } from "./logout-button";
+import { NotificationPopover } from "./notification-popover";
 
 type TopBarAccount = { login: string; display: string; demo: boolean; admin: boolean };
 
@@ -50,13 +51,7 @@ function AppActions({ account, unread, path, releases, searchRepos }: { account:
   const notificationsActive = path === "/notifications" || path.startsWith("/notifications/");
   return <div className="global-top-bar__actions">
     <div className="global-top-bar__search"><CommandBar key={path} releases={releases} remoteRepos={searchRepos} admin={account.admin} /></div>
-    <Link href="/notifications" aria-label={unread ? t("notificationsCount", { count: unread }) : t("notifications")}
-      aria-current={notificationsActive ? "page" : undefined}
-      title={unread ? t("unread", { count: unread }) : t("notifications")}
-      className="global-top-bar__icon-button relative text-muted-foreground hover:bg-muted hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary">
-      <Bell size={18} aria-hidden />
-      {unread > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-3.5 min-w-3.5 items-center justify-center bg-primary px-1 text-[9px] font-semibold leading-none text-primary-foreground">{unread > 99 ? "99+" : unread}</span>}
-    </Link>
+    <NotificationPopover unread={unread} active={notificationsActive} />
     <HeaderMenu key={`${path}-create`}>
       <summary aria-label={t("createMenu")} className="global-top-bar__icon-button cursor-pointer list-none text-muted-foreground hover:bg-muted hover:text-foreground group-open:border-primary group-open:text-primary">
         <Plus size={18} aria-hidden />

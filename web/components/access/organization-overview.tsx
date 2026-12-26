@@ -48,7 +48,7 @@ export function OrganizationOverview({ organization, repositories, members }: { 
       <header className="border-b border-border bg-[#14201b] px-5 py-5 sm:px-6">
         <div className="flex min-w-0 items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center border border-border bg-background text-primary"><Building2 size={20} aria-hidden /></span>
+            <span className="grid size-11 shrink-0 place-items-center border border-border bg-background text-primary">{organization.avatarSeed ? <span className="[&_svg]:size-9"><Avatar name={organization.name} seed={organization.avatarSeed} resolve={false} /></span> : <Building2 size={20} aria-hidden />}</span>
             <div className="min-w-0"><p className="text-xs tracking-widest text-primary">{t("organization")}</p><h2 className="mt-1 break-all text-2xl font-semibold">{organization.name}</h2></div>
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-3">

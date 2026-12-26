@@ -37,7 +37,7 @@
   "cancel": "Cancel",
   "retry": "Retry",
   "verify": "Verify and resume",
-  "recent": "Imports in the last 7 days",
+  "recent": "Current import tasks",
   "no_jobs": "No imports yet.",
   "default_branch": "Default branch · {branch}",
   "refs": "{branches} branches · {tags} tags · {notes} notes refs · {objects} objects · estimated {bytes} bytes",
@@ -99,5 +99,16 @@
   "credential_removed": "Credential deleted.",
   "no_credentials": "No third-party credentials yet.",
   "close": "Close",
-  "instance_help": "Enter the self-managed HTTPS root URL without a project path or API suffix."
+  "instance_help": "Enter the self-managed HTTPS root URL without a project path or API suffix.",
+  "credential_first": "Choose a source credential",
+  "select_credential": "Select a saved third-party credential",
+  "credential_select_help": "The selected platform API will list repositories you can access. The token never reaches the browser.",
+  "source_repository": "Source repository",
+  "select_source_repository": "Select a source repository",
+  "loading_repositories": "Loading repositories…",
+  "source_default_branch": "Use the source default branch",
+  "branch_help": "The source repository default branch is used automatically.",
+  "no_source_repositories": "No repositories are available for this credential.",
+  "repositories_unavailable": "Unable to read repositories. Check the credential permissions.",
+  "import_started": "Import task started."
 }

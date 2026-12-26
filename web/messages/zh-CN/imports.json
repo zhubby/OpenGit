@@ -37,7 +37,7 @@
   "cancel": "取消",
   "retry": "重试",
   "verify": "核验并继续",
-  "recent": "最近 7 天的导入任务",
+  "recent": "当前导入任务",
   "no_jobs": "暂无导入任务。",
   "default_branch": "默认分支为 {branch}",
   "refs": "{branches} 个分支 · {tags} 个标签 · {notes} 组 notes · {objects} 个对象 · 预估 {bytes} 字节",
@@ -99,5 +99,16 @@
   "credential_removed": "凭证已删除。",
   "no_credentials": "暂无第三方凭证。",
   "close": "关闭",
-  "instance_help": "填写自建服务的 HTTPS 根地址，不要包含项目路径或 API 后缀。"
+  "instance_help": "填写自建服务的 HTTPS 根地址，不要包含项目路径或 API 后缀。",
+  "credential_first": "先选择来源凭证",
+  "select_credential": "选择已配置的第三方凭证",
+  "credential_select_help": "选择凭证后将通过对应平台 API 获取你有权访问的仓库。令牌不会发送到浏览器。",
+  "source_repository": "来源仓库",
+  "select_source_repository": "选择来源仓库",
+  "loading_repositories": "正在读取仓库列表…",
+  "source_default_branch": "沿用来源仓库默认分支",
+  "branch_help": "默认使用来源仓库的默认分支。",
+  "no_source_repositories": "该凭证没有可访问的仓库。",
+  "repositories_unavailable": "无法读取仓库列表，请检查凭证权限。",
+  "import_started": "导入任务已开始。"
 }

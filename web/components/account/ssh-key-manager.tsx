@@ -100,7 +100,7 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
     </div>
   </>;
 
-  return <section className="panel" aria-labelledby="ssh-heading">
+  return <section className="panel w-full min-w-0 overflow-hidden" aria-labelledby="ssh-heading">
     <header className="panel-heading">
       <h2 id="ssh-heading" className="section-label"><KeyRound aria-hidden />{t("authentication")}
         <span className="font-mono text-muted-foreground">{rows.length}</span>
@@ -136,15 +136,15 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
         const expired = row.expires !== null && row.expires > 0 && row.expires <= time;
         const editing = editor && editor.mode !== "add" && editor.id === row.id;
         return <li key={row.id} className="space-y-4 p-4 sm:p-5">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 items-start gap-3">
             <span className="hidden size-10 shrink-0 place-items-center border border-border bg-card text-primary sm:grid"><KeyRound size={18} aria-hidden /></span>
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-semibold [overflow-wrap:anywhere]">{row.title}</h3>
                 <span className={expired ? "text-xs text-[var(--amber)]" : "text-xs text-primary"}>{t(expired ? "expired" : "active")}</span>
               </div>
-              <div className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
-                <Fingerprint className="mt-0.5 shrink-0" size={15} aria-hidden /><code className="break-all select-all">{row.fingerprint}</code>
+              <div className="flex min-w-0 items-start gap-2 text-xs leading-5 text-muted-foreground">
+                <Fingerprint className="mt-0.5 shrink-0" size={15} aria-hidden /><code className="min-w-0 break-all select-all">{row.fingerprint}</code>
               </div>
             </div>
           </div>

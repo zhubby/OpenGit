@@ -45,7 +45,7 @@ export default async function OrganizationPage({ params }: Props) {
   if (!repositories.length) notFound();
   return <>
     <header className="mb-6 flex items-center gap-4">
-      <span className="shrink-0 border border-border bg-muted p-3"><Avatar name={org} /></span>
+      <span className="shrink-0 border border-border bg-muted p-3"><Avatar name={org} resolve={false} /></span>
       <div className="min-w-0">
         <p className="section-label">{t("repository_owner")}</p>
         <h1 className="mt-1 break-all font-pixel text-4xl font-semibold sm:text-5xl">{org}</h1>

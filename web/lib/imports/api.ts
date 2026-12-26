@@ -9,7 +9,7 @@ import { pathPart, upstreamFailure } from "@/lib/api/opengit";
 import { branchName, objectBody } from "@/lib/api/validation";
 import { actor, type Access } from "./access";
 import { credentials, isId } from "./storage";
-import { actionJob, createJob, digestOf, failQueued, jobById, JobError, report, reports } from "./jobs";
+import { actionJob, activeReports, createJob, digestOf, failQueued, jobById, JobError, report } from "./jobs";
 import { instances } from "./instances";
 import { owners, policy, supported } from "./policy";
 import { parseSource, sameInstance } from "./source";
@@ -19,7 +19,7 @@ import { importTaskPool, wakeImports } from "./scheduler";
 export async function dashboard(access: Access) {
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
   const vault = credentials(access.user);
-  return { jobs: reports(access.user), owners: eligible, instances: instances(vault), credentials: vault, enabled };
+  return { jobs: activeReports(access.user), owners: eligible, credentials: vault, enabled };
 }
 
 function platformTaskId(job: { id: string; version: number }) {

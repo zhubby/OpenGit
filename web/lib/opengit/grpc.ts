@@ -148,6 +148,7 @@ export type ReadonlyOpenGitClient = {
   deleteWebhook(token: string, input: Message, requestId?: string): Promise<Message>;
   createOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   listOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
   listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
   setTeamMember(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -273,6 +274,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     deleteWebhook: (token, input, requestId) => unary(client, "deleteWebhook", input, token, requestId),
     createOrganization: (token, input, requestId) => unary(client, "createOrganization", input, token, requestId),
     listOrganizations: (token, input, requestId) => unary(client, "listOrganizations", input, token, requestId),
+    updateOrganization: (token, input, requestId) => unary(client, "updateOrganization", input, token, requestId),
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
     listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
     setTeamMember: (token, input, requestId) => unary(client, "setTeamMember", input, token, requestId),

@@ -1,5 +1,7 @@
 {
   "title": "Notifications",
+  "notifications": "Notifications",
+  "notificationsCount": "Notifications ({count})",
   "notifications_could_not_be_refreshed": "Notifications could not be refreshed.",
   "notification_could_not_be_marked_as_read": "Notification could not be marked as read.",
   "notification_source_is_unavailable": "Notification source is unavailable.",
@@ -21,6 +23,8 @@
   "Unread": "Unread",
   "mark_as_read_item": "Mark as read: {text}",
   "added_reviewer": "You were added as a reviewer on a change",
+  "pending_tasks": "Tasks in progress",
+  "no_pending_tasks": "No tasks in progress.",
   "kicker": "HOME / INBOX",
   "poll": "POLL 30s",
   "demo": "DEMO",

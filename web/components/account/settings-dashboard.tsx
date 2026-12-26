@@ -42,7 +42,7 @@ export async function SettingsDashboard({ active, login, display, children, sess
     ...(admin ? [{ href: "/account/audit", label: titles.audit, icon: ShieldCheck, current: active === "audit" }] : []),
   ];
 
-  return <div className="grid w-full items-start gap-6 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
+  return <div className="grid w-full min-w-0 items-start gap-6 md:grid-cols-[minmax(15rem,15rem)_minmax(0,1fr)] lg:grid-cols-[minmax(17rem,17rem)_minmax(0,1fr)] lg:gap-10">
     <aside className="panel">
       <div className="relative isolate flex min-w-0 items-center gap-3 p-4 md:block md:px-5 md:pb-5 md:pt-14">
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 hidden h-20 border-b border-border bg-[url('/ridge.svg')] bg-cover bg-[position:78%_center] md:block" />
@@ -65,7 +65,7 @@ export async function SettingsDashboard({ active, login, display, children, sess
         ))}
       </nav>
     </aside>
-    <div className="min-w-0 space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       <h1 className="font-pixel text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{titles[active]}</h1>
       {children}
     </div>

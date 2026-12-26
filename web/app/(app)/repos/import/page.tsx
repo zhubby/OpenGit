@@ -21,8 +21,15 @@ export default async function ImportRepositoryPage() {
   let initial;
   try { initial = await dashboard(await authorize(session)); }
   catch { /* 无效会话和上游异常均不回退样例。 */ }
-  return <section className="grid w-full min-w-0 gap-5">
-    <h1 className="font-pixel text-2xl">{t("title")}</h1>
-    {initial ? <ImportPanel initial={initial} /> : <p role="alert">{t("credential_forbidden")}</p>}
+  return <section className="grid w-full min-w-0 items-start gap-8 lg:grid-cols-[minmax(15rem,.78fr)_minmax(0,1.22fr)] lg:gap-12">
+    <div className="min-w-0 lg:pt-5">
+      <div className="section-label text-primary">{t("title")}</div>
+      <h1 className="mt-3 font-pixel text-4xl font-semibold leading-tight sm:text-5xl">{t("title")}</h1>
+      <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">{t("intro")}</p>
+      <section className="mt-8 border-y border-border py-5">
+        <p className="text-xs leading-6 text-muted-foreground">{t("credential_select_help")}</p>
+      </section>
+    </div>
+    <div className="min-w-0">{initial ? <ImportPanel initial={initial} /> : <p role="alert">{t("credential_forbidden")}</p>}</div>
   </section>;
 }

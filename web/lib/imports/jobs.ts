@@ -60,6 +60,10 @@ export function reports(user: string) {
   return database().prepare("SELECT state FROM imports WHERE account=? ORDER BY updated DESC LIMIT 50")
     .all(user).map(row => report(readJob(row.state)));
 }
+
+export function activeReports(user: string) {
+  return reports(user).filter(job => ["queued", "checking", "ready", "downloading", "creating", "publishing", "verifying", "history"].includes(job.state));
+}
 export function save(user: string, job: Job, change: Partial<Job>, leased: boolean) {
   const now = Date.now();
   const next = { ...job, ...change, updated: now, version: job.version + 1 };

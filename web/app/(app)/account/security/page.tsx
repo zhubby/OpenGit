@@ -21,16 +21,16 @@ export default async function SecurityPage() {
   if (!session) redirect("/login");
   const auth = await getTranslations("auth");
   return <SettingsDashboard active="security" login={session.login} display={session.display} session={session}>
-    <section className="panel" aria-labelledby="password-heading">
+    <section className="panel w-full min-w-0 overflow-hidden" aria-labelledby="password-heading">
       <header className="panel-heading">
         <h2 id="password-heading" className="section-label"><LockKeyhole aria-hidden />{auth("changePassword")}</h2>
       </header>
-      <div className="max-w-xl space-y-5 p-4 sm:p-6">
+      <div className="w-full min-w-0 space-y-5 p-4 sm:p-6">
         {session.login === "opengit" && <p className="text-sm leading-6 text-[var(--amber)]">{t("securityHelp")}</p>}
         <PasswordForm mode="password" />
       </div>
     </section>
-    <section className="panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="session-heading">
+    <section className="panel w-full min-w-0 flex flex-wrap items-center justify-between gap-3 overflow-hidden p-4 sm:p-6" aria-labelledby="session-heading">
       <div className="flex items-start gap-3">
         <Monitor size={17} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
         <div>

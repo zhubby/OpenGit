@@ -12,8 +12,12 @@ import { GitBranch, SlidersHorizontal } from "lucide-react";
 import type { Repo } from "@/lib/fixtures";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import { Button } from "./ui/button";
+import { Select } from "./ui/select";
+import { Avatar } from "./pixels";
 
-export function RepositoryForm({ login, repository }: { login: string; repository?: Repo }) {
+type OwnerOption = { name: string; kind: "user" | "organization"; description?: string; avatarSeed?: string };
+
+export function RepositoryForm({ login, repository, owners }: { login: string; repository?: Repo; owners?: OwnerOption[] }) {
   const t = useTranslations("repository");
   const router = useRouter();
   const [owner, setOwner] = useState(repository?.owner ?? login);
@@ -49,6 +53,11 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
     } catch { setError(t("write_unavailable")); } finally { setPending(false); }
   }
   const inputStyle = "mt-2 w-full border border-border bg-background px-3 py-3 text-sm transition-colors focus:border-primary focus:outline-none";
+  const ownerOptions = (owners?.length ? owners : [{ name: login, kind: "user" as const }]).map(item => ({
+    value: item.name,
+    label: item.kind === "organization" ? `${item.name} · ${t("organization_owner")}` : `${item.name} · ${t("personal_owner")}`,
+    icon: <span className="grid size-6 shrink-0 place-items-center border border-border bg-card text-primary"><Avatar name={item.name} seed={item.avatarSeed} resolve={item.kind === "user"} /></span>,
+  }));
   return <form onSubmit={submit} className="panel min-w-0 overflow-hidden">
     {repository ? <header className="panel-heading min-h-16">
       <h2 id="repository-config-heading" className="font-semibold">{t("repository_configuration")}</h2>
@@ -60,7 +69,7 @@ export function RepositoryForm({ login, repository }: { login: string; repositor
       {!repository && <section className="grid min-w-0 gap-4" aria-labelledby="repository-identity-heading">
         <div><h2 id="repository-identity-heading" className="text-sm font-semibold">{t("repository_identity")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_identity_hint")}</p></div>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <label className="min-w-0 text-xs text-muted-foreground">{t("owner")}<input required maxLength={80} value={owner} onChange={event => setOwner(event.target.value)} className={inputStyle} /><span className="mt-1 block text-[11px] leading-5">{t("owner_hint")}</span></label>
+          <div className="min-w-0 text-xs text-muted-foreground"><Select name="owner" label={t("owner")} options={ownerOptions} value={owner} onChange={setOwner} /><span className="mt-1 block text-[11px] leading-5">{t("owner_hint")}</span></div>
           <label className="min-w-0 text-xs text-muted-foreground">{t("repository_name")}<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} className={inputStyle} /></label>
         </div>
       </section>}

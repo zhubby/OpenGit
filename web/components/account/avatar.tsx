@@ -76,18 +76,20 @@ function portrait(value: string) {
   ).join("")} />);
 }
 
-export function Avatar({ name }: { name: string }) {
+export function Avatar({ name, seed: explicitSeed, resolve = true }: { name: string; seed?: string; resolve?: boolean }) {
   const { login, seed, lookup } = useContext(Context);
   const account = name.toLowerCase();
   const own = account === login;
+  const hasExplicitSeed = typeof explicitSeed === "string" && explicitSeed.length > 0;
+  const shouldResolve = resolve && !hasExplicitSeed;
   const [other, setOther] = useState<{ account: string; seed: string }>();
   useEffect(() => {
-    if (own || !lookup || !/^[a-z0-9][a-z0-9._-]{0,79}$/.test(account) || account.endsWith(".") || account.includes("..")) return;
+    if (!shouldResolve || own || !lookup || !/^[a-z0-9][a-z0-9._-]{0,79}$/.test(account) || account.endsWith(".") || account.includes("..")) return;
     let active = true;
     lookup(account).then(seed => { if (active) setOther({ account, seed }); });
     return () => { active = false; };
-  }, [account, lookup, own]);
-  const chosen = own ? seed : other?.account === account ? other.seed : "";
+  }, [account, lookup, own, shouldResolve]);
+  const chosen = explicitSeed || (own ? seed : other?.account === account ? other.seed : "");
   const pixels = useMemo(() => portrait(chosen || account), [chosen, account]);
   return <svg viewBox="0 0 12 12" shapeRendering="crispEdges" className="size-8" aria-hidden>{pixels}</svg>;
 }

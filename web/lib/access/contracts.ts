@@ -4,7 +4,7 @@
  * [POS]: 组织和仓库访问管理的数据契约，禁止透传凭据与内部数据。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-export type Organization = { name: string; description: string };
+export type Organization = { name: string; description: string; avatarSeed?: string };
 export type Member = { org: string; login: string; team: string; role: string };
 export type Parent = { org: string; parent: string; child: string };
 export type Grant = { login: string; team: string; role: string };
@@ -16,7 +16,9 @@ export type RepositoryAccess = { repo: string; role: string; sources: string[]; 
 export type Value = Record<string, unknown>;
 const text = (value: unknown) => typeof value === "string" ? value : "";
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
-export function projectOrganization(value: Value): Organization { return { name: text(value.name), description: text(value.description) }; }
+export function projectOrganization(value: Value): Organization {
+  return { name: text(value.name), description: text(value.description), avatarSeed: text(value.avatarSeed ?? value.avatar_seed) };
+}
 export function projectMember(value: Value): Member { return { org: text(value.org), login: text(value.login), team: text(value.team), role: text(value.role) }; }
 export function projectParent(value: Value): Parent { return { org: text(value.org), parent: text(value.parent), child: text(value.child) }; }
 export function projectGrant(value: Value): Grant { return { login: text(value.login), team: text(value.team), role: text(value.role) }; }

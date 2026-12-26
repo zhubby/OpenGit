@@ -8,6 +8,7 @@
 export type Organization = {
   name: string;
   description: string;
+  avatarSeed?: string;
   defaultRole: number;
   memberCount: number;
   repositoryCount: number;
