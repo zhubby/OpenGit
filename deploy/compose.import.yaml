@@ -23,7 +23,7 @@ services:
         aliases: ["${OPENGIT_TLS_HOST}"]
   importer:
     <<: *common
-    image: "${OPENGIT_IMPORT_IMAGE:-opengit-import:1.14.3}"
+    image: "${OPENGIT_IMPORT_IMAGE:-opengit-import:1.14.4}"
     volumes:
       - "${WEB_IMPORT_ROOT:?provide private directory}/socket:/run/import"
       - "${WEB_IMPORT_ROOT}/work:/work"
@@ -33,7 +33,7 @@ services:
       WEB_IMPORT_LFS_ORIGIN: "https://${OPENGIT_TLS_HOST}:8443"
   web:
     <<: *common
-    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.14.3}"
+    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.14.4}"
     ports: ["127.0.0.1:${OPENGIT_WEB_PORT:-3000}:3000"]
     volumes:
       - "${WEB_IMPORT_ROOT}/socket:/run/import"

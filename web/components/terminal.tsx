@@ -25,7 +25,7 @@ export function TerminalFrame({ children, releases, searchRepos, account = { log
       <main id="main-content" tabIndex={-1} className="frame boot min-w-0 flex-1 py-6 sm:py-8">{children}</main>
       <footer className="border-t border-border bg-background">
         <div className="frame flex flex-wrap items-center justify-between gap-3 py-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-2"><BrandMark size={16} />OpenGit 1.14.3</span>
+          <span className="flex items-center gap-2"><BrandMark size={16} />OpenGit 1.14.4</span>
           <a href="https://github.com/joangeldelarosa/pxlkit" className="hover:text-primary">{t("uiCredit")}</a>
           <span className="inline-flex items-center gap-2">
             <a href="https://github.com/zhubby" target="_blank" rel="noopener noreferrer" className="hover:text-primary">
