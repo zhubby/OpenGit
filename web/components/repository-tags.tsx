@@ -1,0 +1,181 @@
+/**
+ * [INPUT]: 仓库路径与同源 Tag 管理 API。
+ * [OUTPUT]: 展示、创建、移动和删除仓库 Tag 的设置面板。
+ * [POS]: 仓库设置的 Tag 标签页，写入权限与引用并发校验由服务端负责。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { RefreshCw, Tag as TagIcon, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
+import { Button } from "@/components/ui/button";
+
+type RepositoryTag = { name: string; ref: string; target: string };
+
+async function listTags(path: string, signal?: AbortSignal): Promise<RepositoryTag[]> {
+  const response = await fetch(path, { cache: "no-store", signal });
+  if ([401, 403, 404].includes(response.status)) throw new WriteFailure("forbidden");
+  if (!response.ok) throw new Error();
+  const data = (await response.json()).data;
+  if (!Array.isArray(data?.tags)) throw new Error();
+  return data.tags;
+}
+
+export function RepositoryTags({ repo }: { repo: string }) {
+  const t = useTranslations("repository");
+  const path = `/api/repos/${repo}/tags`;
+  const [tags, setTags] = useState<RepositoryTag[]>();
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState("");
+  const [editing, setEditing] = useState<string>();
+  const [pending, setPending] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState<string>();
+  const busy = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listTags(path, controller.signal).then(result => {
+      if (!controller.signal.aborted) setTags(result);
+    }).catch(cause => {
+      if (!controller.signal.aborted) setError(cause instanceof WriteFailure ? "tag_error_forbidden" : "tag_error_load");
+    }).finally(() => {
+      if (!controller.signal.aborted) setPending(false);
+    });
+    return () => controller.abort();
+  }, [path]);
+
+  function clearMessages() {
+    setError("");
+    setNotice("");
+  }
+
+  async function refresh() {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    clearMessages();
+    try {
+      setTags(await listTags(path));
+      setNotice("tag_refreshed");
+    } catch (cause) {
+      setError(cause instanceof WriteFailure ? "tag_error_forbidden" : "tag_error_load");
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy.current || !name.trim() || !target.trim()) return;
+    busy.current = true;
+    setPending(true);
+    clearMessages();
+    try {
+      const current = tags?.find(tag => tag.name === editing);
+      const result = editing
+        ? await browserWrite<{ tag: RepositoryTag }>(path, "PATCH", { name: editing, target: target.trim(), expected: current?.target })
+        : await browserWrite<{ tag: RepositoryTag }>(path, "POST", { name: name.trim(), target: target.trim() });
+      const next = result.tag;
+      setTags(rows => editing
+        ? rows?.map(row => row.name === editing ? next : row)
+        : [next, ...(rows ?? [])]);
+      setName("");
+      setTarget("");
+      setEditing(undefined);
+      setNotice(editing ? "tag_saved" : "tag_created");
+    } catch (cause) {
+      setError(`tag_error_${cause instanceof WriteFailure ? cause.kind : "unavailable"}`);
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  async function remove(tag: RepositoryTag) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setDeleting(tag.name);
+    clearMessages();
+    try {
+      await browserWrite(path, "DELETE", { name: tag.name, expected: tag.target });
+      setTags(rows => rows?.filter(row => row.name !== tag.name));
+      if (editing === tag.name) {
+        setEditing(undefined);
+        setName("");
+        setTarget("");
+      }
+      setNotice("tag_deleted");
+    } catch (cause) {
+      setError(`tag_error_${cause instanceof WriteFailure ? cause.kind : "unavailable"}`);
+    } finally {
+      busy.current = false;
+      setPending(false);
+      setDeleting(undefined);
+    }
+  }
+
+  function startEdit(tag: RepositoryTag) {
+    clearMessages();
+    setEditing(tag.name);
+    setName(tag.name);
+    setTarget(tag.target);
+  }
+
+  function cancelEdit() {
+    setEditing(undefined);
+    setName("");
+    setTarget("");
+    clearMessages();
+  }
+
+  const field = "og-input mt-2";
+  return <section className="panel" aria-labelledby="repository-tags-heading" aria-busy={pending}>
+    <div className="panel-heading min-h-16">
+      <div>
+        <h2 id="repository-tags-heading" className="font-semibold">{t("tags_title")}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{t("tags_intro")}</p>
+      </div>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => void refresh()}>
+        <RefreshCw aria-hidden />{t("tags_refresh")}
+      </Button>
+    </div>
+    <form onSubmit={submit} className="grid gap-4 border-b border-border p-4 sm:p-5">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <label className="min-w-0 text-xs text-muted-foreground">{t("tag_name")}
+          <input className={field} required maxLength={240} disabled={pending || Boolean(editing)} value={name} onChange={event => setName(event.target.value)} placeholder={t("tag_name_placeholder")} />
+        </label>
+        <label className="min-w-0 text-xs text-muted-foreground">{t("tag_target")}
+          <input className={`${field} font-mono text-xs`} required maxLength={512} disabled={pending} value={target} onChange={event => setTarget(event.target.value)} placeholder={t("tag_target_placeholder")} />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending || !name.trim() || !target.trim()}>{editing ? t("tag_save") : t("tag_create")}</Button>
+        {editing && <Button type="button" variant="outline" disabled={pending} onClick={cancelEdit}>{t("tag_cancel")}</Button>}
+      </div>
+    </form>
+    {pending && !tags && <p role="status" className="px-4 py-4 text-sm sm:px-5">{t("tags_loading")}</p>}
+    {notice && <p role="status" className="px-4 py-3 text-sm text-primary sm:px-5">{t(notice)}</p>}
+    {error && <p role="alert" className="px-4 py-3 text-sm text-destructive sm:px-5">{t(error)}</p>}
+    {!pending && tags?.length === 0 && <div className="px-4 py-10 text-center text-sm text-muted-foreground sm:px-5"><TagIcon className="mx-auto mb-2 size-5" aria-hidden />{t("tags_empty")}</div>}
+    {!!tags?.length && <div className="divide-y divide-border">
+      {tags.map(tag => <article key={tag.name} className="grid min-w-0 gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(0,1.5fr)_auto] sm:items-center sm:px-5">
+        <code className="min-w-0 truncate text-sm text-primary">{tag.name}</code>
+        <code className="min-w-0 truncate text-xs text-muted-foreground" title={tag.target}>{tag.target}</code>
+        {deleting === tag.name ? <div className="flex flex-wrap gap-2 sm:justify-end">
+          <span className="self-center text-xs text-destructive">{t("tag_delete_warning")}</span>
+          <Button size="sm" variant="destructive" disabled={pending} onClick={() => void remove(tag)}>{t("tag_confirm_delete")}</Button>
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => setDeleting(undefined)}>{t("tag_cancel")}</Button>
+        </div> : <div className="flex flex-wrap gap-2 sm:justify-end">
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => startEdit(tag)}>{t("tag_edit")}</Button>
+          <Button size="sm" variant="destructive" disabled={pending} onClick={() => { clearMessages(); setDeleting(tag.name); }}><Trash2 aria-hidden />{t("tag_delete")}</Button>
+        </div>}
+      </article>)}
+    </div>}
+  </section>;
+}

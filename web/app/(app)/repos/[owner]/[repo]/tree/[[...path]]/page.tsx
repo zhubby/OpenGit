@@ -105,9 +105,10 @@ function DirectoryListing({ owner, repo, path, revision, entries }: Location & {
           </div>
           <div role="cell" className="min-w-0 pl-7 sm:pl-0">
             {commit ? <Link href={commitHref(owner, repo, commit.oid, revision, [...path, name].join("/"))} prefetch={false}
-              className="block min-w-0 hover:text-[var(--green)] hover:underline" title={commit.summary}>
-              <span className="block truncate font-medium">{commit.summary || t("no_commit_message")}</span>
-              <span className="mt-1 block truncate text-xs text-[var(--muted)]">{commit.author} · {commit.oid.slice(0, 7)}</span>
+              className="block min-w-0 max-w-full hover:text-[var(--green)] hover:underline"
+              title={`${commit.summary || t("no_commit_message")}\n${commit.author} · ${commit.oid}`}
+              aria-label={`${commit.summary || t("no_commit_message")}. ${commit.author} · ${commit.oid}`}>
+              <span className="block max-w-[48ch] truncate font-medium">{commit.summary || t("no_commit_message")}</span>
             </Link> : <span className="text-xs text-[var(--muted)]">{t("no_commit_info")}</span>}
           </div>
           <div role="cell" className="pl-7 text-xs text-[var(--muted)] sm:pl-0 sm:text-right">

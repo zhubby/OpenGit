@@ -56,6 +56,9 @@ test("shows directory entries as name, latest commit and modified time columns",
   await expect(cells).toHaveCount(3);
   await expect(cells.nth(0).getByRole("link")).toBeVisible();
   await expect(cells.nth(1)).toContainText("Initialize repository");
+  const commitLink = cells.nth(1).getByRole("link");
+  await expect(commitLink).toHaveAttribute("title", /Initialize repository\n.+ · [0-9a-f]{40}/);
+  await expect(cells.nth(1).getByText(/ · [0-9a-f]{7}/)).toHaveCount(0);
   await expect(cells.nth(2)).toContainText(/ago/);
   if (page.viewportSize()!.width >= 640) {
     const boxes = await Promise.all([0, 1, 2].map(index => cells.nth(index).boundingBox()));
