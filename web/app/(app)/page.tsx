@@ -9,9 +9,10 @@ import Link from "next/link";
 import { ArrowRight, MessageSquare } from "lucide-react";
 import { DisplayTime } from "@/components/localized-data";
 import { PixelIcon } from "@/components/pixel-icons";
-import { ActivityStream, RepoRow } from "@/components/app-shell";
+import { RepoRow } from "@/components/app-shell";
 import { NotificationList } from "@/components/notification-list";
 import { HomeBanner } from "@/components/home-banner";
+import { HomeActivity } from "@/components/home-activity";
 import { HomeStats } from "@/components/home-stats";
 import { HomeMergeRequests } from "@/components/home-merge-requests";
 import { readHomeSummary, webDataMode } from "@/lib/opengit/data-source";
@@ -31,7 +32,7 @@ export default async function HomePage() {
     <div className="grid items-start gap-5 min-[960px]:grid-cols-[minmax(0,4fr)_minmax(0,3fr)]">
       <div className="grid min-w-0 gap-5 [overflow-wrap:anywhere]">
         <NotificationList compact compactTitle="pending" items={remote ? undefined : pendingNotifications} maxItems={8} />
-        <ActivityStream items={activities} />
+        <HomeActivity items={activities} />
         <section className="panel scroll-mt-4" id="issues" aria-label={t("open_issues_label")}>
           <div className="panel-heading">
             <h2 className="section-label"><PixelIcon name="issue" />{t("my_work")}</h2>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 固定双栏主页、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -341,6 +341,23 @@ test("home uses two independent columns and a fixed reading order on small scree
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByRole("region", { name: "Pending items" }).locator("[data-notification-id]")).toHaveCount(2);
+});
+
+test("home activity links the latest five summaries to their resources", async ({ page }) => {
+  await page.goto("/");
+  const feed = page.getByRole("region", { name: "Recent activity" });
+  const rows = feed.getByRole("listitem");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText("!43");
+  await expect(rows.first()).toContainText("fix/stream-retry → main");
+  await expect(rows.first().getByRole("link")).toHaveAttribute("href", repo + "/pulls/43");
+  await expect(rows.nth(1)).toContainText("SSE reconnect loses the last event");
+  await expect(rows.nth(3)).toContainText("SHA-256 checksum");
+  await expect(rows.nth(3).getByRole("link")).toHaveAttribute("href", repo + "/issues/39");
+  await expect(rows.nth(4)).toContainText("fix/stream-retry");
+  await expect(feed).not.toContainText("Resource explorer");
+  await rows.nth(2).getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Filter events by cursor");
 });
 
 test("interface retains automatic language selection without home section controls", async ({ page }) => {

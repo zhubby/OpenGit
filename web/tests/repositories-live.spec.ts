@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
+ * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -382,6 +382,16 @@ test("browses paginated private history, filters by file and opens root and ordi
     const link = (name: string) => page.getByRole("link", { name, exact: true });
     const changes = page.getByRole("region", { name: "Changes", exact: true });
     const heading = page.getByRole("heading", { level: 1 });
+    await page.goto("/");
+    const feed = page.getByRole("region", { name: "Recent activity" });
+    const push = feed.getByRole("link").filter({ hasText: "Update release notes" });
+    await expect(push).toContainText(branch);
+    await expect(push).toContainText(tip.slice(0, 7));
+    await expect(feed).not.toContainText("Details in the second paragraph.");
+    await push.click();
+    await expect(heading).toHaveText("Update release notes");
+    expect(new URL(page.url()).pathname).toBe(`${base}/commit/${tip}`);
+    expect(new URL(page.url()).searchParams.get("ref")).toBe(branch);
     await page.goto(base);
     await link("Commit history").click();
     await expect(link("Update release notes")).toBeVisible();

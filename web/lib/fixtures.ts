@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 演示仓库、活动、工作项和通知。
+ * [INPUT]: 演示仓库、含跳转和摘要的主页活动、工作项和通知。
  * [OUTPUT]: 可筛选的样例及共用展示类型，远端仓库可携带稳定 ID 和本人星标。
  * [POS]: Web 展示数据和静态样例，缺失的远端统计不使用样例填充。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import type { ActivityItem } from "./home-activity";
+
 export type Repo = { id?: string; owner: string; name: string; description: string; branch: string; stars: number | null; starred?: boolean; updated: string; language: string; role?: string; version?: string; archived?: boolean; visibility: "PRIVATE" | "PUBLIC" };
 export type Event = { id: string; actor: string; action: string; repo: string; number?: string; branch?: string; count?: number; created: string; tone?: "green" | "amber" | "blue" };
 export type Issue = { repo: string; number: number | string; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number | null; kind?: "issue" | "mr" };
@@ -15,13 +17,6 @@ export const repos: Repo[] = [
   { owner: "infra", name: "opengit-docs", description: "Operations, policy, and the long way around.", branch: "main", stars: 31, updated: "yesterday", language: "Markdown", visibility: "PUBLIC" },
 ];
 
-export const events: Event[] = [
-  { id: "1842", actor: "mika", action: "fixture.issue.opened", repo: "alice/demo", number: "42", created: "2 min ago", tone: "green" },
-  { id: "1841", actor: "alice", action: "fixture.commits.pushed", branch: "main", count: 3, repo: "alice/demo", created: "18 min ago", tone: "blue" },
-  { id: "1840", actor: "jules", action: "fixture.issue.commented", repo: "alice/demo", number: "39", created: "41 min ago", tone: "amber" },
-  { id: "1839", actor: "mika", action: "fixture.branch.created", branch: "fix/stream-retry", repo: "alice/demo", created: "1 hr ago", tone: "green" },
-];
-
 export const issues: Issue[] = [
   { repo: "alice/demo", number: 43, kind: "mr", title: "Fix event replay", state: "OPEN", author: "alice", updated: "1 min ago", labels: [], comments: 0 },
   { repo: "alice/demo", number: 42, title: "SSE reconnect loses the last event", state: "OPEN", author: "mika", updated: "2 min ago", labels: ["bug", "realtime"], comments: 4 },
@@ -29,6 +24,25 @@ export const issues: Issue[] = [
   { repo: "alice/demo", number: 39, title: "Archive download should expose checksum", state: "OPEN", author: "jules", updated: "41 min ago", labels: ["api"], comments: 7 },
   { repo: "alice/demo", number: 37, title: "Document private CA rotation", state: "CLOSED", author: "alice", updated: "4 days ago", labels: ["docs"], comments: 3 },
 ];
+
+const demoRepo = "alice/demo";
+const tip = "9f3a1c2".padEnd(40, "1");
+export const homeActivity: ActivityItem[] = [
+  { id: "1843", actor: "alice", action: "mr.created", repo: demoRepo, number: "43", created: "1 min ago",
+    kind: "mr", href: "/repos/alice/demo/pulls/43", title: "Fix event replay", reference: "!43", excerpt: "fix/stream-retry → main" },
+  { id: "1842", actor: "mika", action: "issue.created", repo: demoRepo, number: "42", created: "2 min ago",
+    kind: "issue", href: "/repos/alice/demo/issues/42", title: "SSE reconnect loses the last event", reference: "#42" },
+  { id: "1841", actor: "alice", action: "push", repo: demoRepo, created: "18 min ago",
+    kind: "push", refType: "heads", href: "/repos/alice/demo/commit/" + tip + "?ref=main", title: "Filter events by cursor", oid: tip, change: "updated", reference: "main" },
+  { id: "1840", actor: "jules", action: "comment", repo: demoRepo, number: "39", created: "41 min ago",
+    kind: "comment", href: "/repos/alice/demo/issues/39", title: "Archive download should expose checksum", reference: "#39",
+    excerpt: "Could we include a SHA-256 checksum next to each archive?" },
+  { id: "1839", actor: "mika", action: "push", repo: demoRepo, created: "1 hr ago",
+    kind: "push", refType: "heads", href: "/repos/alice/demo/tree?ref=fix%2Fstream-retry", reference: "fix/stream-retry", change: "created" },
+  { id: "1838", actor: "alice", action: "release", repo: demoRepo, created: "yesterday",
+    kind: "release", href: "/repos/alice/demo/releases/djEuNy4y", title: "Resource explorer", reference: "v1.7.2" },
+];
+export const events: Event[] = homeActivity;
 
 // 按事件 ID 升序，收件箱优先显示较早的未读通知。
 export const notifications: Notification[] = [

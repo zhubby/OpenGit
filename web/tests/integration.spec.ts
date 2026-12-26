@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、评论幂等、真实 SSE 与退出的进程验收。
+ * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、评论幂等、主页最新活动与跳转、真实 SSE 与退出的进程验收。
  * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -203,6 +203,14 @@ test.describe("real OpenGit BFF integration", () => {
     expect(detail.status(), await detail.text()).toBe(200);
     const result = await detail.json();
     expect([...new Map([...result.data.comments, ...(result.data.recentComments ?? [])].map((comment: { id: string; body: string }) => [comment.id, comment] as const)).values()].filter((comment: { body: string }) => comment.body === body)).toHaveLength(1);
+    await page.goto("/");
+    const activity = page.getByRole("region", { name: "Recent activity" });
+    const rows = activity.getByRole("listitem");
+    await expect(rows.first()).toContainText(body);
+    await expect(rows.first()).toContainText(result.data.item.title);
+    expect(await rows.count()).toBeLessThanOrEqual(5);
+    await rows.first().getByRole("link").click();
+    await expect(page).toHaveURL(`${pageRepository}/issues/${issueNumber}`);
   });
 
   test("deduplicates repeated comments and rejects invalid mutation proofs", async ({ request }) => {

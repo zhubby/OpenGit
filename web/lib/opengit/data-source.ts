@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，统计由服务端聚合，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，统计由服务端聚合，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -12,10 +12,11 @@ import { cache } from "react";
 import { currentSession } from "@/lib/auth/session";
 import { isCommitOid } from "@/lib/commit-links";
 import { openGitClient, OpenGitGrpcError } from "./grpc";
-import { repos as fixtureRepos, type Event, type Issue, type Repo } from "@/lib/fixtures";
+import { repos as fixtureRepos, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
+import { describeActivities, latestActivities, repositoryActivity, type ActivityItem } from "@/lib/home-activity";
 import { readHomeStats, type HomeStats } from "@/lib/home-stats";
 
 export type WebDataMode = "fixtures" | "remote";
@@ -36,7 +37,7 @@ export type HomeSummary = {
   openIssueCount: number;
   mergeRequests: MergeRequestSummary[];
   openMergeRequestCount: number;
-  activities: Event[];
+  activities: ActivityItem[];
   stats: HomeStats;
 };
 
@@ -203,13 +204,18 @@ export const readNotifications = cache(async (): Promise<NotificationRecord[]> =
     after = next;
   }
 });
-export async function readEvents(repo?: string): Promise<Event[]> {
-  if (webDataMode() === "fixtures") return (await import("@/lib/fixtures")).events.filter((event) => !repo || event.repo === repo);
-  if (!repo) return [];
-  const [owner, name] = repo.split("/");
-  const page = await bffJson<{ events: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/events/history?limit=200`);
-  return page.events.map((event) => ({ id: event.id, repo, actor: event.actor, action: event.action, number: event.number && event.number !== "0" ? event.number : undefined, created: new Date(Number(event.created) * 1000).toISOString() }));
+async function readHomeActivity(repositories: Repo[]): Promise<ActivityItem[]> {
+  if (webDataMode() === "fixtures") {
+    const { homeActivity } = await import("@/lib/fixtures");
+    return latestActivities([...homeActivity]);
+  }
+  const session = await currentSession();
+  if (!session) redirect("/login");
+  const client = openGitClient();
+  const pages = await readAcrossRepositories(repositories, repo => repositoryActivity(client, session.token, repo));
+  return describeActivities(client, session.token, pages.flat());
 }
+
 export async function readCode(owner: string, name: string, input: { action: string; revision: string; base?: string; path?: string; limit?: number; skip?: number }): Promise<RemoteCode> {
   const query = new URLSearchParams({ action: input.action, revision: input.revision });
   if (input.base) query.set("base", input.base);
@@ -246,17 +252,17 @@ export async function readCommitLog(repo: string, revision: string, limit = 200)
 export async function readHomeSummary(): Promise<HomeSummary> {
   const repositories = await readRepositoriesWithStars();
   const remote = webDataMode() === "remote";
-  const [allOpenIssues, allMergeRequests, allActivities, allNotifications] = remote
+  const [allOpenIssues, allMergeRequests, activities, allNotifications] = remote
     ? await Promise.all([
       readAcrossRepositories(repositories, repo => readIssues(`${repo.owner}/${repo.name}`)).then(items => items.flat().filter(issue => issue.state === "OPEN")),
       readAcrossRepositories(repositories, repo => readMergeRequests(`${repo.owner}/${repo.name}`)).then(items => items.flat()),
-      readAcrossRepositories(repositories, repo => readEvents(`${repo.owner}/${repo.name}`)).then(items => items.flat().sort((a, b) => b.created.localeCompare(a.created))),
+      readHomeActivity(repositories),
       readNotifications(),
     ])
     : await Promise.all([
       import("@/lib/fixtures").then(({ issues }) => issues.filter(issue => issue.kind !== "mr" && issue.state === "OPEN")),
       readMergeRequests("alice/demo"),
-      readEvents(),
+      readHomeActivity(repositories),
       readNotifications(),
     ]);
 
@@ -266,7 +272,6 @@ export async function readHomeSummary(): Promise<HomeSummary> {
     .map(value => value.item);
   const openIssues = sortByUpdated(allOpenIssues).slice(0, 6);
   const mergeRequests = sortByUpdated(allMergeRequests).slice(0, 6);
-  const activities = allActivities.slice(0, 8);
   const pendingNotifications = allNotifications.filter(item => item.unread).slice(0, 8);
   const recentRepositories = repositories
     .map((repo, index) => ({ repo, index, timestamp: Date.parse(repo.updated) || 0 }))

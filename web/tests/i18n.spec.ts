@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、组织创建页标题、客户端一致性、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -98,6 +98,11 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     else if (route === "/orgs/infra") await expect(page.locator("h1")).toHaveText("infra");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
+    if (route === "/") {
+      const activity = page.getByRole("region", { name: translated(locale, "home", "recent_activity") });
+      await expect(activity).toContainText(locale === "en" ? "pushed to branch main" : "推送到分支 main");
+      await expect(activity).toContainText(locale === "en" ? "created branch fix/stream-retry" : "创建了分支 fix/stream-retry");
+    }
     if (route === "/stars") {
       await expect(page.getByText(translated(locale, "repository", "stars_empty"))).toBeVisible();
       await page.getByLabel(translated(locale, "common", "account", { login: "alice" }), { exact: true }).click();
