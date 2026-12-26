@@ -17,6 +17,7 @@ const TABLES: &[(&str, &str)] = &[
     ("principals", "name,kind,display,admin,disabled"),
     ("user_preferences", "login,language"),
     ("user_avatars", "login,seed"),
+    ("organization_profiles", "name,avatar_seed"),
     ("email_preferences", "login,email,enabled,verified"),
     (
         "mail_settings",

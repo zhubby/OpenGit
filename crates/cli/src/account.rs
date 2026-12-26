@@ -46,7 +46,7 @@ pub(super) enum Organization {
 pub(super) async fn org(cx: &mut Client, cmd: Organization) -> Result<()> {
     let member = match cmd {
         Organization::Create { name, description } => {
-            let org = rpc!(cx, create_organization, Org { name, description });
+            let org = rpc!(cx, create_organization, Org { name, description, ..Default::default() });
             return cx.show(&org, &org.name);
         }
         Organization::Rename { org, name } => {

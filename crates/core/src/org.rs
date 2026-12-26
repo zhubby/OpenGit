@@ -5,6 +5,23 @@
 
 use crate::{identity::owns, store::*};
 
+pub fn update_organization(c: &Ctx, mut x: OrgUpdate) -> R<Org> {
+    c.unrestricted()?;
+    x.org = name(&x.org)?;
+    ensure!(owns(c, &x.org)?, denied());
+    ensure!(x.org != c.user, denied());
+    c.db.query_row("SELECT 1 FROM principals WHERE name=? AND kind='org'", [&x.org], |_| Ok(()))?;
+    ensure!(x.description.len() <= 4096, bad("description"));
+    let seed = if x.avatar_seed.is_empty() { c.db.query_row("SELECT avatar_seed FROM organization_profiles WHERE name=?", [&x.org], |r| r.get::<_, String>(0))? } else {
+        ensure!(x.avatar_seed.len() == 32 && x.avatar_seed.bytes().all(|byte| byte.is_ascii_hexdigit()), bad("avatar seed"));
+        x.avatar_seed.to_ascii_lowercase()
+    };
+    c.db.execute("UPDATE principals SET display=? WHERE name=? AND kind='org'", params![x.description, x.org])?;
+    c.db.execute("INSERT INTO organization_profiles(name,avatar_seed) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET avatar_seed=excluded.avatar_seed", params![x.org, seed])?;
+    c.event("", "org.updated", &x.org, 0)?;
+    Ok(Org { name: x.org, description: x.description, avatar_seed: seed })
+}
+
 /// Renames an organization while preserving stable repository identifiers.
 pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
     c.unrestricted()?;
@@ -65,6 +82,10 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
         "INSERT INTO principals(name,kind,display,admin,disabled) SELECT ?,kind,display,admin,disabled FROM principals WHERE name=?",
         params![target, old],
     )?;
+    c.db.execute(
+        "INSERT INTO organization_profiles(name,avatar_seed) SELECT ?,avatar_seed FROM organization_profiles WHERE name=?",
+        params![target, old],
+    )?;
     // Update children before removing the old principal because the baseline
     // foreign keys intentionally avoid ON UPDATE CASCADE on both databases.
     c.db.execute("UPDATE members SET org=? WHERE org=?", params![target, old])?;
@@ -117,6 +138,7 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
             [&target],
             |row| row.get(0),
         )?,
+        avatar_seed: c.db.query_row("SELECT avatar_seed FROM organization_profiles WHERE name=?", [&target], |row| row.get(0))?,
     })
 }
 

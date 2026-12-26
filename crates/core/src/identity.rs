@@ -391,6 +391,7 @@ pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
 pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
     c.unrestricted()?;
     x.name = name(&x.name)?;
+    x.avatar_seed = if x.avatar_seed.is_empty() { id() } else { ensure_avatar_seed(&x.avatar_seed)? };
     c.db.execute(
         "INSERT INTO principals(name,kind,display) VALUES(?,'org',?)",
         params![x.name, x.description],
@@ -398,6 +399,10 @@ pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
     c.db.execute(
         "INSERT INTO members VALUES(?,?,'','owner')",
         params![x.name, c.user],
+    )?;
+    c.db.execute(
+        "INSERT INTO organization_profiles(name,avatar_seed) VALUES(?,?)",
+        params![x.name, x.avatar_seed],
     )?;
     c.event("", "org.created", &x.name, 0)?;
     Ok(x)
@@ -407,16 +412,21 @@ pub fn list_organizations(c: &Ctx, _: Empty) -> R<Orgs> {
     Ok(Orgs {
         organizations: list(
             c.db,
-            "SELECT name,display FROM principals JOIN members ON name=org WHERE login=? AND team='' ORDER BY name",
+            "SELECT p.name,p.display,coalesce(op.avatar_seed,'') FROM principals p JOIN members m ON p.name=m.org LEFT JOIN organization_profiles op ON op.name=p.name WHERE m.login=? AND m.team='' ORDER BY p.name",
             [&c.user],
             |r| {
                 Ok(Org {
                     name: r.get(0)?,
                     description: r.get(1)?,
+                    avatar_seed: r.get(2)?,
                 })
             },
         )?,
     })
+}
+fn ensure_avatar_seed(seed: &str) -> R<String> {
+    ensure!(seed.len() == 32 && seed.bytes().all(|byte| byte.is_ascii_hexdigit()), bad("avatar seed"));
+    Ok(seed.to_ascii_lowercase())
 }
 pub fn owns(c: &Ctx, owner: &str) -> R<bool> {
     Ok(c.user==owner||c.db.query_row("SELECT EXISTS(SELECT 1 FROM members WHERE org=? AND login=? AND role='owner' AND team='')",params![owner,c.user],|r|r.get::<_,bool>(0))?)

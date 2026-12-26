@@ -63,6 +63,7 @@ service OpenGit {
   rpc DeleteSshKey(Key) returns (Empty);
   rpc CreateOrganization(Org) returns (Org);
   rpc ListOrganizations(Empty) returns (Orgs);
+  rpc UpdateOrganization(OrgUpdate) returns (Org);
   rpc RenameOrganization(OrgRename) returns (Org);
   rpc DeleteOrganization(Org) returns (Empty);
   rpc SetMember(Member) returns (Empty);
@@ -269,8 +270,9 @@ message SshKey {
 }
 message SshKeys { repeated SshKey keys = 1; }
 message Key { string id = 1; }
-message Org { string name = 1; string description = 2; }
+message Org { string name = 1; string description = 2; string avatar_seed = 3; }
 message Orgs { repeated Org organizations = 1; }
+message OrgUpdate { string org = 1; string description = 2; string avatar_seed = 3; }
 message OrgRename { string org = 1; string name = 2; }
 // 子团队成员继承父团队权限。删除指定的继承关系时传 remove=true。
 message TeamParent { string org = 1; string parent = 2; string child = 3; bool remove = 4; }

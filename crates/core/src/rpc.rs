@@ -173,6 +173,7 @@ keys::list_ssh_keys(Empty) -> SshKeys;
 keys::delete_ssh_key(Key) -> Empty;
 identity::create_organization(Org) -> Org;
 identity::list_organizations(Empty) -> Orgs;
+org::update_organization(OrgUpdate) -> Org;
 org::rename_organization(OrgRename) -> Org;
 org::delete_organization(Org) -> Empty;
 identity::set_member(Member) -> Empty;

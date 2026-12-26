@@ -102,6 +102,7 @@ async fn rename_preserves_git_history_and_delete_requires_empty() {
         Org {
             name: "acme".into(),
             description: "before".into(),
+            ..Default::default()
         }
     );
     call!(
