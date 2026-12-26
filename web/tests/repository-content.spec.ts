@@ -44,6 +44,26 @@ test("personal repository heading opens owner details without organization contr
   expect((await page.goto("/orgs/unknown-owner"))?.status()).toBe(404);
 });
 
+test("shows directory entries as name, latest commit and modified time columns", async ({ page }) => {
+  await page.goto("/repos/alice/demo/tree");
+  const directory = page.getByRole("region", { name: "Directory contents" });
+  if (page.viewportSize()!.width >= 640) {
+    await expect(directory.getByText("Latest commit", { exact: true })).toBeVisible();
+    await expect(directory.getByText("Last modified", { exact: true })).toBeVisible();
+  }
+  const row = directory.locator('[role="row"]').first();
+  const cells = row.locator('[role="cell"]');
+  await expect(cells).toHaveCount(3);
+  await expect(cells.nth(0).getByRole("link")).toBeVisible();
+  await expect(cells.nth(1)).toContainText("Initialize repository");
+  await expect(cells.nth(2)).toContainText(/ago/);
+  if (page.viewportSize()!.width >= 640) {
+    const boxes = await Promise.all([0, 1, 2].map(index => cells.nth(index).boundingBox()));
+    expect(boxes[0]!.x).toBeLessThan(boxes[1]!.x);
+    expect(boxes[1]!.x).toBeLessThan(boxes[2]!.x);
+  }
+});
+
 async function expectHighlighted(code: Locator) {
   await expect.poll(() => code.evaluate(element => {
     const colors = new Set([...element.querySelectorAll("span")]
