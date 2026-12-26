@@ -8,4 +8,4 @@ name: opengit
 description: 单实例 OpenGit 私有代码托管
 type: application
 version: 0.6.1
-appVersion: "1.12.0"
+appVersion: "1.12.1"
