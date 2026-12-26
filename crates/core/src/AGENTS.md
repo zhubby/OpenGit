@@ -2,11 +2,11 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - lib.rs 导出服务配置、应用和三种协议共用的受限 Git 入口。
-- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook、邮件投递和已启用的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。每个 worker 独立退避重启，随服务任务集关闭。
+- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook、邮件投递和已启用的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。内置平台任务控制与索引重建使用独立事务，读取 Git 时持有仓库访问租约。每个 worker 独立退避重启，随服务任务集关闭。
 - scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
 - platform_task_policy.rs 集中注册任务类型的并发、租约、重试退避和提交权限策略。platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，platform_tasks_tests.rs 覆盖策略和租约回归。控制面提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。
-- database.rs 统一参数绑定、事务、PostgreSQL 的 TLS 连接和按仓锁。
+- database.rs 统一参数绑定、事务、PostgreSQL 的 TLS 连接和按仓锁，平台任务领取使用独立事务锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
 - snapshot.rs 在两种数据库之间传输便携快照，并按仓复制协作记录。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
@@ -23,7 +23,7 @@
 - teams.rs 管理组织默认角色与团队继承，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。
 - git.rs 执行引用策略、导入空仓校验、引用发布前取事件锁、隔离包提升与未决写入核对。
-- transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和撤权复核。
+- transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和传输期间的只读撤权复核。
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
 - code.rs 提供可达提交解析、代码读取与归档。提交详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
 - discovery.rs 提供跨仓代码和统一资源搜索、版本比较、发布说明与来源证明。按仓选择持久索引或 Git，回退共享扫描预算，结构化代码查询使用 Git。逐页复核可见性和路径权限。

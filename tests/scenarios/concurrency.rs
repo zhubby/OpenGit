@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、同一令牌的并发仓库写、SQLite 和 PostgreSQL 的真实锁等待
-// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、编号、审计、锁超时下的引用一致性与幂等键
+// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、编号、审计、锁超时下的引用一致性与幂等键
 // [POS]: 两种数据库共用写入测试，仅在临时实例内主动阻塞写事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -203,6 +203,59 @@ async fn wait_blocked(db: &tokio_postgres::Client, advisory: bool) {
     .expect("writer must reach its database lock");
 }
 
+// 持有全局写屏障时，内置索引任务仍须能领取、重建并完成。
+async fn check_index_worker(db: &tokio_postgres::Client, repo: &str, head: &str) {
+    db.batch_execute("BEGIN; SELECT pg_advisory_xact_lock(1330071892); SAVEPOINT before_claim; SELECT pg_advisory_xact_lock(1330071894)")
+        .await.unwrap();
+    let payload = serde_json::json!({"repo":repo,"revision":head,"full":true}).to_string();
+    // 在独立事务中发布任务，再仅释放领取锁。
+    let (publisher, connection) = tokio_postgres::connect(
+        &env::var("OPENGIT_DATABASE_URL").unwrap(),
+        tokio_postgres::NoTls,
+    )
+    .await
+    .unwrap();
+    tokio::spawn(async move { connection.await.unwrap() });
+    publisher
+        .execute(
+            "INSERT INTO platform_tasks(id,actor,kind,payload,state,created,updated)
+         VALUES('barrier-test','alice','search.index',$1,'queued',0,0)",
+            &[&payload],
+        )
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(4), async {
+        loop {
+            if db.query_one("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND locktype='advisory' AND objid=1330071894 AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))", &[]).await.unwrap().get::<_,bool>(0) {
+                break;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    }).await.expect("worker must respect the claim lock");
+    db.batch_execute("ROLLBACK TO SAVEPOINT before_claim")
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(4), async {
+        loop {
+            let done: bool = db
+                .query_one(
+                    "SELECT state='succeeded' FROM platform_tasks WHERE id='barrier-test'",
+                    &[],
+                )
+                .await
+                .unwrap()
+                .get(0);
+            if done {
+                break;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("indexing must progress during a global write");
+    db.batch_execute("ROLLBACK").await.unwrap();
+}
+
 #[tokio::test]
 async fn postgres_write_barriers() {
     if env::var("OPENGIT_DATABASE").as_deref() != Ok("postgres") {
@@ -223,6 +276,7 @@ async fn postgres_write_barriers() {
     .await
     .unwrap();
     tokio::spawn(async move { conn.await.unwrap() });
+    check_index_worker(&db, &left, &change(&mut c, &a, &left).await.expected).await;
     db.batch_execute("BEGIN").await.unwrap();
     db.query_one(
         "SELECT number FROM items WHERE repo=$1 AND number=1 FOR UPDATE",

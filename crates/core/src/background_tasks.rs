@@ -1,6 +1,6 @@
 // [INPUT]: 实例配置、服务进程的 Tokio 任务集和各领域的常驻循环
 // [OUTPUT]: 合并、Webhook、邮件、增量和全量搜索索引与定时维护的统一启动、故障隔离与退避重启
-// [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试
+// [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试，搜索构建使用派生数据事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::App;
@@ -124,7 +124,7 @@ impl App {
                 return;
             }
             let claimed = self
-                .execute(String::new(), false, |c| {
+                .execute_task(|c| {
                     let maintenance = platform_tasks::claim(c, Some("maintenance.gc"))?;
                     if maintenance.is_some() {
                         Ok(maintenance)
@@ -169,7 +169,7 @@ impl App {
                     tokio::select! {
                         _ = renew_shutdown.cancelled() => return,
                         _ = ticker.tick() => {
-                            match renew_app.execute(String::new(), false, {
+                            match renew_app.execute_task({
                                 let task = task.clone();
                                 move |c| platform_tasks::renew(c, &task)
                             }).await {
@@ -196,9 +196,7 @@ impl App {
             }
             Some(Ok(())) => {
                 let _ = self
-                    .execute(String::new(), false, move |c| {
-                        platform_tasks::complete(c, &task)
-                    })
+                    .execute_task(move |c| platform_tasks::complete(c, &task))
                     .await;
             }
             Some(Err(error)) => {
@@ -222,7 +220,10 @@ impl App {
                     None
                 };
                 let _ = self
-                    .execute(String::new(), false, move |c| {
+                    .execute_task(move |c| {
+                        if !platform_tasks::fail(c, &task, &message)? {
+                            return Ok(false);
+                        }
                         if let Some(payload) = failed_index {
                             crate::search_index::mark_failed(
                                 c,
@@ -231,7 +232,7 @@ impl App {
                                 &message,
                             )?;
                         }
-                        platform_tasks::fail(c, &task, &message)
+                        Ok(true)
                     })
                     .await;
             }
@@ -281,8 +282,9 @@ impl App {
                     let revision = payload.revision.clone();
                     let full = payload.full;
                     let start = self
-                        .execute(String::new(), false, move |c| {
+                        .execute_search(move |c| {
                             let repo = c.lookup(&repo)?;
+                            c.protect(&repo.id)?;
                             crate::search_index::begin(c, &repo, &revision, full)
                         })
                         .await
@@ -290,8 +292,9 @@ impl App {
                     if let Some(start) = start {
                         let repo = payload.repo;
                         let revision = payload.revision;
-                        self.execute(String::new(), false, move |c| {
+                        self.execute_search(move |c| {
                             let repo = c.lookup(&repo)?;
+                            c.protect(&repo.id)?;
                             crate::search_index::build(
                                 c,
                                 &repo,

@@ -1,6 +1,6 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
-// [POS]: 业务 RPC 在阻塞线程池访问存储，只读查询共享不可变对象的语言摘要、目录与文本过滤索引，搜索游标按进程签名
+// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
+// [POS]: 业务 RPC 在阻塞线程池访问存储，只读查询共享不可变对象的语言摘要、目录与文本过滤索引，搜索和任务控制面避免阻塞全局写入
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
@@ -467,13 +467,43 @@ impl App {
         repository: Option<String>,
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
+        let mode = if read_only {
+            crate::database::Mode::Read
+        } else if repository.is_some() {
+            crate::database::Mode::Repository
+        } else {
+            crate::database::Mode::Write
+        };
+        self.execute_mode(digest, mode, repository, f).await
+    }
+    pub(crate) async fn execute_search<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
+    ) -> Result<T, Status> {
+        self.execute_mode(String::new(), crate::database::Mode::Search, None, f)
+            .await
+    }
+    pub(crate) async fn execute_task<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
+    ) -> Result<T, Status> {
+        self.execute_mode(String::new(), crate::database::Mode::Task, None, f)
+            .await
+    }
+    async fn execute_mode<T: Send + 'static>(
+        &self,
+        digest: String,
+        mode: crate::database::Mode,
+        repository: Option<String>,
+        f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
+    ) -> Result<T, Status> {
         let start = std::time::Instant::now();
         let app = self.clone();
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| full())?;
         // SQLite 只有一个写者。在有限名额内按到达顺序等待，避免多个阻塞
         // 线程同时争抢 BEGIN IMMEDIATE。客户端断开后，正在执行的事务仍持有名额。
         let writer = if let Some(sqlite) = &self.sqlite
-            && !read_only
+            && !matches!(mode, crate::database::Mode::Read)
         {
             Some(
                 tokio::time::timeout(Duration::from_secs(5), sqlite.turn.clone().acquire_owned())
@@ -488,13 +518,7 @@ impl App {
             let _permit = permit;
             let _writer = writer;
             let mut db = connect(&app.root)?;
-            let tx = db.begin(if read_only {
-                crate::database::Mode::Read
-            } else if repository.is_some() {
-                crate::database::Mode::Repository
-            } else {
-                crate::database::Mode::Write
-            })?;
+            let tx = db.begin(mode)?;
             let c = match auth(&tx, &app.root, &digest) {
                 Ok(c) => c,
                 Err(e) => {
@@ -515,7 +539,9 @@ impl App {
             }
             // paths 还包括 Git 的历史路径。这里仅解析锁对象，实际 RPC 保留原有路径语义。
             // 等锁后重新认证（凭据可能已自然过期），再从当前状态执行领域授权。
-            let c = if let Some(key) = repository.filter(|_| tx.postgres()) {
+            let c = if matches!(mode, crate::database::Mode::Repository)
+                && let Some(key) = repository.filter(|_| tx.postgres())
+            {
                 let id = c.git_repo(&key, 1)?.id;
                 tx.lock_repository(&id)?;
                 auth(&tx, &app.root, &digest)?
@@ -528,7 +554,7 @@ impl App {
             };
             let out = f(&c)?;
             // 同一个自动化令牌可操作不同仓库。仅在提交尾段更新使用时间，避免长持令牌行锁。
-            if !read_only && !c.token.is_empty() {
+            if !matches!(mode, crate::database::Mode::Read) && !c.token.is_empty() {
                 tx.execute(
                     "UPDATE tokens SET last_used=? WHERE id=? AND last_used<?",
                     params![now(), c.token, now() - 60],

@@ -1,5 +1,5 @@
 // [INPUT]: 已认证账号的平台任务提交、查询、取消和重试请求
-// [OUTPUT]: 由 Rust 调度中心持久化的任务状态、搜索索引重建任务与执行租约摘要
+// [OUTPUT]: 由 Rust 调度中心持久化的任务状态、搜索索引重建任务、互斥领取与执行租约摘要
 // [POS]: 平台任务控制面。账号只用于鉴权、隔离和审计，执行由 Rust worker 统一负责
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -120,6 +120,10 @@ fn next_candidate(c: &Ctx<'_>, kind: Option<&str>, timestamp: i64) -> R<Option<C
 /// intentionally shared by SQLite and PostgreSQL, while the surrounding write
 /// transaction provides the serialization required for a single claim.
 pub(crate) fn claim(c: &Ctx<'_>, kind: Option<&str>) -> R<Option<ClaimedTask>> {
+    // 内置 worker 和 gRPC 共享领取锁，避免并发检查容量后分别取走两个任务。
+    if c.db.postgres() {
+        c.db.execute_batch("SELECT pg_advisory_xact_lock(1330071894)")?;
+    }
     let timestamp = now();
     // An expired lease consumes the attempt that originally claimed it. Once
     // that attempt was the fifth one, recovery must finish the task instead of

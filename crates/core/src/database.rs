@@ -1,6 +1,6 @@
 // [INPUT]: 本地 SQLite 或 TLS PostgreSQL 连接与参数化查询
-// [OUTPUT]: 全局与单仓写事务、类型绑定、行解码和后端选择
-// [POS]: 只在阻塞工作线程执行，两个引擎共用领域授权
+// [OUTPUT]: 全局、单仓、平台任务和派生索引事务、类型绑定、行解码和后端选择
+// [POS]: 只在阻塞工作线程执行，两个引擎共用领域授权，任务和索引事务不持有全局 PostgreSQL 写屏障
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use anyhow::{Context, Result, ensure};
@@ -292,6 +292,11 @@ impl Connection {
                 "BEGIN IMMEDIATE",
                 "BEGIN ISOLATION LEVEL READ COMMITTED; SELECT pg_advisory_xact_lock_shared(1330071892)",
             ),
+            // 索引和任务独立提交，避免扫描 Git 文件树时阻塞全局写入和任务续租。
+            Mode::Search | Mode::Task => self.dialect(
+                "BEGIN IMMEDIATE",
+                "BEGIN ISOLATION LEVEL READ COMMITTED",
+            ),
         })?;
         Ok(Transaction {
             db: self,
@@ -299,10 +304,13 @@ impl Connection {
         })
     }
 }
+#[derive(Clone, Copy)]
 pub(crate) enum Mode {
     Read,
     Write,
     Repository,
+    Search,
+    Task,
 }
 pub(crate) struct Transaction<'db> {
     db: &'db Connection,

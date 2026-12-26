@@ -1,5 +1,5 @@
 // [INPUT]: gRPC、HTTP 或 SSH 输入流与认证身份
-// [OUTPUT]: 与维护互斥且按仓登记的 Git 会话、导入授权复核与有界输出流
+// [OUTPUT]: 与维护互斥且按仓登记的 Git 会话、传输期间的只读授权复核与有界输出流
 // [POS]: 阻塞线程运行协议，异步任务负责取消与撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -302,7 +302,7 @@ pub async fn pack(
                 let repo = id.clone();
                 let grant = grant.clone();
                 if let Err(e) = app
-                    .run(digest.clone(), move |c| {
+                    .execute(digest.clone(), true, move |c| {
                         let current = c.repo(&repo, if push { 3 } else { 1 })?;
                         if let Some(grant) = grant {
                             grant.check(c, &current, push)?;
