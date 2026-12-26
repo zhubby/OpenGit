@@ -108,7 +108,7 @@ opengit:
   tls: true
 imports:
   enabled: true
-  image: registry.example.org/opengit-import:1.13.0
+  image: registry.example.org/opengit-import:1.14.0
   lfsOrigin: https://opengit.opengit.svc.cluster.local:8443
   gitlabCaSecret: gitlab-ca
   ghesCaSecret: ghes-ca
