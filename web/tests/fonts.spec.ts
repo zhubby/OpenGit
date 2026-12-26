@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Web 静态字体、已提交的完整 Unicode 分片及受控浏览器下载故障。
- * [OUTPUT]: 分片缓存头与刷新复用、字体回退时的操作、成功选字、等宽格、原文选择、缩放和 CLS 证据。
+ * [OUTPUT]: 分片缓存头与刷新复用、字体回退时的全局搜索跳转、成功选字、等宽格、原文选择、缩放和 CLS 证据。
  * [POS]: 可在普通 Chromium 回归或独立多引擎字体配置下运行，不需要真实账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -174,7 +174,7 @@ test("font request failure keeps text visible and navigation usable", async ({ p
   await expect(page.getByText("No results found.")).toBeHidden();
   await search.fill("demo");
   await search.press("Enter");
-  await expect(page).toHaveURL(/\/repos\?query=demo$/);
+  await expect(page).toHaveURL(/\/search\?q=demo$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await evidence(page, info, "font-failure-fallback");
 });
