@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、客户端一致性、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、组织创建页标题、客户端一致性、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/repos/alice/demo/commits": ["history", "title"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
-  "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "organizations"],
+  "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
   "/orgs/infra/members": ["directory", "members"], "/orgs/infra/settings": ["directory", "settings"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
@@ -42,7 +42,7 @@ function expectedTitle(locale: string, route: string): string {
     "/repos/alice/demo/releases": ["releases", "releases"],
     "/repos/alice/demo/releases/djEuNy4y": ["releases", "detail_title", { tag: "v1.7.2" }],
     "/repos/alice/demo/access": ["directory", "access_title", { name: "alice/demo" }],
-    "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "organizations"],
+    "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
     "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
     "/orgs/infra/settings": ["directory", "organization_settings_title", { org: "infra" }],
