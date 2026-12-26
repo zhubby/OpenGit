@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -163,6 +163,17 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   await search.press("Enter");
   await expect(page).toHaveURL("/search?q=typescript");
   await expect(page.getByRole("region", { name: "Global search results" })).toContainText("alice/terminal-ui");
+});
+
+test("header member search links open fixture public profiles", async ({ page }) => {
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Search OpenGit" });
+  await search.fill("jules");
+  const member = page.getByRole("link", { name: /Jules Martin \(@jules\)/ }).first();
+  await expect(member).toHaveAttribute("href", "/users/jules");
+  await member.click();
+  await expect(page).toHaveURL("/users/jules");
+  await expect(page.getByRole("heading", { name: "Jules Martin", exact: true })).toBeVisible();
 });
 
 test("the global top bar keeps a compact fixed height across app and account pages", async ({ page }) => {

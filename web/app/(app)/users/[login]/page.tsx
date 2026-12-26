@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、目标账号公开资料和当前会话可见的置顶仓库。
- * [OUTPUT]: 登录用户可访问的独立公开个人资料页。
+ * [OUTPUT]: 独立公开个人资料页，演示模式按成员目录解析搜索结果。
  * [POS]: P2-1 资料展示路由，与登录后的个人工作台分离。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -14,10 +14,29 @@ import { readPublicProfile, type PublicProfile } from "@/lib/account/public-prof
 import { webDataMode } from "@/lib/opengit/data-source";
 import { OpenGitGrpcError } from "@/lib/opengit/grpc";
 import { status } from "@grpc/grpc-js";
+import { getMembers, organizations as fixtureOrganizations } from "@/lib/directory";
 
 export const dynamic = "force-dynamic";
 
-function fixtureProfile(login: string): PublicProfile | null { return login === "alice" ? { login, display: "Alice Chen", avatarSeed: "", bio: "", status: "", statusExpires: "0", website: "", organizations: [], pinned: [], version: "1" } : null; }
+function fixtureProfile(login: string): PublicProfile | null {
+  const memberships = fixtureOrganizations.flatMap(organization => (getMembers(organization.name) ?? [])
+    .filter(member => member.login === login)
+    .map(member => ({ organization: organization.name, member })));
+  const member = memberships[0]?.member;
+  if (!member) return null;
+  return {
+    login,
+    display: member.display,
+    avatarSeed: "",
+    bio: "",
+    status: "",
+    statusExpires: "0",
+    website: "",
+    organizations: memberships.map(item => item.organization),
+    pinned: [],
+    version: "1",
+  };
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ login: string }> }) { const t = await getTranslations("account"); return { title: `${t("publicProfile")} · ${(await params).login}` }; }
 
