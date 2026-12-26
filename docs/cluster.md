@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 默认部署入口、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -604,3 +604,26 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 ### 线上代码页验收
 
 在 `https://macbook-pro.civet-beta.ts.net:9451/repos/admin/github-clickhouse-operator-api/tree` 使用现有管理员会话回读。桌面宽度 1672 像素时目录行的 CSS 网格为三列，实际宽度为 `404.969px 623.031px 146px`，分别展示文件或文件夹、最近提交摘要与作者短 SHA、修改时间。窄屏宽度 390 像素时网格切换为单列，三块内容按名称、提交、时间顺序堆叠，页面无横向溢出。目录行提交摘要链接和短 SHA 均可见，修改时间使用相对时间组件，超过四周的历史提交按 UTC 日期显示并保留完整时间到 `title`。
+
+## 1.14.3 全版本发布与部署
+
+2026-12-26 发布 [v1.14.3](https://github.com/zhubby/OpenGit/releases/tag/v1.14.3)，源码提交和 `origin/main` 均为 `e6995813fe56c88166c237a20a971f2c822b40e6`，版本标签 `v1.14.3` 指向同一提交。[标签流水线](https://github.com/zhubby/OpenGit/actions/runs/51926140552) 的 Web、Linux AMD64、Linux ARM64、真实 TLS 集成和 publish 均成功。发布作业第一次遇到 GHCR 的临时 `unknown blob`，仅重跑失败的 publish 作业后成功，未重跑已通过的构建和验收。
+
+GitHub Release 包含两个架构离线包、两个 Docker 归档、协议文件和 `SHA256SUMS`。`ghcr.io/zhubby/opengit:1.14.3` 的双架构摘要为 `sha256:a03a9960d9ead0fd92b294456a4b08d48a797f8e22bf33177e0878ad3a7db45e`。本次部署使用同一提交和锁文件构建的 Linux AMD64 核心、Web 与导入进程镜像并推送到集群内部 registry，三个镜像均通过 registry 的 `Docker-Content-Digest` 回读。核心和导入进程通过本机 `x86_64-unknown-linux-gnu-gcc` 交叉链接，Web 使用 `web/Dockerfile` 生产构建。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.14.3-e699581@sha256:1405eb226e7290af9b436680ed8822648bec1d7eb52de3aafb8913f69de01c9c` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.14.3-e699581@sha256:df606243489baa03fb36c4b4a5a6e003857011128c35800a4ff149d102b1be4c` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.3-e699581-amd64@sha256:a959c3ea11310971e16f43dbe33d8e3c041a480488f9996a8b39648afdf76a39` |
+
+在 `codehub-release/opengit` 执行 `./deploy/cluster.sh --deploy`。核心 Helm revision 从 49 升至 50，Web 从 73 升至 74，PostgreSQL 保持 revision 1。数据库格式保持 27，没有迁移、停写或替换现有数据卷。三个运行时工作负载均为 Ready，核心和 Web/导入进程 Pod 的重启数均为 0。运行中的 `imageID` 与上表摘要逐一一致。
+
+三个 PVC 仍为 Bound，卷身份保持 `data-opengit-0`、`data-opengit-db-0` 和 `opengit-web-data`。`opengit-postgres`、`opengit-tls`、`opengit-web-ca`、`opengit-web-session` 与 `opengit-web-import-worker` Secret 均保留原对象。`./deploy/cluster.sh --check` 和部署后的 Helm 渲染、live/ready 验收均通过。
+
+### 线上验收
+
+- `https://macbook-pro.civet-beta.ts.net:9451/api/live` 返回 `{"data":{"live":true}}`，`/api/ready` 返回 `ready=true`，`session=true` 和 `opengit=true`。
+- TLS gRPC 管理统计返回 `version=1.14.3`、`database=postgres`、`schema_version=27`、`ready=true`。仓库数为 48，用户数为 36，事件数为 497。
+- Web Pod `opengit-web-5954cc7688-r7zbg` 的 Web 和导入进程容器均为 `2/2 Ready`，核心 `opengit-0` 和 PostgreSQL `opengit-db-0` 均为 Ready。
+- Web 会话卷、TLS、CA、数据库连接和 NodePort 均保持原配置。未执行破坏性故障注入、跨节点高可用或长时压力验收。
