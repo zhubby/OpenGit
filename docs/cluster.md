@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 默认部署入口、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -586,3 +586,21 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 在常驻 HTTPS 入口创建临时私有仓库并通过真实 Git LFS 推送 27 字节对象。仓库设置页的 Git LFS 卡片显示 1 个对象、27 B 已用容量和 10 GiB 配额。代码页识别 `asset.bin` 为标准 pointer，下载接口返回 200，响应长度为 27，`x-content-sha256` 与实际 SHA-256 均为 `3e7377faa9201612ff61e039f3e39c829a185d33ea8d09749f7ccedcd5e94112`。通过访问权限页写入 `**` 读取拒绝规则后，同一下载返回 403，证明按实际路径重新执行权限检查。临时仓库软删除，临时令牌撤销，普通仓库列表已确认不再显示该仓库。
 
 部署后没有替换 PostgreSQL、应用卷、Web 会话卷或运行时 Secret。常驻集群未执行停写迁移、全局故障注入、多副本 HA 和极限文件压力，LFS 非 pointer、损坏对象、长度不匹配和恢复回归由标签流水线的真实测试覆盖。
+
+## 1.14.2 Web 代码页三列布局
+
+2026-12-26 发布 [v1.14.2](https://github.com/zhubby/OpenGit/releases/tag/v1.14.2)，标签指向 `d6a996f`。[标签流水线](https://github.com/zhubby/OpenGit/actions/runs/51903529752) 的 Linux AMD64、Linux ARM64、Web、真实 TLS 集成和发布任务全部通过。源码提交和 `origin/main` 均为 `d6a996fd75b71f559f9d64fb79b39e11d1e100a5`。
+
+本次只更新 Web 工作负载，核心和导入进程继续使用 v1.14.1。Web 镜像从该提交构建并推送到集群私有仓库，清单固定摘要如下。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.14.1-26e86c6@sha256:a83b06d825744c06df8424e5cee60aa23f3ae1d75bdffaf820c2632c43b28e39` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.14.2-d6a996f@sha256:831a3cc0f910323f2585bd259a8cb2521e2a4c28074defb87f91520ff81400c2` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.1-26e86c6@sha256:51dcd634aae3de09736fca8876f486adc0a047dbac6c237638677c2048c3003d` |
+
+执行 `./deploy/cluster.sh --deploy-web` 后，`opengit-web` Helm revision 从 72 升至 73。Web Pod `opengit-web-c97ff985c-9pqc2` 的两个容器均 Ready、重启数为 0，运行中的 Web `imageID` 为 `10.169.1.237:32345/opengit/opengit-web@sha256:831a3cc0f910323f2585bd259a8cb2521e2a4c28074defb87f91520ff81400c2`，与清单一致。核心 Pod、PostgreSQL Pod、三个 PVC 和五个运行时 Secret 均保持原有对象。`/api/live` 和 `/api/ready` 通过，ready 返回 `session=true`、`opengit=true`。
+
+### 线上代码页验收
+
+在 `https://macbook-pro.civet-beta.ts.net:9451/repos/admin/github-clickhouse-operator-api/tree` 使用现有管理员会话回读。桌面宽度 1672 像素时目录行的 CSS 网格为三列，实际宽度为 `404.969px 623.031px 146px`，分别展示文件或文件夹、最近提交摘要与作者短 SHA、修改时间。窄屏宽度 390 像素时网格切换为单列，三块内容按名称、提交、时间顺序堆叠，页面无横向溢出。目录行提交摘要链接和短 SHA 均可见，修改时间使用相对时间组件，超过四周的历史提交按 UTC 日期显示并保留完整时间到 `title`。
