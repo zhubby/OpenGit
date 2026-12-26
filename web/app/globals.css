@@ -1,6 +1,6 @@
 /*
  * [INPUT]: PxlKit 主题、shadcn/ui 语义变量、Tailwind 和本地字体。
- * [OUTPUT]: 深墨终端主题、统一的应用顶栏与展开搜索、顶部导航光带、稳定的窄屏字体切换、键盘焦点和低动态效果。
+ * [OUTPUT]: 深墨终端主题、统一的应用顶栏与展开搜索、顶部导航光带、响应式组织成员目录、稳定的窄屏字体切换、键盘焦点和低动态效果。
  * [POS]: 全站样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -221,6 +221,127 @@ main.frame > * { min-width: 0; }
   background: linear-gradient(90deg, #101b16 0%, #101b16 34%, #101b1600 68%),
     url("/ridge.svg") right center / auto 100% no-repeat, #101b16;
 }
+
+/* Organization member management workspace */
+.org-members-breadcrumb { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-bottom:22px; color:var(--muted); font-size:11px; }
+.org-members-settings-link { margin-left:auto; }
+.org-members-hero { display:flex; align-items:flex-end; justify-content:space-between; gap:32px; padding-bottom:23px; border-bottom:1px solid var(--line); }
+.org-members-kicker { display:flex; align-items:center; gap:9px; margin:0; color:var(--green); font-size:11px; letter-spacing:.11em; text-transform:uppercase; }
+.org-members-kicker svg { color:var(--green); }
+.org-members-hero h1 { margin:9px 0 5px; font-size:clamp(2.25rem,5vw,3.15rem); line-height:1.05; letter-spacing:-.045em; }
+.org-members-description { max-width:620px; margin:0; color:var(--muted); font-size:13px; line-height:1.6; }
+.org-members-stats { display:flex; gap:0; margin-top:20px; }
+.org-members-stats > span { display:flex; flex-direction:column; gap:6px; padding-right:30px; margin-right:30px; border-right:1px solid var(--line); color:var(--muted); font-size:11px; }
+.org-members-stats > span:last-child { border-right:0; }
+.org-members-stats strong { color:var(--text); font:600 23px/1 var(--font-mono); letter-spacing:-.06em; }
+.org-members-hero-actions { min-width:214px; }
+.org-members-action-row { display:flex; gap:9px; margin-bottom:15px; }
+.org-members-secondary-action, .org-members-primary-action { display:inline-flex; min-height:38px; align-items:center; justify-content:center; padding:0 14px; border:1px solid var(--retro-border-strong); font-size:12px; font-weight:600; white-space:nowrap; }
+.org-members-secondary-action { color:var(--text); }
+.org-members-secondary-action:hover { border-color:var(--green); }
+.org-members-primary-action { border-color:var(--green); background:var(--green); color:var(--ink); box-shadow:0 8px 26px #153d2455; }
+.org-members-primary-action[aria-disabled="true"] { cursor:not-allowed; opacity:.86; }
+.org-members-role-card { min-width:214px; padding:12px 15px; border:1px solid var(--line); background:#0e1713; }
+.org-members-role-card > span { display:block; color:var(--muted); font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
+.org-members-role-card strong { display:flex; align-items:center; gap:8px; margin-top:7px; color:var(--green); font-size:13px; }
+.org-members-role-card i { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); }
+.org-members-tabs { display:flex; align-items:center; gap:2px; margin:20px 0 17px; border-bottom:1px solid var(--line); }
+.org-members-tabs > * { padding:11px 15px 12px; border-bottom:2px solid transparent; color:var(--muted); font-size:12px; }
+.org-members-tabs > .is-active { border-color:var(--green); background:#10221a; color:var(--green); }
+.org-members-tabs b { margin-left:5px; color:var(--amber); font:400 11px var(--font-mono); }
+.org-members-tabs a:hover { color:var(--green); }
+.org-members-content { display:grid; gap:18px; }
+.org-members-grid { display:grid; grid-template-columns:minmax(0,1fr) 326px; gap:18px; align-items:start; }
+.org-members-main { min-width:0; overflow:hidden; }
+.org-members-panel-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:15px 18px; border-bottom:1px solid var(--line); background:#14201b; }
+.org-members-panel-heading .section-label { margin:0; }
+.org-members-count { color:var(--amber); }
+.org-members-panel-meta { color:var(--muted); font-size:11px; }
+.org-members-panel-summary { display:flex; justify-content:space-between; gap:14px; padding:11px 15px; border-bottom:1px solid var(--line); background:#0d1512; color:var(--muted); font-size:11px; }
+.org-members-toolbar { display:flex; gap:8px; padding:13px 15px; border-bottom:1px solid var(--line); }
+.org-members-search { display:flex; min-width:0; flex:1; align-items:center; gap:9px; padding:0 11px; border:1px solid var(--retro-border-strong); background:#0d1512; }
+.org-members-search svg { color:var(--green); }
+.org-members-search input { width:100%; min-width:0; height:36px; border:0; outline:0; background:transparent; color:var(--text); font-size:12px; }
+.org-members-search input::placeholder { color:var(--muted); }
+.org-members-select { min-height:36px; max-width:100%; border:1px solid var(--retro-border-strong); background:#0d1512; color:var(--text); padding:0 10px; font-size:12px; }
+.org-members-list-head, .org-member-row { display:grid; grid-template-columns:28px minmax(180px,1.5fr) minmax(95px,.7fr) minmax(130px,1fr) 72px 28px; gap:12px; align-items:center; }
+.org-members-list-head { padding:10px 15px; border-bottom:1px solid #22352c; color:#718a7d; font-size:10px; letter-spacing:.09em; text-transform:uppercase; }
+.org-member-row { min-height:81px; padding:16px 15px; border-bottom:1px solid #21342b; }
+.org-member-row:hover, .org-member-row.is-selected { background:linear-gradient(90deg,#153022,#101a15); }
+.org-member-row.is-selected { box-shadow:inset 2px 0 0 var(--green); }
+.org-member-check { display:grid; place-items:center; }
+.org-member-check input { width:15px; height:15px; margin:0; accent-color:var(--green); }
+.org-member-person { display:flex; min-width:0; align-items:center; gap:10px; }
+.org-member-person > div { min-width:0; }
+.org-member-person h3 { margin:0; overflow:hidden; font-size:13px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.org-member-person p { margin:4px 0 0; overflow:hidden; color:var(--muted); font:11px var(--font-mono); text-overflow:ellipsis; white-space:nowrap; }
+.org-member-role { min-width:0; font-size:12px; }
+.org-member-role small { display:block; margin-top:4px; color:var(--muted); font-size:10px; line-height:1.25; }
+.org-member-role.is-owner { color:var(--amber); }
+.org-member-teams { display:flex; min-width:0; flex-wrap:wrap; gap:4px; }
+.org-member-teams span, .org-team-members span { max-width:100%; overflow:hidden; padding:4px 6px; border:1px solid #345544; background:#12241b; color:#b6d2bc; font:10px var(--font-mono); text-overflow:ellipsis; white-space:nowrap; }
+.org-member-teams .is-empty { border-color:#2c4035; background:transparent; color:#72887b; }
+.org-member-status { display:inline-flex; align-items:center; gap:5px; color:var(--green); font-size:11px; white-space:nowrap; }
+.org-member-status i { width:5px; height:5px; border-radius:50%; background:currentColor; }
+.org-member-status.is-invited { color:var(--amber); }
+.org-member-more { color:var(--muted); font:16px var(--font-mono); text-align:center; }
+.org-members-empty { margin:0; padding:24px 15px; color:var(--muted); font-size:13px; }
+.org-members-bulk { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 15px; background:#0d1512; color:var(--muted); font-size:11px; }
+.org-members-side { min-width:0; }
+.org-members-side-block { padding:16px 17px; border-bottom:1px solid var(--line); }
+.org-members-side-block:last-child { border-bottom:0; }
+.org-members-side-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:13px; }
+.org-members-side-heading h2 { margin:0; font-size:12px; font-weight:650; }
+.org-members-side-heading a, .org-members-side-heading > span { color:var(--green); font-size:11px; }
+.org-team { padding:12px 0; border-top:1px solid #22352c; }
+.org-team:first-of-type { border-top:0; padding-top:0; }
+.org-team summary { display:flex; cursor:pointer; list-style:none; align-items:center; gap:7px; font-size:12px; font-weight:600; }
+.org-team summary::-webkit-details-marker { display:none; }
+.org-team summary svg { color:var(--green); transition:transform 150ms ease; }
+.org-team[open] summary svg { transform:rotate(90deg); }
+.org-team summary small { margin-left:auto; color:var(--muted); font-size:10px; font-weight:400; }
+.org-team > p { margin:7px 0 0; color:var(--muted); font-size:11px; line-height:1.5; }
+.org-team-members { display:flex; flex-wrap:wrap; gap:4px; margin-top:9px; }
+.org-team-grants { display:flex; align-items:center; gap:6px; color:var(--blue) !important; }
+.org-summary-row { display:flex; justify-content:space-between; gap:18px; padding:10px 0; border-top:1px solid #22352c; font-size:11px; }
+.org-summary-row:first-of-type { border-top:0; }
+.org-summary-row span:first-child { color:var(--muted); }
+.org-summary-row span:last-child { overflow:hidden; font-family:var(--font-mono); text-overflow:ellipsis; white-space:nowrap; }
+.org-members-notice { display:flex; align-items:flex-start; gap:10px; margin:0; padding:12px 14px; border:1px solid #4e4530; background:#19150e; color:#d9bf91; font-size:11px; line-height:1.5; }
+.org-members-notice svg { flex:none; color:var(--amber); }
+@media (max-width: 1050px) { .org-members-grid { grid-template-columns:1fr; } .org-members-side { display:grid; grid-template-columns:1fr 1fr; } .org-members-side-block { border-right:1px solid var(--line); } .org-members-side-block:last-child { border-right:0; } }
+@media (max-width: 760px) {
+  .org-members-breadcrumb { margin-bottom:18px; }
+  .org-members-settings-link { margin-left:0; }
+  .org-members-hero { align-items:stretch; flex-direction:column; gap:20px; }
+  .org-members-hero-actions { width:100%; }
+  .org-members-action-row { flex-wrap:wrap; }
+  .org-members-secondary-action, .org-members-primary-action { flex:1; }
+  .org-members-role-card { width:100%; }
+  .org-members-tabs { overflow-x:auto; margin-bottom:14px; }
+  .org-members-tabs > * { flex:none; padding-inline:11px; }
+  .org-members-panel-summary { align-items:flex-start; flex-direction:column; gap:4px; }
+  .org-members-toolbar { flex-wrap:wrap; }
+  .org-members-search { flex-basis:100%; }
+  .org-members-select { flex:1; }
+  .org-members-list-head { display:none; }
+  .org-member-row { grid-template-columns:26px minmax(0,1fr) auto; column-gap:10px; row-gap:8px; align-items:start; padding:14px 12px; }
+  .org-member-check { grid-column:1; grid-row:1 / span 2; padding-top:4px; }
+  .org-member-person { grid-column:2 / 4; grid-row:1; }
+  .org-member-role { grid-column:2; grid-row:2; }
+  .org-member-teams { grid-column:2; grid-row:3; }
+  .org-member-status { grid-column:3; grid-row:2; justify-self:end; }
+  .org-member-more { position:absolute; right:12px; top:12px; display:none; }
+  .org-members-side { display:block; }
+  .org-members-side-block { border-right:0; }
+}
+@media (max-width: 420px) {
+  .org-members-hero h1 { font-size:2.25rem; }
+  .org-members-stats > span { padding-right:18px; margin-right:18px; }
+  .org-members-stats strong { font-size:20px; }
+  .org-member-person h3 { font-size:12px; }
+  .org-members-notice { font-size:10px; }
+}
 @media (max-width: 930px) {
   .home-banner {
     background-image: linear-gradient(90deg, #101b16 18%, #101b16e6 44%, #101b1600 85%), url("/ridge.svg");
@@ -233,3 +354,7 @@ main.frame > * { min-width: 0; }
       url("/ridge.svg") right bottom / auto 135px no-repeat, #101b16;
   }
 }
+.org-member-person-fallback { width:32px; height:32px; display:grid; flex:none; place-items:center; border:1px solid #3d6c4d; background:#234935; color:var(--green); font:600 11px var(--font-mono); }
+.teamtop { display:flex; align-items:center; gap:7px; }
+.teamtop strong { font:12px var(--font-mono); font-weight:500; }
+.teamtop small { margin-left:auto; color:var(--muted); font-size:10px; }

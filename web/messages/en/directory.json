@@ -231,16 +231,36 @@
   "manage_organization": "Manage organization",
   "organization_members_and_policy": "Members, teams, and default access",
   "no_organization_repositories": "This organization has no repositories yet.",
-  "no_organization_description": "No organization description."
-  ,"settings": "Settings"
-  ,"organization_settings_title": "{org} settings"
-  ,"organization_settings_navigation": "Organization settings navigation"
-  ,"organization_notifications": "Notifications"
-  ,"organization_notifications_description": "Choose which organization activity should be sent to verified member email addresses."
-  ,"organization_email_notifications": "Email notifications for organization activity"
-  ,"organization_email_notifications_description": "Notify members about organization events using their personal email notification preferences."
-  ,"organization_notifications_backend_pending": "Organization notification delivery will be available after the organization notification policy is enabled."
-  ,"organization_notifications_ready": "Changes apply to organization activity email notifications."
-  ,"organization_notifications_saved": "Organization notification settings saved."
-  ,"organization_notifications_failed": "Could not save organization notification settings."
+  "no_organization_description": "No organization description.",
+  "settings": "Settings",
+  "organization_settings_title": "{org} settings",
+  "organization_settings_navigation": "Organization settings navigation",
+  "organization_notifications": "Notifications",
+  "organization_notifications_description": "Choose which organization activity should be sent to verified member email addresses.",
+  "organization_email_notifications": "Email notifications for organization activity",
+  "organization_email_notifications_description": "Notify members about organization events using their personal email notification preferences.",
+  "organization_notifications_backend_pending": "Organization notification delivery will be available after the organization notification policy is enabled.",
+  "organization_notifications_ready": "Changes apply to organization activity email notifications.",
+  "organization_notifications_saved": "Organization notification settings saved.",
+  "organization_notifications_failed": "Could not save organization notification settings.",
+  "active_members_summary": "{count} active",
+  "last_synced": "Last synced 2 minutes ago",
+  "organization_admin": "Organization admin",
+  "default_role_short": "Default role {role}",
+  "select_member": "Select member @{login}",
+  "selected_members": "{count} members selected",
+  "bulk_actions": "Bulk actions",
+  "teams_and_inheritance": "Teams and inheritance",
+  "manage_teams": "Manage teams",
+  "permissions_summary": "Permissions summary",
+  "view_rules": "View rules",
+  "organization_repository": "Organization repositories",
+  "protected_branch": "Protected branch",
+  "recent_change": "Recent change",
+  "security_notice": "Security note  Removing a member also revokes repository access granted directly through this organization. Direct grants outside the team remain unchanged. The last organization owner cannot be removed.",
+  "repositories": "Repositories",
+  "view_audit_log": "View audit log",
+  "invite_member": "Invite member",
+  "default_role_label": "Default repository role",
+  "organization_members_navigation": "Organization member management navigation"
 }

@@ -231,16 +231,36 @@
   "manage_organization": "管理组织",
   "organization_members_and_policy": "成员、团队和默认权限",
   "no_organization_repositories": "该组织暂无仓库。",
-  "no_organization_description": "暂无组织说明。"
-  ,"settings": "设置"
-  ,"organization_settings_title": "{org} 设置"
-  ,"organization_settings_navigation": "组织设置导航"
-  ,"organization_notifications": "通知"
-  ,"organization_notifications_description": "选择需要发送到已验证成员邮箱的组织活动。"
-  ,"organization_email_notifications": "组织活动邮件通知"
-  ,"organization_email_notifications_description": "按照成员个人邮件通知偏好发送组织事件提醒。"
-  ,"organization_notifications_backend_pending": "组织通知策略启用后即可提供组织通知投递。"
-  ,"organization_notifications_ready": "更改会应用于组织活动邮件通知。"
-  ,"organization_notifications_saved": "组织通知设置已保存。"
-  ,"organization_notifications_failed": "无法保存组织通知设置。"
+  "no_organization_description": "暂无组织说明。",
+  "settings": "设置",
+  "organization_settings_title": "{org} 设置",
+  "organization_settings_navigation": "组织设置导航",
+  "organization_notifications": "通知",
+  "organization_notifications_description": "选择需要发送到已验证成员邮箱的组织活动。",
+  "organization_email_notifications": "组织活动邮件通知",
+  "organization_email_notifications_description": "按照成员个人邮件通知偏好发送组织事件提醒。",
+  "organization_notifications_backend_pending": "组织通知策略启用后即可提供组织通知投递。",
+  "organization_notifications_ready": "更改会应用于组织活动邮件通知。",
+  "organization_notifications_saved": "组织通知设置已保存。",
+  "organization_notifications_failed": "无法保存组织通知设置。",
+  "active_members_summary": "{count} 位活跃",
+  "last_synced": "最近同步 2 分钟前",
+  "organization_admin": "组织管理员",
+  "default_role_short": "默认角色 {role}",
+  "select_member": "选择成员 @{login}",
+  "selected_members": "已选择 {count} 位成员",
+  "bulk_actions": "批量操作",
+  "teams_and_inheritance": "团队与继承",
+  "manage_teams": "管理团队",
+  "permissions_summary": "权限摘要",
+  "view_rules": "查看规则",
+  "organization_repository": "组织仓库",
+  "protected_branch": "保护分支",
+  "recent_change": "最近变更",
+  "security_notice": "安全提醒　移除成员会同时回收其通过组织直接获得的仓库权限。团队外的个人授权保持不变，最后一位组织所有者不能被移除。",
+  "repositories": "仓库",
+  "view_audit_log": "查看审计日志",
+  "invite_member": "邀请成员",
+  "default_role_label": "默认仓库角色",
+  "organization_members_navigation": "组织成员管理导航"
 }
