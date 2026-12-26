@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 固定双栏主页、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -312,26 +312,42 @@ test("issue counts, state filter, wrapping and closed detail", async ({ page }) 
   await expect(page.getByRole("button", { name: "Reopen issue" })).toBeDisabled();
 });
 
-test("home leads with pending work and bounds secondary sections", async ({ page }) => {
+test("home uses two independent columns and a fixed reading order on small screens", async ({ page }) => {
   await page.goto("/");
-  const labels = await page.getByRole("main").locator("section[aria-label]").evaluateAll(elements => elements.map(element => element.getAttribute("aria-label")));
-  expect(labels).toEqual(["Home summary", "Pending items", "Recent repositories", "Open issues", "Open merge requests", "Recent activity", "Personal activity"]);
+  await page.evaluate(() => document.fonts.ready);
+  const sections = page.getByRole("main").locator("section[aria-label]");
+  const layout = await sections.evaluateAll(elements => elements.map(element => {
+    const { x, y, width, bottom } = element.getBoundingClientRect();
+    return { name: element.getAttribute("aria-label"), x, y, width, bottom };
+  }));
+  expect(layout.map(row => row.name)).toEqual(["Home summary", "Pending items", "Recent activity", "Open issues", "Open merge requests", "Recent repositories", "Personal activity"]);
+  const [, pending, activity, , requests, repos, stats] = layout;
+  if (page.viewportSize()!.width >= 960) {
+    expect(repos.x).toBeGreaterThan(pending.x + pending.width);
+    expect(repos.y).toBe(pending.y);
+    expect(activity.y).toBeLessThan(repos.bottom);
+    expect(stats.y - repos.bottom).toBeCloseTo(activity.y - pending.bottom);
+    await page.setViewportSize({ width: 960, height: 900 });
+    const statistics = page.getByRole("region", { name: "Personal activity" });
+    const label = statistics.getByText("Repositories", { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate(element => element.clientHeight <= parseFloat(getComputedStyle(element).lineHeight))).toBe(true);
+    expect((await statistics.boundingBox())!.x).toBeGreaterThan((await sections.nth(1).boundingBox())!.x);
+    await page.setViewportSize({ width: 959, height: 900 });
+    expect((await statistics.boundingBox())!.x).toBe((await sections.nth(1).boundingBox())!.x);
+  } else {
+    expect(repos.x).toBe(pending.x);
+    expect(repos.y).toBeGreaterThan(requests.bottom);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByRole("region", { name: "Pending items" }).locator("[data-notification-id]")).toHaveCount(2);
-  await expect(page.getByRole("region", { name: "Recent activity" }).locator("[data-event-id]")).toHaveCount(4);
-  await expect(page.getByRole("region", { name: "Personal activity" })).toBeVisible();
 });
 
-test("interface exposes a bounded home layout editor", async ({ page }) => {
+test("interface retains automatic language selection without home section controls", async ({ page }) => {
   await page.goto("/account/interface");
-  const layout = page.locator("#home-layout");
-  await expect(layout).toBeVisible();
-  const rows = layout.locator("ol > li");
-  await expect(rows).toHaveCount(7);
-  await expect(rows.nth(0)).toContainText("Welcome");
-  await rows.nth(0).getByRole("button", { name: "Move section down" }).click();
-  await expect(rows.nth(1)).toContainText("Welcome");
-  await layout.getByRole("button", { name: "Save layout" }).click();
-  await expect(layout.getByRole("status")).toContainText("Layout saved.");
+  await expect(page.getByRole("combobox", { name: "Language" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Home layout" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Move section|Save layout/ })).toHaveCount(0);
 });
 
 test("application pages share the frame width", async ({ page }) => {

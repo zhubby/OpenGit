@@ -1,12 +1,11 @@
 /**
- * [INPUT]: 主页统计和布局投影的边界值。
- * [OUTPUT]: 大整数可保留，非法区块和超大数组被拒绝。
- * [POS]: P2-2/P2-3 纯投影回归，真实 TLS 与账号隔离由 live 套件覆盖。
+ * [INPUT]: 主页统计的计数和采样标志。
+ * [OUTPUT]: 验证大整数与采样标志，拒绝非法查询。
+ * [POS]: 主页服务端统计投影回归。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { projectHomeStats } from "../lib/home-stats";
-import { homeLayoutInput, projectHomeLayout } from "../lib/account/home-layout";
 
 test("projects home statistics without losing int64 values", () => {
   const stats = projectHomeStats({
@@ -21,9 +20,6 @@ test("projects home statistics without losing int64 values", () => {
   expect(stats.sampled).toBe(true);
 });
 
-test("rejects malformed home statistics and arbitrary layout blocks", () => {
+test("rejects malformed home statistics", () => {
   expect(() => projectHomeStats({ windowDays: "01", bucketDays: "1", timezone: "UTC" })).toThrow();
-  expect(homeLayoutInput({ version: "1", blocks: ["welcome", "unknown"] })).toBeNull();
-  expect(homeLayoutInput({ version: "1", blocks: ["welcome", "pending", "recent-repositories", "my-work", "open-merge-requests", "activity", "stats"] })).not.toBeNull();
-  expect(() => projectHomeLayout({ version: "1", blocks: ["welcome", "pending", "recent-repositories", "my-work", "open-merge-requests", "activity", "activity"] })).toThrow();
 });
