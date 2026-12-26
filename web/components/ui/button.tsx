@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 按钮或子元素、交互属性和变体。
- * [OUTPUT]: 支持键盘焦点、禁用态和链接样式的终端按钮。
+ * [OUTPUT]: 支持键盘焦点、禁用态、链接样式和原生按钮 ref 的终端按钮。
  * [POS]: 使用 shadcn/ui 变体和 Radix 链接插槽，原生按钮交由 PxlKit 渲染。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { PixelButton } from "@pxlkit/ui-kit";
-import type { ComponentProps } from "react";
+import { forwardRef, type ComponentProps } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -28,11 +28,13 @@ export const buttonVariants = cva(
   },
 );
 
-export function Button({ className, variant, size, asChild = false, type, ...props }:
-  ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
-  const classes = cn(buttonVariants({ variant, size }), className);
-  if (asChild) return <Slot data-slot="button" className={classes} {...props} />;
-  const style = variant === "outline" || variant === "ghost" ? variant : "solid";
-  return <PixelButton data-slot="button" type={type ?? "button"} className={classes}
-    variant={style} size={size === "sm" ? "sm" : "md"} {...props} />;
-}
+export const Button = forwardRef<HTMLButtonElement, ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }>(
+  function Button({ className, variant, size, asChild = false, type, ...props }, ref) {
+    const classes = cn(buttonVariants({ variant, size }), className);
+    if (asChild) return <Slot ref={ref} data-slot="button" className={classes} {...props} />;
+    const style = variant === "outline" || variant === "ghost" ? variant : "solid";
+    return <PixelButton ref={ref} data-slot="button" type={type ?? "button"} className={classes}
+      variant={style} size={size === "sm" ? "sm" : "md"} {...props} />;
+  },
+);
+Button.displayName = "Button";

@@ -1,6 +1,6 @@
 /*
  * [INPUT]: PxlKit 主题、shadcn/ui 语义变量、Tailwind 和本地字体。
- * [OUTPUT]: 深墨终端主题、统一的应用顶栏与展开搜索、顶部导航光带、响应式组织成员目录、稳定的窄屏字体切换、键盘焦点和低动态效果。
+ * [OUTPUT]: 深墨终端主题、统一的应用顶栏与展开搜索、顶部导航光带、响应式组织成员目录、个人资料弹窗与统一输入框、稳定的窄屏字体切换、键盘焦点和低动态效果。
  * [POS]: 全站样式入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -154,6 +154,23 @@
   transition: transform 160ms ease-out, opacity 150ms ease-out 150ms;
 }
 .panel { border: 1px solid var(--line); background-color: var(--panel); }
+.og-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--retro-border-strong);
+  border-radius: 0;
+  background: #0d1512;
+  color: var(--text);
+  padding: 9px 11px;
+  font: 13px/1.5 var(--font-ui);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.og-input:hover { border-color: #527a62; }
+.og-input:focus { border-color: var(--green); background: #101d17; outline: 0; box-shadow: 0 0 0 2px #93fa9730; }
+.og-input:disabled { cursor: not-allowed; opacity: .65; }
+textarea.og-input { min-height: 112px; }
+input.og-input[type="url"] { font-family: var(--font-mono); font-size: 12px; }
 .global-top-bar { height: 56px; flex: 0 0 56px; }
 .global-top-bar__inner { display: flex; height: 100%; align-items: center; gap: 1.25rem; }
 .global-top-bar__search { min-width: 0; width: min(20rem, 28vw); transition: width 180ms ease; }
