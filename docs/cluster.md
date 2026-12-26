@@ -647,3 +647,19 @@ GitHub Release 包含两个架构离线包、两个 Docker 归档、协议文件
 `https://macbook-pro.civet-beta.ts.net:9451/api/live` 返回 `{"data":{"live":true}}`，`/api/ready` 返回 `{"data":{"ready":true,"checks":{"session":true,"opengit":true}}}`，`/api/health` 返回 `ready=true`、`compatible=true`。使用现有管理员会话打开仓库统计页，页面显示 `54` 个文件、`12,005` 行代码、`358.0 KB` 源码、Go `52` 个文件占 `96%`，页面页脚显示 OpenGit `1.14.5`。统计数据来自真实仓库读取，不是 fixture。
 
 首次 Web Helm 等待曾产生一个 `failed` 的历史 revision 75，原因是人工中止等待以修复核心版本兼容性。最终 revision 76 已部署并通过完整 `cluster.sh --deploy` 验收。未执行破坏性故障注入、跨节点高可用或极限文件压力验收。
+
+## 1.14.7 仓库标签管理 Web-only 发布部署
+
+2026-12-26 发布 [v1.14.7](https://github.com/zhubby/OpenGit/releases/tag/v1.14.7)，源码提交和 `origin/main` 为 `e74e0ced30a001f85fb79d863cbdc36899fcdc49`。标签流水线为 [CI and release](https://github.com/zhubby/OpenGit/actions/runs/51966675630)，包含 Web、Linux AMD64、Linux ARM64、Web live integration 和 publish。`b7949dd` 保留仓库设置中既有 Webhooks 的键盘顺序，`4c42329` 提供 Tags 标签页和 Tag 创建、更新目标、删除，`8fe8df1` 提供个人资料弹窗编辑。
+
+本次仅更新 Web 工作负载，核心与导入进程继续使用 v1.14.5。Web 镜像从 `e74e0ce` 的干净源码和手册构建并推送到集群内部 registry，清单固定摘要如下。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.14.5-d6efe38-r1@sha256:658bf00e0b1884658ca1818715c2cc9c5c7344c5fe618f20942d6276321e2cd5` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.14.7-e74e0ce@sha256:b8340547209d75ec93f64210c72162613beb244bf655b0d70d688faf916507b5` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.5-d6efe38-r1-amd64@sha256:0366231a1d094ebe396f46c4eb224e6d110830700c6735efe76bc9f02f57a8b0` |
+
+执行 `./deploy/cluster.sh --deploy-web` 后，`opengit-web` Helm revision 为 77。Web Pod `opengit-web-7b57bf477f-s4wwc` 的两个容器均 Ready、重启数为 0，运行中的 Web imageID 与上表摘要一致。核心、PostgreSQL、导入进程、三个 PVC 和运行时 Secret 均保持原对象，未触碰核心 StatefulSet 或数据库。
+
+线上 `https://macbook-pro.civet-beta.ts.net:9451/api/ready` 返回 `ready=true`、`session=true` 和 `opengit=true`。使用现有管理员会话打开 `/repos/admin/github-opengit/settings?tab=tags`，页面真实显示“仓库设置”中的“常规”“Webhooks”“标签”三个标签，标签页显示标签名称、目标提交输入框和创建标签按钮，空仓库状态显示“还没有创建标签”。
