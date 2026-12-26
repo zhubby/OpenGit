@@ -22,6 +22,10 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
         "SELECT value FROM json_each(?)",
         "SELECT jsonb_array_elements_text(?::jsonb)",
     );
+    let lfs_bytes = c.db.dialect(
+        "coalesce((SELECT sum(size) FROM lfs_objects WHERE repo=repo_id),0)",
+        "coalesce((SELECT sum(size) FROM lfs_objects WHERE repo=repo_id),0)::bigint",
+    );
     let sql = format!(
         "WITH page(repo_id) AS ({source})
          SELECT repo_id,
@@ -30,7 +34,7 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
                       WHERE repo=repo_id AND action IN ('push','repository.created')
                       ORDER BY id DESC LIMIT 1),0),
             (SELECT count(*) FROM lfs_objects WHERE repo=repo_id),
-            coalesce((SELECT sum(size) FROM lfs_objects WHERE repo=repo_id),0),
+            {lfs_bytes},
             EXISTS(SELECT 1 FROM path_rules WHERE repo=repo_id AND action='read')
          FROM page"
     );
