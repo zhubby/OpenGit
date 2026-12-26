@@ -18,7 +18,7 @@
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织设置、通知开关、成员管理、组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
-- [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、1.14.6 Git LFS 网页下载与用量验收、个人主页与近期活动验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，搜索格式 24 到 26 的隔离集群演练，另记仓库导入上线核对和公网限制。
+- [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、1.14.7 Git LFS 网页下载与用量验收、个人主页与近期活动验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，搜索格式 24 到 26 的隔离集群演练，另记仓库导入上线核对和公网限制。
 - [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web 手册打包、live/ready 探针、Ingress SSE 与隔离集群回读流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、备份恢复与密钥轮换。
 - [validation.md](validation.md) 记录账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
