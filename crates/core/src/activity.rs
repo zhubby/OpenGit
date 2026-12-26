@@ -1,5 +1,5 @@
 // [INPUT]: 审计事件、存储代次和个人订阅
-// [OUTPUT]: 通知、Webhook 共用事件投影、事件续读、管理员统计与事件订阅
+// [OUTPUT]: 通知、Webhook 共用事件投影、最新仓库事件快照、事件续读、管理员统计与事件订阅
 // [POS]: 所有查询按当前可见性过滤，恢复后拒绝过期游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -45,21 +45,39 @@ pub(crate) fn row(r: &Row) -> R<Event> {
         epoch: String::new(),
     })
 }
-pub fn events(c: &Ctx, repo: &str, n: i64, after: i64, size: i64) -> R<Events> {
+fn event_page(c: &Ctx, mut events: Vec<Event>) -> R<Events> {
     let epoch = setting(c.db, "epoch")?;
-    let mut events = list(
-        c.db,
-        "SELECT * FROM events WHERE (?1='' OR repo=?1) AND (?2=0 OR number=?2) AND id>?3 ORDER BY id LIMIT ?4",
-        params![repo, n, after, limit(size)],
-        row,
-    )?;
     for e in &mut events {
         e.epoch = epoch.clone();
     }
     Ok(Events { events, epoch })
 }
+pub fn events(c: &Ctx, repo: &str, n: i64, after: i64, size: i64) -> R<Events> {
+    let events = list(
+        c.db,
+        "SELECT * FROM events WHERE (?1='' OR repo=?1) AND (?2=0 OR number=?2) AND id>?3 ORDER BY id LIMIT ?4",
+        params![repo, n, after, limit(size)],
+        row,
+    )?;
+    event_page(c, events)
+}
 pub fn list_events(c: &Ctx, x: EventQuery) -> R<Events> {
     let r = c.repo(&x.repo, 1)?;
+    if x.latest {
+        ensure!(
+            x.after == 0 && x.epoch.is_empty(),
+            bad("latest requires an initial event query")
+        );
+        // 用 event_repo(repo,id) 逆序读取，恢复升序后末条仍是续读游标。
+        let mut recent = list(
+            c.db,
+            "SELECT * FROM events WHERE repo=? ORDER BY id DESC LIMIT ?",
+            params![r.id, limit(x.limit)],
+            row,
+        )?;
+        recent.reverse();
+        return event_page(c, recent);
+    }
     let out = events(c, &r.id, 0, x.after, x.limit)?;
     ensure!(
         (x.epoch.is_empty() && x.after == 0) || x.epoch == out.epoch,
@@ -69,6 +87,7 @@ pub fn list_events(c: &Ctx, x: EventQuery) -> R<Events> {
 }
 pub fn audit(c: &Ctx, x: EventQuery) -> R<Events> {
     ensure!(c.admin, denied());
+    ensure!(!x.latest, bad("latest is only supported by ListEvents"));
     events(c, &x.repo, 0, x.after, x.limit)
 }
 pub fn stats(c: &Ctx, _: Empty) -> R<HealthInfo> {
@@ -139,6 +158,11 @@ pub async fn subscribe(
     req: Request<EventQuery>,
 ) -> Result<Response<Stream<Event>>, Status> {
     let digest = bearer(&req)?;
+    if req.get_ref().latest {
+        return Err(Status::invalid_argument(
+            "latest is only supported by ListEvents",
+        ));
+    }
     // Subscribe 是长期占用的流，必须和 Git、归档、附件及 LFS 流共享配额。
     // 在首次查询前取得名额，避免突发连接绕过流限制争抢数据库连接。
     let permit = app

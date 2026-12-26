@@ -1,4 +1,4 @@
-// [INPUT]: 仓库订阅或指定历史事件、精确事件类型、独立通知密钥与通知或指标投递地址
+// [INPUT]: 仓库订阅或按游标读取的指定历史事件、精确事件类型、独立通知密钥与通知或指标投递地址
 // [OUTPUT]: 受限 HTTP 客户端、有签名的 Webhook 或 TLS 邮件、可续读的本地投递及单条重投记录
 // [POS]: 受信客户端推进成功或过滤掉的事件游标，重投保留原游标。服务进程不连接外部目标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -277,6 +277,7 @@ async fn deliver(
                 epoch: epoch.clone(),
                 after: id - 1,
                 limit: 1,
+                ..Default::default()
             }
         );
         let event = page.events.first().context("找不到要重投的事件")?;

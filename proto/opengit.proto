@@ -1,5 +1,5 @@
 // [INPUT]: 本人偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库摘要、提交历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库摘要、最新事件快照、提交历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -600,6 +600,8 @@ message EventQuery {
   int64 after = 2;
   int64 limit = 3;
   string epoch = 4;
+  // 仅供 ListEvents 首次查询，after 为 0 且 epoch 为空时取最新一页，页内仍按 id 升序。
+  bool latest = 5;
 }
 message Event {
   int64 id = 1;
@@ -612,12 +614,7 @@ message Event {
   string epoch = 8;
 }
 message Events { repeated Event events = 1; string epoch = 2; }
-message Inbox {
-  int64 after = 1;
-  int64 limit = 2;
-  bool unread = 3;
-  int64 id = 4;
-}
+message Inbox { int64 after = 1; int64 limit = 2; bool unread = 3; int64 id = 4; }
 message Notice { Event event = 1; bool read = 2; }
 message Notifications { repeated Notice notifications = 1; }
 message HealthInfo {
@@ -698,20 +695,11 @@ message DeployKey {
   int64 last_used = 9;
 }
 message DeployKeys { repeated DeployKey keys = 1; }
-message SignatureInfo {
-  string oid = 1;
-  string signer = 2;
-  string fingerprint = 3;
-  bool verified = 4;
-}
+message SignatureInfo { string oid = 1; string signer = 2; string fingerprint = 3; bool verified = 4; }
 
 // 个人项目仅本人可见，组织成员可读，所有者管理。仅使用完整个人令牌。
 // project 接受 owner/name 或稳定 ID。新项目包含三个默认列。
-message NewProject {
-  string owner = 1;
-  string name = 2;
-  string description = 3;
-}
+message NewProject { string owner = 1; string name = 2; string description = 3; }
 message ProjectKey { string project = 1; }
 message Project {
   string id = 1;
@@ -726,12 +714,7 @@ message Project {
 }
 message Projects { repeated Project projects = 1; }
 // after 为上一页最后一项的 cursor。closed 默认仅列出开放项目。
-message ProjectQuery {
-  string owner = 1;
-  int64 after = 2;
-  int64 limit = 3;
-  bool closed = 4;
-}
+message ProjectQuery { string owner = 1; int64 after = 2; int64 limit = 3; bool closed = 4; }
 message ProjectPatch {
   string project = 1;
   int64 version = 2;
@@ -741,12 +724,7 @@ message ProjectPatch {
 }
 message NewProjectColumn { string project = 1; string name = 2; }
 message ProjectColumnKey { string project = 1; int64 id = 2; }
-message ProjectColumn {
-  string project = 1;
-  int64 id = 2;
-  string name = 3;
-  int64 position = 4;
-}
+message ProjectColumn { string project = 1; int64 id = 2; string name = 3; int64 position = 4; }
 message ProjectColumns { repeated ProjectColumn columns = 1; }
 message ProjectColumnPatch {
   string project = 1;

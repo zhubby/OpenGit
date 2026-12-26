@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、同一令牌的并发仓库写、SQLite 和 PostgreSQL 的真实锁等待
-// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、编号、审计、锁超时下的引用一致性与幂等键
+// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、最新事件快照与续读、编号、审计、锁超时下的引用一致性与幂等键
 // [POS]: 两种数据库共用写入测试，仅在临时实例内主动阻塞写事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -128,6 +128,98 @@ async fn repository_writers() {
     );
     assert_eq!(events.iter().filter(|v| v.action == "push").count(), 1);
     assert!(events.windows(2).all(|v| v[0].id < v[1].id));
+}
+
+#[tokio::test]
+async fn latest_repository_events() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let a = activate(&mut c).await;
+    let b = invite(&mut c, &a).await;
+    let repo = upkeep::create(&mut c, &a, "recent").await;
+    let other = upkeep::create(&mut c, &a, "other").await;
+    if env::var("OPENGIT_DATABASE").as_deref() != Ok("postgres") {
+        // 在隔离实例中使后续事件超过 JavaScript 安全整数，验证编号未截断。
+        rusqlite::Connection::open(tmp.path().join("meta.db"))
+            .unwrap()
+            .execute(
+                "UPDATE sqlite_sequence SET seq=9007199254740992 WHERE name='events'",
+                [],
+            )
+            .unwrap();
+    }
+    for n in 1..=205 {
+        call!(c, &a, create_issue, issue(&repo, &format!("item {n}")));
+    }
+    call!(c, &a, create_issue, issue(&other, "unrelated"));
+    let query = EventQuery {
+        repo: repo.clone(),
+        limit: 5,
+        latest: true,
+        ..Default::default()
+    };
+    let page = call!(c, &a, list_events, query.clone());
+    assert_eq!(
+        page.events.iter().map(|e| e.number).collect::<Vec<_>>(),
+        [201, 202, 203, 204, 205]
+    );
+    assert!(!page.epoch.is_empty());
+    assert!(
+        page.events
+            .iter()
+            .all(|e| e.repo == repo && e.epoch == page.epoch)
+    );
+    if env::var("OPENGIT_DATABASE").as_deref() != Ok("postgres") {
+        assert!(page.events[0].id > 9_007_199_254_740_992);
+    }
+    assert!(matches!(
+        c.list_events(req(&b, query.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::NotFound | Code::PermissionDenied
+    ));
+    let last = page.events.last().unwrap().id;
+    for invalid in [
+        EventQuery {
+            after: last,
+            ..query.clone()
+        },
+        EventQuery {
+            epoch: page.epoch.clone(),
+            ..query.clone()
+        },
+    ] {
+        assert_eq!(
+            c.list_events(req(&a, invalid)).await.unwrap_err().code(),
+            Code::InvalidArgument
+        );
+    }
+    assert_eq!(
+        c.audit(req(&a, query.clone())).await.unwrap_err().code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(
+        c.subscribe(req(&a, query.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    call!(c, &a, create_issue, issue(&repo, "after snapshot"));
+    let next = call!(
+        c,
+        &a,
+        list_events,
+        EventQuery {
+            latest: false,
+            epoch: page.epoch,
+            after: last,
+            ..query
+        }
+    );
+    assert_eq!(next.events.len(), 1);
+    assert_eq!(next.events[0].number, 206);
 }
 
 #[tokio::test]
