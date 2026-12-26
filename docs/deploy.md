@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: 格式 27 升级顺序、Compose 与 Helm 部署、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: 格式 28 升级顺序、Compose 与 Helm 部署、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,32 +9,32 @@
 
 默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
-1.14.7 的本次发布为 Web-only 更新，沿用核心 1.14.5 和格式 27，无需触碰核心 StatefulSet、数据库或导入进程。完整核心升级仍需按兼容顺序更新核心、Web 与导入进程。个人主页依赖新版核心支持的 [最新事件查询](compatibility.md)，旧核心会忽略该参数并返回最早的记录。保留 Web 会话卷、密钥和原访问域名。
+1.14.8 的本次发布为 Web-only 更新，沿用核心 1.14.5 和格式 28，无需触碰核心 StatefulSet、数据库或导入进程。完整核心升级仍需按兼容顺序更新核心、Web 与导入进程。个人主页依赖新版核心支持的 [最新事件查询](compatibility.md)，旧核心会忽略该参数并返回最早的记录。保留 Web 会话卷、密钥和原访问域名。
 
-从 1.11.0 或更早版本升级时，需要迁移到格式 27。旧的 `internal=true` 仓库会变为允许匿名读取的公开仓库。升级前将需要限制访问的仓库设为私有。先停写并校验数据库、应用卷、Web 会话卷及密钥的配套备份，按核心、Web 和导入进程的顺序升级。用 `og search index status` 核对默认分支和符号索引。跨越格式 26 或索引不完整时执行 `og search index rebuild --all --wait`。回退到格式 26 或更早版本时必须同时恢复升级前备份。详见[数据库指南](database.md)和[检索说明](discovery.md)。
+从 1.11.0 或更早版本升级时，需要迁移到格式 28。旧的 `internal=true` 仓库会变为允许匿名读取的公开仓库。升级前将需要限制访问的仓库设为私有。先停写并校验数据库、应用卷、Web 会话卷及密钥的配套备份，按核心、Web 和导入进程的顺序升级。用 `og search index status` 核对默认分支和符号索引。跨越格式 26 或索引不完整时执行 `og search index rebuild --all --wait`。回退到格式 26 或更早版本时必须同时恢复升级前备份。详见[数据库指南](database.md)和[检索说明](discovery.md)。
 
 兼容旧核心的 Web-only 更新可使用 `./deploy/cluster.sh --deploy-web`，只更新 Web Helm release 并保留 OpenGit StatefulSet、数据库、PVC 和运行时 Secret。完整核心与 Web 升级使用 `./deploy/cluster.sh --deploy`。Web Chart 的 `version` 表示 Chart 结构版本，`appVersion` 表示兼容的 OpenGit Web 版本。
 
 ### 启用仓库导入
 
-1.14.7 的 Web Chart 默认关闭导入。先更新核心和 Web，确认兼容，再设置 `imports.enabled=true`、`imports.image` 和 `imports.lfsOrigin`。后者使用核心 Git HTTPS 地址，证书必须覆盖该服务名。Compose 使用附加的 `deploy/compose.import.yaml`。两种部署都要给 Web 持久存储并保管对应密钥，仅 Web 和导入进程共享套接字。具体配置和轮换风险见[仓库导入](imports.md)。
+1.14.8 的 Web Chart 默认关闭导入。先更新核心和 Web，确认兼容，再设置 `imports.enabled=true`、`imports.image` 和 `imports.lfsOrigin`。后者使用核心 Git HTTPS 地址，证书必须覆盖该服务名。Compose 使用附加的 `deploy/compose.import.yaml`。两种部署都要给 Web 持久存储并保管对应密钥，仅 Web 和导入进程共享套接字。具体配置和轮换风险见[仓库导入](imports.md)。
 
 Web 就绪探针只覆盖会话和核心。上线后另用普通用户核对导入页、凭证管理、来源网络和目标回读。需要停用时先核对在途任务及目标仓库，再关闭开关，保留原有 Web 卷和密钥，避免已保存凭证无法读取。
 
 ### 核心部署
 
-部署模板默认使用 `opengit:1.14.7`。本地构建或导入同一版本镜像。Compose 使用 `OPENGIT_IMAGE`，Helm 使用 `image.repository` 和 `image.tag`。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
+部署模板默认使用 `opengit:1.14.8`。本地构建或导入同一版本镜像。Compose 使用 `OPENGIT_IMAGE`，Helm 使用 `image.repository` 和 `image.tag`。单机快速部署默认使用 SQLite，数据库文件和应用数据共用一个目录。正式部署使用外部 PostgreSQL 加应用持久卷。两种方式都运行一个服务副本。升级或切换模式前请读[数据库指南](database.md)。
 
 ## 准备镜像
 
 Linux AMD64 和 ARM64 主机可以从 GHCR 拉取镜像。Compose 配置使用本地镜像，先拉取再设置镜像名。
 
 ```sh
-export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.14.7
+export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.14.8
 docker pull "$OPENGIT_IMAGE"
 ```
 
-Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` 和 `image.tag=1.14.7`。
+Helm 使用同一镜像时，设置 `image.repository=ghcr.io/zhubby/opengit` 和 `image.tag=1.14.8`。
 
 已有同版本离线包时，解压后进入包目录，运行以下命令。Linux 主机和二进制架构需要一致。
 
@@ -124,7 +124,7 @@ docker compose -f deploy/compose.yaml ps
 
 | 配置 | 默认值 | 用途 |
 |---|---|---|
-| OPENGIT_IMAGE | opengit:1.14.7 | 本机镜像名。使用私有仓库时先拉取镜像 |
+| OPENGIT_IMAGE | opengit:1.14.8 | 本机镜像名。使用私有仓库时先拉取镜像 |
 | OPENGIT_VOLUME | data | 应用命名卷。可改为宿主机专用目录的绝对路径 |
 | OPENGIT_SECRETS_DIR | ./secrets | 相对 Compose 文件解析。也可用绝对路径 |
 | OPENGIT_BIND | 127.0.0.1 | 宿主机监听 IP |
@@ -151,7 +151,7 @@ docker compose -f deploy/compose.yaml up -d --wait
 
 ## Helm
 
-使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.14.7`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
+使用 Helm 3 或 4、kubectl 和支持持久卷的集群。先核对当前上下文。默认镜像名为 `opengit:1.14.8`，本地集群需预加载镜像。其他集群使用受信镜像仓库，在自己的 values 文件中设置 `image.repository`、`image.tag` 和可选的 `imagePullSecrets`。每次安装或更新都要带上该文件。
 
 ### Web BFF Helm 发布
 
@@ -160,8 +160,8 @@ Web BFF 使用独立 Chart 和单副本 PVC。在源码根目录使用 mdBook 0.
 ```sh
 mdbook build
 python3 packaging/check-mdbook.py
-docker build -f web/Dockerfile -t registry.example.test/opengit-web:1.14.7 .
-docker push registry.example.test/opengit-web:1.14.7
+docker build -f web/Dockerfile -t registry.example.test/opengit-web:1.14.8 .
+docker push registry.example.test/opengit-web:1.14.8
 ```
 
 在目标命名空间创建会话密钥 Secret。OpenGit CA 可以复用服务端 TLS Secret 中的 `ca.crt`，也可以使用单独的 CA Secret。Chart 不会创建或生成任何凭据。
@@ -171,7 +171,7 @@ kubectl -n git create secret generic opengit-web-session \
   --from-file=session.key=/run/secrets/opengit-web-session.key
 helm upgrade --install opengit-web deploy/helm/opengit-web -n git --create-namespace --wait \
   --set image.repository=registry.example.test/opengit-web \
-  --set image.tag=1.14.7 \
+  --set image.tag=1.14.8 \
   --set web.origin=https://git.example.test \
   --set web.apiOrigin=http://127.0.0.1:3000 \
   --set opengit.grpcTarget=opengit.git.svc.cluster.local:50051 \
