@@ -1,4 +1,4 @@
-# [INPUT]: v1.12.1 b818508 的 Web 与导入进程，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
+# [INPUT]: v1.12.1 b818508 的 Web 与 r2 导入镜像，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -25,6 +25,6 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:1.12.1-b818508@sha256:badd240e9bd861d6a5dc5ba4176d0164b09e00969ca879d71eebdbe00e8009d2"
+  image: "10.169.1.237:32345/opengit/opengit-import:1.12.1-b818508-r2@sha256:eff89298c399bb22feb4d5d2554aab81800d7445ae96a5ad33787650e346d6b6"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"
   platformTaskTokenSecret: opengit-web-import-worker
