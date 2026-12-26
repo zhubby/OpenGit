@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 1.12 Web 分类型个人凭证、GitHub 与 GitLab 的公有或自建项目地址、导入进程和 OpenGit 目标权限。
-[OUTPUT]: 单仓预检、平台排队与容量限制、Git 与 LFS 核验、可选协作历史、故障恢复和部署指南。
+[OUTPUT]: 单仓预检、平台排队与容量限制、Git 与 LFS 核验、可选协作历史、故障恢复、导入镜像权限检查和部署指南。
 [POS]: 面向仓库所有者与管理员。命令行离线操作、LFS 日常使用和协议另见各自指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -74,6 +74,16 @@ Web 进程启动后每秒向 Rust 请求一个 `repository.import` 任务，领�
 ## 管理员部署
 
 使用支持仓库导入的同版核心、Web、`opengit-import` 和 `git-remote-opengit`。Web 使用远端模式和 HTTPS 入口。核心的 Health 需返回 `repository_import` 和 `import_empty_guard`，导入进程也须通过本机健康检查。核心保持无外部 Git 依赖。Web 通过受限 Unix 套接字向独立进程发送任务，进程只取得本次读取需要的来源 Token 和目标的短期授权。
+
+从离线包构建导入镜像时，先核验包和二进制的 SHA-256。若解包环境使用 `umask 077`，在解包目录执行 `chmod 0755 bin/opengit-import bin/git-remote-opengit` 恢复发布包中的执行权限。部署前使用镜像默认用户确认两个程序都可执行。
+
+```sh
+docker run --rm --network none --entrypoint /bin/sh "$OPENGIT_IMPORT_IMAGE" -ec '
+  test "$(id -u)" = 1001
+  test -x /usr/local/bin/opengit-import
+  test -x /usr/local/bin/git-remote-opengit
+'
+```
 
 ### 自建实例配置
 
