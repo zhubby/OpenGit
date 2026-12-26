@@ -1,10 +1,10 @@
-# [INPUT]: v1.11.0 search-capacity-20261225b 的核心服务和格式 27，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: v1.12.1 b818508 的核心服务和格式 27，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.11.0-search-capacity-20261225b@sha256:9e3196d9dbdb585651665b8579bed54d60ce5e2351c9e636fa7434e263b0fd94"
+  tag: "1.12.1-b818508@sha256:75a0028f3a3b8b4f054f5b11c41783e529cbff01d8a96e9da26a08ebe0659f6c"
 database:
   mode: postgres
   existingSecret: opengit-postgres
