@@ -96,5 +96,17 @@
   "lfs_storage": "已用存储",
   "lfs_quota": "仓库配额",
   "lfs_pointer": "Git LFS 指针文件",
-  "download_lfs_file": "下载原文件"
+  "download_lfs_file": "下载原文件",
+  "code_statistics": "代码统计",
+  "code_files": "文件数",
+  "code_lines": "代码行数",
+  "code_size": "源码大小",
+  "code_commits": "提交数",
+  "language_distribution": "语言分布",
+  "commit_trend": "提交变更",
+  "commit_changes": "增删行",
+  "text_files": "个文本文件",
+  "no_code_statistics": "未检测到源码文件。",
+  "no_commit_trend": "暂无提交变更记录。",
+  "code_statistics_limited": "仓库较大，统计结果已采样或截断。"
 }

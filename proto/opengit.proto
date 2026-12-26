@@ -78,6 +78,7 @@ service OpenGit {
   rpc AuthorizeRepositoryImport(RepositoryImportRequest) returns (Credential);
   rpc RevokeRepositoryImport(Key) returns (Empty);
   rpc GetRepository(Repo) returns (Repository);
+  rpc GetRepositoryCodeStats(Repo) returns (RepositoryCodeStats);
   rpc ListRepositories(Page) returns (Repositories);
   rpc UpdateRepository(RepoPatch) returns (Repository);
   rpc TransferRepository(Transfer) returns (Repository);
@@ -329,6 +330,34 @@ message Repository {
   int64 lfs_bytes = 21;
 }
 message Repositories { repeated Repository repositories = 1; }
+message RepositoryLanguageStat {
+  string language = 1;
+  int64 files = 2;
+  int64 lines = 3;
+  int64 bytes = 4;
+}
+message RepositoryCodeTrend {
+  int64 start = 1;
+  int64 end = 2;
+  int64 additions = 3;
+  int64 deletions = 4;
+  int64 commits = 5;
+}
+// 默认分支当前快照及最近 90 天的提交增删趋势。受限路径仓库拒绝聚合读取。
+message RepositoryCodeStats {
+  string repo = 1;
+  string branch = 2;
+  int64 files = 3;
+  int64 text_files = 4;
+  int64 lines = 5;
+  int64 bytes = 6;
+  int64 additions = 7;
+  int64 deletions = 8;
+  repeated RepositoryLanguageStat languages = 9;
+  repeated RepositoryCodeTrend trend = 10;
+  bool sampled = 11;
+  bool truncated = 12;
+}
 message RepoPatch {
   string repo = 1;
   int64 version = 2;

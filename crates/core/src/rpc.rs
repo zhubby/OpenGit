@@ -187,6 +187,7 @@ repos::create_repository(NewRepo) -> Repository;
 import_grants::authorize_repository_import(RepositoryImportRequest) -> Credential;
 import_grants::revoke_repository_import(Key) -> Empty;
 repos::get_repository(Repo) -> Repository;
+repository_stats::get_repository_code_stats(Repo) -> RepositoryCodeStats [repo];
 repos::list_repositories(Page) -> Repositories;
 repos::update_repository(RepoPatch) -> Repository;
 repos::transfer_repository(Transfer) -> Repository;

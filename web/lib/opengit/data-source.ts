@@ -12,6 +12,7 @@ import { cache } from "react";
 import { currentSession } from "@/lib/auth/session";
 import { isCommitOid } from "@/lib/commit-links";
 import { openGitClient, OpenGitGrpcError } from "./grpc";
+import { projectRepositoryCodeStats } from "@/lib/api/opengit";
 import { repos as fixtureRepos, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
@@ -167,6 +168,57 @@ export async function readRepository(owner: string, name: string): Promise<Repo 
     throw error;
   }
 }
+export type RepositoryCodeStats = {
+  repo: string;
+  branch: string;
+  files: string;
+  textFiles: string;
+  lines: string;
+  bytes: string;
+  additions: string;
+  deletions: string;
+  languages: Array<{ language: string; files: string; lines: string; bytes: string }>;
+  trend: Array<{ start: string; end: string; additions: string; deletions: string; commits: string }>;
+  sampled: boolean;
+  truncated: boolean;
+};
+
+function emptyRepositoryCodeStats(owner: string, name: string, branch = "main"): RepositoryCodeStats {
+  return {
+    repo: `${owner}/${name}`,
+    branch,
+    files: "0",
+    textFiles: "0",
+    lines: "0",
+    bytes: "0",
+    additions: "0",
+    deletions: "0",
+    languages: [],
+    trend: [],
+    sampled: false,
+    truncated: false,
+  };
+}
+
+export async function readRepositoryCodeStats(owner: string, name: string, fallbackBranch = "main"): Promise<RepositoryCodeStats> {
+  if (webDataMode() === "fixtures") {
+    const repo = fixtureRepos.find(item => item.owner === owner && item.name === name);
+    const language = repo?.language || "Unknown";
+    return { repo: `${owner}/${name}`, branch: repo?.branch ?? "main", files: "3", textFiles: "3", lines: "128", bytes: "4096", additions: "128", deletions: "0", languages: [{ language, files: "3", lines: "128", bytes: "4096" }], trend: [{ start: "0", end: String(Math.floor(Date.now() / 1000)), additions: "128", deletions: "0", commits: "1" }], sampled: false, truncated: false };
+  }
+  try {
+    const data = await bffJson<{ stats: ReturnType<typeof projectRepositoryCodeStats> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/stats`);
+    return projectRepositoryCodeStats(data.stats as unknown as Record<string, unknown>) as RepositoryCodeStats;
+  } catch (error) {
+    // Path-restricted repositories deliberately omit aggregate statistics. Keep
+    // the overview readable while preserving upstream failures for retryable errors.
+    if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) {
+      return emptyRepositoryCodeStats(owner, name, fallbackBranch);
+    }
+    throw error;
+  }
+}
+
 export async function readIssues(repo: string): Promise<Issue[]> {
   if (webDataMode() === "fixtures") return fixtureIssuesForRepo(repo);
   const [owner, name] = repo.split("/");

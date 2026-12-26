@@ -42,6 +42,7 @@ mod queue;
 mod relations;
 mod releases;
 mod repos;
+mod repository_stats;
 mod repository_summary;
 mod resource_search;
 mod resource_search_knowledge;

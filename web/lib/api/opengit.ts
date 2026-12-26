@@ -105,6 +105,38 @@ export function projectRepository(repository: RpcValue) {
   };
 }
 
+export function projectRepositoryCodeStats(value: RpcValue) {
+  const maxInt64 = BigInt("9223372036854775807");
+  const int64 = (value: unknown, label: string) => {
+    const text = String(value ?? "0");
+    if (!/^(?:0|[1-9]\d*)$/.test(text) || BigInt(text) > maxInt64) throw new Error(`Invalid repository statistic ${label}.`);
+    return text;
+  };
+  const item = value && typeof value === "object" ? value : {};
+  const list = (key: string) => {
+    const value = (item as RpcValue)[key] ?? (item as RpcValue)[key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)];
+    return Array.isArray(value) ? value : [];
+  };
+  const asInt = (key: string) => int64((item as RpcValue)[key] ?? (item as RpcValue)[key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)], key);
+  const mapLanguage = (value: unknown) => {
+    const row = value && typeof value === "object" ? value as RpcValue : {};
+    const language = String(row.language ?? "Unknown");
+    if (language.length > 64 || [...language].some(char => char.codePointAt(0)! <= 0x1f)) throw new Error("Invalid repository statistic language.");
+    return { language, files: int64(row.files ?? row.file_count, "language files"), lines: int64(row.lines, "language lines"), bytes: int64(row.bytes, "language bytes") };
+  };
+  const mapTrend = (value: unknown) => {
+    const row = value && typeof value === "object" ? value as RpcValue : {};
+    return { start: int64(row.start, "trend start"), end: int64(row.end, "trend end"), additions: int64(row.additions ?? row.added, "trend additions"), deletions: int64(row.deletions ?? row.deleted, "trend deletions"), commits: int64(row.commits, "trend commits") };
+  };
+  const languages = list("languages");
+  const trend = list("trend");
+  if (languages.length > 128 || trend.length > 366) throw new Error("Repository statistics are too large.");
+  return {
+    repo: String(item.repo ?? ""), branch: String(item.branch ?? ""), files: asInt("files"), textFiles: asInt("textFiles"), lines: asInt("lines"), bytes: asInt("bytes"), additions: asInt("additions"), deletions: asInt("deletions"),
+    languages: languages.map(mapLanguage), trend: trend.map(mapTrend), sampled: Boolean(item.sampled), truncated: Boolean(item.truncated),
+  };
+}
+
 export function projectItem(item: RpcValue) {
   return {
     repo: String(item.repo ?? ""), number: String(item.number ?? "0"), kind: String(item.kind ?? ""),

@@ -169,7 +169,11 @@ impl Ctx<'_> {
             | "get_snippet"
             | "list_snippets"
             | "list_snippet_versions" => "code:read",
-            "read_code" | "verify_signature" | "search_code" | "search_symbols"
+            "read_code"
+            | "get_repository_code_stats"
+            | "verify_signature"
+            | "search_code"
+            | "search_symbols"
             | "compare_versions" => "code:read",
             // Unified search checks the scope required by each requested kind
             // inside the discovery handler, because a resource query may be

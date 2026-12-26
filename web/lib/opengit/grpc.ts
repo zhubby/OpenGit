@@ -214,6 +214,7 @@ export type ReadonlyOpenGitClient = {
   listTokens(token: string, requestId?: string): Promise<Message>;
   listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  getRepositoryCodeStats(token: string, input: Message, requestId?: string): Promise<Message>;
   getPreference(token: string, input: Message, requestId?: string): Promise<Message>;
   setPreference(token: string, input: Message, requestId?: string): Promise<Message>;
   readCode(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -345,6 +346,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),
     listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
     getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),
+    getRepositoryCodeStats: (token, input, requestId) => unary(client, "getRepositoryCodeStats", input, token, requestId),
     getPreference: (token, input, requestId) => unary(client, "getPreference", input, token, requestId),
     setPreference: (token, input, requestId) => unary(client, "setPreference", input, token, requestId),
     readCode: (token, input, requestId) => unary(client, "readCode", input, token, requestId),

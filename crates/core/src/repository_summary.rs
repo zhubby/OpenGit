@@ -225,7 +225,7 @@ fn visit(
     Ok(())
 }
 
-fn file_language(name: &str) -> Option<&'static str> {
+pub(crate) fn file_language(name: &str) -> Option<&'static str> {
     let (_, ext) = name.rsplit_once('.')?;
     Some(match ext.to_ascii_lowercase().as_str() {
         "rs" => "Rust",

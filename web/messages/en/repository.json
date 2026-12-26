@@ -90,11 +90,23 @@
   "write_unavailable": "The operation could not be confirmed. Check whether it succeeded before retrying.",
   "empty_repository": "This repository is empty.",
   "empty_repository_hint": "Push your first commit with Git to the configured default branch.",
-  "unknown_time": "Update time unavailable"
-  ,"lfs_usage": "Git LFS storage"
-  ,"lfs_objects": "Objects"
-  ,"lfs_storage": "Used storage"
-  ,"lfs_quota": "Repository quota"
-  ,"lfs_pointer": "Git LFS pointer"
-  ,"download_lfs_file": "Download original file"
+  "unknown_time": "Update time unavailable",
+  "lfs_usage": "Git LFS storage",
+  "lfs_objects": "Objects",
+  "lfs_storage": "Used storage",
+  "lfs_quota": "Repository quota",
+  "lfs_pointer": "Git LFS pointer",
+  "download_lfs_file": "Download original file",
+  "code_statistics": "Code statistics",
+  "code_files": "Files",
+  "code_lines": "Lines of code",
+  "code_size": "Source size",
+  "code_commits": "Commits",
+  "language_distribution": "Language distribution",
+  "commit_trend": "Commit changes",
+  "commit_changes": "additions / deletions",
+  "text_files": "text files",
+  "no_code_statistics": "No source files detected.",
+  "no_commit_trend": "No commit changes recorded.",
+  "code_statistics_limited": "Statistics are sampled or truncated for this repository."
 }
