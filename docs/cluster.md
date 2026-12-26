@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 默认部署入口、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、1.14.5 仓库代码统计发布与线上验收、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -627,3 +627,23 @@ GitHub Release 包含两个架构离线包、两个 Docker 归档、协议文件
 - TLS gRPC 管理统计返回 `version=1.14.3`、`database=postgres`、`schema_version=27`、`ready=true`。仓库数为 48，用户数为 36，事件数为 497。
 - Web Pod `opengit-web-5954cc7688-r7zbg` 的 Web 和导入进程容器均为 `2/2 Ready`，核心 `opengit-0` 和 PostgreSQL `opengit-db-0` 均为 Ready。
 - Web 会话卷、TLS、CA、数据库连接和 NodePort 均保持原配置。未执行破坏性故障注入、跨节点高可用或长时压力验收。
+
+## 1.14.5 仓库代码统计发布与部署
+
+2026-12-26 发布 [v1.14.5](https://github.com/zhubby/OpenGit/releases/tag/v1.14.5)，源码提交和 `origin/main` 均为 `d6efe38c738d9feb80191f24138a9f9b6b33a50c`。版本流水线的 Linux AMD64、Linux ARM64、Web、Web live integration 和 publish 均成功。统计功能由提交 `a2feed5` 实现，并由 `706cecc` 修复发布版 clippy 检查，最终随 v1.14.5 发布。
+
+统计接口和页面包含默认分支的文件数、文本文件数、代码行数、源码字节数、语言分布，以及最近 90 天的提交增删趋势。二进制文件和 Git LFS pointer 不计入文本统计，扫描限制为 20,000 个树项和 2,000 个提交，超大文本会标记截断。统计读取复用 `code:read` 权限，路径规则仓库拒绝整仓统计，避免泄露受限内容。
+
+本次在 `codehub-release/opengit` 执行 `./deploy/cluster.sh --deploy`。第一次部署因部署前缓存的 AMD64 核心产物仍报告旧版本而使 Web readiness 返回 503，未绕过兼容性检查。随后使用显式 `x86_64-unknown-linux-gnu-gcc` 重新链接 v1.14.5 AMD64 核心和导入进程，推送修正版镜像并再次部署。最终核心 Helm revision 为 52，Web revision 为 76，PostgreSQL revision 保持 1，数据库格式保持 27。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.14.5-d6efe38-r1@sha256:658bf00e0b1884658ca1818715c2cc9c5c7344c5fe618f20942d6276321e2cd5` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.14.5-d6efe38@sha256:91459819a47e82174b9a1d3718e6f20e84795543e42ca56ca7c6e99dd196b578` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.5-d6efe38-r1-amd64@sha256:0366231a1d094ebe396f46c4eb224e6d110830700c6735efe76bc9f02f57a8b0` |
+
+线上回读显示核心 `opengit-0`、PostgreSQL `opengit-db-0` 和 Web Pod `opengit-web-6857fbd864-vww84` 均为 Ready，四个容器重启数均为 0。运行中的 `imageID` 与上表摘要逐一一致。三个 PVC `data-opengit-0`、`data-opengit-db-0` 和 `opengit-web-data` 仍为 Bound，TLS、CA、会话和导入令牌 Secret 均保留原对象。
+
+`https://macbook-pro.civet-beta.ts.net:9451/api/live` 返回 `{"data":{"live":true}}`，`/api/ready` 返回 `{"data":{"ready":true,"checks":{"session":true,"opengit":true}}}`，`/api/health` 返回 `ready=true`、`compatible=true`。使用现有管理员会话打开仓库统计页，页面显示 `54` 个文件、`12,005` 行代码、`358.0 KB` 源码、Go `52` 个文件占 `96%`，页面页脚显示 OpenGit `1.14.5`。统计数据来自真实仓库读取，不是 fixture。
+
+首次 Web Helm 等待曾产生一个 `failed` 的历史 revision 75，原因是人工中止等待以修复核心版本兼容性。最终 revision 76 已部署并通过完整 `cluster.sh --deploy` 验收。未执行破坏性故障注入、跨节点高可用或极限文件压力验收。
