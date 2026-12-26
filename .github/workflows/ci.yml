@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、仓库可见性与格式 27 升级说明
+# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、个人主页与格式 27 升级说明
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -249,20 +249,19 @@ jobs:
           test "$latest" = "$digest"
           echo "Published $image:$version and latest at $digest for $GITHUB_SHA"
           cat > notes.md <<EOF
-          ## 仓库可见性、全局搜索与组织成员
+          ## 个人主页与近期活动
 
-          - 仓库支持公开与私有两种可见性，公开仓库允许匿名读取。
-          - 顶栏统一检索代码、仓库、组织、用户和协作资源。组织目录、创建页和成员页更新，支持筛选成员、查看团队与继承关系。
-          - PostgreSQL 下内置任务领取、续租和索引构建使用独立事务，Git 传输期间以只读事务复核权限。
+          - 个人主页在宽屏下采用固定双栏，窄屏依次显示。个人设置移除了区块排序，语言选择仍会立即保存。
+          - 近期活动展示可见仓库中最新的五条记录。按权限显示议题标题、评论摘录、评审结论、分支、提交摘要和发布名称，点击可打开对应资源。
+          - ListEvents 首次查询支持 latest=true，页内仍按事件 ID 升序返回，原有游标续读和订阅方式保持不变。
 
           ## 升级
 
-          1. 升级前先检查仓库可见性。原 internal=true 会迁移为 public=true 并允许匿名读取，请先将需限制访问的仓库设为私有。原私有仓库保持私有。
-          2. 停写并校验数据库、应用卷与 Web 会话卷的配套备份，保留密钥与域名。依次升级核心、Web 和导入进程。SQLite 和 PostgreSQL 从 1.11.0 的格式 26 升至格式 27，已有格式 27 的实例无需重复迁移。
-          3. 升级后复核权限，用 og search index status 检查索引。跨越格式 26 或索引不完整时执行 og search index rebuild --all --wait。
-          4. 回退至格式 26 时，恢复旧程序和同一备份点的升级前数据。请勿让旧程序直接打开升级后的数据库。
+          1. 从 1.12.1 升级沿用数据库格式 27。保留原有数据卷、会话密钥和访问域名。先升级核心，再升级 Web 和导入进程。旧核心会忽略 latest 参数，导致主页显示过早的活动。
+          2. 从格式 26 或更早版本升级前先检查仓库可见性。原 internal=true 将变为 public=true，允许匿名读取。请先将需限制访问的仓库设为私有，停写并校验数据库、应用卷与 Web 会话卷的配套备份。
+          3. 升级后复核权限和索引状态。回退到格式 26 或更早版本时，同时恢复旧程序和同一备份点的升级前数据。
 
-          [搜索指南]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/discovery.md) · [数据库升级]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/database.md) · [接口约定]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/compatibility.md)
+          [个人主页]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/web/README.md) · [数据库升级]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/database.md) · [接口约定]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/compatibility.md)
 
           ## 下载
 
