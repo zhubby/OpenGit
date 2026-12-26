@@ -15,40 +15,40 @@ const BUCKET_SECONDS: i64 = 7 * 24 * 60 * 60;
 const BUCKETS: usize = 13;
 const MAX_BLOB: i64 = 2 * 1024 * 1024;
 
-fn visit_tree(
-    bare: &Bare,
-    tree: &Tree<'_>,
-    prefix: &Path,
-    files: &mut i64,
-    text_files: &mut i64,
-    lines: &mut i64,
-    bytes: &mut i64,
-    languages: &mut BTreeMap<String, RepositoryLanguageStat>,
-    remaining: &mut usize,
-    truncated: &mut bool,
-) -> R<()> {
+#[derive(Default)]
+struct TreeStats {
+    files: i64,
+    text_files: i64,
+    lines: i64,
+    bytes: i64,
+    languages: BTreeMap<String, RepositoryLanguageStat>,
+    remaining: usize,
+    truncated: bool,
+}
+
+impl TreeStats {
+    fn new() -> Self {
+        Self {
+            remaining: MAX_ENTRIES,
+            ..Default::default()
+        }
+    }
+}
+
+fn visit_tree(bare: &Bare, tree: &Tree<'_>, prefix: &Path, stats: &mut TreeStats) -> R<()> {
     for entry in tree.iter() {
-        if *remaining == 0 {
+        if stats.remaining == 0 {
             return Ok(());
         }
-        *remaining -= 1;
+        stats.remaining -= 1;
         let name = entry.name()?;
         let path = prefix.join(name);
         match entry.kind() {
-            Some(ObjectType::Tree) => visit_tree(
-                bare,
-                &bare.find_tree(entry.id())?,
-                &path,
-                files,
-                text_files,
-                lines,
-                bytes,
-                languages,
-                remaining,
-                truncated,
-            )?,
+            Some(ObjectType::Tree) => {
+                visit_tree(bare, &bare.find_tree(entry.id())?, &path, stats)?;
+            }
             Some(ObjectType::Blob) => {
-                *files += 1;
+                stats.files += 1;
                 let blob = bare.find_blob(entry.id())?;
                 let content = blob.content();
                 // Git LFS pointers describe an external object and are excluded from
@@ -57,24 +57,26 @@ fn visit_tree(
                     && content.starts_with(b"version https://git-lfs.github.com/spec/v1\n")
                     && content.windows(7).any(|w| w == b"oid sha");
                 if !blob.is_binary() && !is_lfs_pointer && content.len() as i64 <= MAX_BLOB {
-                    *text_files += 1;
-                    *lines += line_count(content);
-                    *bytes += content.len() as i64;
+                    stats.text_files += 1;
+                    stats.lines += line_count(content);
+                    stats.bytes += content.len() as i64;
                     if let Some(language) =
                         path.to_str().and_then(repository_summary::file_language)
                     {
-                        let stat = languages.entry(language.to_owned()).or_insert_with(|| {
-                            RepositoryLanguageStat {
-                                language: language.to_owned(),
-                                ..Default::default()
-                            }
-                        });
+                        let stat =
+                            stats
+                                .languages
+                                .entry(language.to_owned())
+                                .or_insert_with(|| RepositoryLanguageStat {
+                                    language: language.to_owned(),
+                                    ..Default::default()
+                                });
                         stat.files += 1;
                         stat.lines += line_count(content);
                         stat.bytes += content.len() as i64;
                     }
                 } else if !blob.is_binary() && !is_lfs_pointer && content.len() as i64 > MAX_BLOB {
-                    *truncated = true;
+                    stats.truncated = true;
                 }
             }
             _ => {}
@@ -95,9 +97,9 @@ fn line_count(content: &[u8]) -> i64 {
 fn trend(bare: &Bare, head: Oid, now: i64) -> R<(Vec<RepositoryCodeTrend>, i64, i64, bool)> {
     let from = now - WINDOW_SECONDS;
     let mut buckets = vec![RepositoryCodeTrend::default(); BUCKETS];
-    for index in 0..BUCKETS {
-        buckets[index].start = from + index as i64 * BUCKET_SECONDS;
-        buckets[index].end = (buckets[index].start + BUCKET_SECONDS).min(now);
+    for (index, bucket) in buckets.iter_mut().enumerate() {
+        bucket.start = from + index as i64 * BUCKET_SECONDS;
+        bucket.end = (bucket.start + BUCKET_SECONDS).min(now);
     }
     let mut walk = bare.revwalk()?;
     walk.push(head)?;
@@ -150,40 +152,28 @@ pub fn get_repository_code_stats(c: &Ctx, x: Repo) -> R<RepositoryCodeStats> {
             ..Default::default()
         });
     }
-    let mut files = 0;
-    let mut text_files = 0;
-    let mut lines = 0;
-    let mut bytes = 0;
-    let mut languages = BTreeMap::new();
-    let mut remaining = MAX_ENTRIES;
-    let mut tree_truncated = false;
+    let mut tree_stats = TreeStats::new();
     visit_tree(
         &bare,
         &bare.find_commit(head)?.tree()?,
         Path::new(""),
-        &mut files,
-        &mut text_files,
-        &mut lines,
-        &mut bytes,
-        &mut languages,
-        &mut remaining,
-        &mut tree_truncated,
+        &mut tree_stats,
     )?;
-    let sampled = remaining == 0;
+    let sampled = tree_stats.remaining == 0;
     let (trend, additions, deletions, trend_truncated) = trend(&bare, head, now())?;
     Ok(RepositoryCodeStats {
         repo: repo.id,
         branch: repo.branch,
-        files,
-        text_files,
-        lines,
-        bytes,
+        files: tree_stats.files,
+        text_files: tree_stats.text_files,
+        lines: tree_stats.lines,
+        bytes: tree_stats.bytes,
         additions,
         deletions,
-        languages: languages.into_values().collect(),
+        languages: tree_stats.languages.into_values().collect(),
         trend,
         sampled,
-        truncated: sampled || tree_truncated || trend_truncated,
+        truncated: sampled || tree_stats.truncated || trend_truncated,
     })
 }
 
