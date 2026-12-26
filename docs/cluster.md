@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 默认部署入口、格式 21/22 停写备份与恢复演练、搜索格式 24 至 27 隔离升级与撤权演练、个人设置和升级前后登录状态验证、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 默认部署入口、格式 21/22 停写备份与恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置和升级前后登录状态验证、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -479,7 +479,7 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 | Web | `10.169.1.237:32345/opengit/opengit-web:1.11.0-f2eda0b@sha256:27d4915814ad5b1ea7783fe1f91e1129cf7a2814fa770806f88095fbe3fa20b0` |
 | 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.11.0-f2eda0b@sha256:3c0c9f6efd4d5cc941006c8034ca571d9ccb510ca1b4cea9454644f131f4377b` |
 
-部署回读显示核心、PostgreSQL、Web 和导入进程均 Ready，重启数均为 0。Health 返回 `version=1.11.0`、`database=postgres`、`schema_version=27`。Tailscale HTTPS 的 `/api/live` 和 `/api/ready` 均返回 200，ready 的 `session` 和 `opengit` 检查均为 true。正式部署参数已同步写回 `deploy/cluster-opengit.yaml` 和 `deploy/cluster-web.yaml`，Helm lint 和模板渲染通过。
+部署回读显示核心、PostgreSQL、Web 和导入进程均 Ready，重启数均为 0。Health 返回 `version=1.11.0`、`database=postgres`、`schema_version=26`。Tailscale HTTPS 的 `/api/live` 和 `/api/ready` 均返回 200，ready 的 `session` 和 `opengit` 检查均为 true。正式部署参数已同步写回 `deploy/cluster-opengit.yaml` 和 `deploy/cluster-web.yaml`，Helm lint 和模板渲染通过。
 
 ### 常驻搜索验收
 
@@ -500,7 +500,7 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 2026-12-25 在 codehub-release 的 opengit 命名空间中使用临时 Pod、独立 PostgreSQL、临时卷和回环 gRPC。只操作新建的两个试验仓库。常驻核心镜像对应的构建 `1.10.0-d824734` 使用格式 24，正式标签 v1.10.0 使用格式 22。演练的起点为格式 24。常驻部署和真实验收见上一节。
 
 1. 停止试验服务，复制其应用目录并用 `pg_dump -Fc` 备份。用 `pg_restore -e` 恢复到独立数据库，用原程序和对应的目录副本回读两个仓库共 4 条代码命中。
-2. 用 1.11.0 候选程序升级原试验库至格式 27。保留 6 条文档，符号尚未重建时从 Git 读取并返回 `index_lag=true`。运行 `og search index rebuild --all --wait` 后两个任务成功，逐仓核对默认分支均为 ready，各有 3 条文档和 2 个符号，覆盖完整。保存的跨仓资源查询命中 4 条，无索引延迟。
+2. 用 1.11.0 候选程序升级原试验库至格式 26。保留 6 条文档，符号尚未重建时从 Git 读取并返回 `index_lag=true`。运行 `og search index rebuild --all --wait` 后两个任务成功，逐仓核对默认分支均为 ready，各有 3 条文档和 2 个符号，覆盖完整。保存的跨仓资源查询命中 4 条，无索引延迟。
 3. 为第二个账号开通两仓读取，禁止其中一仓的文件路径后，命中从 4 条变为 2 条。撤销另一仓权限后，显式包含两仓的已保存查询返回 `NotFound`，可见范围内的符号查询为空。
 4. 停止试验进程，在试验库把一条已完成任务设为执行中且租约过期。重启后该任务第二次领取并成功完成，管理员重跑保存查询仍命中 4 条。这一步模拟过期租约，未强制中断正在写入的数据库事务。
 
