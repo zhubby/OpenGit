@@ -19,10 +19,7 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
         scopes: c.permissions.clone(),
         repo: c.scope.clone(),
         instance_fingerprint: instance_fingerprint(c)?,
-        capabilities: crate::security::capabilities(
-            c,
-            if c.scope.is_empty() { c.cap } else { c.cap },
-        ),
+        capabilities: crate::security::capabilities(c, c.cap),
         token_status: if c.token_expires > now() {
             "active"
         } else {
