@@ -77,9 +77,8 @@ pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationRe
         | "restore_repository" => "opengit.v1.Repository",
         "delete_repository" | "purge_repository" | "set_collaborator" | "delete_webhook"
         | "delete_release" | "delete_asset" | "retry_merge" | "cancel_merge" | "comment"
-        | "set_assignees" | "put_label" | "put_milestone" | "set_relation" | "delete_snippet" => {
-            "opengit.v1.Empty"
-        }
+        | "delete_comment" | "set_assignees" | "put_label" | "put_milestone" | "set_relation"
+        | "delete_snippet" => "opengit.v1.Empty",
         "set_path_rule" => "opengit.v1.PathRule",
         "set_ref_rule" => "opengit.v1.RefRule",
         "create_webhook" | "update_webhook" => "opengit.v1.Webhook",
@@ -516,6 +515,7 @@ pub fn list_organizations(c: &Ctx, _: Empty) -> R<Orgs> {
         )?,
     })
 }
+
 /// Instance-wide organization directory for a complete administrator.
 pub(crate) fn admin_list_organizations(
     c: &Ctx,

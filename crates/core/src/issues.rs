@@ -400,6 +400,41 @@ pub fn comment(c: &Ctx, mut x: Discussion) -> R<Discussion> {
     mentions(c, &r.id, event, &x.body)?;
     Ok(x)
 }
+
+/// Delete an issue or merge-request comment. Authors may remove their own
+/// comments, while maintainers and owners may remove any comment in the
+/// repository. The event remains in the audit stream after the body is gone.
+pub fn delete_comment(c: &Ctx, x: Discussion) -> R<Empty> {
+    let r = c.repo(&x.repo, 1)?;
+    ensure!(!r.archived, blocked("archived"));
+    ensure!(x.id > 0 && x.number >= 0, bad("comment id"));
+    let old: Discussion = decode(&c.db.query_row(
+        "SELECT body FROM comments WHERE repo=? AND id=?",
+        params![r.id, x.id],
+        |row| row.get::<_, String>(0),
+    )?)?;
+    ensure!(x.number == 0 || old.number == x.number, absent());
+    ensure!(old.author == c.user || r.role >= 4, denied());
+    let has_replies: bool = c.db.query_row(
+        c.db.dialect(
+            "SELECT EXISTS(SELECT 1 FROM comments WHERE repo=? AND json_extract(body,'$.reply_to')=?)",
+            "SELECT EXISTS(SELECT 1 FROM comments WHERE repo=? AND (body::jsonb->>'reply_to')::bigint=?)",
+        ),
+        params![r.id, x.id],
+        |row| row.get(0),
+    )?;
+    ensure!(!has_replies, blocked("comment has replies"));
+    ensure!(
+        c.db.execute(
+            "DELETE FROM comments WHERE repo=? AND id=?",
+            params![r.id, x.id],
+        )? == 1,
+        absent()
+    );
+    let event = c.event(&r.id, "comment.deleted", &x.id.to_string(), old.number)?;
+    c.notify(&r.id, event, &old.author)?;
+    Ok(Empty {})
+}
 pub fn list_comments(c: &Ctx, x: ItemKey) -> R<Discussions> {
     let r = c.repo(&x.repo, 1)?;
     let mut comments: Vec<Discussion> = jsons(

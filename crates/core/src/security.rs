@@ -271,8 +271,8 @@ impl Ctx<'_> {
             | "list_merge_versions"
             | "merge_status"
             | "list_relations" => "issues:read",
-            "create_issue" | "update_item" | "comment" | "put_label" | "put_milestone"
-            | "set_assignees" | "set_relation" => "issues:write",
+            "create_issue" | "update_item" | "comment" | "delete_comment" | "put_label"
+            | "put_milestone" | "set_assignees" | "set_relation" => "issues:write",
             "review"
             | "create_merge_request"
             | "merge_preview"

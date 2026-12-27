@@ -159,6 +159,7 @@ const (
 	OpenGit_ListRelations_FullMethodName                 = "/opengit.v1.OpenGit/ListRelations"
 	OpenGit_ListItems_FullMethodName                     = "/opengit.v1.OpenGit/ListItems"
 	OpenGit_Comment_FullMethodName                       = "/opengit.v1.OpenGit/Comment"
+	OpenGit_DeleteComment_FullMethodName                 = "/opengit.v1.OpenGit/DeleteComment"
 	OpenGit_ListComments_FullMethodName                  = "/opengit.v1.OpenGit/ListComments"
 	OpenGit_ListCommentPage_FullMethodName               = "/opengit.v1.OpenGit/ListCommentPage"
 	OpenGit_Timeline_FullMethodName                      = "/opengit.v1.OpenGit/Timeline"
@@ -394,6 +395,7 @@ type OpenGitClient interface {
 	ListRelations(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*IssueRelations, error)
 	ListItems(ctx context.Context, in *Filter, opts ...grpc.CallOption) (*Items, error)
 	Comment(ctx context.Context, in *Discussion, opts ...grpc.CallOption) (*Discussion, error)
+	DeleteComment(ctx context.Context, in *Discussion, opts ...grpc.CallOption) (*Empty, error)
 	ListComments(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*Discussions, error)
 	ListCommentPage(ctx context.Context, in *DiscussionQuery, opts ...grpc.CallOption) (*DiscussionPage, error)
 	Timeline(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*Events, error)
@@ -1858,6 +1860,16 @@ func (c *openGitClient) Comment(ctx context.Context, in *Discussion, opts ...grp
 	return out, nil
 }
 
+func (c *openGitClient) DeleteComment(ctx context.Context, in *Discussion, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_DeleteComment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) ListComments(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*Discussions, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Discussions)
@@ -2880,6 +2892,7 @@ type OpenGitServer interface {
 	ListRelations(context.Context, *ItemKey) (*IssueRelations, error)
 	ListItems(context.Context, *Filter) (*Items, error)
 	Comment(context.Context, *Discussion) (*Discussion, error)
+	DeleteComment(context.Context, *Discussion) (*Empty, error)
 	ListComments(context.Context, *ItemKey) (*Discussions, error)
 	ListCommentPage(context.Context, *DiscussionQuery) (*DiscussionPage, error)
 	Timeline(context.Context, *ItemKey) (*Events, error)
@@ -3380,6 +3393,9 @@ func (UnimplementedOpenGitServer) ListItems(context.Context, *Filter) (*Items, e
 }
 func (UnimplementedOpenGitServer) Comment(context.Context, *Discussion) (*Discussion, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Comment not implemented")
+}
+func (UnimplementedOpenGitServer) DeleteComment(context.Context, *Discussion) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteComment not implemented")
 }
 func (UnimplementedOpenGitServer) ListComments(context.Context, *ItemKey) (*Discussions, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListComments not implemented")
@@ -6067,6 +6083,24 @@ func _OpenGit_Comment_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_DeleteComment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Discussion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).DeleteComment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_DeleteComment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).DeleteComment(ctx, req.(*Discussion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_ListComments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ItemKey)
 	if err := dec(in); err != nil {
@@ -8049,6 +8083,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Comment",
 			Handler:    _OpenGit_Comment_Handler,
+		},
+		{
+			MethodName: "DeleteComment",
+			Handler:    _OpenGit_DeleteComment_Handler,
 		},
 		{
 			MethodName: "ListComments",

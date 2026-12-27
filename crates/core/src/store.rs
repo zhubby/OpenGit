@@ -711,7 +711,7 @@ impl App {
                 "sync_fork" | "refresh_cross_merge" | "cross_merge" => 3,
                 "report_check" => 1,
                 "fork_repository" => 1,
-                "create_issue" | "update_item" | "comment" => 1,
+                "create_issue" | "update_item" | "comment" | "delete_comment" => 1,
                 "set_assignees" | "put_label" | "put_milestone" | "set_relation" => 2,
                 _ => return Err(bad("unsupported idempotency key")),
             };

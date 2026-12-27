@@ -168,6 +168,7 @@ service OpenGit {
   rpc ListRelations(ItemKey) returns (IssueRelations);
   rpc ListItems(Filter) returns (Items);
   rpc Comment(Discussion) returns (Discussion);
+  rpc DeleteComment(Discussion) returns (Empty);
   rpc ListComments(ItemKey) returns (Discussions);
   rpc ListCommentPage(DiscussionQuery) returns (DiscussionPage);
   rpc Timeline(ItemKey) returns (Events);

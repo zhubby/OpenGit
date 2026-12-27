@@ -6,6 +6,165 @@
 use super::*;
 
 #[tokio::test]
+async fn delete_comment_permissions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let alice = activate(&mut c).await;
+    let bob = invite(&mut c, &alice).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "comment-delete".into(),
+            ..Default::default()
+        }
+    )
+    .id;
+    call!(
+        c,
+        &alice,
+        set_collaborator,
+        Grant {
+            repo: repo.clone(),
+            login: "bob".into(),
+            role: 1,
+            ..Default::default()
+        }
+    );
+    let issue = call!(
+        c,
+        &alice,
+        create_issue,
+        NewItem {
+            repo: repo.clone(),
+            title: "Comment deletion".into(),
+            ..Default::default()
+        }
+    );
+    let alice_comment = call!(
+        c,
+        &alice,
+        comment,
+        Discussion {
+            repo: repo.clone(),
+            number: issue.number,
+            body: "owner comment".into(),
+            ..Default::default()
+        }
+    );
+    let bob_comment = call!(
+        c,
+        &bob,
+        comment,
+        Discussion {
+            repo: repo.clone(),
+            number: issue.number,
+            body: "author comment".into(),
+            ..Default::default()
+        }
+    );
+    let reply = call!(
+        c,
+        &bob,
+        comment,
+        Discussion {
+            repo: repo.clone(),
+            number: issue.number,
+            reply_to: alice_comment.id,
+            body: "reply".into(),
+            ..Default::default()
+        }
+    );
+
+    assert_eq!(
+        c.delete_comment(req(
+            &bob,
+            Discussion {
+                repo: repo.clone(),
+                number: issue.number,
+                id: alice_comment.id,
+                ..Default::default()
+            },
+        ))
+        .await
+        .unwrap_err()
+        .code(),
+        Code::PermissionDenied
+    );
+    assert_eq!(
+        c.delete_comment(req(
+            &alice,
+            Discussion {
+                repo: repo.clone(),
+                number: issue.number,
+                id: alice_comment.id,
+                ..Default::default()
+            },
+        ))
+        .await
+        .unwrap_err()
+        .code(),
+        Code::FailedPrecondition
+    );
+    call!(
+        c,
+        &bob,
+        delete_comment,
+        Discussion {
+            repo: repo.clone(),
+            id: bob_comment.id,
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &bob,
+        delete_comment,
+        Discussion {
+            repo: repo.clone(),
+            id: reply.id,
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &alice,
+        set_collaborator,
+        Grant {
+            repo: repo.clone(),
+            login: "bob".into(),
+            role: 4,
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &bob,
+        delete_comment,
+        Discussion {
+            repo: repo.clone(),
+            number: issue.number,
+            id: alice_comment.id,
+            ..Default::default()
+        }
+    );
+    assert!(
+        call!(
+            c,
+            &alice,
+            list_comments,
+            ItemKey {
+                repo,
+                number: issue.number,
+            }
+        )
+        .comments
+        .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn paged_discussions() {
     use prost::Message;
     const BUDGET: usize = 3 * 1024 * 1024;

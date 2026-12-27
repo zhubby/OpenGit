@@ -249,6 +249,7 @@ relations::set_relation(IssueRelation) -> Empty;
 relations::list_relations(ItemKey) -> IssueRelations;
 issues::list_items(Filter) -> Items;
 issues::comment(Discussion) -> Discussion [repo];
+issues::delete_comment(Discussion) -> Empty [repo];
 issues::list_comments(ItemKey) -> Discussions;
 discussion_pages::list_comment_page(DiscussionQuery) -> DiscussionPage;
 issues::timeline(ItemKey) -> Events;
