@@ -129,7 +129,7 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   const search = page.getByRole("textbox", { name: "Search OpenGit" });
   const commandBar = page.locator(".command-bar");
   const before = await commandBar.boundingBox();
-  const bell = await page.getByRole("link", { name: /notifications/i }).boundingBox();
+  const bell = await page.getByRole("button", { name: /notifications/i }).boundingBox();
   expect(bell).not.toBeNull();
   if (page.viewportSize()!.width > 760) expect(bell!.x - (before!.x + before!.width)).toBeCloseTo(8);
   await search.focus();
@@ -183,7 +183,7 @@ test("the global top bar keeps a compact fixed height across app and account pag
     const header = page.getByRole("banner");
     await expect(header).toBeVisible();
     await expect(header.getByRole("search")).toBeVisible();
-    await expect(header.locator('a[href="/notifications"]')).toBeVisible();
+    await expect(header.getByRole("button", { name: /Notifications/ })).toBeVisible();
     await expect(header.getByLabel("Create new", { exact: true })).toBeVisible();
     await expect(header.getByLabel("alice account", { exact: true })).toBeVisible();
     await expect(header.getByRole("link", { name: "Back to home" })).toHaveCount(0);
@@ -474,10 +474,9 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await page.goto("/");
   const summary = page.getByRole("region", { name: "Home summary" });
   const header = page.getByRole("banner");
-  const bell = header.getByRole("link", { name: /^Notifications(?: \d+)?$/ });
+  const bell = header.getByRole("button", { name: /^Notifications(?: \(\d+\))?$/ });
   await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: /Notifications/ })).toHaveCount(0);
-  await expect(bell).toHaveAttribute("href", "/notifications");
-  await expect(bell).toHaveAccessibleName("Notifications 2");
+  await expect(bell).toHaveAccessibleName("Notifications (2)");
   await expect(bell).toHaveAttribute("title", "2 unread notifications");
   await expect(bell.locator("svg")).toBeVisible();
   const brandBounds = await header.getByRole("link", { name: "OpenGit home" }).boundingBox();
@@ -492,9 +491,9 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await expect(summary).toContainText("2 unread");
   await page.getByRole("button", { name: /Mark as read: jules/ }).click();
   await expect(summary).toContainText("1 unread");
-  await expect(bell).toHaveAccessibleName("Notifications 1");
-  await bell.focus();
-  await page.keyboard.press("Enter");
+  await expect(bell).toHaveAccessibleName("Notifications (1)");
+  await bell.click();
+  await page.getByRole("dialog", { name: "Notifications" }).getByRole("link", { name: "View inbox" }).click();
   await expect(page).toHaveURL("/notifications");
   await expect(bell).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Unread" }).click();

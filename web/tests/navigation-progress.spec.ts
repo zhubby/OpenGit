@@ -25,6 +25,11 @@ async function expectIdle(page: Page) {
   await expect(page.getByRole("progressbar", { name: "Loading…" })).toHaveCount(0);
 }
 
+async function openNotifications(page: Page, noWaitAfter = false) {
+  await page.getByRole("button", { name: /^Notifications(?: \(\d+\))?$/ }).click();
+  await page.getByRole("dialog", { name: "Notifications" }).getByRole("link", { name: "View inbox" }).click({ noWaitAfter });
+}
+
 test("the top light advances during a slow link and fades after navigation", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const release = await hold(page, url => url.pathname === "/notifications");
@@ -32,7 +37,7 @@ test("the top light advances during a slow link and fades after navigation", asy
   await expectIdle(page);
   const bar = page.getByRole("progressbar", { name: "Loading…" });
   try {
-    await page.getByRole("link", { name: "Notifications 2" }).click({ noWaitAfter: true });
+    await openNotifications(page, true);
     await expect(bar).toHaveCSS("opacity", "1");
     await expect(bar).toHaveCSS("pointer-events", "none");
     const start = await bar.boundingBox();
@@ -55,7 +60,7 @@ test("a second navigation keeps the light on when the older route returns", asyn
   await page.goto("/");
   const bar = page.getByRole("progressbar", { name: "Loading…" });
   try {
-    await page.getByRole("link", { name: "Notifications 2" }).click({ noWaitAfter: true });
+    await openNotifications(page, true);
     await expect(bar).toBeVisible();
     await page.getByLabel("alice account", { exact: true }).click();
     await page.getByRole("menuitem", { name: "Stars", exact: true }).click({ noWaitAfter: true });
@@ -81,7 +86,7 @@ test("a slow abandoned route cannot keep the next page loading", async ({ page }
     await page.getByLabel("alice account", { exact: true }).click();
     await page.getByRole("menuitem", { name: "Admin", exact: true }).click({ noWaitAfter: true });
     await expect(page.getByRole("progressbar", { name: "Loading…" })).toBeVisible();
-    await page.getByRole("link", { name: "Notifications 2" }).click();
+    await openNotifications(page);
     await expect(page).toHaveURL("/notifications");
     await expectIdle(page);
   } finally {
