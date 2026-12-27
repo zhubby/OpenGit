@@ -14,7 +14,7 @@
 - Health、Activate、AcceptInvite、PasswordLogin 和 Register 无需令牌。其他调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。受限令牌的 scope 仍与 role、仓库范围、服务标志和当前主体权限同时生效。
 - `GetTokenIdentity` 返回当前令牌的 `capabilities`、`token_status` 和 `token_expires`。`token_status` 为 `active` 或 `expired`，过期令牌只允许查询自身身份，`capabilities` 为空，其他 RPC 仍返回未认证。撤销令牌或禁用账号直接返回未认证，不保留身份查询入口。
-- `GetCapabilities` 按实例或指定仓库计算 provider-neutral SCM 能力，返回协议版本、实例指纹、实际仓库 ID、有效 role、scope 和能力名。客户端应以返回值决定可用入口，不把 GitLab、GitHub 或 OpenGit 的平台名称当作权限判断。
+- `GetCapabilities` 按实例或指定仓库计算 provider-neutral SCM 能力，返回协议版本、实例指纹、实际仓库 ID、有效 role、scope 和能力名。仓库查询使用 `members.*`、`policy.*`，实例查询使用 `organization.members.*`、`organization.policy.*`。客户端应以返回值决定可用入口，不把 GitLab、GitHub 或 OpenGit 的平台名称当作权限判断。
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
 - `Repository` 的 `stars`、`updated` 和 `language` 是只读仓库摘要。`stars` 统计所有已星标账号，`updated` 为最近一次成功推送的 Unix 秒，空仓库回退建仓事件，`language` 按默认分支文件扩展名推断。旧客户端会忽略这些追加字段，受路径读规则限制的仓库返回 `Unknown`。
@@ -45,7 +45,7 @@
 
 支持幂等键的写入会把完整响应保存为 `OperationReceipt.result`。`OperationReceipt.result_type` 给出对应的完整 protobuf 消息名，例如 `opengit.v1.Repository`、`opengit.v1.Item` 或 `opengit.v1.Empty`。客户端应按 `result_type` 选择解码器，并在同一令牌、方法和键下复用原请求。请求内容变化会返回冲突，令牌撤销、过期或仓库权限变化后不能依赖旧回执恢复写入权限。
 
-组织成员、团队和组织通知使用 `members:read`、`members:write`，团队继承和组织默认角色使用 `policy:read`、`policy:write`。这些是实例级个人权限，只接受未限定仓库、非服务、角色足够的个人令牌。写入要求 role 5，读取要求 role 至少 1，并且仍需通过组织所有者或成员关系检查。`audit:read` 只对实例管理员的完整个人令牌生效，仓库管理员、服务令牌和受限仓库令牌不能读取实例审计。
+组织成员、团队和组织通知使用 `members:read`、`members:write`，团队继承和组织默认角色使用 `policy:read`、`policy:write`。这些是实例级个人权限，只接受未限定仓库、非服务、角色足够的个人令牌。写入要求 role 5，读取要求 role 至少 1，并且仍需通过组织所有者或成员关系检查。仓库范围令牌只声明仓库级 `members.*` 和 `policy.*`，不会声明组织级能力。`audit:read` 只对实例管理员的非服务令牌生效，仓库管理员、服务令牌和受限仓库令牌不能读取实例审计。
 
 仓库管理员使用完整个人凭证调用 `ListWebhooks`、`CreateWebhook`、`UpdateWebhook` 和 `DeleteWebhook`。更新时传入完整配置和当前 `id`、`version`，密钥留空保留旧值。删除同样要求当前版本。空 `events` 表示全部事件，响应仅返回订阅信息和最近 20 条投递，`needs_secret` 表示恢复后须重新设置密钥。见[协议](../proto/webhooks.proto)与[配置指南](webhooks.md)。已有 `og webhook` 客户端不依赖这四个方法。
 

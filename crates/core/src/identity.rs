@@ -20,7 +20,7 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
         repo: c.scope.clone(),
         instance_fingerprint: instance_fingerprint(c)?,
         capabilities: if c.token_expires > now() {
-            crate::security::capabilities(c, c.cap)
+            crate::security::capabilities(c, c.cap, true)
         } else {
             Vec::new()
         },
@@ -45,13 +45,14 @@ pub fn get_capabilities(c: &Ctx, x: CapabilityQuery) -> R<CapabilitySet> {
     } else {
         c.repo(&repo, 1)?.role
     };
+    let instance_level = repo.is_empty();
     Ok(CapabilitySet {
         protocol_version: "opengit.v1".into(),
         instance_fingerprint: instance_fingerprint(c)?,
         repo,
         role,
         scopes: c.permissions.clone(),
-        capabilities: crate::security::capabilities(c, role),
+        capabilities: crate::security::capabilities(c, role, instance_level),
     })
 }
 
@@ -117,7 +118,7 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         import_empty_guard: true,
         repository_import: true,
         instance_fingerprint: instance_fingerprint(c)?,
-        capabilities: crate::security::capabilities(c, c.cap),
+        capabilities: crate::security::capabilities(c, c.cap, true),
         ..Default::default()
     })
 }

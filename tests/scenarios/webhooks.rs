@@ -169,6 +169,24 @@ async fn webhook_management_requires_personal_admin_and_current_version() {
         }
     )
     .token;
+    let low_role_read = call!(
+        c,
+        &owner,
+        mint_token,
+        TokenSpec {
+            repo: repo.clone(),
+            role: 1,
+            scopes: vec!["webhooks:read".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    assert!(
+        !call!(c, &low_role_read, get_token_identity, Empty {})
+            .capabilities
+            .iter()
+            .any(|value| value == "webhooks.read")
+    );
     let scoped_write = call!(
         c,
         &owner,

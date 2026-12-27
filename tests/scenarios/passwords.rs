@@ -608,6 +608,17 @@ async fn token_identity_is_self_only_and_is_revoked_immediately() {
     let user = call!(c, &bob, get_token_identity, Empty {});
     assert_eq!(user.login, "bob");
     assert!(!user.service && user.repo.is_empty() && user.scopes.is_empty());
+    assert!(
+        user.capabilities
+            .iter()
+            .any(|value| value == "organization.members.write")
+    );
+    assert!(
+        !user
+            .capabilities
+            .iter()
+            .any(|value| value == "members.write")
+    );
     let repo = call!(
         c,
         &alice,
@@ -643,6 +654,12 @@ async fn token_identity_is_self_only_and_is_revoked_immediately() {
         assert_eq!(identity.instance_fingerprint, fingerprint);
         assert!(identity.capabilities.iter().any(|v| v == "code.read"));
         assert!(!identity.capabilities.iter().any(|v| v == "git.push"));
+        assert!(
+            !identity
+                .capabilities
+                .iter()
+                .any(|v| v.starts_with("organization."))
+        );
         let capability_set = call!(
             c,
             &scoped.token,

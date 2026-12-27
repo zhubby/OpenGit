@@ -63,7 +63,7 @@
 
 `GetTokenIdentity(Empty)` 返回 `login`、`service`、`role`、`scopes`、`repo`、`capabilities` 和相同的 `instance_fingerprint`，并返回 `token_status` 与 `token_expires`。它不接收用户标识，也不返回令牌、令牌 ID 或其他用户资料。撤销和账号禁用按每次请求重新校验，直接返回 `UNAUTHENTICATED`。过期令牌仍可查询自身身份，状态为 `expired`，能力列表为空，其他调用仍返回 `UNAUTHENTICATED`。仓库字段为空表示未限制到特定仓库，空权限列表表示没有额外的操作范围限制。访问仓库、目录和文件仍需逐项授权。
 
-`GetCapabilities(CapabilityQuery)` 用于能力协商。`repo` 为空时返回实例级能力，填写 owner/name 或稳定 ID 时返回该仓库的有效 role 和能力。响应同时带有 `protocol_version`、`instance_fingerprint`、规范化后的 `repo`、实际 scope 和 provider-neutral 能力名，例如 `code.read`、`git.fetch`、`git.push`、`members.write` 和 `audit.read`。匿名调用只会看到公开读取能力。服务端仍是最终授权方，客户端不得把能力列表当作对具体路径、分支或资源的永久承诺。
+`GetCapabilities(CapabilityQuery)` 用于能力协商。`repo` 为空时返回实例级能力，填写 owner/name 或稳定 ID 时返回该仓库的有效 role 和能力。响应同时带有 `protocol_version`、`instance_fingerprint`、规范化后的 `repo`、实际 scope 和 provider-neutral 能力名。仓库查询使用 `members.*`、`policy.*` 表示协作者和仓库规则，实例查询使用 `organization.members.*`、`organization.policy.*` 表示组织接口，例如 `code.read`、`git.fetch`、`git.push`、`organization.members.write` 和 `audit.read`。`webhooks.read` 只有 role 5 的个人仓库管理员才会声明。匿名调用只会看到公开读取能力。服务端仍是最终授权方，客户端不得把能力列表当作对具体路径、分支或资源的永久承诺。
 
 面向代码浏览的集成可以签发 `role=1` 且仅有 `code:read` 的令牌。需要完整 SCM 能力时，按实际工作流签发个人令牌或受限个人令牌，并组合 `code:*`、`issues:*`、`reviews:write`、`releases:*`、`members:*`、`policy:*`、`webhooks:*`、`git:*`、`archive:*` 和 `lfs:*` scope。服务令牌必须限定到单仓，不能代替成员的个人令牌。受限令牌仍无法访问 `Profile` 或 `ListTokens`。可以先用 `ReadCode` 的 `resolve` 操作解析可达提交，返回值仅含提交 `oid` 与仓库身份，然后按该提交读取获准的路径。每次读取均需核对响应的 `repository_id` 与 `owner`，以便识别查询之间的转移。路径限制继续适用于目录、文件、日志和归档。
 

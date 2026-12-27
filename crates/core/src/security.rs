@@ -307,12 +307,15 @@ impl Ctx<'_> {
     }
 }
 
-pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64) -> Vec<String> {
+pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64, instance_level: bool) -> Vec<String> {
     let authenticated = !c.user.is_empty();
     let allowed = |scope: &str| {
         authenticated && (c.permissions.is_empty() || c.permissions.iter().any(|s| s == scope))
     };
     let read = |scope: &str| !authenticated || allowed(scope);
+    let organization_capabilities =
+        instance_level && authenticated && c.scope.is_empty() && !c.service;
+    let repository_capabilities = !instance_level || !organization_capabilities;
     let mut out = Vec::new();
     if repo_role >= 1 && (read("repository:read") || read("code:read")) {
         out.push("repository.read".to_owned());
@@ -360,19 +363,31 @@ pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64) -> Vec<String> {
     if repo_role >= 4 && allowed("releases:write") {
         out.push("releases.write".to_owned());
     }
-    if repo_role >= 1 && authenticated && allowed("members:read") {
+    if repository_capabilities && repo_role >= 1 && authenticated && allowed("members:read") {
         out.push("members.read".to_owned());
     }
-    if repo_role >= 5 && allowed("members:write") {
+    if repository_capabilities && repo_role >= 5 && allowed("members:write") {
         out.push("members.write".to_owned());
     }
-    if repo_role >= 1 && authenticated && allowed("policy:read") {
+    if repository_capabilities && repo_role >= 1 && authenticated && allowed("policy:read") {
         out.push("policy.read".to_owned());
     }
-    if repo_role >= 5 && allowed("policy:write") {
+    if repository_capabilities && repo_role >= 5 && allowed("policy:write") {
         out.push("policy.write".to_owned());
     }
-    if !c.service && repo_role >= 1 && authenticated && allowed("webhooks:read") {
+    if organization_capabilities && repo_role >= 1 && allowed("members:read") {
+        out.push("organization.members.read".to_owned());
+    }
+    if organization_capabilities && repo_role >= 5 && allowed("members:write") {
+        out.push("organization.members.write".to_owned());
+    }
+    if organization_capabilities && repo_role >= 1 && allowed("policy:read") {
+        out.push("organization.policy.read".to_owned());
+    }
+    if organization_capabilities && repo_role >= 5 && allowed("policy:write") {
+        out.push("organization.policy.write".to_owned());
+    }
+    if !c.service && repo_role >= 5 && authenticated && allowed("webhooks:read") {
         out.push("webhooks.read".to_owned());
     }
     if !c.service && repo_role >= 5 && allowed("webhooks:write") {
