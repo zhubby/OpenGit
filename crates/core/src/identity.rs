@@ -72,11 +72,13 @@ pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationRe
         | "transfer_repository"
         | "set_rules"
         | "fork_repository"
-        | "sync_fork" => "opengit.v1.Repository",
-        "delete_repository" | "restore_repository" | "purge_repository" | "set_collaborator"
-        | "delete_webhook" | "delete_release" | "delete_asset" | "retry_merge" | "cancel_merge"
-        | "comment" | "set_assignees" | "put_label" | "put_milestone" | "set_relation"
-        | "delete_snippet" => "opengit.v1.Empty",
+        | "sync_fork"
+        | "restore_repository" => "opengit.v1.Repository",
+        "delete_repository" | "purge_repository" | "set_collaborator" | "delete_webhook"
+        | "delete_release" | "delete_asset" | "retry_merge" | "cancel_merge" | "comment"
+        | "set_assignees" | "put_label" | "put_milestone" | "set_relation" | "delete_snippet" => {
+            "opengit.v1.Empty"
+        }
         "set_path_rule" => "opengit.v1.PathRule",
         "set_ref_rule" => "opengit.v1.RefRule",
         "create_webhook" | "update_webhook" => "opengit.v1.Webhook",
@@ -606,11 +608,13 @@ pub fn list_members(c: &Ctx, x: Org) -> R<Members> {
 /// token cannot change or enumerate memberships across repositories, and a
 /// service token cannot impersonate a personal organization administrator.
 pub(crate) fn organization_scope(c: &Ctx, permission: &str) -> R<()> {
+    let minimum_role = if permission.ends_with(":write") { 5 } else { 1 };
     c.require(permission)?;
     ensure!(
         !c.user.is_empty()
             && c.scope.is_empty()
             && !c.service
+            && c.cap >= minimum_role
             && (!c.permissions.is_empty() || c.cap == 5),
         denied()
     );

@@ -38,6 +38,33 @@ async fn scoped_members_and_policy_tokens_cover_organization_scm() {
     )
     .token;
 
+    let low_role = call!(
+        c,
+        &owner,
+        mint_token,
+        TokenSpec {
+            role: 1,
+            scopes: vec!["members:write".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    assert_eq!(
+        c.set_member(req(
+            &low_role,
+            Member {
+                org: org.name.clone(),
+                login: "bob".into(),
+                role: "member".into(),
+                ..Default::default()
+            },
+        ))
+        .await
+        .unwrap_err()
+        .code(),
+        Code::PermissionDenied
+    );
+
     assert_eq!(
         call!(c, &scoped, list_members, org.clone())
             .members
