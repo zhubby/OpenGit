@@ -54,6 +54,7 @@ function textFor(item: NotificationRecord, eventText: ReturnType<typeof useEvent
 
 export function NotificationPopover({ unread, active }: { unread: number; active: boolean }) {
   const t = useTranslations("notifications");
+  const common = useTranslations("common");
   const imports = useTranslations("imports");
   const eventText = useEventText();
   const { remote, notifications, unread: unreadIds, markRead } = useDemo();
@@ -99,7 +100,7 @@ export function NotificationPopover({ unread, active }: { unread: number; active
     if (unreadIds.includes(item.id)) void markRead(item.id).catch(() => undefined);
   };
   return <HeaderMenu onToggle={setOpen}>
-    <summary role="button" aria-label={unread ? t("notificationsCount", { count: unread }) : t("notifications")} aria-haspopup="dialog" title={unread ? t("unread", { count: unread }) : t("notifications")}
+    <summary role="button" aria-label={unread ? t("notificationsCount", { count: unread }) : t("notifications")} aria-haspopup="dialog" title={unread ? common("unread", { count: unread }) : common("notifications")}
       className="global-top-bar__icon-button cursor-pointer list-none relative text-muted-foreground hover:bg-muted hover:text-foreground group-open:border-primary group-open:text-primary aria-[current]:border-primary aria-[current]:text-primary" aria-current={active ? "page" : undefined}>
       <Bell size={18} aria-hidden />
       {unread > 0 && <span aria-hidden className="absolute right-0 top-0 flex h-3.5 min-w-3.5 items-center justify-center bg-primary px-1 text-[9px] font-semibold leading-none text-primary-foreground">{unread > 99 ? "99+" : unread}</span>}
@@ -107,7 +108,10 @@ export function NotificationPopover({ unread, active }: { unread: number; active
     <div role="dialog" aria-label={t("notifications")} className="panel absolute right-0 z-40 mt-2 w-[min(23rem,calc(100vw-2rem))] overflow-hidden p-0 text-[13px] shadow-2xl">
       <div className="flex items-center justify-between border-b border-border bg-[#14201b] px-3 py-3">
         <h2 className="font-semibold">{t("notifications")}</h2>
-        <Link href="/notifications" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">{t("view_inbox")} <ChevronRight size={14} aria-hidden /></Link>
+        <Link href="/notifications" onClick={event => {
+          const menu = event.currentTarget.closest("details");
+          if (menu) menu.open = false;
+        }} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">{t("view_inbox")} <ChevronRight size={14} aria-hidden /></Link>
       </div>
       {items.length ? <div className="divide-y divide-border">
         {items.map(item => <Link key={item.id} href={item.href} onClick={() => read(item)} className="flex min-w-0 gap-2 px-3 py-3 hover:bg-muted">

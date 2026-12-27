@@ -29,12 +29,12 @@ const checkIcon: Record<CheckState, typeof Check> = { PASSING: Check, RUNNING: C
 
 function Diff({ version }: { version: MergeVersion }) {
   const t = useTranslations("reviews");
-  return <section className="panel" aria-label={t("version_diff_label", {number: version.number})}>
+  return <section className="panel min-w-0 max-w-full overflow-hidden" aria-label={t("version_diff_label", {number: version.number})}>
     <div className="panel-heading">
       <h2 className="section-label"><GitCommit size={16} aria-hidden />{t("version_diff", {number: version.number})}</h2>
       <span className="text-xs text-muted-foreground">+{version.additions} −{version.deletions}</span>
     </div>
-    <pre className="overflow-x-auto bg-[var(--ink)] p-4 text-xs leading-6 text-[var(--text)]"><code>{version.diff.map((line, index) => {
+    <pre className="min-w-0 max-w-full overflow-x-auto bg-[var(--ink)] p-4 text-xs leading-6 text-[var(--text)]"><code className="block w-max min-w-full">{version.diff.map((line, index) => {
       const tone = line.startsWith("+") ? "text-primary" : line.startsWith("-") ? "text-[var(--red)]" : line.startsWith("@@") ? "text-[var(--blue)]" : "";
       return <span key={`${line}-${index}`} className={`block ${tone}`}>{line}</span>;
     })}</code></pre>
