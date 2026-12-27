@@ -160,7 +160,7 @@ fn target(dir: &Path, release: &Release) -> R<String> {
 }
 
 pub(crate) fn generate_release_notes(c: &Ctx, key: ReleaseKey) -> R<ReleaseNotes> {
-    c.require("code:read")?;
+    c.require_any(&["releases:read", "search:read", "code:read"])?;
     let repo = c.repo(&key.repo, 1)?;
     ensure!(
         !crate::path_rules::has_rules(c, &repo, "read")?,
@@ -216,8 +216,8 @@ pub(crate) fn generate_release_notes(c: &Ctx, key: ReleaseKey) -> R<ReleaseNotes
 }
 
 pub(crate) fn get_release_provenance(c: &Ctx, key: ReleaseKey) -> R<ReleaseProvenance> {
-    c.require("code:read")?;
-    c.require("issues:read")?;
+    c.require_any(&["releases:read", "search:read", "code:read"])?;
+    c.require_any(&["releases:read", "search:read", "issues:read"])?;
     let repo = c.repo(&key.repo, 1)?;
     ensure!(
         !crate::path_rules::has_rules(c, &repo, "read")?,

@@ -457,19 +457,19 @@ pub(crate) fn search_resources(
         bad("invalid search kind")
     );
     if kinds.iter().any(|kind| kind == "code") {
-        c.require("code:read")?;
+        c.require_any(&["search:read", "code:read"])?;
     }
     if kinds
         .iter()
         .any(|kind| kind == "issue" || kind == "merge_request")
     {
-        c.require("issues:read")?;
+        c.require_any(&["search:read", "issues:read"])?;
     }
     if kinds.iter().any(|kind| kind == "release") {
-        c.require("releases:read")?;
+        c.require_any(&["search:read", "releases:read"])?;
     }
     if kinds.iter().any(|kind| kind == "wiki" || kind == "snippet") {
-        c.require("code:read")?;
+        c.require_any(&["search:read", "code:read"])?;
     }
     let visible = visible_scope(c, &request.repos)?;
     let fingerprint = search_fingerprint(

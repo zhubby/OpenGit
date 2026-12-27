@@ -268,7 +268,7 @@ impl PageBuilder<'_> {
 }
 
 pub(crate) fn search_symbols(c: &Ctx, mut q: SearchSymbolsRequest) -> R<SearchSymbolsResults> {
-    c.require("code:read")?;
+    c.require_any(&["search:read", "code:read"])?;
     ensure!(
         q.repos.len() <= 200
             && q.repos.iter().all(|key| !key.contains(['\0', '\n', '\r']))

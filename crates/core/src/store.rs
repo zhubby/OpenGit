@@ -196,6 +196,7 @@ fn anonymous_read_method(method: &str) -> bool {
         method,
         "get_repository"
             | "list_repositories"
+            | "get_capabilities"
             | "read_code"
             | "get_repository_code_stats"
             | "search_code"

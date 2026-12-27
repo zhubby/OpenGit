@@ -209,7 +209,7 @@ pub fn publish(
     tx.lock_repository(id)?;
     let (digest, permit) = app.imports.resolve(digest);
     let c = auth(&tx, root, &digest)?;
-    c.require("code:write")?;
+    c.require_any(&["git:write", "code:write"])?;
     crate::security::space(root, 0)?;
     let r = c.repo(id, 3)?;
     c.writable(id)?;

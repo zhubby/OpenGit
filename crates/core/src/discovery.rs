@@ -452,7 +452,7 @@ pub(crate) fn validate_search(request: &CodeSearch) -> R<()> {
 }
 
 pub(crate) fn search_code(c: &Ctx, request: CodeSearch) -> R<SearchResults> {
-    c.require("code:read")?;
+    c.require_any(&["search:read", "code:read"])?;
     validate_search(&request)?;
     ensure!(
         request.cursor.is_empty() || request.after == 0,
