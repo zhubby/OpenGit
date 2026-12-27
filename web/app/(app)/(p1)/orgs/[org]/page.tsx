@@ -8,7 +8,6 @@
 import { cache } from "react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { SectionTitle } from "@/components/terminal";
 import { Avatar } from "@/components/pixels";
 import { OrganizationOverview, OwnerRepositories } from "@/components/access/organization-overview";
 import { accessPage } from "@/lib/access/server";
@@ -36,10 +35,7 @@ export default async function OrganizationPage({ params }: Props) {
   const [t, detail, visible] = await Promise.all([getTranslations("directory"), readOrganization(org), readRepositories()]);
   const repositories = visible.filter(repo => repo.owner === org);
   if (detail) {
-    return <>
-      <SectionTitle kicker={t(webDataMode() === "remote" ? "live_directory" : "directory_kicker")} title={org} detail={detail.organization.description} />
-      <OrganizationOverview organization={detail.organization} repositories={repositories} members={detail.members} />
-    </>;
+    return <OrganizationOverview organization={detail.organization} repositories={repositories} members={detail.members} />;
   }
 
   if (!repositories.length) notFound();
