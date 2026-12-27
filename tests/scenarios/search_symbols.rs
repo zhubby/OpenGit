@@ -441,6 +441,7 @@ async fn upgrade_v25_keeps_documents_and_falls_back_until_rebuild() {
     // 模拟格式 25 的已就绪文档索引，保留仓库、提交和已经完成的后台任务。
     let revert = "DROP TABLE search_symbols;
                   DROP INDEX search_documents_blob;
+                  DROP TABLE organization_profiles;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_partial;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_ready;
                   DELETE FROM schema_migrations WHERE version>=26;";
