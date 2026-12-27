@@ -130,10 +130,7 @@ async fn scoped_members_and_policy_tokens_cover_organization_scm() {
         ),
         settings
     );
-    assert_eq!(
-        call!(c, &bob, get_org_notification_settings, org).email_enabled,
-        false
-    );
+    assert!(!call!(c, &bob, get_org_notification_settings, org).email_enabled);
 }
 
 #[tokio::test]

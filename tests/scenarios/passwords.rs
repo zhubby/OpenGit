@@ -301,7 +301,7 @@ async fn scoped_audit_token_is_limited_to_instance_admins() {
     )
     .token;
     let events = call!(c, &scoped, list_access_log, Page::default());
-    assert!(events.epoch.len() > 0);
+    assert!(!events.epoch.is_empty());
     assert!(
         call!(c, &scoped, get_token_identity, Empty {})
             .capabilities
