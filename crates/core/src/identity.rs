@@ -19,6 +19,59 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
         scopes: c.permissions.clone(),
         repo: c.scope.clone(),
         instance_fingerprint: instance_fingerprint(c)?,
+        capabilities: crate::security::capabilities(
+            c,
+            if c.scope.is_empty() { c.cap } else { c.cap },
+        ),
+        token_status: if c.token_expires > now() {
+            "active"
+        } else {
+            "expired"
+        }
+        .into(),
+        token_expires: c.token_expires,
+    })
+}
+
+pub fn get_capabilities(c: &Ctx, x: CapabilityQuery) -> R<CapabilitySet> {
+    let repo = if x.repo.trim().is_empty() {
+        String::new()
+    } else {
+        c.repo(&x.repo, 1)?.id
+    };
+    let role = if repo.is_empty() {
+        c.cap
+    } else {
+        c.repo(&repo, 1)?.role
+    };
+    Ok(CapabilitySet {
+        protocol_version: "opengit.v1".into(),
+        instance_fingerprint: instance_fingerprint(c)?,
+        repo,
+        role,
+        scopes: c.permissions.clone(),
+        capabilities: crate::security::capabilities(c, role),
+    })
+}
+
+pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationReceipt> {
+    ensure!(!c.token.is_empty(), unauth());
+    ensure!(
+        (1..=128).contains(&x.method.len()) && (1..=128).contains(&x.key.len()),
+        bad("operation receipt key")
+    );
+    let (fingerprint, repo, result): (String, String, Vec<u8>) = c.db.query_row(
+        "SELECT digest,repo,result FROM requests WHERE actor=? AND method=? AND key=?",
+        params![c.token, x.method, x.key],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    Ok(OperationReceipt {
+        method: x.method,
+        key: x.key,
+        state: "committed".into(),
+        repo,
+        fingerprint,
+        result,
     })
 }
 
@@ -31,6 +84,7 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         import_empty_guard: true,
         repository_import: true,
         instance_fingerprint: instance_fingerprint(c)?,
+        capabilities: crate::security::capabilities(c, c.cap),
         ..Default::default()
     })
 }
@@ -391,7 +445,11 @@ pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
 pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
     c.unrestricted()?;
     x.name = name(&x.name)?;
-    x.avatar_seed = if x.avatar_seed.is_empty() { id() } else { ensure_avatar_seed(&x.avatar_seed)? };
+    x.avatar_seed = if x.avatar_seed.is_empty() {
+        id()
+    } else {
+        ensure_avatar_seed(&x.avatar_seed)?
+    };
     c.db.execute(
         "INSERT INTO principals(name,kind,display) VALUES(?,'org',?)",
         params![x.name, x.description],
@@ -425,7 +483,10 @@ pub fn list_organizations(c: &Ctx, _: Empty) -> R<Orgs> {
     })
 }
 fn ensure_avatar_seed(seed: &str) -> R<String> {
-    ensure!(seed.len() == 32 && seed.bytes().all(|byte| byte.is_ascii_hexdigit()), bad("avatar seed"));
+    ensure!(
+        seed.len() == 32 && seed.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        bad("avatar seed")
+    );
     Ok(seed.to_ascii_lowercase())
 }
 pub fn owns(c: &Ctx, owner: &str) -> R<bool> {

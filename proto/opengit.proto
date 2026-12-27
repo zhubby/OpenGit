@@ -23,6 +23,11 @@ import "search_index.proto";
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
 service OpenGit {
   rpc Health(Empty) returns (HealthInfo);
+  // 返回实例与当前调用者在指定仓库上的 provider-neutral SCM 能力。
+  // repo 为空时只返回实例级能力。未认证调用只能看到公开的读取能力。
+  rpc GetCapabilities(CapabilityQuery) returns (CapabilitySet);
+  // 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
+  rpc GetOperationReceipt(OperationReceiptQuery) returns (OperationReceipt);
   rpc PasswordLogin(PasswordCredentials) returns (Credential);
   rpc Register(PasswordCredentials) returns (Credential);
   rpc ChangePassword(PasswordChange) returns (Empty);
@@ -260,6 +265,27 @@ message FileBatch { repeated FileChange files = 1; }
 message DeletedRef { string name = 1; string oid = 2; int64 expires = 3; }
 message DeletedRefs { repeated DeletedRef refs = 1; }
 message Empty {  }
+message CapabilityQuery { string repo = 1; }
+message CapabilitySet {
+  string protocol_version = 1;
+  string instance_fingerprint = 2;
+  string repo = 3;
+  int64 role = 4;
+  repeated string scopes = 5;
+  repeated string capabilities = 6;
+}
+message OperationReceiptQuery {
+  string method = 1;
+  string key = 2;
+}
+message OperationReceipt {
+  string method = 1;
+  string key = 2;
+  string state = 3;
+  string repo = 4;
+  string fingerprint = 5;
+  bytes result = 6;
+}
 message NewSshKey { string title = 1; string public_key = 2; }
 message SshKey {
   string id = 1;
@@ -681,6 +707,8 @@ message HealthInfo {
   bool repository_import = 18;
   // 非机密的实例代次摘要，整库恢复后变化。
   string instance_fingerprint = 19;
+  // 当前实例启用的 provider-neutral SCM 能力。客户端应按此列表做能力协商。
+  repeated string capabilities = 20;
 }
 
 // 规则叠加执行。pattern 为 refs/heads/* 或 refs/tags/* 下的引用匹配式。

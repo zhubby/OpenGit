@@ -1,5 +1,5 @@
 // [INPUT]: 评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、代码与符号检索的逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -111,6 +111,21 @@ const SCOPES: &[&str] = &[
     "events:read",
     "tasks:read",
     "tasks:write",
+    "repository:read",
+    "repository:write",
+    "members:read",
+    "members:write",
+    "policy:read",
+    "policy:write",
+    "webhooks:read",
+    "webhooks:write",
+    "git:read",
+    "git:write",
+    "archive:read",
+    "lfs:read",
+    "lfs:write",
+    "search:read",
+    "audit:read",
 ];
 pub(crate) fn validate(scopes: &[String]) -> R<()> {
     ensure!(
@@ -124,6 +139,17 @@ impl Ctx<'_> {
     pub(crate) fn require(&self, permission: &str) -> R<()> {
         if !self.permissions.is_empty() {
             ensure!(self.permissions.iter().any(|s| s == permission), denied());
+        }
+        Ok(())
+    }
+    pub(crate) fn require_any(&self, permissions: &[&str]) -> R<()> {
+        if !self.permissions.is_empty() {
+            ensure!(
+                permissions
+                    .iter()
+                    .any(|permission| self.permissions.iter().any(|s| s == *permission)),
+                denied()
+            );
         }
         Ok(())
     }
@@ -148,7 +174,37 @@ impl Ctx<'_> {
             return Ok(());
         }
         let permission = match method {
-            "get_token_identity" | "get_repository" | "list_repositories" => return Ok(()),
+            "get_token_identity"
+            | "get_repository"
+            | "list_repositories"
+            | "get_capabilities"
+            | "get_operation_receipt" => return Ok(()),
+            "create_repository"
+            | "update_repository"
+            | "transfer_repository"
+            | "delete_repository"
+            | "restore_repository"
+            | "purge_repository"
+            | "fork_repository"
+            | "sync_fork" => "repository:write",
+            "list_collaborators" | "list_members" | "get_org_policy" => "members:read",
+            "set_collaborator" | "set_member" | "set_team_member" | "set_team_parent"
+            | "set_org_default" => "members:write",
+            "get_ref_policy" | "list_ref_rules" | "list_path_rules" => "policy:read",
+            "set_ref_rule" | "set_path_rule" | "set_rules" => "policy:write",
+            "list_webhooks" => "webhooks:read",
+            "create_webhook" | "update_webhook" | "delete_webhook" => "webhooks:write",
+            "list_deploy_keys" => "repository:read",
+            "add_deploy_key" | "rotate_deploy_key" | "delete_deploy_key" => "repository:write",
+            "cross_merge" | "refresh_cross_merge" => "reviews:write",
+            "verify_repository" | "restore_ref" => "repository:write",
+            "list_deleted_refs" => "repository:read",
+            "git" => "git:read",
+            "archive" => "archive:read",
+            "download" => "releases:read",
+            "download_lfs" => "lfs:read",
+            "upload" => "releases:write",
+            "list_access_log" | "audit" => "audit:read",
             "create_forum_category"
             | "delete_forum_category"
             | "create_forum_topic"
@@ -169,12 +225,11 @@ impl Ctx<'_> {
             | "get_snippet"
             | "list_snippets"
             | "list_snippet_versions" => "code:read",
-            "read_code"
-            | "get_repository_code_stats"
-            | "verify_signature"
-            | "search_code"
-            | "search_symbols"
-            | "compare_versions" => "code:read",
+            "read_code" | "get_repository_code_stats" | "verify_signature" => "code:read",
+            "search_code" | "search_symbols" | "compare_versions" => {
+                self.require_any(&["search:read", "code:read"])?;
+                return Ok(());
+            }
             // Unified search checks the scope required by each requested kind
             // inside the discovery handler, because a resource query may be
             // limited to issues, releases, or repositories.
@@ -232,6 +287,92 @@ impl Ctx<'_> {
         )?;
         Ok(())
     }
+}
+
+pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64) -> Vec<String> {
+    let authenticated = !c.user.is_empty();
+    let allowed = |scope: &str| {
+        authenticated && (c.permissions.is_empty() || c.permissions.iter().any(|s| s == scope))
+    };
+    let read = |scope: &str| !authenticated || allowed(scope);
+    let mut out = Vec::new();
+    if repo_role >= 1 && (read("repository:read") || read("code:read")) {
+        out.push("repository.read".to_owned());
+    }
+    if repo_role >= 1 && read("code:read") {
+        out.push("code.read".to_owned());
+        out.push("branches.read".to_owned());
+        out.push("tags.read".to_owned());
+        out.push("commits.read".to_owned());
+    }
+    if repo_role >= 3 && (allowed("code:write") || allowed("git:write")) {
+        out.extend(
+            ["branches.write", "tags.write", "commits.write", "git.push"]
+                .into_iter()
+                .map(str::to_owned),
+        );
+    }
+    if repo_role >= 4 && allowed("repository:write") {
+        out.push("repository.write".to_owned());
+    }
+    if repo_role >= 1 && read("archive:read") {
+        out.push("archive.read".to_owned());
+    }
+    if repo_role >= 1 && read("lfs:read") {
+        out.push("lfs.read".to_owned());
+    }
+    if repo_role >= 3 && allowed("lfs:write") {
+        out.push("lfs.write".to_owned());
+    }
+    if repo_role >= 1 && read("issues:read") {
+        out.push("issues.read".to_owned());
+    }
+    if repo_role >= 1 && allowed("issues:write") {
+        out.push("issues.write".to_owned());
+    }
+    if repo_role >= 1 && read("issues:read") {
+        out.push("merge_requests.read".to_owned());
+    }
+    if repo_role >= 3 && allowed("reviews:write") {
+        out.push("merge_requests.write".to_owned());
+    }
+    if repo_role >= 1 && read("releases:read") {
+        out.push("releases.read".to_owned());
+    }
+    if repo_role >= 4 && allowed("releases:write") {
+        out.push("releases.write".to_owned());
+    }
+    if repo_role >= 1 && read("members:read") {
+        out.push("members.read".to_owned());
+    }
+    if repo_role >= 5 && allowed("members:write") {
+        out.push("members.write".to_owned());
+    }
+    if repo_role >= 1 && read("policy:read") {
+        out.push("policy.read".to_owned());
+    }
+    if repo_role >= 5 && allowed("policy:write") {
+        out.push("policy.write".to_owned());
+    }
+    if !c.service && repo_role >= 1 && read("webhooks:read") {
+        out.push("webhooks.read".to_owned());
+    }
+    if !c.service && repo_role >= 5 && allowed("webhooks:write") {
+        out.push("webhooks.write".to_owned());
+    }
+    if read("search:read") {
+        out.push("search.read".to_owned());
+    }
+    if read("git:read") {
+        out.push("git.fetch".to_owned());
+    }
+    if c.admin && allowed("audit:read") {
+        out.push("audit.read".to_owned());
+    }
+    if read("events:read") {
+        out.push("events.read".to_owned());
+    }
+    out
 }
 
 pub(crate) fn list_access_log(c: &Ctx, p: Page) -> R<Events> {

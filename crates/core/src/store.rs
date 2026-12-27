@@ -181,6 +181,7 @@ pub struct Ctx<'a> {
     pub(crate) permissions: Vec<String>,
     pub cap: i64,
     pub token: String,
+    pub token_expires: i64,
     pub service: bool,
     pub resource: std::cell::RefCell<String>,
     pub(crate) leases: std::cell::RefCell<Vec<crate::upkeep::Lease>>,
@@ -245,6 +246,7 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         // resolve to role 0 through Ctx::access.
         cap: 1,
         token: String::new(),
+        token_expires: 0,
         service: false,
         resource: Default::default(),
         journal: Default::default(),
@@ -268,9 +270,17 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
         c.scope = scope;
         c.user = login;
     } else if !digest.is_empty() {
-        (c.user, c.admin, c.scope, c.cap, c.token, c.service) = db
+        (
+            c.user,
+            c.admin,
+            c.scope,
+            c.cap,
+            c.token,
+            c.service,
+            c.token_expires,
+        ) = db
             .query_row(
-                "SELECT t.login,p.admin,t.repo,t.role,t.id,t.service
+                "SELECT t.login,p.admin,t.repo,t.role,t.id,t.service,t.expires
              FROM tokens t JOIN principals p ON p.name=t.login
              WHERE digest=? AND expires>? AND NOT disabled",
                 params![digest, now()],
@@ -282,6 +292,7 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
                         r.get(3)?,
                         r.get(4)?,
                         r.get(5)?,
+                        r.get(6)?,
                     ))
                 },
             )
@@ -667,11 +678,33 @@ impl App {
             }
             ensure!(key.len() <= 128, bad("unsupported idempotency key"));
             // 缓存的是完整响应。重放也必须满足原操作的仓库权限。
+            // 所有会改变 SCM 状态的仓库操作都走同一套回执缓存。这里的
+            // 最低角色只用于重放前的资源存在性和可见性复核，领域方法
+            // 仍会执行更严格的作者、保护规则和管理员校验。
             let min_role = match method {
                 "create_repository" => 5,
-                "create_release" | "merge" => 4,
-                "create_merge_request" | "commit_file" | "change_ref" => 3,
-                "create_issue" | "comment" => 1,
+                "update_repository"
+                | "transfer_repository"
+                | "delete_repository"
+                | "restore_repository"
+                | "purge_repository" => 1,
+                "set_collaborator" | "set_path_rule" | "set_rules" | "set_ref_rule"
+                | "create_webhook" | "update_webhook" | "delete_webhook" => 5,
+                "create_release" | "update_release" | "delete_release" | "delete_asset" => 4,
+                "merge" | "merge_with" | "retry_merge" | "cancel_merge" => 3,
+                "merge_preview" => 3,
+                "create_merge_request"
+                | "review"
+                | "commit_file"
+                | "commit_files"
+                | "apply_commit"
+                | "change_ref" => 3,
+                "restore_ref" => 4,
+                "sync_fork" | "refresh_cross_merge" | "cross_merge" => 3,
+                "report_check" => 1,
+                "fork_repository" => 1,
+                "create_issue" | "update_item" | "comment" => 1,
+                "set_assignees" | "put_label" | "put_milestone" | "set_relation" => 2,
                 _ => return Err(bad("unsupported idempotency key")),
             };
             let fingerprint = hash(input.encode_to_vec());

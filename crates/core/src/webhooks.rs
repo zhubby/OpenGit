@@ -1,4 +1,4 @@
-// [INPUT]: 已验证的个人身份、仓库权限、版本、回调地址和只写签名密钥
+// [INPUT]: 已验证的用户身份、仓库权限、Webhook scope、版本、回调地址和只写签名密钥
 // [OUTPUT]: 脱敏订阅、最近投递结果和随仓库事件一同提交的任务
 // [POS]: 仅仓库管理员可配置，签名密钥使用实例卷上的独立 Webhook 密钥加密
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,8 +26,17 @@ pub(crate) fn open_secret(
     Keys::Webhook.open(root, format!("{repo}/{hook}/{url}"), sealed)
 }
 
-fn admin(c: &Ctx, repo: &str) -> R<String> {
-    c.unrestricted()?;
+fn admin(c: &Ctx, repo: &str, permission: &str) -> R<String> {
+    // Full personal tokens retain the historical administrator contract. A
+    // repository-scoped user token may manage hooks when it carries the
+    // matching provider-neutral scope. Service tokens remain excluded from
+    // this user-facing configuration surface.
+    if c.permissions.is_empty() {
+        c.unrestricted()?;
+    } else {
+        c.require(permission)?;
+        ensure!(!c.service, denied());
+    }
     let r = c.repo(repo, 1)?;
     ensure!(r.role == 5, denied());
     Ok(r.id)
@@ -83,7 +92,7 @@ fn history(db: &Connection, hook: &str) -> R<Vec<WebhookDelivery>> {
 }
 
 pub(crate) fn list_webhooks(c: &Ctx, input: Repo) -> R<Webhooks> {
-    let repo = admin(c, &input.repo)?;
+    let repo = admin(c, &input.repo, "webhooks:read")?;
     let mut webhooks = list(
         c.db,
         "SELECT id,url,actions,active,version,sealed='' FROM webhooks WHERE repo=? ORDER BY id",
@@ -109,7 +118,7 @@ pub(crate) fn list_webhooks(c: &Ctx, input: Repo) -> R<Webhooks> {
 }
 
 pub(crate) fn create_webhook(c: &Ctx, mut input: WebhookInput) -> R<Webhook> {
-    let repo = admin(c, &input.repo)?;
+    let repo = admin(c, &input.repo, "webhooks:write")?;
     ensure!(
         input.id.is_empty() && input.version == 0,
         bad("unexpected webhook identity")
@@ -141,7 +150,7 @@ pub(crate) fn create_webhook(c: &Ctx, mut input: WebhookInput) -> R<Webhook> {
 }
 
 pub(crate) fn update_webhook(c: &Ctx, mut input: WebhookInput) -> R<Webhook> {
-    let repo = admin(c, &input.repo)?;
+    let repo = admin(c, &input.repo, "webhooks:write")?;
     let (version, old_url, sealed): (i64, String, String) = c.db.query_row(
         "SELECT version,url,sealed FROM webhooks WHERE repo=? AND id=?",
         params![repo, input.id],
@@ -193,7 +202,7 @@ pub(crate) fn update_webhook(c: &Ctx, mut input: WebhookInput) -> R<Webhook> {
 }
 
 pub(crate) fn delete_webhook(c: &Ctx, input: WebhookKey) -> R<Empty> {
-    let repo = admin(c, &input.repo)?;
+    let repo = admin(c, &input.repo, "webhooks:write")?;
     ensure!(
         c.db.execute(
             "DELETE FROM webhooks WHERE repo=? AND id=? AND version=?",

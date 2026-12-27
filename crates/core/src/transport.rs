@@ -159,7 +159,11 @@ pub async fn pack(
             if let Some(login) = login {
                 ensure!(c.user.eq_ignore_ascii_case(&login), unauth());
             }
-            c.require(if push { "code:write" } else { "code:read" })?;
+            c.require_any(if push {
+                &["git:write", "code:write"]
+            } else {
+                &["git:read", "code:read"]
+            })?;
             if push {
                 crate::security::space(c.root, 0)?;
             }

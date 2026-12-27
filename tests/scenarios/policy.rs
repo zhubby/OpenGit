@@ -87,6 +87,49 @@ async fn deploy_key_is_scoped_and_revoked() {
     native_git(&src, "", &["push", "origin", "main"], false);
     let listed = call!(c, &a, list_deploy_keys, repo.clone());
     assert!(listed.keys[0].last_used > 0);
+    let scoped_read = call!(
+        c,
+        &a,
+        mint_token,
+        TokenSpec {
+            repo: repo.repo.clone(),
+            role: 5,
+            scopes: vec!["repository:read".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    assert_eq!(
+        call!(c, &scoped_read, list_deploy_keys, repo.clone())
+            .keys
+            .len(),
+        1
+    );
+    let scoped_write = call!(
+        c,
+        &a,
+        mint_token,
+        TokenSpec {
+            repo: repo.repo.clone(),
+            role: 5,
+            scopes: vec!["repository:write".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    let scoped_dir = tempfile::tempdir().unwrap();
+    let scoped_key = call!(
+        c,
+        &scoped_write,
+        add_deploy_key,
+        DeployKey {
+            repo: repo.repo.clone(),
+            public_key: keypair(scoped_dir.path()),
+            title: "scoped".into(),
+            ..Default::default()
+        }
+    );
+    call!(c, &scoped_write, delete_deploy_key, scoped_key);
     call!(c, &a, delete_deploy_key, read);
     native_git(root, "", &["ls-remote", &ssh], false);
     call!(

@@ -109,7 +109,8 @@ fn reserve(c: &Ctx, r: &Repository) -> R<()> {
     Ok(())
 }
 pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
-    c.unrestricted()?;
+    c.require("repository:write")?;
+    ensure!(c.scope.is_empty() && c.cap >= 5 && !c.service, denied());
     let owner = if x.owner.is_empty() {
         c.user.clone()
     } else {
@@ -229,7 +230,8 @@ pub fn update_repository(c: &Ctx, x: RepoPatch) -> R<Repository> {
     save(c, r, "repository.updated")
 }
 pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
-    c.unrestricted()?;
+    c.require("repository:write")?;
+    ensure!(c.scope.is_empty() && c.cap >= 5 && !c.service, denied());
     let target = name(&x.owner)?;
     let mut r = c.lookup(&x.repo)?;
     // 接收方在转移完成前不需要读取权限。其他调用者先按可见性鉴权。

@@ -556,6 +556,19 @@ async fn token_identity_is_self_only_and_is_revoked_immediately() {
         assert_eq!(identity.repo, if service { repo.id.as_str() } else { "" });
         assert_eq!(identity.scopes, ["code:read"]);
         assert_eq!(identity.instance_fingerprint, fingerprint);
+        assert!(identity.capabilities.iter().any(|v| v == "code.read"));
+        assert!(!identity.capabilities.iter().any(|v| v == "git.push"));
+        let capability_set = call!(
+            c,
+            &scoped.token,
+            get_capabilities,
+            CapabilityQuery {
+                repo: repo.id.clone()
+            }
+        );
+        assert_eq!(capability_set.repo, repo.id);
+        assert!(capability_set.capabilities.iter().any(|v| v == "code.read"));
+        assert!(!capability_set.capabilities.iter().any(|v| v == "git.push"));
         assert_eq!(
             c.profile(req(
                 &scoped.token,

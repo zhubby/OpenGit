@@ -275,7 +275,7 @@ pub async fn archive(
     let x = req.into_inner();
     let (dir, rev, key, lease) = app
         .run(digest.clone(), move |c| {
-            c.require("code:read")?;
+            c.require_any(&["archive:read", "code:read"])?;
             let r = c.repo(&x.repo, 1)?;
             ensure!(
                 !crate::path_rules::has_rules(c, &r, "read")?,

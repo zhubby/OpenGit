@@ -140,6 +140,8 @@ projects::add_project_item(ProjectItemInput) -> ProjectItem;
 projects::update_project_item(ProjectItemPatch) -> ProjectItem;
 projects::delete_project_item(ProjectItemKey) -> Empty;
 identity::health(Empty) -> HealthInfo;
+identity::get_capabilities(CapabilityQuery) -> CapabilitySet;
+identity::get_operation_receipt(OperationReceiptQuery) -> OperationReceipt;
 identity::activate(Signup) -> Credential;
 identity::invite(Login) -> Credential;
 identity::accept_invite(Signup) -> Credential;

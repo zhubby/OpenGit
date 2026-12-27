@@ -127,9 +127,9 @@ fn authorize(c: &Ctx, login: Option<String>, repo: &str, operation: Operation) -
     } else {
         ensure!(matches!(operation, Operation::Download), unauth());
     }
-    c.require(match operation {
-        Operation::Upload => "code:write",
-        Operation::Download => "code:read",
+    c.require_any(match operation {
+        Operation::Upload => &["lfs:write", "code:write"],
+        Operation::Download => &["lfs:read", "code:read"],
     })?;
     if anonymous {
         // Check the visibility bit before resolving the repository through the
@@ -446,7 +446,7 @@ pub async fn download_file(
         .run(digest.clone(), {
             let x = x.clone();
             move |c| {
-                c.require("code:read")?;
+                c.require_any(&["lfs:read", "code:read"])?;
                 let r = c.repo(&x.repo, 1)?;
                 crate::path_rules::check(c, &r, &x.path, "read")?;
                 let dir = git::path(c, &r);

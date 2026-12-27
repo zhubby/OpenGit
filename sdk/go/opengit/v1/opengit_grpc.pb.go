@@ -25,6 +25,8 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	OpenGit_Health_FullMethodName                        = "/opengit.v1.OpenGit/Health"
+	OpenGit_GetCapabilities_FullMethodName               = "/opengit.v1.OpenGit/GetCapabilities"
+	OpenGit_GetOperationReceipt_FullMethodName           = "/opengit.v1.OpenGit/GetOperationReceipt"
 	OpenGit_PasswordLogin_FullMethodName                 = "/opengit.v1.OpenGit/PasswordLogin"
 	OpenGit_Register_FullMethodName                      = "/opengit.v1.OpenGit/Register"
 	OpenGit_ChangePassword_FullMethodName                = "/opengit.v1.OpenGit/ChangePassword"
@@ -61,6 +63,7 @@ const (
 	OpenGit_DeleteSshKey_FullMethodName                  = "/opengit.v1.OpenGit/DeleteSshKey"
 	OpenGit_CreateOrganization_FullMethodName            = "/opengit.v1.OpenGit/CreateOrganization"
 	OpenGit_ListOrganizations_FullMethodName             = "/opengit.v1.OpenGit/ListOrganizations"
+	OpenGit_UpdateOrganization_FullMethodName            = "/opengit.v1.OpenGit/UpdateOrganization"
 	OpenGit_RenameOrganization_FullMethodName            = "/opengit.v1.OpenGit/RenameOrganization"
 	OpenGit_DeleteOrganization_FullMethodName            = "/opengit.v1.OpenGit/DeleteOrganization"
 	OpenGit_SetMember_FullMethodName                     = "/opengit.v1.OpenGit/SetMember"
@@ -75,6 +78,7 @@ const (
 	OpenGit_AuthorizeRepositoryImport_FullMethodName     = "/opengit.v1.OpenGit/AuthorizeRepositoryImport"
 	OpenGit_RevokeRepositoryImport_FullMethodName        = "/opengit.v1.OpenGit/RevokeRepositoryImport"
 	OpenGit_GetRepository_FullMethodName                 = "/opengit.v1.OpenGit/GetRepository"
+	OpenGit_GetRepositoryCodeStats_FullMethodName        = "/opengit.v1.OpenGit/GetRepositoryCodeStats"
 	OpenGit_ListRepositories_FullMethodName              = "/opengit.v1.OpenGit/ListRepositories"
 	OpenGit_UpdateRepository_FullMethodName              = "/opengit.v1.OpenGit/UpdateRepository"
 	OpenGit_TransferRepository_FullMethodName            = "/opengit.v1.OpenGit/TransferRepository"
@@ -244,6 +248,11 @@ const (
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
 type OpenGitClient interface {
 	Health(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*HealthInfo, error)
+	// 返回实例与当前调用者在指定仓库上的 provider-neutral SCM 能力。
+	// repo 为空时只返回实例级能力。未认证调用只能看到公开的读取能力。
+	GetCapabilities(ctx context.Context, in *CapabilityQuery, opts ...grpc.CallOption) (*CapabilitySet, error)
+	// 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
+	GetOperationReceipt(ctx context.Context, in *OperationReceiptQuery, opts ...grpc.CallOption) (*OperationReceipt, error)
 	PasswordLogin(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*Credential, error)
 	Register(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*Credential, error)
 	ChangePassword(ctx context.Context, in *PasswordChange, opts ...grpc.CallOption) (*Empty, error)
@@ -284,6 +293,7 @@ type OpenGitClient interface {
 	DeleteSshKey(ctx context.Context, in *Key, opts ...grpc.CallOption) (*Empty, error)
 	CreateOrganization(ctx context.Context, in *Org, opts ...grpc.CallOption) (*Org, error)
 	ListOrganizations(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Orgs, error)
+	UpdateOrganization(ctx context.Context, in *OrgUpdate, opts ...grpc.CallOption) (*Org, error)
 	RenameOrganization(ctx context.Context, in *OrgRename, opts ...grpc.CallOption) (*Org, error)
 	DeleteOrganization(ctx context.Context, in *Org, opts ...grpc.CallOption) (*Empty, error)
 	SetMember(ctx context.Context, in *Member, opts ...grpc.CallOption) (*Empty, error)
@@ -298,6 +308,7 @@ type OpenGitClient interface {
 	AuthorizeRepositoryImport(ctx context.Context, in *RepositoryImportRequest, opts ...grpc.CallOption) (*Credential, error)
 	RevokeRepositoryImport(ctx context.Context, in *Key, opts ...grpc.CallOption) (*Empty, error)
 	GetRepository(ctx context.Context, in *Repo, opts ...grpc.CallOption) (*Repository, error)
+	GetRepositoryCodeStats(ctx context.Context, in *Repo, opts ...grpc.CallOption) (*RepositoryCodeStats, error)
 	ListRepositories(ctx context.Context, in *Page, opts ...grpc.CallOption) (*Repositories, error)
 	UpdateRepository(ctx context.Context, in *RepoPatch, opts ...grpc.CallOption) (*Repository, error)
 	TransferRepository(ctx context.Context, in *Transfer, opts ...grpc.CallOption) (*Repository, error)
@@ -473,6 +484,26 @@ func (c *openGitClient) Health(ctx context.Context, in *Empty, opts ...grpc.Call
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HealthInfo)
 	err := c.cc.Invoke(ctx, OpenGit_Health_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetCapabilities(ctx context.Context, in *CapabilityQuery, opts ...grpc.CallOption) (*CapabilitySet, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CapabilitySet)
+	err := c.cc.Invoke(ctx, OpenGit_GetCapabilities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetOperationReceipt(ctx context.Context, in *OperationReceiptQuery, opts ...grpc.CallOption) (*OperationReceipt, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OperationReceipt)
+	err := c.cc.Invoke(ctx, OpenGit_GetOperationReceipt_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -839,6 +870,16 @@ func (c *openGitClient) ListOrganizations(ctx context.Context, in *Empty, opts .
 	return out, nil
 }
 
+func (c *openGitClient) UpdateOrganization(ctx context.Context, in *OrgUpdate, opts ...grpc.CallOption) (*Org, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Org)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) RenameOrganization(ctx context.Context, in *OrgRename, opts ...grpc.CallOption) (*Org, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Org)
@@ -973,6 +1014,16 @@ func (c *openGitClient) GetRepository(ctx context.Context, in *Repo, opts ...grp
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Repository)
 	err := c.cc.Invoke(ctx, OpenGit_GetRepository_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetRepositoryCodeStats(ctx context.Context, in *Repo, opts ...grpc.CallOption) (*RepositoryCodeStats, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RepositoryCodeStats)
+	err := c.cc.Invoke(ctx, OpenGit_GetRepositoryCodeStats_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2628,6 +2679,11 @@ func (c *openGitClient) DeleteProjectItem(ctx context.Context, in *ProjectItemKe
 // repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
 type OpenGitServer interface {
 	Health(context.Context, *Empty) (*HealthInfo, error)
+	// 返回实例与当前调用者在指定仓库上的 provider-neutral SCM 能力。
+	// repo 为空时只返回实例级能力。未认证调用只能看到公开的读取能力。
+	GetCapabilities(context.Context, *CapabilityQuery) (*CapabilitySet, error)
+	// 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
+	GetOperationReceipt(context.Context, *OperationReceiptQuery) (*OperationReceipt, error)
 	PasswordLogin(context.Context, *PasswordCredentials) (*Credential, error)
 	Register(context.Context, *PasswordCredentials) (*Credential, error)
 	ChangePassword(context.Context, *PasswordChange) (*Empty, error)
@@ -2668,6 +2724,7 @@ type OpenGitServer interface {
 	DeleteSshKey(context.Context, *Key) (*Empty, error)
 	CreateOrganization(context.Context, *Org) (*Org, error)
 	ListOrganizations(context.Context, *Empty) (*Orgs, error)
+	UpdateOrganization(context.Context, *OrgUpdate) (*Org, error)
 	RenameOrganization(context.Context, *OrgRename) (*Org, error)
 	DeleteOrganization(context.Context, *Org) (*Empty, error)
 	SetMember(context.Context, *Member) (*Empty, error)
@@ -2682,6 +2739,7 @@ type OpenGitServer interface {
 	AuthorizeRepositoryImport(context.Context, *RepositoryImportRequest) (*Credential, error)
 	RevokeRepositoryImport(context.Context, *Key) (*Empty, error)
 	GetRepository(context.Context, *Repo) (*Repository, error)
+	GetRepositoryCodeStats(context.Context, *Repo) (*RepositoryCodeStats, error)
 	ListRepositories(context.Context, *Page) (*Repositories, error)
 	UpdateRepository(context.Context, *RepoPatch) (*Repository, error)
 	TransferRepository(context.Context, *Transfer) (*Repository, error)
@@ -2856,6 +2914,12 @@ type UnimplementedOpenGitServer struct{}
 func (UnimplementedOpenGitServer) Health(context.Context, *Empty) (*HealthInfo, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Health not implemented")
 }
+func (UnimplementedOpenGitServer) GetCapabilities(context.Context, *CapabilityQuery) (*CapabilitySet, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetCapabilities not implemented")
+}
+func (UnimplementedOpenGitServer) GetOperationReceipt(context.Context, *OperationReceiptQuery) (*OperationReceipt, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOperationReceipt not implemented")
+}
 func (UnimplementedOpenGitServer) PasswordLogin(context.Context, *PasswordCredentials) (*Credential, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PasswordLogin not implemented")
 }
@@ -2964,6 +3028,9 @@ func (UnimplementedOpenGitServer) CreateOrganization(context.Context, *Org) (*Or
 func (UnimplementedOpenGitServer) ListOrganizations(context.Context, *Empty) (*Orgs, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListOrganizations not implemented")
 }
+func (UnimplementedOpenGitServer) UpdateOrganization(context.Context, *OrgUpdate) (*Org, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateOrganization not implemented")
+}
 func (UnimplementedOpenGitServer) RenameOrganization(context.Context, *OrgRename) (*Org, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenameOrganization not implemented")
 }
@@ -3005,6 +3072,9 @@ func (UnimplementedOpenGitServer) RevokeRepositoryImport(context.Context, *Key) 
 }
 func (UnimplementedOpenGitServer) GetRepository(context.Context, *Repo) (*Repository, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRepository not implemented")
+}
+func (UnimplementedOpenGitServer) GetRepositoryCodeStats(context.Context, *Repo) (*RepositoryCodeStats, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRepositoryCodeStats not implemented")
 }
 func (UnimplementedOpenGitServer) ListRepositories(context.Context, *Page) (*Repositories, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListRepositories not implemented")
@@ -3518,6 +3588,42 @@ func _OpenGit_Health_Handler(srv interface{}, ctx context.Context, dec func(inte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).Health(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetCapabilities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CapabilityQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetCapabilities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetCapabilities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetCapabilities(ctx, req.(*CapabilityQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetOperationReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OperationReceiptQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetOperationReceipt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetOperationReceipt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetOperationReceipt(ctx, req.(*OperationReceiptQuery))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4170,6 +4276,24 @@ func _OpenGit_ListOrganizations_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_UpdateOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OrgUpdate)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateOrganization(ctx, req.(*OrgUpdate))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_RenameOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(OrgRename)
 	if err := dec(in); err != nil {
@@ -4418,6 +4542,24 @@ func _OpenGit_GetRepository_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).GetRepository(ctx, req.(*Repo))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetRepositoryCodeStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Repo)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetRepositoryCodeStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetRepositoryCodeStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetRepositoryCodeStats(ctx, req.(*Repo))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7239,6 +7381,14 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenGit_Health_Handler,
 		},
 		{
+			MethodName: "GetCapabilities",
+			Handler:    _OpenGit_GetCapabilities_Handler,
+		},
+		{
+			MethodName: "GetOperationReceipt",
+			Handler:    _OpenGit_GetOperationReceipt_Handler,
+		},
+		{
 			MethodName: "PasswordLogin",
 			Handler:    _OpenGit_PasswordLogin_Handler,
 		},
@@ -7383,6 +7533,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenGit_ListOrganizations_Handler,
 		},
 		{
+			MethodName: "UpdateOrganization",
+			Handler:    _OpenGit_UpdateOrganization_Handler,
+		},
+		{
 			MethodName: "RenameOrganization",
 			Handler:    _OpenGit_RenameOrganization_Handler,
 		},
@@ -7437,6 +7591,10 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRepository",
 			Handler:    _OpenGit_GetRepository_Handler,
+		},
+		{
+			MethodName: "GetRepositoryCodeStats",
+			Handler:    _OpenGit_GetRepositoryCodeStats_Handler,
 		},
 		{
 			MethodName: "ListRepositories",

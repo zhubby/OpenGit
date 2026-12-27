@@ -1,5 +1,5 @@
 // [INPUT]: 登录、邀请、账号认证与令牌请求
-// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证和只读的当前令牌身份
+// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证和当前令牌身份
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -60,6 +60,12 @@ message TokenIdentity {
   repeated string scopes = 4;
   string repo = 5;
   string instance_fingerprint = 6;
+  // 当前令牌在实例级别可使用的 provider-neutral SCM 能力。
+  // 该列表由服务端根据令牌 scope、仓库范围和角色实时计算。
+  repeated string capabilities = 7;
+  // active、expired 或 revoked。令牌身份查询只返回当前令牌的状态。
+  string token_status = 8;
+  int64 token_expires = 9;
 }
 
 // language 为 auto、zh-CN 或 en；auto 跟随当前浏览器，不保存推导结果。

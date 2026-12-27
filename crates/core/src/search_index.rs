@@ -532,6 +532,7 @@ mod tests {
             permissions: Vec::new(),
             cap: 0,
             token: String::new(),
+            token_expires: 0,
             service: false,
             resource: RefCell::new(String::new()),
             leases: RefCell::new(Vec::new()),

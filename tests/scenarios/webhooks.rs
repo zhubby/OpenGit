@@ -157,6 +157,43 @@ async fn webhook_management_requires_personal_admin_and_current_version() {
             assert_eq!(err.code(), Code::PermissionDenied);
         }
     }
+    let scoped_read = call!(
+        c,
+        &owner,
+        mint_token,
+        TokenSpec {
+            repo: repo.clone(),
+            role: 5,
+            scopes: vec!["webhooks:read".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    let scoped_write = call!(
+        c,
+        &owner,
+        mint_token,
+        TokenSpec {
+            repo: repo.clone(),
+            role: 5,
+            scopes: vec!["webhooks:write".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    assert_eq!(list(&mut c, &scoped_read, &repo).await, from_ref(&hook));
+    assert_eq!(
+        c.create_webhook(req(&scoped_read, spec.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    let scoped_hook = call!(c, &scoped_write, create_webhook, spec.clone());
+    let mut scoped_change = edit(&scoped_hook);
+    scoped_change.active = false;
+    let scoped_hook = call!(c, &scoped_write, update_webhook, scoped_change);
+    call!(c, &scoped_write, delete_webhook, key(&scoped_hook));
     call!(c, &owner, set_collaborator, grant(5));
     assert_eq!(list(&mut c, &bob, &repo).await, from_ref(&hook));
     let mut change = edit(&hook);
