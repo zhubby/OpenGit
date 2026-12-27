@@ -685,3 +685,23 @@ GitHub Release 包含两个架构离线包、两个 Docker 归档、协议文件
 - `/api/health` 返回 `ready=true` 和 `compatible=true`。
 
 部署清单已固定到上述 v1.14.11 镜像摘要，并将 Web 的 `compatibleVersion` 更新为 `1.14.11`。本次未执行跨节点高可用、破坏性故障注入或长时压力验收。
+
+## 1.14.11 组织详情页重设计 Web-only 部署
+
+2026-12-27 将 Web 源码提交 `31581e7` 推送到 `main`，部署清单提交为 `e210337`。本次只更新 Web 工作负载，核心、导入进程、数据库、PVC 和运行时 Secret 保持不变。Web 镜像从提交 `31581e7` 的干净源码和手册构建 Linux AMD64，并通过内部 registry 的 `Docker-Content-Digest` 回读固定摘要。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.14.11-a996bdc@sha256:2cb45d609a51898dbd919a63a0ac8f57239c009bf068b72fd228814906ba5ecf` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.14.11-31581e7@sha256:efe8c84f8ac89e2db698752319b2da73e774c1f1918b3c20127272255c607ca9` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.11-a996bdc-amd64@sha256:93f5b5c918005b49f43336e0917e488ec7e5ee139c115226292253db5b8757b4` |
+
+在 `codehub-release/opengit` 执行 `./deploy/cluster.sh --deploy-web` 后，Web Helm revision 从 80 升至 81。Web Pod `opengit-web-5945c8498f-gpdp8` 的 Web 和导入进程容器均 Ready、重启数均为 0，运行中的 Web imageID 与上表摘要一致。核心 `opengit-0`、PostgreSQL `opengit-db-0`、三个 PVC 和五个运行时 Secret 均保持原对象。
+
+`/api/live` 返回 `{"data":{"live":true}}`，`/api/ready` 返回 `ready=true`、`session=true` 和 `opengit=true`，`/api/health` 返回 `ready=true` 和 `compatible=true`。
+
+### 线上个人主页验收
+
+使用现有管理员浏览器会话打开 Tailscale HTTPS 入口。个人主页正常显示“我的仓库”和“我的组织”卡片，当前账号可见 15 个仓库且尚未加入组织。桌面 `1440px`、移动 `390px` 和紧凑 `320px` 三种宽度均包含完整主页区块，`document.documentElement.scrollWidth` 与视口宽度相同，页面没有横向溢出。
+
+当前线上管理员账号的组织可见数为 0，因此访问 `/orgs/infra` 返回应用预期的 404“资源不可用”。组织详情页已通过本地 fixture 的桌面、390px 和 320px 回归，线上真实组织成员与仓库数据未能在当前账号下验证。本次未执行跨节点高可用、破坏性故障注入或长时压力验收。
