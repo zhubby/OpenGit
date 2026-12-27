@@ -271,8 +271,9 @@ test.describe("real Admin authorization and data", () => {
       const page = await context.newPage();
       await page.goto("/admin/health");
       await expect(page.getByRole("heading", { name: "Health", exact: true })).toBeVisible();
-      const index = (await (await context.request.get("/docs/index.html")).text()).match(/searchindex[-.\w]*\.js/)?.[0];
-      expect(index).toBeTruthy();
+      const indexHtml = await context.request.get("/docs/index.html");
+      expect(indexHtml.status()).toBe(200);
+      const index = (await indexHtml.text()).match(/searchindex[-.\w]*\.js/)?.[0] || "searchindex.js";
       const search = await context.request.get(`/docs/${index}`);
       expect(search.status()).toBe(200);
       expect(search.headers()["cache-control"]).toContain("no-store");

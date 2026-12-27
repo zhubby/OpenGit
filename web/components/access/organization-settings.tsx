@@ -81,7 +81,7 @@ export function OrganizationSettings({ org, canManage, initialDescription = "", 
         </div>
         <label className="grid gap-2 text-xs text-muted-foreground">{t("description")}<textarea rows={4} maxLength={4096} disabled={readOnly || !canManage || detailsPending} value={description} onChange={event => setDescription(event.target.value)} className="w-full min-w-0 border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none" /></label>
         {!readOnly && !canManage && <p className="text-xs text-muted-foreground">{t("organization_owner_required")}</p>}
-        {canManage && <div className="flex flex-wrap items-center justify-between gap-3"><p role={detailsFailed ? "alert" : "status"} className={`text-xs ${detailsFailed ? "text-destructive" : "text-primary"}`}>{detailsPending ? t("saving") : detailsFeedback || t("organization_details_ready")}</p><Button type="button" disabled={detailsPending || readOnly} onClick={() => void saveDetails()}>{detailsPending ? t("saving") : t("save_changes")}</Button></div>}
+        {canManage && <div className="flex flex-wrap items-center justify-between gap-3"><p role={detailsFailed ? "alert" : (detailsPending || detailsFeedback ? "status" : undefined)} className={`text-xs ${detailsFailed ? "text-destructive" : "text-primary"}`}>{detailsPending ? t("saving") : detailsFeedback || t("organization_details_ready")}</p><Button type="button" disabled={detailsPending || readOnly} onClick={() => void saveDetails()}>{detailsPending ? t("saving") : t("save_changes")}</Button></div>}
       </div>
     </section>
     <section id="organization-notifications" className="panel" aria-label={t("organization_notifications")}>
@@ -94,7 +94,7 @@ export function OrganizationSettings({ org, canManage, initialDescription = "", 
         </label>
         {readOnly && <p className="text-xs text-muted-foreground">{t("full_session_read_only_demo")}</p>}
         {!readOnly && !canManage && <p className="text-xs text-muted-foreground">{t("organization_owner_required")}</p>}
-        {canManage && <p role={failed ? "alert" : "status"} className={`text-xs ${failed ? "text-destructive" : "text-primary"}`}>{pending ? t("saving") : feedback || t("organization_notifications_ready")}</p>}
+        {canManage && <p role={failed ? "alert" : (pending || feedback ? "status" : undefined)} className={`text-xs ${failed ? "text-destructive" : "text-primary"}`}>{pending ? t("saving") : feedback || t("organization_notifications_ready")}</p>}
       </div>
     </section>
     </div>

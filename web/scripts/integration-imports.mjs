@@ -85,9 +85,10 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
     const url = new URL(req.url, base);
     const json = data => { res.setHeader("Content-Type","application/json"); res.end(JSON.stringify(data)); };
     const fail = status => { res.writeHead(status); res.end(); };
-    const api = "/gitlab/api/v4/projects/";
+    const api = "/api/v4/projects/";
+    const projects = "/api/v4/projects";
     const enterprise = url.pathname.startsWith("/ghes/");
-    const repo = enterprise ? "/ghes/example/demo.git" : "/gitlab/group/sub/repo.git";
+    const repo = enterprise ? "/ghes/example/demo.git" : "/group/sub/repo.git";
     const ghesApi = "/ghes/api/v3/repos/example/demo";
     try {
       if (url.pathname.startsWith(ghesApi)) {
@@ -100,10 +101,11 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
         if (["/milestones", "/issues", "/pulls", "/issues/comments"].includes(route)) return json([]);
         return fail(404);
       }
-      if (url.pathname.startsWith(api)) {
+      if (url.pathname === projects || url.pathname.startsWith(api)) {
         if (req.method !== "GET" || req.headers["private-token"] !== token) return fail(403);
-        const route = url.pathname.slice(api.length);
+        const route = url.pathname === projects ? "" : url.pathname.slice(api.length);
         seen.push(route);
+        if (!route) return json([{ id: 42, path: "repo", path_with_namespace: "group/sub/repo", http_url_to_repo: base + "/group/sub/repo.git", default_branch: "trunk", description: "Imported fixture", visibility: "private" }]);
         if (route.toLowerCase() === "group%2fsub%2frepo") return json({ id: 42, path_with_namespace: "group/sub/repo" });
         if (url.searchParams.get("per_page") !== "10") return fail(400);
         const row = { project_id: 42, created_at: "2025-02-01T00:00:00Z", author: { id: 9, username: "carol" }, iid: 7, state: "opened" };
@@ -156,7 +158,7 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   });
   const socketDir = await mkdtemp("/tmp/og-import-");
   await new Promise((resolve,reject) => { upstream.once("error", reject); upstream.listen(0,"127.0.0.1",resolve); });
-  base = "https://127.0.0.1:" + upstream.address().port + "/gitlab";
+  base = "https://127.0.0.1:" + upstream.address().port;
   const ghes = new URL("/ghes", base).href;
   const config = { WEB_IMPORT_SOCKET: path.join(socketDir,"worker.sock"),
     WEB_IMPORT_GITLAB_CA: path.join(tls,"ca.crt"), WEB_IMPORT_GHES_CA: path.join(tls,"ca.crt") };
@@ -250,26 +252,23 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     assert.equal((await api(imports)).enabled,true);
     await page.goto("/repos/import");
     assert.equal(await page.locator("form select").count(), 0);
-    const sourceInput = page.locator("input[type=url]");
-    const credential = combo("Source credential");
-    const anonymous = "Anonymous access for public repositories";
-    for (const [address, label] of [["https://github.com/example/demo", "github-cloud"],
-      ["https://gitlab.com/group/sub/demo", "gitlab-cloud"], [ghes + "/example/demo", "enterprise"], [source, "read-only"]]) {
-      await sourceInput.fill(address);
-      assert.equal(await credential.textContent(), anonymous);
-      await credential.tap();
-      await option(label).waitFor();
-      assert.deepEqual(await page.getByRole("option").allTextContents(), [anonymous, label]);
-      await option(label).tap();
-      assert.equal(await credential.textContent(), label);
-    }
+    const credential = combo("Choose a source credential");
+    assert.equal(await credential.textContent(), "Select a saved third-party credential");
+    const repositoriesResponse = page.waitForResponse(response => response.url().includes("/api/imports/repositories?credentialId=") && response.request().method() === "GET");
+    await credential.tap();
+    await option("read-only · Self-managed GitLab").tap();
+    await repositoriesResponse;
+    const sourceRepository = combo("Source repository");
+    await sourceRepository.tap();
+    await option("group/sub/repo · trunk").tap();
+    assert.equal(await credential.textContent(), "read-only · Self-managed GitLab");
     await api(imports, { ...options, source: ghes + "/example/demo" }, 400);
     await api(imports, { ...options, source: base + "-other/group/sub/repo" }, 400);
     await combo("Destination owner").tap();
     await option("alice").tap();
     await page.locator("input[name=history]").check();
     const created = page.waitForResponse(r => r.url().endsWith(imports) && r.request().method() === "POST");
-    await page.locator("form:has(input[type=url]) button[type=submit]").click();
+    await page.locator("form button[type=submit]").click();
     const job = (await (await created).json()).data.job;
     const url = imports + "/" + job.id;
     await other(url,undefined,404);
@@ -288,9 +287,9 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     const snap = preview.snapshot;
     assert.deepEqual([snap.branch,snap.branches,snap.tags,snap.notes,snap.lfsCount,snap.lfsBytes],["trunk",2,1,1,1,"512"]);
     await api(url + "/confirm", { version: preview.version, digest: "0".repeat(64) },409);
+    await api(url + "/confirm", { version: preview.version, digest: snap.digest },202);
     await page.reload();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Import panel exceeds 320px");
-    await page.locator("article button").first().click();
     const partial = await until("failed");
     assert.equal(partial.error,"history");
     assert(partial.gitVerified && partial.imported === 5 && partial.excluded === 2, JSON.stringify(partial));

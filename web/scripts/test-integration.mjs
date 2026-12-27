@@ -274,7 +274,7 @@ try {
     ...env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", OPENGIT_WEB_DATA_SOURCE: "remote",
     OPENGIT_HANDBOOK_DIR: path.join(root, "target", "mdbook"),
     OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_TLS: "true", OPENGIT_GRPC_SERVER_NAME: "localhost",
-    OPENGIT_GRPC_CA_FILE: path.join(tls, "ca.crt"), OPENGIT_PROTO_FILE: path.join(root, "proto", "opengit.proto"),
+    OPENGIT_GRPC_CA_FILE: path.join(tls, "ca.crt"), NODE_EXTRA_CA_CERTS: path.join(tls, "ca.crt"), OPENGIT_PROTO_FILE: path.join(root, "proto", "opengit.proto"),
     OPENGIT_PLATFORM_TASK_TOKEN: (await readFile(platformTokenFile, "utf8")).trim(),
     WEB_SESSION_KEY: key, WEB_SESSION_DB: path.join(temporary, "session.sqlite"), WEB_ORIGIN: origin,
     OPENGIT_WEB_API_ORIGIN: `http://127.0.0.1:${backendPort}`,
