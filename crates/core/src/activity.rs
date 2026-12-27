@@ -86,7 +86,7 @@ pub fn list_events(c: &Ctx, x: EventQuery) -> R<Events> {
     Ok(out)
 }
 pub fn audit(c: &Ctx, x: EventQuery) -> R<Events> {
-    ensure!(c.admin, denied());
+    crate::security::audit_admin(c)?;
     ensure!(!x.latest, bad("latest is only supported by ListEvents"));
     events(c, &x.repo, 0, x.after, x.limit)
 }

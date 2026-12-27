@@ -283,8 +283,8 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
             .query_row(
                 "SELECT t.login,p.admin,t.repo,t.role,t.id,t.service,t.expires
              FROM tokens t JOIN principals p ON p.name=t.login
-             WHERE digest=? AND expires>? AND NOT disabled",
-                params![digest, now()],
+             WHERE digest=? AND NOT disabled",
+                [&digest],
                 |r| {
                     Ok((
                         r.get(0)?,
@@ -316,6 +316,10 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
 }
 impl Ctx<'_> {
     pub fn unrestricted(&self) -> R<()> {
+        ensure!(
+            self.token.is_empty() || self.token_expires > now(),
+            unauth()
+        );
         ensure!(
             self.permissions.is_empty() && self.scope.is_empty() && self.cap == 5 && !self.service,
             denied()

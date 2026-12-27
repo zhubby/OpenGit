@@ -43,7 +43,8 @@ fn copy_graph(c: &Ctx, source: &Repository, target: &Repository, roots: &[Oid]) 
 }
 
 pub fn fork_repository(c: &Ctx, x: ForkSpec) -> R<Repository> {
-    c.unrestricted()?;
+    c.require("repository:write")?;
+    ensure!(c.scope.is_empty() && c.cap >= 5 && !c.service, denied());
     let parent = c.repo(&x.repo, if x.template { 5 } else { 1 })?;
     ensure!(
         upstream(c, &parent.id)?.is_none(),

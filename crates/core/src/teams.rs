@@ -3,10 +3,13 @@
 // [POS]: 所有继承在授权时按当前成员关系计算，禁止跨组织和循环引用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{identity::owns, store::*};
+use crate::{
+    identity::{organization_scope, owns},
+    store::*,
+};
 
 fn owner(c: &Ctx, org: &str) -> R<()> {
-    c.unrestricted()?;
+    organization_scope(c, "policy:write")?;
     ensure!(org != c.user && owns(c, org)?, denied());
     Ok(())
 }
@@ -58,7 +61,7 @@ pub(crate) fn set_team_parent(c: &Ctx, mut x: TeamParent) -> R<Empty> {
 }
 
 pub(crate) fn get_org_policy(c: &Ctx, x: Org) -> R<OrgPolicy> {
-    c.unrestricted()?;
+    organization_scope(c, "policy:read")?;
     let org = name(&x.name)?;
     c.db.query_row(
         "SELECT 1 FROM members WHERE org=? AND login=? AND team=''",

@@ -137,12 +137,20 @@ pub(crate) fn validate(scopes: &[String]) -> R<()> {
 
 impl Ctx<'_> {
     pub(crate) fn require(&self, permission: &str) -> R<()> {
+        ensure!(
+            self.token.is_empty() || self.token_expires > now(),
+            unauth()
+        );
         if !self.permissions.is_empty() {
             ensure!(self.permissions.iter().any(|s| s == permission), denied());
         }
         Ok(())
     }
     pub(crate) fn require_any(&self, permissions: &[&str]) -> R<()> {
+        ensure!(
+            self.token.is_empty() || self.token_expires > now(),
+            unauth()
+        );
         if !self.permissions.is_empty() {
             ensure!(
                 permissions
@@ -154,6 +162,9 @@ impl Ctx<'_> {
         Ok(())
     }
     pub(crate) fn authorize(&self, method: &str) -> R<()> {
+        if !self.token.is_empty() && self.token_expires <= now() {
+            ensure!(method == "get_token_identity", unauth());
+        }
         if matches!(
             method,
             "claim_platform_task"
@@ -187,9 +198,16 @@ impl Ctx<'_> {
             | "purge_repository"
             | "fork_repository"
             | "sync_fork" => "repository:write",
-            "list_collaborators" | "list_members" | "get_org_policy" => "members:read",
-            "set_collaborator" | "set_member" | "set_team_member" | "set_team_parent"
-            | "set_org_default" => "members:write",
+            "list_collaborators" | "list_members" => "members:read",
+            "set_collaborator" | "set_member" | "set_team_member" => "members:write",
+            "get_org_policy" => "policy:read",
+            "set_team_parent" | "set_org_default" => "policy:write",
+            "create_organization"
+            | "update_organization"
+            | "rename_organization"
+            | "delete_organization"
+            | "update_org_notification_settings" => "members:write",
+            "list_organizations" | "get_org_notification_settings" => "members:read",
             "get_ref_policy" | "list_ref_rules" | "list_path_rules" => "policy:read",
             "set_ref_rule" | "set_path_rule" | "set_rules" => "policy:write",
             "list_webhooks" => "webhooks:read",
@@ -315,10 +333,10 @@ pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64) -> Vec<String> {
     if repo_role >= 4 && allowed("repository:write") {
         out.push("repository.write".to_owned());
     }
-    if repo_role >= 1 && read("archive:read") {
+    if repo_role >= 1 && (read("archive:read") || read("code:read")) {
         out.push("archive.read".to_owned());
     }
-    if repo_role >= 1 && read("lfs:read") {
+    if repo_role >= 1 && (read("lfs:read") || read("code:read")) {
         out.push("lfs.read".to_owned());
     }
     if repo_role >= 3 && allowed("lfs:write") {
@@ -342,41 +360,57 @@ pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64) -> Vec<String> {
     if repo_role >= 4 && allowed("releases:write") {
         out.push("releases.write".to_owned());
     }
-    if repo_role >= 1 && read("members:read") {
+    if repo_role >= 1 && authenticated && allowed("members:read") {
         out.push("members.read".to_owned());
     }
     if repo_role >= 5 && allowed("members:write") {
         out.push("members.write".to_owned());
     }
-    if repo_role >= 1 && read("policy:read") {
+    if repo_role >= 1 && authenticated && allowed("policy:read") {
         out.push("policy.read".to_owned());
     }
     if repo_role >= 5 && allowed("policy:write") {
         out.push("policy.write".to_owned());
     }
-    if !c.service && repo_role >= 1 && read("webhooks:read") {
+    if !c.service && repo_role >= 1 && authenticated && allowed("webhooks:read") {
         out.push("webhooks.read".to_owned());
     }
     if !c.service && repo_role >= 5 && allowed("webhooks:write") {
         out.push("webhooks.write".to_owned());
     }
-    if read("search:read") {
+    if read("search:read") || read("code:read") {
         out.push("search.read".to_owned());
     }
-    if read("git:read") {
+    if read("git:read") || read("code:read") {
         out.push("git.fetch".to_owned());
     }
-    if c.admin && allowed("audit:read") {
+    if audit_admin(c).is_ok() && allowed("audit:read") {
         out.push("audit.read".to_owned());
     }
-    if read("events:read") {
+    if authenticated && allowed("events:read") {
         out.push("events.read".to_owned());
     }
     out
 }
 
+pub(crate) fn audit_admin(c: &Ctx<'_>) -> R<()> {
+    let principal_admin: bool =
+        c.db.query_row(
+            "SELECT admin FROM principals WHERE name=? AND kind='user'",
+            [&c.user],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or(false);
+    ensure!(
+        principal_admin && c.cap >= 5 && c.scope.is_empty() && !c.service,
+        denied()
+    );
+    c.require("audit:read")
+}
+
 pub(crate) fn list_access_log(c: &Ctx, p: Page) -> R<Events> {
-    ensure!(c.admin, denied());
+    audit_admin(c)?;
     let events = list(
         c.db,
         "SELECT actor,action,repo,created FROM audit_log ORDER BY created DESC,id LIMIT ? OFFSET ?",

@@ -40,6 +40,28 @@ async fn deploy_key_is_scoped_and_revoked() {
     let repo = Repo {
         repo: "alice/service".into(),
     };
+    let scoped_repository_writer = call!(
+        c,
+        &a,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            scopes: vec!["repository:write".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    let forked = call!(
+        c,
+        &scoped_repository_writer,
+        fork_repository,
+        ForkSpec {
+            repo: repo.repo.clone(),
+            name: "service-fork".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(forked.owner, "alice");
     let key = DeployKey {
         repo: repo.repo.clone(),
         public_key: keypair(root),

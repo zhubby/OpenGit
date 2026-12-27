@@ -251,6 +251,91 @@ async fn initial_admin_and_public_registration() {
 }
 
 #[tokio::test]
+async fn expired_token_identity_reports_status_without_restoring_access() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let owner = activate(&mut c).await;
+    let token = call!(
+        c,
+        &owner,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            ttl: 1,
+            ..Default::default()
+        }
+    )
+    .token;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+
+    let identity = c
+        .get_token_identity(req(&token, Empty {}))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(identity.token_status, "expired");
+    assert!(identity.capabilities.is_empty());
+    assert_eq!(
+        c.list_repositories(req(&token, Page::default()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::Unauthenticated
+    );
+}
+
+#[tokio::test]
+async fn scoped_audit_token_is_limited_to_instance_admins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let admin = activate(&mut c).await;
+    let scoped = call!(
+        c,
+        &admin,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            scopes: vec!["audit:read".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    let events = call!(c, &scoped, list_access_log, Page::default());
+    assert!(events.epoch.len() > 0);
+    assert!(
+        call!(c, &scoped, get_token_identity, Empty {})
+            .capabilities
+            .iter()
+            .any(|capability| capability == "audit.read")
+    );
+
+    let user = c
+        .register(credentials("reader", "reader secure password"))
+        .await
+        .unwrap()
+        .into_inner()
+        .token;
+    let denied = call!(
+        c,
+        &user,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            scopes: vec!["audit:read".into()],
+            ..Default::default()
+        }
+    )
+    .token;
+    assert_eq!(
+        c.list_access_log(req(&denied, Page::default()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+}
+
+#[tokio::test]
 async fn password_changes_revoke_other_tokens_and_survive_restart() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

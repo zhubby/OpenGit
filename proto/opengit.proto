@@ -285,6 +285,8 @@ message OperationReceipt {
   string repo = 4;
   string fingerprint = 5;
   bytes result = 6;
+  // result 的 protobuf 完整消息类型，客户端可据此选择对应的 SDK 解码器。
+  string result_type = 7;
 }
 message NewSshKey { string title = 1; string public_key = 2; }
 message SshKey {

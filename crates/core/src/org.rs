@@ -3,10 +3,13 @@
 // [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库、项目或未决转移的组织
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
-use crate::{identity::owns, store::*};
+use crate::{
+    identity::{organization_scope, owns},
+    store::*,
+};
 
 pub fn update_organization(c: &Ctx, mut x: OrgUpdate) -> R<Org> {
-    c.unrestricted()?;
+    organization_scope(c, "members:write")?;
     x.org = name(&x.org)?;
     ensure!(owns(c, &x.org)?, denied());
     ensure!(x.org != c.user, denied());
@@ -44,7 +47,7 @@ pub fn update_organization(c: &Ctx, mut x: OrgUpdate) -> R<Org> {
 
 /// Renames an organization while preserving stable repository identifiers.
 pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
-    c.unrestricted()?;
+    organization_scope(c, "members:write")?;
     let old = name(&x.org)?;
     let target = name(&x.name)?;
     ensure!(old != target, bad("organization name unchanged"));
@@ -168,7 +171,7 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
 
 /// Deletes an empty organization and its derived team policy records.
 pub fn delete_organization(c: &Ctx, x: Org) -> R<Empty> {
-    c.unrestricted()?;
+    organization_scope(c, "members:write")?;
     let org = name(&x.name)?;
     ensure!(owns(c, &org)?, denied());
     c.db.query_row(
@@ -211,7 +214,7 @@ pub fn delete_organization(c: &Ctx, x: Org) -> R<Empty> {
 
 /// Reads organization email notification settings for any member.
 pub fn get_org_notification_settings(c: &Ctx, x: Org) -> R<OrgNotificationSettings> {
-    c.unrestricted()?;
+    organization_scope(c, "members:read")?;
     let org = name(&x.name)?;
     c.db.query_row(
         "SELECT 1 FROM principals WHERE name=? AND kind='org'",
@@ -242,7 +245,7 @@ pub fn update_org_notification_settings(
     c: &Ctx,
     mut x: OrgNotificationSettings,
 ) -> R<OrgNotificationSettings> {
-    c.unrestricted()?;
+    organization_scope(c, "members:write")?;
     x.org = name(&x.org)?;
     c.db.query_row(
         "SELECT 1 FROM principals WHERE name=? AND kind='org'",

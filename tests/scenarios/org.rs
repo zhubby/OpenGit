@@ -7,6 +7,109 @@ use super::*;
 use tonic::Code;
 
 #[tokio::test]
+async fn scoped_members_and_policy_tokens_cover_organization_scm() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let owner = activate(&mut c).await;
+    let org = call!(
+        c,
+        &owner,
+        create_organization,
+        Org {
+            name: "acme".into(),
+            ..Default::default()
+        }
+    );
+    let bob = invite(&mut c, &owner).await;
+    let scoped = call!(
+        c,
+        &owner,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            scopes: vec![
+                "members:read".into(),
+                "members:write".into(),
+                "policy:read".into(),
+                "policy:write".into(),
+            ],
+            ..Default::default()
+        }
+    )
+    .token;
+
+    assert_eq!(
+        call!(c, &scoped, list_members, org.clone())
+            .members
+            .into_iter()
+            .map(|member| member.login)
+            .collect::<Vec<_>>(),
+        vec!["alice".to_owned()]
+    );
+    call!(
+        c,
+        &scoped,
+        set_member,
+        Member {
+            org: org.name.clone(),
+            login: "bob".into(),
+            role: "member".into(),
+            ..Default::default()
+        }
+    );
+    for team in ["dev", "ops"] {
+        call!(
+            c,
+            &scoped,
+            set_team_member,
+            Member {
+                org: org.name.clone(),
+                login: "bob".into(),
+                team: team.into(),
+                role: "member".into(),
+            }
+        );
+    }
+    call!(
+        c,
+        &scoped,
+        set_team_parent,
+        TeamParent {
+            org: org.name.clone(),
+            parent: "dev".into(),
+            child: "ops".into(),
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &scoped,
+        set_org_default,
+        OrgDefault {
+            org: org.name.clone(),
+            role: 2,
+        }
+    );
+    assert_eq!(call!(c, &scoped, get_org_policy, org.clone()).role, 2);
+
+    let mut settings = call!(c, &scoped, get_org_notification_settings, org.clone());
+    settings.email_enabled = false;
+    assert_eq!(
+        call!(
+            c,
+            &scoped,
+            update_org_notification_settings,
+            settings.clone()
+        ),
+        settings
+    );
+    assert_eq!(
+        call!(c, &bob, get_org_notification_settings, org).email_enabled,
+        false
+    );
+}
+
+#[tokio::test]
 async fn notification_settings_follow_membership_and_organization_identity() {
     let tmp = tempfile::tempdir().unwrap();
     let (_server, mut c) = start(tmp.path()).await;

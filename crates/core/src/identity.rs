@@ -19,7 +19,11 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
         scopes: c.permissions.clone(),
         repo: c.scope.clone(),
         instance_fingerprint: instance_fingerprint(c)?,
-        capabilities: crate::security::capabilities(c, c.cap),
+        capabilities: if c.token_expires > now() {
+            crate::security::capabilities(c, c.cap)
+        } else {
+            Vec::new()
+        },
         token_status: if c.token_expires > now() {
             "active"
         } else {
@@ -62,6 +66,35 @@ pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationRe
         params![c.token, x.method, x.key],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
+    let result_type = match x.method.as_str() {
+        "create_repository"
+        | "update_repository"
+        | "transfer_repository"
+        | "set_rules"
+        | "fork_repository"
+        | "sync_fork" => "opengit.v1.Repository",
+        "delete_repository" | "restore_repository" | "purge_repository" | "set_collaborator"
+        | "delete_webhook" | "delete_release" | "delete_asset" | "retry_merge" | "cancel_merge"
+        | "comment" | "set_assignees" | "put_label" | "put_milestone" | "set_relation"
+        | "delete_snippet" => "opengit.v1.Empty",
+        "set_path_rule" => "opengit.v1.PathRule",
+        "set_ref_rule" => "opengit.v1.RefRule",
+        "create_webhook" | "update_webhook" => "opengit.v1.Webhook",
+        "create_release" | "update_release" => "opengit.v1.Release",
+        "merge"
+        | "merge_with"
+        | "create_issue"
+        | "update_item"
+        | "create_merge_request"
+        | "cross_merge"
+        | "refresh_cross_merge" => "opengit.v1.Item",
+        "merge_preview" | "commit_file" | "commit_files" | "apply_commit" | "change_ref"
+        | "restore_ref" => "opengit.v1.Commit",
+        "review" => "opengit.v1.Decision",
+        "report_check" => "opengit.v1.Check",
+        "create_snippet" | "update_snippet" => "opengit.v1.Snippet",
+        _ => "",
+    };
     Ok(OperationReceipt {
         method: x.method,
         key: x.key,
@@ -69,6 +102,7 @@ pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationRe
         repo,
         fingerprint,
         result,
+        result_type: result_type.into(),
     })
 }
 
@@ -440,7 +474,7 @@ pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
 }
 
 pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
-    c.unrestricted()?;
+    organization_scope(c, "members:write")?;
     x.name = name(&x.name)?;
     x.avatar_seed = if x.avatar_seed.is_empty() {
         id()
@@ -463,7 +497,7 @@ pub fn create_organization(c: &Ctx, mut x: Org) -> R<Org> {
     Ok(x)
 }
 pub fn list_organizations(c: &Ctx, _: Empty) -> R<Orgs> {
-    c.unrestricted()?;
+    organization_scope(c, "members:read")?;
     Ok(Orgs {
         organizations: list(
             c.db,
@@ -495,7 +529,7 @@ fn owners(c: &Ctx) -> R<()> {
     Ok(())
 }
 fn member(c: &Ctx, x: Member) -> R<Empty> {
-    c.unrestricted()?;
+    organization_scope(c, "members:write")?;
     crate::git::check_revocation(c, &x.login)?;
     ensure!(owns(c, &x.org)? && x.org != c.user, denied());
     ensure!(
@@ -545,7 +579,7 @@ pub fn set_team_member(c: &Ctx, mut x: Member) -> R<Empty> {
     member(c, x)
 }
 pub fn list_members(c: &Ctx, x: Org) -> R<Members> {
-    c.unrestricted()?;
+    organization_scope(c, "members:read")?;
     c.db.query_row(
         "SELECT 1 FROM members WHERE org=? AND login=?",
         params![x.name, c.user],
@@ -566,4 +600,19 @@ pub fn list_members(c: &Ctx, x: Org) -> R<Members> {
             },
         )?,
     })
+}
+
+/// Organization membership is an instance-level SCM concern. A repository
+/// token cannot change or enumerate memberships across repositories, and a
+/// service token cannot impersonate a personal organization administrator.
+pub(crate) fn organization_scope(c: &Ctx, permission: &str) -> R<()> {
+    c.require(permission)?;
+    ensure!(
+        !c.user.is_empty()
+            && c.scope.is_empty()
+            && !c.service
+            && (!c.permissions.is_empty() || c.cap == 5),
+        denied()
+    );
+    Ok(())
 }

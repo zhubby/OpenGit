@@ -158,6 +158,7 @@ async fn operation_receipt_round_trip_is_bound_to_token_and_key() {
     assert_eq!(receipt.repo, repo.id);
     assert_eq!(receipt.method, "create_issue");
     assert_eq!(receipt.key, "receipt-1");
+    assert_eq!(receipt.result_type, "opengit.v1.Item");
     assert_eq!(receipt.result, prost::Message::encode_to_vec(&first));
     assert_eq!(receipt.fingerprint.len(), 64);
     assert_eq!(
