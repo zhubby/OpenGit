@@ -401,6 +401,28 @@ pub fn comment(c: &Ctx, mut x: Discussion) -> R<Discussion> {
     Ok(x)
 }
 
+/// Resolve or reopen an existing discussion through an explicit RPC surface.
+/// Keeping this path separate from ordinary comment edits prevents clients
+/// from accidentally treating a resolution change as a body mutation.
+pub fn resolve_discussion(c: &Ctx, mut x: Discussion) -> R<Discussion> {
+    ensure!(
+        x.number > 0 && x.id > 0 && x.resolve.is_some(),
+        bad("discussion resolution")
+    );
+    let r = c.repo(&x.repo, 1)?;
+    x.repo = r.id;
+    let encoded =
+        c.db.query_row(
+            "SELECT body FROM comments WHERE repo=? AND number=? AND id=?",
+            params![x.repo, x.number, x.id],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(|_| absent())?;
+    let old: Discussion = decode(&encoded)?;
+    x.body = old.body;
+    comment(c, x)
+}
+
 /// Delete an issue or merge-request comment. Authors may remove their own
 /// comments, while maintainers and owners may remove any comment in the
 /// repository. The event remains in the audit stream after the body is gone.

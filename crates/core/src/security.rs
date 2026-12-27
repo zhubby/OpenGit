@@ -104,6 +104,7 @@ const SCOPES: &[&str] = &[
     "code:write",
     "issues:read",
     "issues:write",
+    "reviews:read",
     "reviews:write",
     "checks:write",
     "releases:read",
@@ -261,19 +262,24 @@ impl Ctx<'_> {
             | "get_item"
             | "list_metadata"
             | "list_comments"
-            | "list_comment_page"
             | "timeline"
-            | "list_reviews"
-            | "list_review_page"
-            | "list_review_history"
             | "list_checks"
             | "list_merge_queue"
             | "list_merge_versions"
-            | "merge_status"
             | "list_relations" => "issues:read",
+            "list_comment_page"
+            | "list_reviews"
+            | "list_review_page"
+            | "list_review_history"
+            | "merge_status" => {
+                self.require_any(&["reviews:read", "issues:read"])?;
+                return Ok(());
+            }
             "create_issue" | "update_item" | "comment" | "delete_comment" | "put_label"
             | "put_milestone" | "set_assignees" | "set_relation" => "issues:write",
+            "resolve_discussion" => "reviews:write",
             "review"
+            | "unapprove"
             | "create_merge_request"
             | "merge_preview"
             | "merge"
@@ -313,6 +319,7 @@ pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64, instance_level: bool) ->
         authenticated && (c.permissions.is_empty() || c.permissions.iter().any(|s| s == scope))
     };
     let read = |scope: &str| !authenticated || allowed(scope);
+    let review_read = read("reviews:read") || read("issues:read");
     let organization_capabilities =
         instance_level && authenticated && c.scope.is_empty() && !c.service;
     let repository_capabilities = !instance_level || !organization_capabilities;
@@ -356,6 +363,11 @@ pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64, instance_level: bool) ->
     }
     if repo_role >= 3 && allowed("reviews:write") {
         out.push("merge_requests.write".to_owned());
+        out.push("reviews.write".to_owned());
+    }
+    if repo_role >= 1 && review_read {
+        out.push("reviews.read".to_owned());
+        out.push("merge_status.read".to_owned());
     }
     if repo_role >= 1 && read("releases:read") {
         out.push("releases.read".to_owned());

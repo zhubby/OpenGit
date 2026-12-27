@@ -165,6 +165,160 @@ async fn delete_comment_permissions() {
 }
 
 #[tokio::test]
+async fn discussion_resolution_and_review_withdrawal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let alice = activate(&mut c).await;
+    let bob = invite(&mut c, &alice).await;
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "p0-review".into(),
+            ..Default::default()
+        }
+    )
+    .id;
+    call!(
+        c,
+        &alice,
+        set_collaborator,
+        Grant {
+            repo: repo.clone(),
+            login: "bob".into(),
+            role: 3,
+            ..Default::default()
+        }
+    );
+    let base = call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.clone(),
+            branch: "main".into(),
+            path: "base".into(),
+            message: "base".into(),
+            content: b"base".to_vec(),
+            ..Default::default()
+        }
+    )
+    .oid;
+    call!(
+        c,
+        &alice,
+        change_ref,
+        RefChange {
+            repo: repo.clone(),
+            name: "refs/heads/work".into(),
+            target: base.clone(),
+            ..Default::default()
+        }
+    );
+    let head = call!(
+        c,
+        &alice,
+        commit_file,
+        FileChange {
+            repo: repo.clone(),
+            branch: "work".into(),
+            path: "change".into(),
+            message: "change".into(),
+            content: b"change".to_vec(),
+            expected: base,
+            ..Default::default()
+        }
+    )
+    .oid;
+    let mr = call!(
+        c,
+        &bob,
+        create_merge_request,
+        NewItem {
+            repo: repo.clone(),
+            title: "review".into(),
+            head: "work".into(),
+            base: "main".into(),
+            ..Default::default()
+        }
+    );
+    let comment = call!(
+        c,
+        &bob,
+        comment,
+        Discussion {
+            repo: repo.clone(),
+            number: mr.number,
+            body: "resolve me".into(),
+            path: "change".into(),
+            line: 1,
+            oid: head.clone(),
+            ..Default::default()
+        }
+    );
+    let resolved = call!(
+        c,
+        &alice,
+        resolve_discussion,
+        Discussion {
+            repo: repo.clone(),
+            number: mr.number,
+            id: comment.id,
+            resolve: Some(true),
+            ..Default::default()
+        }
+    );
+    assert!(resolved.resolved);
+    let reopened = call!(
+        c,
+        &alice,
+        resolve_discussion,
+        Discussion {
+            repo: repo.clone(),
+            number: mr.number,
+            id: comment.id,
+            resolve: Some(false),
+            ..Default::default()
+        }
+    );
+    assert!(!reopened.resolved);
+    let approved = call!(
+        c,
+        &alice,
+        review,
+        Decision {
+            repo: repo.clone(),
+            number: mr.number,
+            head,
+            verdict: "approve".into(),
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &alice,
+        unapprove,
+        Decision {
+            repo: repo.clone(),
+            number: mr.number,
+            head: approved.head,
+            ..Default::default()
+        }
+    );
+    let reviews = call!(
+        c,
+        &alice,
+        list_reviews,
+        ItemKey {
+            repo,
+            number: mr.number
+        }
+    );
+    assert!(reviews.reviews[0].withdrawn);
+}
+
+#[tokio::test]
 async fn paged_discussions() {
     use prost::Message;
     const BUDGET: usize = 3 * 1024 * 1024;

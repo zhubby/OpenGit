@@ -171,6 +171,41 @@ pub fn review(c: &Ctx, mut x: Decision) -> R<Decision> {
     c.notify(&x.repo, e, &i.author)?;
     Ok(x)
 }
+
+/// Withdraw the caller's active approval for the current MR head. The review
+/// row remains in history and is marked withdrawn so audit and history views
+/// retain the original decision while merge eligibility ignores it.
+pub fn unapprove(c: &Ctx, x: Decision) -> R<Empty> {
+    let r = c.repo(&x.repo, 3)?;
+    let i = issues::load(c, &r.id, x.number)?;
+    let (head, _) = heads(c, &r, &i)?;
+    if !x.head.is_empty() {
+        ensure!(x.head == head, stale());
+    }
+    let rows = list(
+        c.db,
+        "SELECT rowid,body FROM reviews WHERE repo=? AND number=? ORDER BY rowid DESC",
+        [&r.id as &dyn Bind, &x.number as &dyn Bind],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+    )?;
+    for (id, body) in rows {
+        let mut review: Decision = decode(&body)?;
+        if review.reviewer == c.user
+            && review.verdict == "approve"
+            && review.head == head
+            && !review.withdrawn
+        {
+            review.withdrawn = true;
+            c.db.execute(
+                "UPDATE reviews SET body=? WHERE rowid=?",
+                params![encode(&review)?, id],
+            )?;
+            c.event(&r.id, "review.withdrawn", &id.to_string(), x.number)?;
+            break;
+        }
+    }
+    Ok(Empty {})
+}
 pub fn list_reviews(c: &Ctx, x: ItemKey) -> R<Decisions> {
     let r = c.repo(&x.repo, 1)?;
     Ok(Decisions {
@@ -307,6 +342,7 @@ pub(crate) fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
         for (id, v) in reviews {
             before = id - 1;
             if v.head != head
+                || v.withdrawn
                 || v.verdict == "comment"
                 || !seen.insert(v.reviewer.clone())
                 || role(c, r, &v.reviewer)? < 3

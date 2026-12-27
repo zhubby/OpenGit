@@ -168,6 +168,9 @@ service OpenGit {
   rpc ListRelations(ItemKey) returns (IssueRelations);
   rpc ListItems(Filter) returns (Items);
   rpc Comment(Discussion) returns (Discussion);
+  // Dedicated MR/issue discussion resolution. The request identifies the
+  // comment and carries the desired resolved state in `resolve`.
+  rpc ResolveDiscussion(Discussion) returns (Discussion);
   rpc DeleteComment(Discussion) returns (Empty);
   rpc ListComments(ItemKey) returns (Discussions);
   rpc ListCommentPage(DiscussionQuery) returns (DiscussionPage);
@@ -175,6 +178,9 @@ service OpenGit {
 
   rpc CreateMergeRequest(NewItem) returns (Item);
   rpc Review(Decision) returns (Decision);
+  // Withdraw the caller's current approval for an MR without creating a new
+  // approval or silently changing its verdict.
+  rpc Unapprove(Decision) returns (Empty);
   rpc ListReviews(ItemKey) returns (Decisions);
   rpc ListReviewPage(ReviewPageQuery) returns (ReviewPage);
   rpc ListReviewHistory(ReviewHistoryQuery) returns (ReviewHistory);

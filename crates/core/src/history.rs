@@ -153,6 +153,7 @@ fn insert(c: &Ctx, repo: &str, source: &str, r: HistoryRecord, m: &mut HistoryMa
                     body: r.body,
                     head: r.oid,
                     created: r.created,
+                    withdrawn: false,
                 };
                 m.local_id = crate::merge::insert_review(c.db, &review)?;
             } else {

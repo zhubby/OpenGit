@@ -712,6 +712,7 @@ impl App {
                 "report_check" => 1,
                 "fork_repository" => 1,
                 "create_issue" | "update_item" | "comment" | "delete_comment" => 1,
+                "resolve_discussion" | "unapprove" => 3,
                 "set_assignees" | "put_label" | "put_milestone" | "set_relation" => 2,
                 _ => return Err(bad("unsupported idempotency key")),
             };

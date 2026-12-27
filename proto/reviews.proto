@@ -38,6 +38,9 @@ message Decision {
   string body = 5;
   string head = 6;
   int64 created = 7;
+  // A withdrawn review remains in the audit/history stream but has no effect
+  // on merge eligibility.
+  bool withdrawn = 8;
 }
 message Decisions { repeated Decision reviews = 1; }
 // 可用于尚无本地版本的历史 MR。after 是上页 next，0 从头读，默认每页 50 条，最多 200 条与 3 MiB。
