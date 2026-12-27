@@ -45,6 +45,7 @@ macro_rules! routes {
             type GitStream = Stream<Frame>;
             type DownloadStream = Stream<Chunk>;
             type ArchiveStream = Stream<Chunk>;
+            type ReadRawStream = Stream<RawChunk>;
             type SubscribeStream = Stream<Event>;
             type ExportStream = Stream<Chunk>;
             type DownloadLfsStream = Stream<Chunk>;
@@ -64,6 +65,10 @@ macro_rules! routes {
             async fn archive(&self, req: Request<CodeQuery>) -> Result<Response<Self::ArchiveStream>, Status> {
                 self.peer(&req)?;
                 crate::code::archive(self, req).await
+            }
+            async fn read_raw(&self, req: Request<RawFileQuery>) -> Result<Response<Self::ReadRawStream>, Status> {
+                self.peer(&req)?;
+                crate::code::read_raw(self, req).await
             }
             async fn subscribe(&self, req: Request<EventQuery>) -> Result<Response<Self::SubscribeStream>, Status> {
                 self.peer(&req)?;

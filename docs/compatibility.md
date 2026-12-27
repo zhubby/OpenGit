@@ -24,7 +24,7 @@
 - SSH 使用 git 用户。AddSshKey 传入 title、public_key。只接受 OpenSSH 格式的 Ed25519 公钥。ListSshKeys 查看自己的登记记录。DeleteSshKey 传入记录 id。三个操作均需不限仓库的完整个人令牌。
 - 原生 Git 地址的路径使用 owner/name.git。每次 SSH 连接仅解析一次 git-upload-pack 或 git-receive-pack 请求。SSH 不提供终端、文件子系统或端口转发。
 - 可选 gRPC Git 远端示例为 `opengit://host:50051/owner/name`。使用本机 helper 和 Git connect。支持 SHA-1 裸仓库。迁入时向空仓库推送本地分支和标签。不要向服务器传入凭证或本地路径作为远端地址。
-- ReadCode 的 action 见协议注释。文件和差异最多返回 2 MiB，检查 truncated。Archive 返回 tar 字节流。CommitFile 更新或删除文件时提供当前分支提交号 expected。ChangeRef 使用完整引用名和预期旧值。
+- ReadCode 的 action 见协议注释。文件和差异最多返回 2 MiB，检查 truncated。需要完整文件时使用 ReadRaw 流，首帧返回当前仓库、解析后的提交、文件大小、SHA-256、文件名和内容类型，后续帧按 64 KiB 发送内容。Raw 默认上限为 256 MiB，调用方可以传入更小的 max_bytes，超过上限时在发送内容前失败。Archive 默认返回 tar 字节流，CodeQuery.format 设为 `zip` 时返回无压缩 ZIP 字节流。CommitFile 更新或删除文件时提供当前分支提交号 expected。ChangeRef 使用完整引用名和预期旧值。
 - Issue 与 MR 共用仓库内编号。ListItems 用 kind 区分 issue 和 mr。MR 支持同仓分支和跨 Fork 快照。评论 number 为 0 时须指定提交。评审绑定源提交。解决行内讨论时传入原评论 ID 和 resolve。
 - SetRules 配置默认分支保护。审批、检查与未解决线程要求会自动启用必须经过 MR。外部 CI 使用服务令牌 Subscribe 订阅 push，以 ReportCheck 上报提交结果。检查名称采用 `令牌ID/检查名`。run 递增，旧结果不能覆盖新批次。合并时同时传入 MergeStatus 返回的 head 和 base。squash 可选择压缩合并。
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
@@ -85,7 +85,7 @@ CommitFile 新建普通文件时使用 100644。修改已有文件时保留执�
 - 支持多引用推送。全部引用先过策略校验。支持 atomic 和 push-options。客户端收到失败后用 `git ls-remote` 核对服务端状态。暂不支持 SHA-256 仓库。
 - 从 1.3.0 开始，`og repo import` 与 `og repo import-batch` 会先检查 `HealthInfo.import_empty_guard`。1.2.0 服务端只记录推送选项，客户端会在建仓前提示升级。首次导入和重试均发送 `opengit.import-empty=<仓库版本>`。服务端在写入引用的事务中核对仓库版本，目标须为未归档、无待处理转移的私有空仓库。
 - 推送最多 4096 条引用、100 万个包内对象。单个对象和差量重建结果上限 256 MiB。包长度受仓库配额限制。展开数据累计预算为配额的 16 倍。大流共享 8 个名额。单次 Git 会话最长 900 秒。
-- 服务使用 libgit2 生成差异、行归属与合并结果。文本格式和冲突判定与其他 Git 实现存在差异。归档按原始树输出 tar，不执行外部过滤器或归档替换。
+- 服务使用 libgit2 生成差异、行归属与合并结果。文本格式和冲突判定与其他 Git 实现存在差异。归档按原始树输出 tar 或 ZIP，不执行外部过滤器或归档替换。ZIP 使用存储模式，调用方应以响应格式而不是压缩算法判断内容。
 
 ## 范围和限制
 

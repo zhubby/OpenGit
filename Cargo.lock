@@ -1704,6 +1704,7 @@ version = "1.14.11"
 dependencies = [
  "anyhow",
  "apalis",
+ "crc32fast",
  "git2",
  "hex",
  "lettre",
@@ -1738,6 +1739,7 @@ name = "opengit-git"
 version = "1.14.11"
 dependencies = [
  "anyhow",
+ "crc32fast",
  "git2",
  "opengit-git-storage",
  "tar",

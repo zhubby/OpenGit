@@ -13,4 +13,5 @@ git2.workspace = true
 anyhow.workspace = true
 opengit-git-storage.workspace = true
 tar.workspace = true
+crc32fast.workspace = true
 tempfile.workspace = true

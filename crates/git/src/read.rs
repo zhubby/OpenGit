@@ -7,7 +7,12 @@ use anyhow::{Result, ensure};
 use git2::{
     BlameOptions, DiffFindOptions, DiffFormat, DiffOptions, ObjectType, Oid, Repository, Tree,
 };
-use std::{ffi::OsStr, io::Write, os::unix::ffi::OsStrExt, path::Path};
+use std::{
+    ffi::OsStr,
+    io::Write,
+    os::unix::ffi::OsStrExt,
+    path::{Component, Path},
+};
 
 pub struct Query<'a> {
     pub action: &'a str,
@@ -286,42 +291,210 @@ pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
     Ok((out.0, truncated))
 }
 
-pub fn archive(dir: &Path, rev: &str, output: impl Write) -> Result<()> {
+pub fn archive(dir: &Path, rev: &str, format: &str, output: impl Write) -> Result<()> {
     let repo = Repository::open_bare(dir)?;
     let commit = repo.find_commit(Oid::from_str(rev)?)?;
-    let mut tar = tar::Builder::new(output);
-    walk(
-        &repo,
-        &commit.tree()?,
-        Path::new(""),
-        0,
-        &mut |path, oid, mode| {
-            let mut h = tar::Header::new_gnu();
-            h.set_mode(mode as u32 & 0o777);
-            h.set_mtime(commit.time().seconds().max(0) as u64);
-            h.set_size(0);
-            match mode {
-                0o040000 | 0o160000 => {
-                    h.set_entry_type(tar::EntryType::Directory);
-                    h.set_mode(0o755);
-                    tar.append_data(&mut h, path, std::io::empty())?;
-                }
-                0o120000 => {
-                    h.set_entry_type(tar::EntryType::Symlink);
-                    let blob = repo.find_blob(oid)?;
-                    tar.append_link(&mut h, path, OsStr::from_bytes(blob.content()))?;
-                }
-                _ => {
-                    let blob = repo.find_blob(oid)?;
-                    h.set_size(blob.size() as u64);
-                    tar.append_data(&mut h, path, blob.content())?;
-                }
-            }
-            Ok(true)
-        },
-    )?;
-    tar.finish()?;
+    match format {
+        "" | "tar" => {
+            let mut tar = tar::Builder::new(output);
+            walk(
+                &repo,
+                &commit.tree()?,
+                Path::new(""),
+                0,
+                &mut |path, oid, mode| {
+                    archive_name(path, mode)?;
+                    let mut h = tar::Header::new_gnu();
+                    h.set_mode(mode as u32 & 0o777);
+                    h.set_mtime(commit.time().seconds().max(0) as u64);
+                    h.set_size(0);
+                    match mode {
+                        0o040000 | 0o160000 => {
+                            h.set_entry_type(tar::EntryType::Directory);
+                            h.set_mode(0o755);
+                            tar.append_data(&mut h, path, std::io::empty())?;
+                        }
+                        0o120000 => {
+                            h.set_entry_type(tar::EntryType::Symlink);
+                            let blob = repo.find_blob(oid)?;
+                            tar.append_link(&mut h, path, OsStr::from_bytes(blob.content()))?;
+                        }
+                        _ => {
+                            let blob = repo.find_blob(oid)?;
+                            h.set_size(blob.size() as u64);
+                            tar.append_data(&mut h, path, blob.content())?;
+                        }
+                    }
+                    Ok(true)
+                },
+            )?;
+            tar.finish()?;
+        }
+        "zip" => {
+            let mut zip = ZipWriter::new(output);
+            walk(
+                &repo,
+                &commit.tree()?,
+                Path::new(""),
+                0,
+                &mut |path, oid, mode| {
+                    let data = match mode {
+                        0o040000 | 0o160000 => Vec::new(),
+                        _ => repo.find_blob(oid)?.content().to_vec(),
+                    };
+                    zip.append(path, mode, &data)?;
+                    Ok(true)
+                },
+            )?;
+            zip.finish()?;
+        }
+        _ => anyhow::bail!("unsupported archive format"),
+    }
     Ok(())
+}
+
+fn archive_name(path: &Path, mode: i32) -> Result<Vec<u8>> {
+    ensure!(
+        !path.is_absolute()
+            && path
+                .components()
+                .all(|component| matches!(component, Component::Normal(_))),
+        "unsafe archive path"
+    );
+    let mut name = path.as_os_str().as_bytes().to_vec();
+    if matches!(mode, 0o040000 | 0o160000) && !name.ends_with(b"/") {
+        name.push(b'/');
+    }
+    ensure!(
+        !name.is_empty() && name.len() <= u16::MAX as usize,
+        "archive path"
+    );
+    Ok(name)
+}
+
+struct ZipEntry {
+    name: Vec<u8>,
+    crc: u32,
+    size: u32,
+    offset: u32,
+    mode: u32,
+}
+
+struct ZipWriter<W> {
+    out: W,
+    entries: Vec<ZipEntry>,
+    offset: u64,
+}
+
+impl<W: Write> ZipWriter<W> {
+    fn new(out: W) -> Self {
+        Self {
+            out,
+            entries: Vec::new(),
+            offset: 0,
+        }
+    }
+
+    fn u16(&mut self, value: u16) -> Result<()> {
+        self.out.write_all(&value.to_le_bytes())?;
+        self.offset += 2;
+        Ok(())
+    }
+
+    fn u32(&mut self, value: u32) -> Result<()> {
+        self.out.write_all(&value.to_le_bytes())?;
+        self.offset += 4;
+        Ok(())
+    }
+
+    fn append(&mut self, path: &Path, mode: i32, data: &[u8]) -> Result<()> {
+        let name = archive_name(path, mode)?;
+        ensure!(
+            self.entries.len() < u16::MAX as usize,
+            "too many archive entries"
+        );
+        ensure!(
+            data.len() <= u32::MAX as usize && self.offset <= u32::MAX as u64,
+            "archive too large"
+        );
+        let size = data.len() as u32;
+        let crc = crc32fast::hash(data);
+        let offset = self.offset as u32;
+        self.u32(0x0403_4b50)?;
+        self.u16(20)?;
+        self.u16(0)?;
+        self.u16(0)?;
+        self.u16(0)?;
+        self.u16(0)?;
+        self.u32(crc)?;
+        self.u32(size)?;
+        self.u32(size)?;
+        self.u16(name.len() as u16)?;
+        self.u16(0)?;
+        self.out.write_all(&name)?;
+        self.offset += name.len() as u64;
+        self.out.write_all(data)?;
+        self.offset += data.len() as u64;
+        let mode = match mode {
+            0o040000 | 0o160000 => 0o040755,
+            0o120000 => 0o120777,
+            mode => mode as u32,
+        };
+        self.entries.push(ZipEntry {
+            name,
+            crc,
+            size,
+            offset,
+            mode,
+        });
+        Ok(())
+    }
+
+    fn finish(mut self) -> Result<()> {
+        ensure!(
+            self.entries.len() <= u16::MAX as usize,
+            "too many archive entries"
+        );
+        let central_offset = self.offset;
+        let entries = std::mem::take(&mut self.entries);
+        for entry in entries {
+            ensure!(self.offset <= u32::MAX as u64, "archive too large");
+            self.u32(0x0201_4b50)?;
+            self.u16(20)?;
+            self.u16(20)?;
+            self.u16(0)?;
+            self.u16(0)?;
+            self.u16(0)?;
+            self.u16(0)?;
+            self.u32(entry.crc)?;
+            self.u32(entry.size)?;
+            self.u32(entry.size)?;
+            self.u16(entry.name.len() as u16)?;
+            self.u16(0)?;
+            self.u16(0)?;
+            self.u16(0)?;
+            self.u16(0)?;
+            self.u32(entry.mode << 16)?;
+            self.u32(entry.offset)?;
+            self.out.write_all(&entry.name)?;
+            self.offset += entry.name.len() as u64;
+        }
+        let central_size = self.offset - central_offset;
+        ensure!(
+            central_size <= u32::MAX as u64 && central_offset <= u32::MAX as u64,
+            "archive too large"
+        );
+        self.u32(0x0605_4b50)?;
+        self.u16(0)?;
+        self.u16(0)?;
+        self.u16(self.entries.len() as u16)?;
+        self.u16(self.entries.len() as u16)?;
+        self.u32(central_size as u32)?;
+        self.u32(central_offset as u32)?;
+        self.u16(0)?;
+        self.out.flush()?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

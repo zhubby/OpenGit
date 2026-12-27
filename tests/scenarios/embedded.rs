@@ -209,7 +209,7 @@ async fn embedded_lifecycle() {
     assert_eq!(g(&["-C", "http", "rev-list", "--count", "HEAD"]), "2");
 
     let query = CodeQuery {
-        repo: r.id,
+        repo: r.id.clone(),
         base,
         query: "报告".into(),
         ..Default::default()
@@ -239,7 +239,29 @@ async fn embedded_lifecycle() {
             "{action}"
         );
     }
-    let mut archive = call!(c, &a, archive, query);
+    let mut raw = c
+        .read_raw(req(
+            &a,
+            RawFileQuery {
+                repo: r.id.clone(),
+                path: "docs/SECURITY.md".into(),
+                ..Default::default()
+            },
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let meta = raw.message().await.unwrap().unwrap().meta.unwrap();
+    assert_eq!(meta.repo, r.id);
+    assert_eq!(meta.path, "docs/SECURITY.md");
+    assert_eq!(meta.size, body.len() as i64);
+    let mut raw_body = Vec::new();
+    while let Some(part) = raw.message().await.unwrap() {
+        raw_body.extend(part.data);
+    }
+    assert_eq!(raw_body, body.as_bytes());
+
+    let mut archive = call!(c, &a, archive, query.clone());
     let mut bytes = Vec::new();
     while let Some(part) = archive.message().await.unwrap() {
         bytes.extend(part.data);
@@ -254,6 +276,25 @@ async fn embedded_lifecycle() {
     let mut read = String::new();
     file.read_to_string(&mut read).unwrap();
     assert_eq!(read, body);
+    let mut zip = call!(
+        c,
+        &a,
+        archive,
+        CodeQuery {
+            format: "zip".into(),
+            ..query
+        }
+    );
+    let mut zip_bytes = Vec::new();
+    while let Some(part) = zip.message().await.unwrap() {
+        zip_bytes.extend(part.data);
+    }
+    assert!(zip_bytes.starts_with(b"PK\x03\x04"));
+    assert!(
+        zip_bytes
+            .windows(b"docs/SECURITY.md".len())
+            .any(|v| v == b"docs/SECURITY.md")
+    );
     drop(server);
     let staging = dir.join("opengit-incoming-AbCdEf123456");
     fs::create_dir(&staging).unwrap();
