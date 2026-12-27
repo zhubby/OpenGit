@@ -663,3 +663,25 @@ GitHub Release 包含两个架构离线包、两个 Docker 归档、协议文件
 执行 `./deploy/cluster.sh --deploy-web` 后，`opengit-web` Helm revision 为 77。Web Pod `opengit-web-7b57bf477f-s4wwc` 的两个容器均 Ready、重启数为 0，运行中的 Web imageID 与上表摘要一致。核心、PostgreSQL、导入进程、三个 PVC 和运行时 Secret 均保持原对象，未触碰核心 StatefulSet 或数据库。
 
 线上 `https://macbook-pro.civet-beta.ts.net:9451/api/ready` 返回 `ready=true`、`session=true` 和 `opengit=true`。使用现有管理员会话打开 `/repos/admin/github-opengit/settings?tab=tags`，页面真实显示“仓库设置”中的“常规”“Webhooks”“标签”三个标签，标签页显示标签名称、目标提交输入框和创建标签按钮，空仓库状态显示“还没有创建标签”。
+
+## 1.14.11 通知回归修复与全量发布部署
+
+2026-12-27 发布 [v1.14.11](https://github.com/zhubby/OpenGit/releases/tag/v1.14.11)，源码提交 `a996bdc6d5ce0ac081c9c643c4f7aaa342c601e2`，标签与 `origin/main` 指向同一提交。[标签流水线](https://github.com/zhubby/OpenGit/actions/runs/52044906605) 的 Linux AMD64、Linux ARM64、Web、Web live integration 和 publish 全部成功。Release 包含两个架构的离线包、Docker 归档、协议文件和 `SHA256SUMS`，发布为正式版本而非草稿或预发布版本。
+
+本次发布前修复了通知实时验收中的计数文案断言，修复提交为 `26f61e1`。标签流水线运行了完整真实 TLS 套件，未使用跳过结果替代通过结果。集群部署使用同一标签流水线产物，核心、Web 和导入进程均为 AMD64 镜像，数据库格式保持 27，没有替换 PostgreSQL、应用卷、Web 会话卷或运行时 Secret。
+
+| 组件 | 运行镜像 |
+| --- | --- |
+| 核心 | `10.169.1.237:32345/opengit/opengit:1.14.11-a996bdc@sha256:2cb45d609a51898dbd919a63a0ac8f57239c009bf068b72fd228814906ba5ecf` |
+| Web | `10.169.1.237:32345/opengit/opengit-web:1.14.11-a996bdc@sha256:e2ccf4dcb78ab840b42fbc32f921fc40bc5b1ed52538cf92f16245724b56d2f0` |
+| 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.11-a996bdc-amd64@sha256:93f5b5c918005b49f43336e0917e488ec7e5ee139c115226292253db5b8757b4` |
+
+在 `codehub-release/opengit` 执行 `./deploy/cluster.sh --deploy` 后，核心 Helm revision 为 54，Web revision 为 79，PostgreSQL revision 保持 1。`opengit-0`、`opengit-db-0` 和 Web Pod 均为 Ready，四个应用容器重启数均为 0。运行中的 imageID 与上表摘要逐一一致，三个 PVC 均为 Bound，五个运行时 Secret 的 UID 和 resourceVersion 保持原对象。
+
+线上回读结果如下。
+
+- `https://macbook-pro.civet-beta.ts.net:9451/api/live` 返回 `{"data":{"live":true}}`。
+- `/api/ready` 返回 `ready=true`、`session=true` 和 `opengit=true`。
+- `/api/health` 返回 `ready=true` 和 `compatible=true`。
+
+部署清单已固定到上述 v1.14.11 镜像摘要，并将 Web 的 `compatibleVersion` 更新为 `1.14.11`。本次未执行跨节点高可用、破坏性故障注入或长时压力验收。
