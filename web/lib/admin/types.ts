@@ -26,3 +26,24 @@ export type AdminHealth = {
 
 export type AdminAuditEvent = { id: string; repo: string; actor: string; action: string; number: string; created: string };
 export type AdminAuditPage = { events: AdminAuditEvent[]; nextCursor: string | null; epoch: string };
+export type AdminOrganizationSummary = {
+  name: string;
+  description: string;
+  avatarSeed: string;
+  owner: string;
+  members: string;
+  repositories: string;
+  projects: string;
+};
+export type AdminOrganizationPage = { organizations: AdminOrganizationSummary[]; nextAfter: string | null };
+export type AdminProjectSummary = {
+  id: string;
+  owner: string;
+  name: string;
+  description: string;
+  closed: boolean;
+  version: string;
+  updated: string;
+  cursor: string;
+};
+export type AdminProjectPage = { projects: AdminProjectSummary[]; nextAfter: string | null };

@@ -516,6 +516,65 @@ pub fn list_organizations(c: &Ctx, _: Empty) -> R<Orgs> {
         )?,
     })
 }
+/// Instance-wide organization directory for a complete administrator.
+pub(crate) fn admin_list_organizations(
+    c: &Ctx,
+    x: AdminOrganizationQuery,
+) -> R<AdminOrganizations> {
+    ensure!(c.admin, denied());
+    ensure!(
+        x.after.is_empty() || name(&x.after).is_ok(),
+        bad("organization cursor")
+    );
+    ensure!(
+        x.query.len() <= 200 && !x.query.contains('\0'),
+        bad("organization query")
+    );
+    let after = x.after.to_ascii_lowercase();
+    let query = x.query.to_ascii_lowercase();
+    let rows: Vec<AdminOrganization> = list(
+        c.db,
+        c.db.dialect(
+            "SELECT p.name,p.display,coalesce(op.avatar_seed,''),(SELECT count(*) FROM members m WHERE m.org=p.name AND m.team=''),(SELECT count(*) FROM repos r WHERE r.owner=p.name),(SELECT count(*) FROM projects pr WHERE pr.owner=p.name),coalesce((SELECT m.login FROM members m JOIN principals u ON u.name=m.login WHERE m.org=p.name AND m.team='' AND m.role='owner' AND NOT u.disabled ORDER BY m.login LIMIT 1),'') FROM principals p LEFT JOIN organization_profiles op ON op.name=p.name WHERE p.kind='org' AND p.name>?1 AND instr(lower(p.name||' '||coalesce(p.display,'')),?2)>0 ORDER BY p.name LIMIT ?3",
+            "SELECT p.name,p.display,coalesce(op.avatar_seed,''),(SELECT count(*) FROM members m WHERE m.org=p.name AND m.team=''),(SELECT count(*) FROM repos r WHERE r.owner=p.name),(SELECT count(*) FROM projects pr WHERE pr.owner=p.name),coalesce((SELECT m.login FROM members m JOIN principals u ON u.name=m.login WHERE m.org=p.name AND m.team='' AND m.role='owner' AND NOT u.disabled ORDER BY m.login LIMIT 1),'') FROM principals p LEFT JOIN organization_profiles op ON op.name=p.name WHERE p.kind='org' AND p.name>$1 AND strpos(lower(p.name||' '||coalesce(p.display,'')),$2)>0 ORDER BY p.name LIMIT $3",
+        ),
+        params![after, query, limit(x.limit) + 1],
+        |r| Ok(AdminOrganization {
+            organization: Some(Org { name: r.get(0)?, description: r.get(1)?, avatar_seed: r.get(2)? }),
+            members: r.get(3)?, repositories: r.get(4)?, projects: r.get(5)?, owner: r.get(6)?,
+        }),
+    )?;
+    let page_size = limit(x.limit) as usize;
+    let has_more = rows.len() > page_size;
+    let mut organizations = rows;
+    organizations.truncate(page_size);
+    let next_after = if has_more {
+        organizations
+            .last()
+            .and_then(|v| v.organization.as_ref())
+            .map(|o| o.name.clone())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    Ok(AdminOrganizations {
+        organizations,
+        next_after,
+    })
+}
+
+pub(crate) fn admin_get_organization(c: &Ctx, x: Org) -> R<AdminOrganization> {
+    ensure!(c.admin, denied());
+    let org = name(&x.name)?;
+    c.db.query_row(
+        "SELECT p.name,p.display,coalesce(op.avatar_seed,''),(SELECT count(*) FROM members m WHERE m.org=p.name AND m.team=''),(SELECT count(*) FROM repos r WHERE r.owner=p.name),(SELECT count(*) FROM projects pr WHERE pr.owner=p.name),coalesce((SELECT m.login FROM members m JOIN principals u ON u.name=m.login WHERE m.org=p.name AND m.team='' AND m.role='owner' AND NOT u.disabled ORDER BY m.login LIMIT 1),'') FROM principals p LEFT JOIN organization_profiles op ON op.name=p.name WHERE p.kind='org' AND p.name=?",
+        [&org],
+        |r| Ok(AdminOrganization {
+            organization: Some(Org { name: r.get(0)?, description: r.get(1)?, avatar_seed: r.get(2)? }),
+            members: r.get(3)?, repositories: r.get(4)?, projects: r.get(5)?, owner: r.get(6)?,
+        }),
+    )
+}
 fn ensure_avatar_seed(seed: &str) -> R<String> {
     ensure!(
         seed.len() == 32 && seed.bytes().all(|byte| byte.is_ascii_hexdigit()),

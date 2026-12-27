@@ -68,6 +68,9 @@ service OpenGit {
   rpc DeleteSshKey(Key) returns (Empty);
   rpc CreateOrganization(Org) returns (Org);
   rpc ListOrganizations(Empty) returns (Orgs);
+  // 实例管理员专用组织目录。查询范围不受当前账号成员关系限制。
+  rpc AdminListOrganizations(AdminOrganizationQuery) returns (AdminOrganizations);
+  rpc AdminGetOrganization(Org) returns (AdminOrganization);
   rpc UpdateOrganization(OrgUpdate) returns (Org);
   rpc RenameOrganization(OrgRename) returns (Org);
   rpc DeleteOrganization(Org) returns (Empty);
@@ -240,6 +243,8 @@ service OpenGit {
   rpc CreateProject(NewProject) returns (Project);
   rpc GetProject(ProjectKey) returns (Project);
   rpc ListProjects(ProjectQuery) returns (Projects);
+  // 实例管理员专用项目目录。查询范围不受当前账号或组织成员关系限制。
+  rpc AdminListProjects(AdminProjectQuery) returns (AdminProjects);
   rpc UpdateProject(ProjectPatch) returns (Project);
   rpc DeleteProject(ProjectKey) returns (Empty);
   rpc ListProjectColumns(ProjectKey) returns (ProjectColumns);
@@ -897,3 +902,16 @@ message ProjectItem {
   int64 iteration = 9;
 }
 message ProjectItems { repeated ProjectItem items = 1; }
+
+// 实例管理员专用组织与项目目录消息，追加在协议末尾以保持既有消息索引稳定。
+message AdminOrganizationQuery { string query = 1; string after = 2; int64 limit = 3; }
+message AdminOrganization {
+  Org organization = 1;
+  int64 members = 2;
+  int64 repositories = 3;
+  int64 projects = 4;
+  string owner = 5;
+}
+message AdminOrganizations { repeated AdminOrganization organizations = 1; string next_after = 2; }
+message AdminProjectQuery { string owner = 1; string query = 2; int64 after = 3; int64 limit = 4; bool include_closed = 5; }
+message AdminProjects { repeated Project projects = 1; int64 next_after = 2; }

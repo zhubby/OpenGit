@@ -30,7 +30,7 @@
 - [components/password-form.tsx](components/password-form.tsx) 提供登录、注册、确认密码与改密交互，个人令牌与密码登录共享[保持登录选项](components/remember-login.tsx)。
 - [lib/auth/credentials.ts](lib/auth/credentials.ts) 校验认证请求并轮换加密会话，[会话管理](lib/auth/session.ts)限制最长 30 天、闲置 7 天，支持单会话撤销与改密后全账号注销，`app/api/auth/` 提供显式登录、注册和改密 BFF。
 - [lib/admin/](lib/admin/) 共用实时 Profile 管理员门禁和固定 Stats/GetMonitoring/Audit 投影，页面与 BFF 各自重新验证身份，计数与审计游标保持字符串，不回退样例。
-- [components/admin/](components/admin/) 展示真实健康及审计游标分页，保留独立 fixture 预览。
+- [components/admin/](components/admin/) 展示真实健康及审计游标分页，保留独立 fixture 预览。[Admin 组织目录](app/(app)/(p1)/admin/organizations/) 和[项目目录](app/(app)/(p1)/admin/projects/) 通过显式 Admin RPC 提供全量只读查询、搜索、筛选、分页及组织聚合，BFF 每次重新验证实例管理员身份。
 - [tests/admin-live.spec.ts](tests/admin-live.spec.ts) 覆盖九项手册访问、真实管理权限、数据、脱敏、三视口和旧会话撤权恢复，[admin-projection.spec.ts](tests/admin-projection.spec.ts) 回归大整数投影和显示。
 - [tests/auth-live.spec.ts](tests/auth-live.spec.ts) 通过临时真实 TLS 实例验证默认管理员、普通注册、改密撤权与 CSRF。
 - [components/](components/) 包含终端外壳、搜索、仓库导航、仓库概览信息和源码预览。[repository.tsx](components/repository.tsx) 将仓库标题分为所有者与仓库名两个链接，所有者统一进入 `/orgs/{owner}` 详情页。组织成员可看到成员和设置，其余所有者页面仅展示当前账号可见的仓库。窄屏操作栏保留完整按钮文案，并在系统回退与 Fusion 字体间保持稳定行数。[repository-overview-sidebar.tsx](components/repository-overview-sidebar.tsx) 展示仓库介绍、可见性、默认分支、许可文件链接和最近三个已发布版本，窄屏排在正文下方。[demo-state.tsx](components/demo-state.tsx) 共享 fixture 偏好或真实通知轮询、持久化已读与完整未读摘要。[repository-events.tsx](components/repository-events.tsx) 是仓库 layout 唯一的 SSE provider，负责确认游标、自动重连、重新快照、撤权清理和容量降级轮询，仓库导航保留同步标记，页面不渲染连接状态行和事件列表。

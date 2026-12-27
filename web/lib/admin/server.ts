@@ -11,7 +11,7 @@ import { currentSession, type Session } from "@/lib/auth/session";
 import { OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
 import { projectMailSettings } from "@/lib/mail";
 import { assertAdministrator, liveProfile } from "./access";
-import { loadAdminAudit, loadAdminHealth } from "./data";
+import { loadAdminAudit, loadAdminHealth, loadAdminOrganization, loadAdminOrganizations, loadAdminProjects } from "./data";
 
 function pageFailure(error: unknown): never {
   if (error instanceof OpenGitGrpcError) {
@@ -47,5 +47,17 @@ export async function readAdminMailPage() {
 
 export async function readAdminAuditPage(after: string) {
   try { return await loadAdminAudit((await pageAdministrator()).token, after, 50); }
+  catch (error) { return pageFailure(error); }
+}
+export async function readAdminOrganizationsPage(input: { query?: string; after?: string; limit?: number }) {
+  try { const session = await pageAdministrator(); return await loadAdminOrganizations(session.token, input); }
+  catch (error) { return pageFailure(error); }
+}
+export async function readAdminOrganizationPage(org: string) {
+  try { const session = await pageAdministrator(); return await loadAdminOrganization(session.token, org); }
+  catch (error) { return pageFailure(error); }
+}
+export async function readAdminProjectsPage(input: { owner?: string; query?: string; after?: string; limit?: number; includeClosed?: boolean }) {
+  try { const session = await pageAdministrator(); return await loadAdminProjects(session.token, input); }
   catch (error) { return pageFailure(error); }
 }

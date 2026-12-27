@@ -6,13 +6,15 @@
  */
 
 import { useTranslations } from "next-intl";
-import { Activity, BookOpen, Mail } from "lucide-react";
+import { Activity, BookOpen, Building2, FolderKanban, Mail } from "lucide-react";
 
-export function AdminNavigation({ active, handbook = false }: { active: "health" | "audit" | "mail"; handbook?: boolean }) {
+export function AdminNavigation({ active, handbook = false }: { active: "health" | "audit" | "mail" | "organizations" | "projects"; handbook?: boolean }) {
   const t = useTranslations("admin");
   const links = [
     { key: "health" as const, href: "/admin/health", label: t("health"), Icon: Activity },
     { key: "mail" as const, href: "/admin/mail", label: t("mailTitle"), Icon: Mail },
+    { key: "organizations" as const, href: "/admin/organizations", label: t("organizationsTitle"), Icon: Building2 },
+    { key: "projects" as const, href: "/admin/projects", label: t("projectsTitle"), Icon: FolderKanban },
     ...(handbook ? [{ key: "handbook" as const, href: "/docs/index.html", label: t("handbook"), Icon: BookOpen }] : []),
   ];
   return <nav aria-label={t("admin_navigation")} className="panel mb-5 flex flex-wrap gap-1 p-1">

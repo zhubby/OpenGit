@@ -120,6 +120,43 @@ pub(crate) fn list_projects(c: &Ctx, x: ProjectQuery) -> R<Projects> {
     Ok(Projects { projects })
 }
 
+pub(crate) fn admin_list_projects(c: &Ctx, x: AdminProjectQuery) -> R<AdminProjects> {
+    ensure!(c.admin, denied());
+    ensure!(x.after >= 0, bad("project cursor"));
+    ensure!(
+        x.query.len() <= 200 && !x.query.contains('\0'),
+        bad("project query")
+    );
+    let owner = if x.owner.is_empty() {
+        String::new()
+    } else {
+        name(&x.owner)?
+    };
+    let query = x.query.to_ascii_lowercase();
+    let rows: Vec<Project> = list(
+        c.db,
+        c.db.dialect(
+            "SELECT id,owner,name,description,closed,version,created,updated,seq FROM projects WHERE seq>?1 AND (?2='' OR owner=?2) AND (?3='' OR instr(lower(owner||'/'||name||' '||description),?3)>0) AND (?4 OR closed=0) ORDER BY seq LIMIT ?5",
+            "SELECT id,owner,name,description,closed,version,created,updated,seq FROM projects WHERE seq>$1 AND ($2='' OR owner=$2) AND ($3='' OR strpos(lower(owner||'/'||name||' '||description),$3)>0) AND ($4 OR closed=false) ORDER BY seq LIMIT $5",
+        ),
+        params![x.after, owner, query, x.include_closed, limit(x.limit) + 1],
+        project_row,
+    )?;
+    let page_size = limit(x.limit) as usize;
+    let has_more = rows.len() > page_size;
+    let mut projects = rows;
+    projects.truncate(page_size);
+    let next_after = if has_more {
+        projects.last().map(|p| p.cursor).unwrap_or(x.after)
+    } else {
+        0
+    };
+    Ok(AdminProjects {
+        projects,
+        next_after,
+    })
+}
+
 pub(crate) fn update_project(c: &Ctx, x: ProjectPatch) -> R<Project> {
     let mut p = owned(c, &x.project)?;
     ensure!(p.version == x.version, stale());

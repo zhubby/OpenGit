@@ -148,6 +148,8 @@ export type ReadonlyOpenGitClient = {
   deleteWebhook(token: string, input: Message, requestId?: string): Promise<Message>;
   createOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   listOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminListOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminGetOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   updateOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
   listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -214,6 +216,7 @@ export type ReadonlyOpenGitClient = {
   deleteSshKey(token: string, input: { id: string }, requestId?: string): Promise<Message>;
   listTokens(token: string, requestId?: string): Promise<Message>;
   listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminListProjects(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepositoryCodeStats(token: string, input: Message, requestId?: string): Promise<Message>;
   getPreference(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -274,6 +277,8 @@ export function openGitClient(): ReadonlyOpenGitClient {
     deleteWebhook: (token, input, requestId) => unary(client, "deleteWebhook", input, token, requestId),
     createOrganization: (token, input, requestId) => unary(client, "createOrganization", input, token, requestId),
     listOrganizations: (token, input, requestId) => unary(client, "listOrganizations", input, token, requestId),
+    adminListOrganizations: (token, input, requestId) => unary(client, "adminListOrganizations", input, token, requestId),
+    adminGetOrganization: (token, input, requestId) => unary(client, "adminGetOrganization", input, token, requestId),
     updateOrganization: (token, input, requestId) => unary(client, "updateOrganization", input, token, requestId),
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
     listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
@@ -348,6 +353,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     deleteSshKey: (token, input, requestId) => unary(client, "deleteSshKey", input, token, requestId),
     listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),
     listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
+    adminListProjects: (token, input, requestId) => unary(client, "adminListProjects", input, token, requestId),
     getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),
     getRepositoryCodeStats: (token, input, requestId) => unary(client, "getRepositoryCodeStats", input, token, requestId),
     getPreference: (token, input, requestId) => unary(client, "getPreference", input, token, requestId),

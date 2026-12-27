@@ -6,7 +6,7 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { projectAdminHealth } from "../lib/admin/data";
+import { projectAdminHealth, projectAdminOrganization, projectAdminProject } from "../lib/admin/data";
 import { adminBytes, adminCount, adminEventTime, adminLatency } from "../components/admin/format";
 
 test("preserves large administrator counters and exposes only selected health fields", () => {
@@ -37,4 +37,16 @@ test("rejects malformed counters and leaves absent upstream samples unknown", ()
     if (previous === undefined) delete process.env.OPENGIT_COMPATIBLE_VERSION;
     else process.env.OPENGIT_COMPATIBLE_VERSION = previous;
   }
+});
+
+test("projects admin organization and project summaries without exposing raw fields", () => {
+  const organization = projectAdminOrganization({
+    organization: { name: "studio", description: "Tools", avatar_seed: "seed" },
+    owner: "alice", members: "3", repositories: "2", projects: "1", internal_path: "/private",
+  });
+  expect(organization).toEqual({ name: "studio", description: "Tools", avatarSeed: "seed", owner: "alice", members: "3", repositories: "2", projects: "1" });
+  expect(JSON.stringify(organization)).not.toContain("private");
+  const project = projectAdminProject({ id: "p1", owner: "studio", name: "roadmap", description: "Ship", closed: false, version: "2", updated: "12", cursor: "9", secret: "hidden" });
+  expect(project).toEqual({ id: "p1", owner: "studio", name: "roadmap", description: "Ship", closed: false, version: "2", updated: "12", cursor: "9" });
+  expect(() => projectAdminProject({ id: "p1", version: "9223372036854775808" })).toThrow("Invalid Admin count");
 });

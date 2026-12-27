@@ -653,6 +653,9 @@ impl App {
                     | "timeline"
                     | "merge_status"
                     | "verify_signature"
+                    | "admin_list_organizations"
+                    | "admin_get_organization"
+                    | "admin_list_projects"
             );
         let digest = if matches!(
             method,
