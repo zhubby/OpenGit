@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的待办、近期活动、工作项、仓库与贡献统计。
- * [OUTPUT]: 固定顺序的个人主页，宽屏两列独立排列，窄屏按阅读顺序堆叠。
+ * [OUTPUT]: 固定顺序的个人主页，宽屏两列独立排列，窄屏按阅读顺序堆叠，包含我的仓库和组织卡片。
  * [POS]: 点击 OpenGit 标志返回的个人主页，不读取账号的历史布局偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import { HomeBanner } from "@/components/home-banner";
 import { HomeActivity } from "@/components/home-activity";
 import { HomeStats } from "@/components/home-stats";
 import { HomeMergeRequests } from "@/components/home-merge-requests";
+import { HomeOrganizations } from "@/components/home-organizations";
 import { readHomeSummary, webDataMode } from "@/lib/opengit/data-source";
 import { currentSession } from "@/lib/auth/session";
 
@@ -24,7 +25,7 @@ export default async function HomePage() {
   const t = await getTranslations("home");
   const remote = webDataMode() === "remote";
   const account = remote ? await currentSession() : null;
-  const { repositories, recentRepositories, pendingNotifications, openIssues, openIssueCount, mergeRequests, activities, stats } = await readHomeSummary();
+  const { repositories, recentRepositories, organizations, pendingNotifications, openIssues, openIssueCount, mergeRequests, activities, stats } = await readHomeSummary();
   const viewAll = <Link href="/repos" className="terminal-link flex items-center gap-1">{t("view_all")} <ArrowRight size={14} aria-hidden /></Link>;
 
   return <>
@@ -55,12 +56,13 @@ export default async function HomePage() {
       <div className="grid min-w-0 gap-5 [overflow-wrap:anywhere]">
         <section className="panel" id="repositories" aria-label={t("recent_repositories")}>
           <div className="panel-heading">
-            <h2 className="section-label"><PixelIcon name="repo" />{t("continue_work")}</h2>
+            <h2 className="section-label"><PixelIcon name="repo" />{t("my_repositories")}</h2>
             {viewAll}
           </div>
           {recentRepositories.map(repo => <RepoRow key={repo.owner + "/" + repo.name} repo={repo} />)}
           {!recentRepositories.length && <p role="status" className="p-5 text-sm text-muted-foreground">{t("no_repositories")}</p>}
         </section>
+        <HomeOrganizations organizations={organizations} />
         <HomeStats stats={stats} />
       </div>
     </div>

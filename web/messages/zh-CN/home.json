@@ -125,6 +125,10 @@
   "import_repository": "导入仓库",
   "view_inbox": "查看通知",
   "continue_work": "继续工作",
+  "my_repositories": "我的仓库",
+  "my_organizations": "我的组织",
+  "no_organizations": "你还没有加入任何组织。",
+  "no_organization_description": "暂无组织介绍。",
   "my_work": "我的工作",
   "no_repositories": "暂时没有可用仓库。",
   "no_open_issues": "没有需要处理的开放议题。"

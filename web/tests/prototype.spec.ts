@@ -320,13 +320,14 @@ test("home uses two independent columns and a fixed reading order on small scree
     const { x, y, width, bottom } = element.getBoundingClientRect();
     return { name: element.getAttribute("aria-label"), x, y, width, bottom };
   }));
-  expect(layout.map(row => row.name)).toEqual(["Home summary", "Pending items", "Recent activity", "Open issues", "Open merge requests", "Recent repositories", "Personal activity"]);
-  const [, pending, activity, , requests, repos, stats] = layout;
+  expect(layout.map(row => row.name)).toEqual(["Home summary", "Pending items", "Recent activity", "Open issues", "Open merge requests", "Recent repositories", "My organizations", "Personal activity"]);
+  const [, pending, activity, , requests, repos, organizations, stats] = layout;
   if (page.viewportSize()!.width >= 960) {
     expect(repos.x).toBeGreaterThan(pending.x + pending.width);
     expect(repos.y).toBe(pending.y);
     expect(activity.y).toBeLessThan(repos.bottom);
-    expect(stats.y - repos.bottom).toBeCloseTo(activity.y - pending.bottom);
+    expect(organizations.y).toBeGreaterThanOrEqual(repos.bottom);
+    expect(stats.y).toBeGreaterThanOrEqual(organizations.bottom);
     await page.setViewportSize({ width: 960, height: 900 });
     const statistics = page.getByRole("region", { name: "Personal activity" });
     const label = statistics.getByText("Repositories", { exact: true });

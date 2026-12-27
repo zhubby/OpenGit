@@ -19,6 +19,8 @@ import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
 import { describeActivities, latestActivities, repositoryActivity, type ActivityItem } from "@/lib/home-activity";
 import { readHomeStats, type HomeStats } from "@/lib/home-stats";
+import { organizations as readRemoteOrganizations } from "@/lib/access/data";
+import { organizations as fixtureOrganizations } from "@/lib/directory";
 
 export type WebDataMode = "fixtures" | "remote";
 export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; public?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string; lfsObjects?: string; lfsBytes?: string; quota?: string };
@@ -32,6 +34,7 @@ export type RemoteCommit = { oid: string; author: string; created: string; summa
 export type HomeSummary = {
   repositories: Repo[];
   recentRepositories: Repo[];
+  organizations: HomeOrganization[];
   pendingNotifications: NotificationRecord[];
   pendingNotificationCount: number;
   openIssues: Issue[];
@@ -40,6 +43,12 @@ export type HomeSummary = {
   openMergeRequestCount: number;
   activities: ActivityItem[];
   stats: HomeStats;
+};
+
+export type HomeOrganization = {
+  name: string;
+  description: string;
+  avatarSeed?: string;
 };
 
 export class WebDataSourceError extends Error {
@@ -239,6 +248,13 @@ export async function readMergeRequests(repo: string): Promise<MergeRequestSumma
     throw error;
   }
 }
+
+async function readHomeOrganizations(): Promise<HomeOrganization[]> {
+  if (webDataMode() === "fixtures") return fixtureOrganizations.map(({ name, description, avatarSeed }) => ({ name, description, avatarSeed }));
+  const session = await currentSession();
+  if (!session) redirect("/login");
+  return readRemoteOrganizations(session.token);
+}
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
 }
@@ -304,18 +320,20 @@ export async function readCommitLog(repo: string, revision: string, limit = 200)
 export async function readHomeSummary(): Promise<HomeSummary> {
   const repositories = await readRepositoriesWithStars();
   const remote = webDataMode() === "remote";
-  const [allOpenIssues, allMergeRequests, activities, allNotifications] = remote
+  const [allOpenIssues, allMergeRequests, activities, allNotifications, organizations] = remote
     ? await Promise.all([
       readAcrossRepositories(repositories, repo => readIssues(`${repo.owner}/${repo.name}`)).then(items => items.flat().filter(issue => issue.state === "OPEN")),
       readAcrossRepositories(repositories, repo => readMergeRequests(`${repo.owner}/${repo.name}`)).then(items => items.flat()),
       readHomeActivity(repositories),
       readNotifications(),
+      readHomeOrganizations(),
     ])
     : await Promise.all([
       import("@/lib/fixtures").then(({ issues }) => issues.filter(issue => issue.kind !== "mr" && issue.state === "OPEN")),
       readMergeRequests("alice/demo"),
       readHomeActivity(repositories),
       readNotifications(),
+      readHomeOrganizations(),
     ]);
 
   const sortByUpdated = <T extends { updated: string }>(items: T[]) => [...items]
@@ -336,6 +354,7 @@ export async function readHomeSummary(): Promise<HomeSummary> {
   return {
     repositories,
     recentRepositories,
+    organizations,
     pendingNotifications,
     pendingNotificationCount: allNotifications.filter(item => item.unread).length,
     openIssues,

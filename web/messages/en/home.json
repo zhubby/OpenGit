@@ -125,6 +125,10 @@
   "import_repository": "Import repository",
   "view_inbox": "View inbox",
   "continue_work": "Continue working",
+  "my_repositories": "My repositories",
+  "my_organizations": "My organizations",
+  "no_organizations": "You are not a member of any organizations yet.",
+  "no_organization_description": "No description provided.",
   "my_work": "My work",
   "no_repositories": "No repositories are available yet.",
   "no_open_issues": "No open issues need your attention."
