@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
  * [OUTPUT]: 共享顶栏与头像生成、凭证弹窗与设置导航、主题语言下拉、独立安全页改密后重新登录和退出、双设备头像和语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
- * [POS]: 仅完整真实 runner 授权写入自有环境，不读取或修改常驻集群。
+ * [POS]: 在一次性环境区分保存重试与整页读取重试，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { randomUUID } from "node:crypto";
@@ -233,7 +233,10 @@ test.describe("real personal language preferences", () => {
       await expect(page.locator("main").getByRole("alert")).toHaveText("Language settings could not be loaded. Please try again.");
       await expect(page.locator("#language").getByRole("combobox")).toHaveCount(0);
     } finally { await control(page.request, "preferences-availability", { available: true }); }
-    await page.getByRole("link", { name: "Try again", exact: true }).click();
+    const reload = page.waitForRequest(request => request.isNavigationRequest()
+      && request.method() === "GET" && new URL(request.url()).pathname === "/account/interface");
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await reload;
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveText("简体中文");
   });

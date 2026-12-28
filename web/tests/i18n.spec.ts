@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
  * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
- * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
+ * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { readFileSync, readdirSync } from "node:fs";
@@ -174,6 +174,9 @@ test.describe("demo language settings", () => {
     await expect(page).toHaveURL("/account/interface");
     await navigation.getByRole("link", { name: "Notifications" }).click();
     await expect(page).toHaveURL("/account/notifications");
+    await page.getByRole("link", { name: "Configure system email" }).click();
+    await expect(page).toHaveURL("/admin/mail");
+    await expect(page.getByRole("heading", { name: "System email", level: 1 })).toBeVisible();
   });
 
   test("persists a browser-only choice, preserves the current URL and restores auto", async ({ page, context }) => {

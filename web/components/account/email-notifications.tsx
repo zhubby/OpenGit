@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 本人收件地址、通知开关、邮箱验证及系统发信状态。
- * [OUTPUT]: 申请和重发验证码、确认邮箱、修改收件地址、停用邮件通知。
+ * [OUTPUT]: 申请和重发验证码、确认邮箱、修改收件地址、停用邮件通知及按需打开管理员系统邮箱页。
  * [POS]: 个人设置的邮件通知渠道，仅写入当前账号，不影响站内收件箱。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Check, Mail } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,7 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
       <p className="max-w-xl text-[13px] leading-6 text-muted-foreground">{t("description")}</p>
       {!available && <div className="min-w-0 space-y-2 text-[13px] leading-6">
         <p>{t("setup")}</p>
-        {admin && <a className="terminal-link inline-flex min-h-10 items-center" href="/admin/mail">{t("configure")}</a>}
+        {admin && <Link className="terminal-link inline-flex min-h-10 items-center" href="/admin/mail" prefetch={false}>{t("configure")}</Link>}
         {settings.email && <p className="text-muted-foreground [overflow-wrap:anywhere]">{settings.email}</p>}
       </div>}
       {available && <form className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={event => {

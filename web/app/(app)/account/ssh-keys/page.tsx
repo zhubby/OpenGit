@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 远端模式的当前登录会话和本人 SSH 公钥使用记录。
- * [OUTPUT]: 个人 SSH 密钥列表、操作表单或可重试的加载错误。
+ * [OUTPUT]: 个人 SSH 密钥列表、操作表单或加载失败时重新读取列表的 GET 按钮。
  * [POS]: 共享应用顶栏的个人设置页面，仅向客户端传递密钥摘要。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,7 +23,9 @@ export default async function SshKeysPage() {
     {keys ? <SshKeyManager keys={keys} now={Math.floor(Date.now() / 1000)} /> :
       <div className="panel space-y-3 p-5 text-sm">
         <p role="alert" className="text-destructive">{t("ssh.readFailure")}</p>
-        <a className="terminal-link" href="/account/ssh-keys">{t("retry")}</a>
+        <form method="get" action="/account/ssh-keys">
+          <button className="terminal-link" type="submit">{t("retry")}</button>
+        </form>
       </div>}
   </SettingsDashboard>;
 }

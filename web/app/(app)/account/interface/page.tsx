@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人语言偏好、演示浏览器设置与请求协商后的界面语言。
- * [OUTPUT]: 展示当前界面语言，选择后立即保存语言偏好。
+ * [OUTPUT]: 展示当前界面语言，选择后立即保存语言偏好，读取失败时用 GET 重新加载。
  * [POS]: 个人设置下的界面分区，读取失败时仅允许重新加载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,7 +42,9 @@ export default async function InterfacePage() {
       </header>
       {initial === null ? <div className="p-5">
         <p role="alert" className="mb-4 text-sm text-destructive">{t("readFailure")}</p>
-        <a className="terminal-link" href="/account/interface">{t("retry")}</a>
+        <form method="get" action="/account/interface">
+          <button className="terminal-link" type="submit">{t("retry")}</button>
+        </form>
       </div> : <LanguageForm initial={initial} demo={!remote} />}
     </section>
   </SettingsDashboard>;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: Admin 菜单、手册与搜索索引权限、真实健康/审计接口、分页脱敏及旧会话撤权的非跳过验收。
+ * [OUTPUT]: Admin 菜单、手册与搜索索引权限、健康刷新、审计导航、分页脱敏及旧会话撤权的非跳过验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -185,6 +185,11 @@ test.describe("real Admin authorization and data", () => {
         await expect(page.getByRole("heading", { name: "Health", exact: true })).toBeVisible();
         await expect(page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Health", exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByText("ADMIN SESSION · LIVE", { exact: true })).toBeVisible();
+        const refresh = page.waitForRequest(request => request.isNavigationRequest()
+          && request.method() === "GET" && new URL(request.url()).pathname === "/admin/health");
+        await page.getByRole("button", { name: "Refresh health data" }).click();
+        await refresh;
+        await expect(page.getByRole("link", { name: "Open audit log" })).toHaveAttribute("href", "/account/audit");
         await expect(page.getByLabel("Admin demo role")).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await page.getByLabel("alice account", { exact: true }).click();

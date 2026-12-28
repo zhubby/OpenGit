@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、本人通知偏好和系统发信可用状态。
- * [OUTPUT]: 邮件通知设置、未配置指引或加载失败提示。
+ * [OUTPUT]: 邮件通知设置、未配置指引或加载失败时重新读取设置的 GET 按钮。
  * [POS]: 个人设置通知页，服务端隔离账号令牌与系统邮箱参数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,7 +31,9 @@ export default async function AccountNotificationsPage() {
     {initial ? <EmailNotifications initial={initial} admin={account.admin} /> :
       <div className="panel space-y-3 p-5 text-sm">
         <p role="alert" className="text-destructive">{t("readFailure")}</p>
-        <a className="terminal-link" href="/account/notifications">{t("retry")}</a>
+        <form method="get" action="/account/notifications">
+          <button className="terminal-link" type="submit">{t("retry")}</button>
+        </form>
       </div>}
   </SettingsDashboard>;
 }

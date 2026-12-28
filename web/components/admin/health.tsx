@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 已经服务端授权和脱敏的真实健康统计与运行监控。
- * [OUTPUT]: 实际就绪状态、实例规模、流量计数、磁盘、采样信息与手册入口。
+ * [OUTPUT]: 实际就绪状态、实例规模、流量计数、磁盘、采样信息、整页刷新及审计和手册入口。
  * [POS]: 真实 Admin 健康页面，不含演示角色切换和样例指标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Activity, ArrowRight, Database, Gauge, RefreshCw, Server, ShieldCheck } from "lucide-react";
 import type { AdminHealth } from "@/lib/admin/types";
@@ -38,7 +39,11 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
         <p className="mt-1 break-words text-xs text-muted-foreground">{t("versionSchema", { version: health.version, database: health.database, schema: health.schemaVersion })}</p>
       </div>
       <span role="status" className={`border px-2 py-1 text-xs ${health.ready ? "border-primary text-primary" : "border-[var(--red)] text-[var(--red)]"}`}>{health.ready ? t("ready") : t("unavailable")}</span>
-      <a href="/admin/health" aria-label={t("refresh_health_data")} className="terminal-link inline-flex min-h-11 items-center gap-2 text-xs"><RefreshCw size={14} aria-hidden />{t("refresh")}</a>
+      <form method="get" action="/admin/health">
+        <button type="submit" aria-label={t("refresh_health_data")} className="terminal-link inline-flex min-h-11 items-center gap-2 text-xs">
+          <RefreshCw size={14} aria-hidden />{t("refresh")}
+        </button>
+      </form>
     </section>
     <section aria-label={t("instance_metrics")} className="my-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {metrics.map(([label, value, hint]) => <div key={label} className="panel min-w-0 p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-3 break-words font-pixel text-2xl text-foreground">{value}</p><p className="mt-1 break-words text-xs text-muted-foreground">{hint}</p></div>)}
@@ -63,7 +68,7 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
       <aside className="panel min-w-0 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold"><Gauge size={17} className="text-primary" aria-hidden />{t("admin_tools")}</p>
         <p className="mt-3 text-xs leading-6 text-muted-foreground">{t("instance_administrator_permission_is_checked_for_every_management_request_token_")}</p>
-        <a className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/account/audit">{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></a>
+        <Link className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/account/audit" prefetch={false}>{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></Link>
         <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Database size={14} aria-hidden />{t("schema", { version: health.schemaVersion })}</p>
       </aside>
     </div>

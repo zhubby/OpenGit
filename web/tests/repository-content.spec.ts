@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: 组织和个人仓库的标题导航、独立代码统计标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 组织和个人路径隔离、仓库标题导航、独立代码统计标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -75,8 +75,8 @@ test("personal repository heading opens the personal detail page without organiz
   await expect(page.getByRole("heading", { name: "Pinned repositories" })).toBeVisible();
   await page.goto("/repos/alice/demo");
   await expect(page).toHaveURL("/repos/alice/demo");
-  await page.goto("/orgs/alice");
-  await expect(page).toHaveURL("/users/alice");
+  expect((await page.goto("/orgs/alice"))?.status()).toBe(404);
+  await expect(page).toHaveURL("/orgs/alice");
   expect((await page.goto("/orgs/unknown-owner"))?.status()).toBe(404);
 });
 
