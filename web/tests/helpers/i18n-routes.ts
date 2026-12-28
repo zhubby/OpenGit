@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数。
- * [OUTPUT]: 提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
+ * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ export const i18nRoutes = [
   ["(app)/search/page.tsx", "/search"],
   ["(app)/users/[login]/page.tsx", "/users/alice"],
   ["(app)/repos/[owner]/[repo]/page.tsx", "/repos/alice/demo"],
+  ["(app)/repos/[owner]/[repo]/stats/page.tsx", "/repos/alice/demo/stats"],
   ["(app)/repos/[owner]/[repo]/commits/page.tsx", "/repos/alice/demo/commits"],
   ["(app)/repos/[owner]/[repo]/commit/[oid]/page.tsx", "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111"],
   ["(app)/repos/[owner]/[repo]/tree/[[...path]]/page.tsx", "/repos/alice/demo/tree/crates/core/src/activity.rs"],
@@ -29,6 +30,8 @@ export const i18nRoutes = [
   ["(app)/(p1)/orgs/[org]/settings/page.tsx", "/orgs/infra/settings"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
   ["(app)/(p1)/admin/mail/page.tsx", "/admin/mail"],
+  ["(app)/(p1)/admin/organizations/page.tsx", "/admin/organizations"],
+  ["(app)/(p1)/admin/projects/page.tsx", "/admin/projects"],
   ["(auth)/login/page.tsx", "/login"],
   ["(auth)/register/page.tsx", "/register"],
   ["(auth)/activate/page.tsx", "/activate"],
@@ -38,6 +41,10 @@ export const i18nRoutes = [
   ["(app)/account/security/page.tsx", "/account/security"],
   ["(app)/account/ssh-keys/page.tsx", "/account/ssh-keys"],
   ["(app)/account/audit/page.tsx", "/account/audit"],
+] as const;
+// 演示模式下只重定向的页面，校验最终页面的地址和语言。
+export const redirectRoutes = [
+  ["(app)/(p1)/admin/organizations/[org]/page.tsx", "/admin/organizations/infra", "/login"],
 ] as const;
 // 写入页面在 fixture 模式拒绝访问，由真实 TLS 双语验收验证交互。
 export const liveOnlyRoutes = [

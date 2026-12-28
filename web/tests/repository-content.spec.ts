@@ -1,11 +1,46 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: 组织和个人仓库的标题导航、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
- * [POS]: 仓库概览和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
+ * [OUTPUT]: 组织和个人仓库的标题导航、独立代码统计标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 import { expect, test, type Locator } from "@playwright/test";
 import { findTreeNode, getRepoTree } from "../lib/tree";
+
+test("code statistics load only on their own repository tab", async ({ page }, info) => {
+  const base = "/repos/alice/terminal-ui";
+  const nav = page.getByRole("navigation", { name: "Repository navigation" });
+  const overview = nav.getByRole("link", { name: "Overview" });
+  const stats = nav.getByRole("link", { name: "Code statistics", exact: true });
+  const panel = page.getByRole("region", { name: "Code statistics" });
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === base + "/stats") requests.push(request.url());
+  });
+  await page.goto(base);
+  await expect(overview).toHaveAttribute("aria-current", "page");
+  await expect(stats).toHaveAttribute("href", base + "/stats");
+  await expect(page.getByRole("article")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+
+  await stats.click();
+  await expect(page).toHaveURL(base + "/stats");
+  await expect(nav.locator('[aria-current="page"]')).toHaveText("Code statistics");
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(panel).toContainText("trunk");
+  await expect(panel).toContainText("TypeScript");
+  await expect(panel.getByRole("heading", { name: "Commit changes" })).toBeVisible();
+  await page.reload();
+  await expect(stats).toHaveAttribute("aria-current", "page");
+  await expect(panel).toBeVisible();
+  await page.screenshot({ path: info.outputPath("code-statistics.png"), fullPage: true });
+
+  await overview.click();
+  await expect(page).toHaveURL(base);
+  await expect(page.getByRole("article")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+});
 
 test("repository heading links independently to the organization and the overview", async ({ page }) => {
   const base = "/repos/infra/opengit-docs";

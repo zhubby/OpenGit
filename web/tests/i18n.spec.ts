@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
- * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { i18nRoutes, liveOnlyRoutes } from "./helpers/i18n-routes";
+import { i18nRoutes, liveOnlyRoutes, redirectRoutes } from "./helpers/i18n-routes";
 
 const fixture = !process.env.OPENGIT_TEST_URL;
 function translated(locale: string, domain: string, key: string, values: Record<string, string> = {}) {
@@ -17,6 +17,8 @@ function translated(locale: string, domain: string, key: string, values: Record<
 const routeHeadings: Record<string, [string, string]> = {
   "/": ["home", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
   "/stars": ["common", "stars"],
+  "/repos/alice/demo/stats": ["repository", "code_statistics"],
+  "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
   "/repos/alice/demo/commits": ["history", "title"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
@@ -32,6 +34,8 @@ function expectedTitle(locale: string, route: string): string {
     "/": ["common", "home"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/stars": ["common", "stars"],
     "/repos/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
+    "/repos/alice/demo/stats": ["repository", "code_statistics_title", { name: "alice/demo" }],
+    "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
     "/repos/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
     "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111": ["commit", "page_title", { name: "alice/demo", sha: "9f3a1c2" }],
     "/repos/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
@@ -63,7 +67,7 @@ test("the bilingual route manifest covers every current page", () => {
       return entry.isDirectory() ? pages(name) : entry.name === "page.tsx" ? [name] : [];
     });
   }
-  expect([...i18nRoutes, ...liveOnlyRoutes].map(([source]) => source).sort()).toEqual(pages("").sort());
+  expect([...i18nRoutes, ...liveOnlyRoutes, ...redirectRoutes].map(([source]) => source).sort()).toEqual(pages("").sort());
 });
 
 for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`, () => {
@@ -116,6 +120,13 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       await expect(page.getByRole("search", { name: "" })).toBeVisible();
     }
     expect(errors, route).toEqual([]);
+  });
+
+  for (const [, route, destination] of redirectRoutes) test(`redirects ${route} in fixture mode`, async ({ page }) => {
+    await page.goto(route);
+    await expect(page).toHaveURL(destination);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page).toHaveTitle(expectedTitle(locale, destination));
   });
 
   for (const [, route] of liveOnlyRoutes) test(`protects live write route ${route} in fixture mode`, async ({ page }) => {

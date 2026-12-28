@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库所有者、名称、默认分支与配置的 Web 数据源。
  * [OUTPUT]: 默认分支 README、提交历史入口、可选源码预览、根目录许可证链接与最近发布信息，空仓保留简介。
- * [POS]: 仓库总览路由，真实和演示仓库共用正文及缺省展示。
+ * [POS]: 仓库概览路由，真实和演示仓库共用正文及缺省展示，代码统计由独立标签页读取。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 import { getTranslations } from "next-intl/server";
@@ -11,10 +11,9 @@ import { CodeViewer } from "@/components/code-viewer";
 import { HistoryLink } from "@/components/commits/history";
 import { RepositoryReadme } from "@/components/repository-readme";
 import { RepositoryOverviewSidebar } from "@/components/repository-overview-sidebar";
-import { RepositoryCodeStats } from "@/components/repository-code-stats";
 import { findTreeNode, getRepoTree, getTreeRoot } from "@/lib/tree";
 import {
-  WebDataSourceError, readRemoteRefs, readRemoteFile, readRemoteTree, readRepository, readRepositoryCodeStats, webDataMode,
+  WebDataSourceError, readRemoteRefs, readRemoteFile, readRemoteTree, readRepository, webDataMode,
 } from "@/lib/opengit/data-source";
 import { readRecentReleases } from "@/lib/releases-live/read";
 import { releasesForRepo } from "@/lib/releases";
@@ -63,10 +62,9 @@ export default async function RepoPage({ params }: Props) {
   const revision = repository.branch;
 
   const empty = remote && !(await readRemoteRefs(owner, repo)).length;
-  const [content, releases, stats] = await Promise.all([
+  const [content, releases] = await Promise.all([
     empty ? null : overview(owner, repo, revision, remote),
     remote ? readRecentReleases(owner, repo) : releasesForRepo(`${owner}/${repo}`).slice(0, 3),
-    readRepositoryCodeStats(owner, repo, revision),
   ]);
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(248px,22%)]">
@@ -99,7 +97,6 @@ export default async function RepoPage({ params }: Props) {
           )}
         </article>
         {content.preview && <CodeViewer file={content.preview} owner={owner} repo={repo} path={content.previewPath} revision={revision} />}
-        <RepositoryCodeStats stats={stats} />
       </div>}
       <RepositoryOverviewSidebar repo={repository} licenses={content?.licenses ?? []} releases={releases} />
     </div>

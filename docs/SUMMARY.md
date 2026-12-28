@@ -51,6 +51,7 @@
 
 - [技术设计](architecture.md)
 - [接口与兼容性](compatibility.md)
+- [Web 正式路由规范](web-routes.md)
 - [产品规划](product.md)
 
 # 部署与验收记录

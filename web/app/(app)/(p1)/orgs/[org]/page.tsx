@@ -7,7 +7,7 @@
 
 import { cache } from "react";
 import { getTranslations } from "next-intl/server";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { OrganizationOverview } from "@/components/access/organization-overview";
 import { accessPage } from "@/lib/access/server";
 import { organizationOverview } from "@/lib/access/data";
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props) {
   const { org } = await params;
   const t = await getTranslations("directory");
   const detail = await readOrganization(org);
-  return { title: detail ? t("organization_page_title", { org }) : t("owner_page_title", { owner: org }) };
+  return { title: detail ? t("organization_page_title", { org }) : t("organizations") };
 }
 
 export default async function OrganizationPage({ params }: Props) {
@@ -37,6 +37,5 @@ export default async function OrganizationPage({ params }: Props) {
     return <OrganizationOverview organization={detail.organization} repositories={repositories} members={detail.members} />;
   }
 
-  if (repositories.length) redirect(`/users/${encodeURIComponent(org)}`);
   notFound();
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已匹配仓库、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 直达所有者详情与仓库概览的两个链接、关注和星标操作、分区导航和 Issue 数，提交历史与详情沿用代码分区。
+ * [OUTPUT]: 所有者与仓库链接、关注和星标操作、分区导航和 Issue 数，代码统计独立按需加载，提交历史与详情沿用代码分区。
  * [POS]: 仓库页面的客户端导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -30,9 +30,10 @@ export function RepoChrome({ repo, ownerKind = "organization", issueCount, child
   const saved = isStarred(repo);
   const watching = watched.includes(name);
   const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
-  const links: { label: string; href: string; icon: Glyph; count?: number }[] = [
+  const links: { label: string; href: string; icon: Glyph; count?: number; prefetch?: false }[] = [
     { label: t("overview"), href: base, icon: "repo" },
     { label: t("code"), href: base + "/tree", icon: "code" },
+    { label: t("code_statistics"), href: base + "/stats", icon: "stats", prefetch: false },
     { label: t("issues"), href: base + "/issues", icon: "issue", count },
     { label: t("mrs"), href: base + "/pulls", icon: "merge" },
     { label: t("releases"), href: base + "/releases", icon: "tag" },
@@ -79,11 +80,11 @@ export function RepoChrome({ repo, ownerKind = "organization", issueCount, child
     {starStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("star_failed")}</p>}
     <nav aria-label={t("repository_navigation")} data-stream-status={live?.status}
       data-event-ids={live?.events.map(event => event.id).join(" ")}
-      className="mb-6 grid grid-cols-3 gap-x-2 border-b border-border sm:flex sm:gap-4 lg:gap-7">
-      {links.map(({ label, href, icon, count }) => {
+      className="mb-6 grid grid-cols-[repeat(4,auto)] gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">
+      {links.map(({ label, href, icon, count, prefetch }) => {
         const active = path === href || (href !== base && path.startsWith(href + "/"))
           || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
-        return <Link key={href} href={href} aria-current={active ? "page" : undefined}
+        return <Link key={href} href={href} prefetch={prefetch} aria-current={active ? "page" : undefined}
           className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary md:text-sm">
           <span className="hidden md:flex"><PixelIcon name={icon} active={active} /></span>{label}
           {count !== undefined && <span className="bg-muted px-1.5 text-xs text-[var(--amber)]">{count}</span>}

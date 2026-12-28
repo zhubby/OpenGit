@@ -126,6 +126,8 @@
   "lfs_pointer": "Git LFS 指针文件",
   "download_lfs_file": "下载原文件",
   "code_statistics": "代码统计",
+  "code_statistics_title": "{name} · 代码统计",
+  "code_statistics_restricted": "仓库已启用路径读取限制，无法查看全仓统计。",
   "code_files": "文件数",
   "code_lines": "代码行数",
   "code_size": "源码大小",

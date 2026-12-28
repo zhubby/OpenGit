@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，统计由服务端聚合，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -192,40 +192,19 @@ export type RepositoryCodeStats = {
   truncated: boolean;
 };
 
-function emptyRepositoryCodeStats(owner: string, name: string, branch = "main"): RepositoryCodeStats {
-  return {
-    repo: `${owner}/${name}`,
-    branch,
-    files: "0",
-    textFiles: "0",
-    lines: "0",
-    bytes: "0",
-    additions: "0",
-    deletions: "0",
-    languages: [],
-    trend: [],
-    sampled: false,
-    truncated: false,
-  };
-}
-
-export async function readRepositoryCodeStats(owner: string, name: string, fallbackBranch = "main"): Promise<RepositoryCodeStats> {
+export async function readRepositoryCodeStats(owner: string, name: string): Promise<RepositoryCodeStats> {
   if (webDataMode() === "fixtures") {
     const repo = fixtureRepos.find(item => item.owner === owner && item.name === name);
-    const language = repo?.language || "Unknown";
-    return { repo: `${owner}/${name}`, branch: repo?.branch ?? "main", files: "3", textFiles: "3", lines: "128", bytes: "4096", additions: "128", deletions: "0", languages: [{ language, files: "3", lines: "128", bytes: "4096" }], trend: [{ start: "0", end: String(Math.floor(Date.now() / 1000)), additions: "128", deletions: "0", commits: "1" }], sampled: false, truncated: false };
+    if (!repo) throw new WebDataSourceError("Repository not found.", 404);
+    return {
+      repo: `${owner}/${name}`, branch: repo.branch, files: "3", textFiles: "3", lines: "128", bytes: "4096",
+      additions: "128", deletions: "0", sampled: false, truncated: false,
+      languages: [{ language: repo.language, files: "3", lines: "128", bytes: "4096" }],
+      trend: [{ start: "0", end: String(Math.floor(Date.now() / 1000)), additions: "128", deletions: "0", commits: "1" }],
+    };
   }
-  try {
-    const data = await bffJson<{ stats: ReturnType<typeof projectRepositoryCodeStats> }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/stats`);
-    return projectRepositoryCodeStats(data.stats as unknown as Record<string, unknown>) as RepositoryCodeStats;
-  } catch (error) {
-    // Path-restricted repositories deliberately omit aggregate statistics. Keep
-    // the overview readable while preserving upstream failures for retryable errors.
-    if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) {
-      return emptyRepositoryCodeStats(owner, name, fallbackBranch);
-    }
-    throw error;
-  }
+  const data = await bffJson<{ stats: RepositoryCodeStats }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/stats`);
+  return projectRepositoryCodeStats(data.stats);
 }
 
 export async function readIssues(repo: string): Promise<Issue[]> {

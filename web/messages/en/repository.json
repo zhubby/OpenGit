@@ -126,6 +126,8 @@
   "lfs_pointer": "Git LFS pointer",
   "download_lfs_file": "Download original file",
   "code_statistics": "Code statistics",
+  "code_statistics_title": "{name} · Code statistics",
+  "code_statistics_restricted": "Repository-wide statistics are unavailable while read access is restricted by path.",
   "code_files": "Files",
   "code_lines": "Lines of code",
   "code_size": "Source size",
