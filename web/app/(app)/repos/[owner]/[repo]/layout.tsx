@@ -7,7 +7,7 @@
 import { notFound } from "next/navigation";
 import { RepositoryEventsProvider } from "@/components/repository-events";
 import { RepoChrome } from "@/components/repository";
-import { readIssues, readRepository, webDataMode } from "@/lib/opengit/data-source";
+import { readIssues, readRepository, readVisibleOrganizationNames, webDataMode } from "@/lib/opengit/data-source";
 
 export default async function RepoLayout({ children, params }: { children: React.ReactNode; params: Promise<{ owner: string; repo: string }> }) {
   const { owner, repo: name } = await params;
@@ -15,6 +15,8 @@ export default async function RepoLayout({ children, params }: { children: React
   if (!repo) notFound();
   const issues = await readIssues(`${owner}/${name}`);
   const issueCount = issues.filter((item) => item.state === "OPEN").length;
-  const content = <RepoChrome repo={repo} issueCount={issueCount}>{children}</RepoChrome>;
+  const organizations = await readVisibleOrganizationNames();
+  const ownerKind = organizations.has(owner.toLowerCase()) ? "organization" : "user";
+  const content = <RepoChrome repo={repo} ownerKind={ownerKind} issueCount={issueCount}>{children}</RepoChrome>;
   return webDataMode() === "remote" ? <RepositoryEventsProvider key={`${owner}/${name}`} repo={`${owner}/${name}`}>{content}</RepositoryEventsProvider> : content;
 }

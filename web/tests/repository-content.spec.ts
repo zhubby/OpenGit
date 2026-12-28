@@ -28,19 +28,20 @@ test("repository heading links independently to the organization and the overvie
   await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
 });
 
-test("personal repository heading opens owner details without organization controls", async ({ page }) => {
+test("personal repository heading opens the personal detail page without organization controls", async ({ page }) => {
   await page.goto("/repos/alice/demo");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("alice/demo");
   await heading.getByRole("link", { name: "alice", exact: true }).click();
-  await expect(page).toHaveURL("/orgs/alice");
-  await expect(page.getByRole("heading", { name: "alice", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL("/users/alice");
+  await expect(page.getByRole("heading", { name: "Alice Chen", level: 1 })).toBeVisible();
   await expect(page.locator('main a[href^="/orgs/alice/"]')).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Organization members" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Open repository alice\// })).toHaveCount(2);
-  await expect(page.getByRole("link", { name: /^Open repository infra\// })).toHaveCount(0);
-  await page.getByRole("link", { name: "Open repository alice/demo", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pinned repositories" })).toBeVisible();
+  await page.goto("/repos/alice/demo");
   await expect(page).toHaveURL("/repos/alice/demo");
+  await page.goto("/orgs/alice");
+  await expect(page).toHaveURL("/users/alice");
   expect((await page.goto("/orgs/unknown-owner"))?.status()).toBe(404);
 });
 

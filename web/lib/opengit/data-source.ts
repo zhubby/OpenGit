@@ -255,6 +255,12 @@ async function readHomeOrganizations(): Promise<HomeOrganization[]> {
   if (!session) redirect("/login");
   return readRemoteOrganizations(session.token);
 }
+
+/** 返回当前会话可见的组织名称，用于区分仓库所有者的个人与组织详情入口。 */
+export async function readVisibleOrganizationNames(): Promise<Set<string>> {
+  const organizations = await readHomeOrganizations();
+  return new Set(organizations.map(organization => organization.name.toLowerCase()));
+}
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);
 }

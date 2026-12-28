@@ -7,9 +7,8 @@
 
 import { cache } from "react";
 import { getTranslations } from "next-intl/server";
-import { notFound } from "next/navigation";
-import { Avatar } from "@/components/pixels";
-import { OrganizationOverview, OwnerRepositories } from "@/components/access/organization-overview";
+import { notFound, redirect } from "next/navigation";
+import { OrganizationOverview } from "@/components/access/organization-overview";
 import { accessPage } from "@/lib/access/server";
 import { organizationOverview } from "@/lib/access/data";
 import { readRepositories, webDataMode } from "@/lib/opengit/data-source";
@@ -32,21 +31,12 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function OrganizationPage({ params }: Props) {
   const { org } = await params;
-  const [t, detail, visible] = await Promise.all([getTranslations("directory"), readOrganization(org), readRepositories()]);
+  const [detail, visible] = await Promise.all([readOrganization(org), readRepositories()]);
   const repositories = visible.filter(repo => repo.owner === org);
   if (detail) {
     return <OrganizationOverview organization={detail.organization} repositories={repositories} members={detail.members} />;
   }
 
-  if (!repositories.length) notFound();
-  return <>
-    <header className="mb-6 flex items-center gap-4">
-      <span className="shrink-0 border border-border bg-muted p-3"><Avatar name={org} resolve={false} /></span>
-      <div className="min-w-0">
-        <p className="section-label">{t("repository_owner")}</p>
-        <h1 className="mt-1 break-all font-pixel text-4xl font-semibold sm:text-5xl">{org}</h1>
-      </div>
-    </header>
-    <OwnerRepositories repositories={repositories} />
-  </>;
+  if (repositories.length) redirect(`/users/${encodeURIComponent(org)}`);
+  notFound();
 }
