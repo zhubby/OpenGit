@@ -81,7 +81,10 @@ export async function resolveRouteAlias(segments: string[]): Promise<AliasResour
 
   const owner = validSegment(segments[0]);
   const name = validSegment(segments[1]);
-  if (!owner || !name || RESERVED_ROOT_SEGMENTS.has(owner) || !validRepositorySuffix(segments.slice(2))) return null;
+  // Reserved names protect their explicit root routes (for example `/admin` and
+  // `/search`). Once a repository name follows, the path is unambiguous and may
+  // still refer to a valid owner with one of those names.
+  if (!owner || !name || !validRepositorySuffix(segments.slice(2))) return null;
   if (!(await readRepository(owner, name))) return null;
   const suffix = segments.slice(2);
   if (suffix[0] === "releases" && suffix.length >= 2) {
