@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 组织邮件通知、仓库所有者导航、团队继承、分诊/维护角色、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人与组织仓库导航、外部协作者隔离、邮件通知、团队继承、角色、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -25,8 +25,8 @@ async function actor(browser: Browser, who: Actor): Promise<BrowserContext> {
 async function org(request: APIRequestContext) {
   const name = unique(); const response = await mutate(request, "/api/orgs", { name, description: "Disposable access acceptance" }, "POST"); expect(response.status()).toBe(201); return name;
 }
-async function repository(request: APIRequestContext, owner: string) {
-  const response = await mutate(request, "/api/repos", { owner, name: "repository", description: "Disposable role boundary", branch: "main", public: false, readme: true }, "POST"); expect(response.status()).toBe(201); return `${owner}/repository`;
+async function repository(request: APIRequestContext, owner: string, name = "repository") {
+  const response = await mutate(request, "/api/repos", { owner, name, description: "Disposable role boundary", branch: "main", public: false, readme: true }, "POST"); expect(response.status()).toBe(201); return `${owner}/${name}`;
 }
 async function member(request: APIRequestContext, organization: string, login: string, role = "member") { const response = await mutate(request, `/api/orgs/${organization}/members`, { login, role }); expect(response.status()).toBe(204); }
 async function access(request: APIRequestContext, repo: string, expectedRole: string) { const response = await request.get(`/api/repos/${repo}/access`); expect(response.status()).toBe(200); const value = (await response.json()).data; expect(value.role).toBe(expectedRole); return value; }
@@ -48,6 +48,19 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); }
   });
 
+  test("keeps a visible personal repository owner out of the organization namespace", async ({ browser }) => {
+    const reader = await actor(browser, "reader");
+    try {
+      const page = await reader.newPage();
+      expect((await page.goto(`/repos/${process.env.OPENGIT_TEST_REPO}`))?.status()).toBe(200);
+      const owner = page.getByRole("heading", { level: 1 }).getByRole("link", { name: "alice", exact: true });
+      await expect(owner).toHaveAttribute("href", "/users/alice");
+      await owner.click();
+      await expect(page).toHaveURL("/users/alice");
+      expect((await reader.request.get("/orgs/alice", { maxRedirects: 0 })).status()).toBe(404);
+    } finally { await reader.close(); }
+  });
+
   test("enforces organization membership for shared repository links and protects the last owner", async ({ browser }) => {
     const owner = await actor(browser, "owner"); const outsider = await actor(browser, "outsider");
     try {
@@ -60,6 +73,7 @@ test.describe("real OpenGit organization and access management", () => {
       expect((await shared.goto(`/orgs/${name}/members`))?.status()).toBe(404);
       await expect(shared.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
       const repo = await repository(owner.request, name);
+      const privateRepo = await repository(owner.request, name, "members-only");
       expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "1" })).status()).toBe(204);
       try {
         const page = await owner.newPage();
@@ -73,11 +87,17 @@ test.describe("real OpenGit organization and access management", () => {
         await shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }).click();
         await expect(shared).toHaveURL(`/orgs/${name}`);
         await expect(shared.getByRole("region", { name: "Repositories" })).toContainText(repo);
+        await expect(shared.getByRole("region", { name: "Repositories" })).not.toContainText(privateRepo);
         await expect(shared.getByRole("region", { name: "Organization members" })).toHaveCount(0);
+        await expect(shared.locator(`a[href="/orgs/${name}/members"], a[href="/orgs/${name}/settings"]`)).toHaveCount(0);
+        for (const path of [`/orgs/${name}/members`, `/orgs/${name}/settings`, `/users/${name}`]) {
+          expect((await outsider.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
+        }
       } finally {
         expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "0" })).status()).toBe(204);
       }
       expect((await outsider.request.get(`/api/repos/${repo}`)).status()).toBe(404);
+      expect((await outsider.request.get(`/orgs/${name}`, { maxRedirects: 0 })).status()).toBe(404);
     } finally { await owner.close(); await outsider.close(); }
   });
 

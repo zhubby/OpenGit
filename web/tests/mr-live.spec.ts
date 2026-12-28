@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS runner 的四种身份、真实 BFF 与一次性独立仓库。
- * [OUTPUT]: MR 创建、快照、评审、保护合并、讨论和跨 Fork 的非跳过验收。
+ * [OUTPUT]: MR 编号边界、创建、快照、评审、保护合并、讨论和跨 Fork 的非跳过验收。
  * [POS]: 只修改 runner 自建临时数据，不接受常驻实例的默认写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,6 +45,15 @@ test.describe("real merge request and review", () => {
   test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   test.skip(!enabled, "MR writes require the disposable TLS runner.");
   test.afterAll(() => client?.close());
+
+  test("rejects malformed MR numbers with a direct page 404 and API 400", async ({ request }) => {
+    const f = await fixture();
+    await login(request);
+    for (const number of ["0", "01", "invalid", "9223372036854775808"]) {
+      expect((await request.get(`${f.page}/${number}`, { maxRedirects: 0 })).status(), number).toBe(404);
+      expect((await request.get(`${f.path}/${number}`, { maxRedirects: 0 })).status(), number).toBe(400);
+    }
+  });
 
   test("creates and paginates MR separately from Issue with safe projections", async ({ request }) => {
     const f = await fixture(); await login(request); const one = await create(request, f); const two = await create(request, f, { title: "Second real MR" });

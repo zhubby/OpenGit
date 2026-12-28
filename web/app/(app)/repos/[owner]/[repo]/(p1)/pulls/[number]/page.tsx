@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库 owner、repo、MR 编号和当前会话的数据源。
  * [OUTPUT]: 历史 MR 只读分页，真实 MR 操作闭环或独立演示内容，故障不回退样例。
- * [POS]: P1-A Merge Request 详情页面。
+ * [POS]: MR 详情页面，在请求 BFF 前对无效工作项编号返回 404。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
@@ -9,6 +9,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { MergeRequestDetail } from "@/components/reviews/merge-request-detail";
 import { findMergeRequest } from "@/lib/reviews";
+import { isWorkItemNumber } from "@/lib/work-item-number";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { readMergeData } from "@/lib/reviews-live/server";
 import { HistoricalMerge, type HistoricalDetail } from "@/components/reviews/historical-merge";
@@ -23,6 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ owner: st
 
 export default async function PullPage({ params }: { params: Promise<{ owner: string; repo: string; number: string }> }) {
   const { owner, repo, number } = await params;
+  if (!isWorkItemNumber(number)) notFound();
   if (webDataMode() === "remote") {
     const data = await readMergeData<LiveMergeDetail | HistoricalDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${encodeURIComponent(number)}`);
     if ("historical" in data) return <HistoricalMerge repo={`${owner}/${repo}`} initial={data} />;

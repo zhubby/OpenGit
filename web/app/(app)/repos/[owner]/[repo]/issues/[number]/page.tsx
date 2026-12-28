@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库路径、Issue 编号与配置的 Web 数据源。
  * [OUTPUT]: 真实 Issue 描述、指派、评论与时间线及按权限展示的双语操作。
- * [POS]: P0 Issue 详情路由。
+ * [POS]: Issue 详情路由，与 MR 详情共用编号校验。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { getTranslations } from "next-intl/server";
@@ -17,6 +17,7 @@ import { IssueForm, IssueStateButton, type EditableIssue } from "@/components/is
 import { Button } from "@/components/ui/button";
 import { events } from "@/lib/fixtures";
 import { findIssue, issueDescription } from "@/lib/issues";
+import { isWorkItemNumber } from "@/lib/work-item-number";
 import { readIssueDetail, webDataMode, WebDataSourceError } from "@/lib/opengit/data-source";
 
 export async function generateMetadata({ params }: { params: Promise<{ owner: string; repo: string; number: string }> }) {
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ owner: st
 export default async function IssuePage({ params }: { params: Promise<{ owner: string; repo: string; number: string }> }) {
   const t = await getTranslations("issues");
   const { owner, repo, number } = await params;
-  if (!/^[1-9][0-9]{0,18}$/.test(number) || BigInt(number) > BigInt("9223372036854775807")) notFound();
+  if (!isWorkItemNumber(number)) notFound();
   const remote = webDataMode() === "remote";
   let issue: { repo: string; number: string | number; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number; body?: string; assignees?: string[] } | undefined;
   let editable: EditableIssue | undefined;

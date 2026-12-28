@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON 和仓库、Issue 与通知分页元数据。
+ * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、可见仓库所有者身份和仓库、Issue 与通知分页元数据。
  * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -235,10 +235,20 @@ async function readHomeOrganizations(): Promise<HomeOrganization[]> {
   return readRemoteOrganizations(session.token);
 }
 
-/** 返回当前会话可见的组织名称，用于区分仓库所有者的个人与组织详情入口。 */
-export async function readVisibleOrganizationNames(): Promise<Set<string>> {
-  const organizations = await readHomeOrganizations();
-  return new Set(organizations.map(organization => organization.name.toLowerCase()));
+/** 仅查询已可见仓库的所有者。Profile 包含停用个人，组织成员目录则不覆盖外部协作者。 */
+export async function readRepositoryOwnerKind(repo: Repo): Promise<"organization" | "user" | null> {
+  if (webDataMode() === "fixtures") return fixtureOrganizations.some(org => org.name === repo.owner) ? "organization" : "user";
+  const session = await currentSession();
+  if (!session) redirect("/login");
+  try {
+    const profile = await openGitClient().profileByLogin(session.token, repo.owner);
+    return profile.login === repo.owner ? "user" : null;
+  } catch (error) {
+    // 仓库外键保证所有者存在，只有明确查无个人时才能判定为组织。
+    if (error instanceof OpenGitGrpcError && error.code === status.NOT_FOUND) return "organization";
+    if (error instanceof OpenGitGrpcError && error.code === status.PERMISSION_DENIED) return null;
+    throw error;
+  }
 }
 export async function readIssueDetail(owner: string, name: string, number: string): Promise<RemoteIssueDetail> {
   return bffJson<RemoteIssueDetail>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(number)}`);

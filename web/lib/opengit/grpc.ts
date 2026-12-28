@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token。
+ * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
  * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -196,6 +196,7 @@ export type ReadonlyOpenGitClient = {
   getMonitoring(token: string, requestId?: string): Promise<Message>;
   audit(token: string, input: Message, requestId?: string): Promise<Message>;
   profile(token: string, requestId?: string): Promise<Message>;
+  profileByLogin(token: string, login: string): Promise<Message>;
   getPublicProfile(token: string, input: Message, requestId?: string): Promise<Message>;
   updatePublicProfile(token: string, input: Message, requestId?: string): Promise<Message>;
   getPinnedRepositories(token: string, requestId?: string): Promise<Message>;
@@ -333,6 +334,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getMonitoring: (token, requestId) => unary(client, "getMonitoring", {}, token, requestId),
     audit: (token, input, requestId) => unary(client, "audit", input, token, requestId),
     profile: (token, requestId) => unary(client, "profile", {}, token, requestId),
+    profileByLogin: (token, login) => unary(client, "profile", { login }, token),
     getPublicProfile: (token, input, requestId) => unary(client, "getPublicProfile", input, token, requestId),
     updatePublicProfile: (token, input, requestId) => unary(client, "updatePublicProfile", input, token, requestId),
     getPinnedRepositories: (token, requestId) => unary(client, "getPinnedRepositories", {}, token, requestId),

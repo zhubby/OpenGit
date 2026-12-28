@@ -1,21 +1,22 @@
 /**
  * [INPUT]: 已认证 BFF 请求、仓库和 MR 路径及有界 JSON。
  * [OUTPUT]: 历史 MR 只读门禁、固定 MR 校验、上游类型校验和安全错误。
- * [POS]: MR 路由共用的请求校验，不允许任意 RPC 转发。
+ * [POS]: MR 路由共用的请求校验，编号与详情页使用相同规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure } from "@/lib/api/errors";
-import { isSession, positiveInt, repoName, requireSession, requestClient } from "@/lib/api/opengit";
+import { isSession, repoName, requireSession, requestClient } from "@/lib/api/opengit";
+import { isWorkItemNumber } from "@/lib/work-item-number";
 import { csrfFailure, readJsonBody, RequestBodyTooLargeError } from "@/lib/api/security";
 export type MergeContext = { params: Promise<{ owner: string; name: string; number: string }> };
 export async function mergeRequest(request: Request, context: MergeContext, write = false) {
   if (write) { const denied = await csrfFailure(request); if (denied) return denied; }
   const session = await requireSession(request); if (!isSession(session)) return session;
   const { owner, name, number } = await context.params;
-  const repo = repoName(owner, name); const id = positiveInt(number);
-  if (!repo || !id || id !== BigInt(id).toString()) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge request path.");
+  const repo = repoName(owner, name);
+  if (!repo || !isWorkItemNumber(number)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge request path.");
   const client = requestClient(request); const requestId = request.headers.get("x-request-id") ?? undefined;
-  const key = { repo, number: id }; const item = await client.getItem(session.token, key, requestId);
+  const key = { repo, number }; const item = await client.getItem(session.token, key, requestId);
   if (item.kind !== "mr") return jsonFailure(request, 404, "NOT_FOUND", "Merge request not found.");
   if (write && String(item.author).startsWith("external:")) return jsonFailure(request, 412, "PRECONDITION_FAILED", "Historical merge request.");
   return { session, client, key, item, requestId };
