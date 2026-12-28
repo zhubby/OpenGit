@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 已匹配仓库、已核验的所有者类型、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 所有者与仓库链接、关注和星标操作、分区导航和 Issue 数，代码统计独立按需加载，提交历史与详情沿用代码分区。
+ * [OUTPUT]: 所有者与仓库短链接、关注和星标、分区导航和 Issue 数，统计按需加载，历史与详情沿用代码分区。
  * [POS]: 仓库页面的客户端导航，访问权限统一由仓库设置进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { ownerHref, repositoryHref } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
@@ -27,7 +28,7 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
   const { isStarred, setStar, watched, toggleWatch } = useDemo();
   const [starStatus, setStarStatus] = useState<"idle" | "saving" | "added" | "failed">("idle");
   const name = repo.owner + "/" + repo.name;
-  const base = "/repos/" + name;
+  const base = repositoryHref(repo.owner, repo.name);
   const saved = isStarred(repo);
   const watching = watched.includes(name);
   const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
@@ -58,7 +59,7 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
       <Heading className="flex min-w-0 items-center gap-3 text-xl font-semibold sm:text-2xl">
         <BookMarked className="shrink-0 text-primary" aria-hidden />
         <span className="min-w-0 break-all">
-          {ownerKind ? <Link href={`${ownerKind === "organization" ? "/orgs/" : "/users/"}${encodeURIComponent(repo.owner)}`} className="font-normal text-muted-foreground hover:text-primary hover:underline">{repo.owner}</Link>
+          {ownerKind ? <Link href={ownerHref(repo.owner)} className="font-normal text-muted-foreground hover:text-primary hover:underline">{repo.owner}</Link>
             : <span className="font-normal text-muted-foreground">{repo.owner}</span>}
           <span className="font-normal text-muted-foreground">/</span>
           <Link href={base} className="hover:text-primary hover:underline">{repo.name}</Link>

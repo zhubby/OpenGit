@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 仓库、代码行、Issue、MR、版本和页面索引、搜索短语和键盘操作。
- * [OUTPUT]: 分组下拉链接直达资源、源码行和仓库设置的访问权限标签，回车进入跨资源全局搜索页。
+ * [OUTPUT]: 按权限分组的资源短链接、源码行和访问权限入口，回车进入全局搜索。
  * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { ownerHref, repositoryHref } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import { PixelKbd } from "./pxlkit";
 import Link from "next/link";
@@ -36,7 +37,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   const search = useTranslations("search");
   const entries = (remoteRepos ?? repos).flatMap(repo => {
     const name = repo.owner + "/" + repo.name;
-    const href = "/repos/" + name;
+    const href = repositoryHref(repo.owner, repo.name);
     return [
       { href, group: "repository", label: name, detail: repo.language, icon: BookMarked, tags: repo.description },
       ...(remoteRepos ? [] : issuesForRepo(name)).map(issue => ({
@@ -56,9 +57,9 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   const results = [
     ...entries,
     ...releases.map(item => ({ ...item, group: "release", icon: Archive, tags: "release" })),
-    { href: "/orgs", label: t("organizations"), detail: t("directory"), icon: Users, tags: "teams members" },
-    ...fixtureOrganizations.map(organization => ({ href: `/orgs/${encodeURIComponent(organization.name)}`, group: "organization", label: organization.name, detail: organization.description, icon: Building2, tags: "organization team members" })),
-    ...Array.from(new Map(fixtureOrganizations.flatMap(organization => (getMembers(organization.name) ?? []).map(member => [member.login, member] as const))).values()).map(member => ({ href: `/users/${encodeURIComponent(member.login)}`, group: "user", label: `${member.display} (@${member.login})`, detail: member.teams.join(" · ") || "OpenGit user", icon: UserRound, tags: "user profile member" })),
+    { href: "/organizations", label: t("organizations"), detail: t("directory"), icon: Users, tags: "teams members" },
+    ...(remoteRepos ? [] : fixtureOrganizations).map(organization => ({ href: ownerHref(organization.name), group: "organization", label: organization.name, detail: organization.description, icon: Building2, tags: "organization team members" })),
+    ...Array.from(new Map((remoteRepos ? [] : fixtureOrganizations).flatMap(organization => (getMembers(organization.name) ?? []).map(member => [member.login, member] as const))).values()).map(member => ({ href: ownerHref(member.login), group: "user", label: `${member.display} (@${member.login})`, detail: member.teams.join(" · ") || "OpenGit user", icon: UserRound, tags: "user profile member" })),
     ...(admin ? [{ href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
     { href: "/account/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" }] : []),
   ];
@@ -149,7 +150,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
           <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
             {term ? (matches.size ? t("search_results", {count: matches.size }) : t("no_results")) : t("search_browse")}
           </p>
-          {!term && <Link href="/repos" onClick={clear} className="flex items-center justify-between border-y border-border px-4 py-3 text-xs text-primary hover:bg-muted focus:bg-muted">
+          {!term && <Link href="/explore" onClick={clear} className="flex items-center justify-between border-y border-border px-4 py-3 text-xs text-primary hover:bg-muted focus:bg-muted">
             <span className="uppercase tracking-wider">{t("repositories")}</span>
             <span>{t("view_all")}</span>
           </Link>}

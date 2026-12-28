@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的仓库、星标状态和展示范围。
- * [OUTPUT]: 仓库目录与星标仓库共用的筛选、主题化排序菜单和结果计数。
+ * [OUTPUT]: 仓库目录与星标仓库共用的筛选、排序和计数，星标空态可进入仓库目录。
  * [POS]: 仓库索引交互，清空筛选不会改变星标范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,7 +34,7 @@ export function RepositoryIndex({ repos, starsOnly = false, initialFilter = "" }
     <section className="panel flex flex-col items-center gap-4 px-4 py-12 text-center" aria-label={t("repository_results")}>
       <Star className="text-[var(--amber)]" size={28} aria-hidden />
       <p role="status" className="text-sm">{t("stars_empty")}</p>
-      <Button asChild variant="outline"><Link href="/repos">{t("repositories")}</Link></Button>
+      <Button asChild variant="outline"><Link href="/explore">{t("repositories")}</Link></Button>
     </section>
   );
 

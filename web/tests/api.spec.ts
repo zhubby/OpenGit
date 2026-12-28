@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 Web BFF Route Handler 和默认未配置的 OpenGit upstream。
- * [OUTPUT]: BFF 安全边界、统一搜索结果和 P2-1a 相关性排序断言。
+ * [OUTPUT]: BFF 安全边界、统一搜索结果的短链接和 P2-1a 相关性排序断言。
  * [POS]: P0 BFF 负向验收，不替代真实 gRPC 集成测试。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -68,10 +68,10 @@ test.describe("BFF security boundary", () => {
     expect(response.status()).toBe(200);
     const results = (await response.json()).data.results as Array<{ kind: string; title: string; href: string }>;
     expect(results).toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: "organization", href: "/orgs/infra" }),
+      expect.objectContaining({ kind: "organization", href: "/infra" }),
     ]));
     const userSearch = await request.get("/api/search?query=alice&kind=user&limit=20");
-    expect((await userSearch.json()).data.results).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "user", href: "/users/alice" })]));
+    expect((await userSearch.json()).data.results).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "user", href: "/alice" })]));
   });
 
   test("search query syntax applies phrases and exclusions consistently", async ({ request }) => {

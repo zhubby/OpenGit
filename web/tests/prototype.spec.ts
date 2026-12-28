@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库短路由与标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛和仓库名称、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 
-const repo = "/repos/alice/demo";
+const repo = "/alice/demo";
 
 test("the OpenGit logo links home and matches the tab icon", async ({ page }) => {
   const mark = "/brand/opengit-logo.svg";
@@ -103,7 +103,7 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   await expect(page.getByRole("img", { name: "Contribution grid with 0 contributions" })).toBeVisible();
   const mergeRequests = page.getByRole("region", { name: "Open merge requests" });
   await expect(mergeRequests).toContainText("Fix event replay");
-  await expect(mergeRequests.locator('a[href="/repos/alice/demo/pulls/43"]')).toContainText("Fix event replay");
+  await expect(mergeRequests.locator('a[href="/alice/demo/pulls/43"]')).toContainText("Fix event replay");
   const search = page.getByRole("textbox", { name: "Search OpenGit" });
   await expect(search).toHaveCount(1);
   await page.keyboard.press("Control+k");
@@ -118,9 +118,9 @@ test("issue search keeps # numbers separate from ! merge requests", async ({ pag
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Search OpenGit");
   await expect(page.getByRole("region", { name: "Global search results" })).toContainText("alice/terminal-ui");
   await page.goto("/search?q=infra");
-  await expect(page.getByRole("region", { name: "Global search results" }).locator('a[href="/orgs/infra"]')).toBeVisible();
+  await expect(page.getByRole("region", { name: "Global search results" }).locator('a[href="/infra"]')).toBeVisible();
   await page.goto("/search?q=alice");
-  await expect(page.getByRole("region", { name: "Global search results" }).locator('a[href="/users/alice"]')).toBeVisible();
+  await expect(page.getByRole("region", { name: "Global search results" }).locator('a[href="/alice"]')).toBeVisible();
 });
 
 test("the header search replaces Explore with browse, direct fuzzy search, and resource links", async ({ page }) => {
@@ -147,8 +147,8 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   await search.press("Escape");
   await expect(commandBar).toHaveAttribute("data-expanded", "false");
   await search.click();
-  await commandBar.locator('a[href="/repos"]').click();
-  await expect(page).toHaveURL("/repos");
+  await commandBar.locator('a[href="/explore"]').click();
+  await expect(page).toHaveURL("/explore");
   await page.goto("/");
   await search.press("Enter");
   await expect(page).toHaveURL("/search");
@@ -156,7 +156,7 @@ test("the header search replaces Explore with browse, direct fuzzy search, and r
   const repository = page.getByRole("link", { name: /alice\/terminal-ui/ }).first();
   await expect(repository).toBeVisible();
   await repository.click();
-  await expect(page).toHaveURL("/repos/alice/terminal-ui");
+  await expect(page).toHaveURL("/alice/terminal-ui");
 
   await page.goto("/");
   await search.fill("typescript");
@@ -170,9 +170,9 @@ test("header member search links open fixture public profiles", async ({ page })
   const search = page.getByRole("textbox", { name: "Search OpenGit" });
   await search.fill("jules");
   const member = page.getByRole("link", { name: /Jules Martin \(@jules\)/ }).first();
-  await expect(member).toHaveAttribute("href", "/users/jules");
+  await expect(member).toHaveAttribute("href", "/jules");
   await member.click();
-  await expect(page).toHaveURL("/users/jules");
+  await expect(page).toHaveURL("/jules");
   await expect(page.getByRole("heading", { name: "Jules Martin", exact: true })).toBeVisible();
 });
 
@@ -207,7 +207,7 @@ test("code search filters visible source and links to the matching line", async 
   const results = page.getByRole("region", { name: "Search results" });
   await expect(results).toContainText("alice/demo/crates/core/src/activity.rs");
   await expect(results.locator("mark")).toHaveCount(3);
-  await expect(results.locator('a[href*="/repos/alice/demo/tree/crates/core/src/activity.rs"]').first()).toHaveAttribute("href", /#L[1-9]/);
+  await expect(results.locator('a[href*="/alice/demo/tree/crates/core/src/activity.rs"]').first()).toHaveAttribute("href", /#L[1-9]/);
   await page.getByText("Filters", { exact: true }).click();
   await page.getByLabel("Repository", { exact: true }).selectOption("alice/demo");
   await page.getByLabel("Path prefix", { exact: true }).fill("docs");
@@ -216,10 +216,10 @@ test("code search filters visible source and links to the matching line", async 
 });
 
 test("repository directory filters and sorts with keyboard and pointer input", async ({ page, hasTouch }) => {
-  await page.goto("/repos");
+  await page.goto("/explore");
   const main = page.getByRole("main");
   await expect(main.getByRole("button", { name: "Starred", exact: true })).toHaveCount(0);
-  await expect(main.locator('a[href="/repos/import"], select')).toHaveCount(0);
+  await expect(main.locator('a[href="/new/import"], select')).toHaveCount(0);
   const results = page.getByRole("region", { name: "Repository results" });
   const rows = results.getByRole("link");
   const sort = main.getByRole("combobox", { name: "Sort repositories" });
@@ -259,7 +259,7 @@ test("repository directory filters and sorts with keyboard and pointer input", a
 });
 
 test("Stars in the account menu only lists repositories the user has starred", async ({ page }) => {
-  await page.goto("/repos/alice/terminal-ui");
+  await page.goto("/alice/terminal-ui");
   const openStars = async () => {
     await page.getByLabel("alice account", { exact: true }).click();
     await page.getByRole("menuitem", { name: "Stars", exact: true }).click();
@@ -282,7 +282,7 @@ test("Stars in the account menu only lists repositories the user has starred", a
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(rows).toHaveCount(1);
   await rows.first().click();
-  await expect(page).toHaveURL("/repos/alice/terminal-ui");
+  await expect(page).toHaveURL("/alice/terminal-ui");
   await starredButton.click();
   await expect(starButton).toHaveAttribute("aria-pressed", "false");
   await expect(starButton).toContainText("8");
@@ -293,7 +293,7 @@ test("Stars in the account menu only lists repositories the user has starred", a
 
 test("issue counts, state filter, wrapping and closed detail", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Open issues" }).locator('a[href^="/repos/alice/demo/issues/"]')).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "Open issues" }).locator('a[href^="/alice/demo/issues/"]')).toHaveCount(3);
   await page.getByRole("link", { name: "Open repository alice/demo" }).click();
   await page.getByRole("link", { name: /Issues\s*3/ }).click();
   const panel = page.getByRole("region", { name: "Repository issues" });
@@ -370,15 +370,15 @@ test("interface retains automatic language selection without home section contro
 
 test("application pages share the frame width", async ({ page }) => {
   const routes = [
-    "/", "/repos", "/stars", "/search", "/notifications", "/orgs", "/orgs/new",
-    "/orgs/infra", "/orgs/infra/members", "/orgs/infra/settings",
-    "/repos/alice/demo", "/repos/alice/demo/commits",
-    "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111",
-    "/repos/alice/demo/tree/crates/core/src/activity.rs", "/repos/alice/demo/issues",
-    "/repos/alice/demo/issues/42", "/repos/alice/demo/pulls", "/repos/alice/demo/pulls/43",
-    "/repos/alice/demo/releases", "/repos/alice/demo/releases/djEuNy4y", "/repos/alice/demo/settings?tab=access",
+    "/", "/explore", "/stars", "/search", "/notifications", "/organizations", "/organizations/new",
+    "/infra", "/infra?tab=members", "/infra?tab=settings",
+    "/alice/demo", "/alice/demo/commits",
+    "/alice/demo/commit/9f3a1c2111111111111111111111111111111111",
+    "/alice/demo/tree/crates/core/src/activity.rs", "/alice/demo/issues",
+    "/alice/demo/issues/42", "/alice/demo/pulls", "/alice/demo/pulls/43",
+    "/alice/demo/releases", "/alice/demo/releases/v1.7.2", "/alice/demo/settings?tab=access",
     "/account/preferences", "/account/interface", "/account/notifications", "/account/audit",
-    "/users/alice", "/admin/health", "/admin/mail",
+    "/alice", "/admin/health", "/admin/mail",
   ];
   for (const route of routes) {
     await page.goto(route);
@@ -418,12 +418,12 @@ test("watch preference is local to a repository and resets on reload", async ({ 
   await expect(page.getByRole("link", { name: /All repositories/ })).toHaveCount(0);
   const search = page.getByRole("search");
   await search.getByRole("textbox").fill("terminal-ui");
-  await search.locator('a[href="/repos/alice/terminal-ui"]').click();
-  await expect(page).toHaveURL("/repos/alice/terminal-ui");
+  await search.locator('a[href="/alice/terminal-ui"]').click();
+  await expect(page).toHaveURL("/alice/terminal-ui");
   await expect(watch).toHaveAttribute("aria-pressed", "false");
   await watch.click();
   await expect(watching).toBeVisible();
-  await page.goto("/repos/alice/terminal-ui");
+  await page.goto("/alice/terminal-ui");
   await expect(watch).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -500,6 +500,7 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await page.getByRole("button", { name: "Unread" }).click();
   const inbox = page.getByRole("region", { name: "Inbox" });
   await expect(inbox.getByRole("link")).toHaveCount(1);
+  await expect(inbox.getByRole("link")).toContainText("alice/demo");
   await inbox.getByRole("link", { name: /mika opened Issue #42/ }).click();
   await expect(page).toHaveURL(repo + "/issues/42");
   await page.getByRole("link", { name: "OpenGit home", exact: true }).click();
@@ -524,7 +525,7 @@ test("account menu places Admin behind the administrator boundary and settings e
 });
 
 test("invalid and cross-repository resources return HTTP 404", async ({ request }) => {
-  for (const path of ["/repos/ghost/missing", "/repos/alice/terminal-ui/issues/42",
+  for (const path of ["/ghost/missing", "/alice/terminal-ui/issues/42",
     ...["/issues/999", "/issues/43", "/issues/042", "/issues/4.2e1", "/tree/no/such/path",
       "/tree?ref=missing", "/tree?ref=", "/tree?ref=main&ref=main"].map(s => repo + s)]) {
     const response = await request.get(path);
@@ -535,8 +536,8 @@ test("invalid and cross-repository resources return HTTP 404", async ({ request 
 test("routes fit the viewport and render with reduced motion", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
-  for (const path of ["/", "/login", "/activate", "/notifications", "/repos", "/stars", repo, repo + "/issues",
-    repo + "/issues/42", repo + "/tree/crates/core/src/activity.rs", "/repos/infra/opengit-docs"]) {
+  for (const path of ["/", "/login", "/activate", "/notifications", "/explore", "/stars", repo, repo + "/issues",
+    repo + "/issues/42", repo + "/tree/crates/core/src/activity.rs", "/infra/opengit-docs"]) {
     expect((await page.goto(path))?.status(), path).toBe(200);
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator("h1")).toHaveCount(1);

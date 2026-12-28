@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 一次性 TLS、临时平台任务库、临时账号及本地 Git、导入进程和生产 Web。
+ * [INPUT]: 一次性 TLS、临时平台任务库、临时账号及本地 Git、导入进程和短路由的生产 Web。
  * [OUTPUT]: 四类凭证、键盘与触屏菜单、重启后跨账号无人值守恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
  * [POS]: 独立回环 HTTPS 来源，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -250,7 +250,7 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     await api(imports,{ ...options, source: "https://github.com/example/repo" },400);
     await other(imports,options,400);
     assert.equal((await api(imports)).enabled,true);
-    await page.goto("/repos/import");
+    await page.goto("/new/import");
     assert.equal(await page.locator("form select").count(), 0);
     const credential = combo("Choose a source credential");
     assert.equal(await credential.textContent(), "Select a saved third-party credential");
@@ -301,7 +301,7 @@ async function test({ origin, token, base, ghes, ghesToken, seen, temporary, ali
     const detail = await api("/api/repos/alice/repo/pulls/2");
     assert(JSON.stringify(detail).includes("Historical change"));
     assert(!JSON.stringify(detail).includes("Excluded"));
-    await page.goto("/repos/alice/repo/pulls/2");
+    await page.goto("/alice/repo/pulls/2");
     await page.getByText("Historical change", {exact:true}).first().waitFor();
     assert((await page.locator("body").innerText()).includes("merge note"));
     const ghesJob = (await api(imports, { ...options, name: "enterprise-demo", source: ghes + "/example/demo", credentialId: enterprise.id }, 202)).job;

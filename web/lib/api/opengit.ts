@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 路由请求、已验证的路径与查询及真实 gRPC 响应。
- * [OUTPUT]: 共享会话、版本与权限投影及脱敏上游错误。
+ * [OUTPUT]: 复用资源名称校验，提供共享会话、版本与权限投影及脱敏上游错误。
  * [POS]: 显式 BFF 边界，不暴露任意 RPC 或上游明细。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
+import { pathPart } from "../resource-routes";
 import * as grpc from "@grpc/grpc-js";
 import { jsonFailure, type ApiErrorCode } from "./errors";
 import { currentSession, type Session } from "@/lib/auth/session";
@@ -12,10 +13,7 @@ import { OpenGitConfigError, OpenGitGrpcError, openGitClient } from "@/lib/openg
 
 export type RpcValue = Record<string, unknown>;
 
-export function pathPart(value: string): string | null {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(value) || value.endsWith(".") || value.includes("..")) return null;
-  return value.toLowerCase();
-}
+export { pathPart };
 
 export function positiveInt(value: string | null, _label?: string): string | null {
   void _label;

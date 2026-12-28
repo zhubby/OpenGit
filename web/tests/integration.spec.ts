@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、评论幂等、主页最新活动与跳转、真实 SSE 与退出的进程验收。
+ * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、评论幂等、主页最新活动与短路由跳转、真实 SSE 与退出的进程验收。
  * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,7 +31,7 @@ if (requireLive && (!integrationConfigured || !parts || !allowWrites)) {
 }
 const repositoryPath = parts ? parts.map(encodeURIComponent).join("/") : "";
 const apiRepository = `/api/repos/${repositoryPath}`;
-const pageRepository = `/repos/${repositoryPath}`;
+const pageRepository = `/${repositoryPath}`;
 
 async function csrfProof(request: APIRequestContext): Promise<{ "x-csrf-token": string; origin: string }> {
   const csrf = await request.get("/api/auth/csrf");
@@ -120,7 +120,7 @@ test.describe("real OpenGit BFF integration", () => {
   test("renders the real P0 repository and issue browser path", async ({ page }) => {
     requireRepository();
     await browserLogin(page);
-    await page.goto("/repos");
+    await page.goto("/explore");
     await page.getByRole("link", { name: `Open repository ${configuredRepository}`, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(configuredRepository);
     await expect(page.getByRole("region", { name: "Repository activity" })).toHaveCount(0);

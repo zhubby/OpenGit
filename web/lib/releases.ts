@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 静态版本、说明和资产摘要演示数据。
- * [OUTPUT]: 按仓库和安全标签键读取 Release 的纯查询函数。
+ * [OUTPUT]: 按仓库和原始标签查询的 Release 样例及其可读详情地址。
  * [POS]: 未接入 BFF 前的发布数据边界，不执行浏览器下载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { releaseHref } from "@/lib/resource-routes";
 
 export type ReleaseAsset = {
   name: string;
@@ -15,7 +16,6 @@ export type ReleaseAsset = {
 export type Release = {
   repo: string;
   tag: string;
-  key: string;
   title: string;
   author: string;
   created: string;
@@ -26,13 +26,10 @@ export type Release = {
 
 export type ReleaseLink = { href: string; label: string; detail: string };
 
-export const releaseKey = (tag: string) => Buffer.from(tag, "utf8").toString("base64url");
-
 const releases: Release[] = [
   {
     repo: "alice/demo",
     tag: "v1.7.2",
-    key: releaseKey("v1.7.2"),
     title: "Resource explorer",
     author: "alice",
     created: "2 days ago",
@@ -46,7 +43,6 @@ const releases: Release[] = [
   {
     repo: "alice/demo",
     tag: "v1.6.1",
-    key: releaseKey("v1.6.1"),
     title: "Stable relay",
     author: "mika",
     created: "3 weeks ago",
@@ -64,12 +60,12 @@ export function releasesForRepo(repo: string): Release[] {
   return releases.filter((item) => item.repo === repo);
 }
 
-export function findRelease(repo: string, encodedTag: string): Release | undefined {
-  return releases.find((item) => item.repo === repo && item.key === encodedTag);
+export function findRelease(repo: string, tag: string): Release | undefined {
+  return releases.find((item) => item.repo === repo && item.tag === tag);
 }
 
 export const releaseLinks: ReleaseLink[] = releases.map(item => ({
-  href: `/repos/${item.repo}/releases/${item.key}`,
+  href: releaseHref(item.repo, item.tag),
   label: item.tag + " " + item.title,
   detail: item.repo + " · release",
 }));

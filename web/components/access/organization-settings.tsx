@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 组织名称、当前组织权限和组织设置表单。
- * [OUTPUT]: 组织成员管理入口、邮件通知设置和设置页导航。
+ * [OUTPUT]: 组织资料与邮件通知设置，以及进入成员标签的导航。
  * [POS]: 组织级设置页面，写入权限仍由组织 API 最终校验。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 
+import { ownerHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { Bell, Building2, Shuffle, UsersRound } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -68,7 +69,7 @@ export function OrganizationSettings({ org, canManage, initialDescription = "", 
       <nav aria-label={t("organization_settings_navigation")} className="grid gap-1 border-t border-border p-2">
         <a href="#organization-details" aria-current="page" className="group flex min-h-11 min-w-0 items-center gap-3 border-l-2 border-primary bg-muted px-3 py-2 text-[13px] text-primary"><Building2 size={16} aria-hidden />{t("organization_details")}</a>
         <a href="#organization-notifications" className="group flex min-h-11 min-w-0 items-center gap-3 border-l-2 border-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"><Bell size={16} aria-hidden />{t("organization_notifications")}</a>
-        <Link href={`/orgs/${encoded}/members`} className="group flex min-h-11 min-w-0 items-center gap-3 border-l-2 border-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"><UsersRound size={16} aria-hidden />{t("members")}</Link>
+        <Link href={ownerHref(org, "members")} className="group flex min-h-11 min-w-0 items-center gap-3 border-l-2 border-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"><UsersRound size={16} aria-hidden />{t("members")}</Link>
       </nav>
     </aside>
     <div className="min-w-0 space-y-5">

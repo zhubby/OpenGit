@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 样例代码树、搜索 BFF 和中英文搜索页面。
- * [OUTPUT]: 符号过滤、独占模式、游标分页、状态提示、保存查询切换与源码行定位回归。
+ * [OUTPUT]: 符号过滤、独占模式、游标分页、状态提示、保存查询切换与源码行短链接定位回归。
  * [POS]: 多视口搜索用户路径。真实权限和提交链接另见 repositories-live.spec.ts。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ test("symbol API intersects filters, matches only names and binds pagination to 
   const exact = await get("name=OPEN_REPO_STREAM&language=Rust&symbolKind=FUNCTION&repo=alice/demo&revision=fix/stream-retry&path=crates/core");
   expect((await exact.json()).data).toMatchObject({
     symbols: [{ name: "open_repo_stream", kind: "function", language: "rust", line: "2", oid: "e82a45f",
-      href: "/repos/alice/demo/tree/crates/core/src/activity.rs?ref=fix%2Fstream-retry#L2" }],
+      href: "/alice/demo/tree/crates/core/src/activity.rs?ref=fix%2Fstream-retry#L2" }],
     truncated: false, partial: false, indexLag: false, cursor: "",
   });
   const first = (await (await get("query=E&limit=1")).json()).data;

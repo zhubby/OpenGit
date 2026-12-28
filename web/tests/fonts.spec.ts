@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 真实 Web 静态字体、已提交的完整 Unicode 分片及受控浏览器下载故障。
+ * [INPUT]: 真实 Web 仓库短路由、静态字体、已提交的完整 Unicode 分片及受控浏览器下载故障。
  * [OUTPUT]: 分片缓存头与刷新复用、字体回退时的全局搜索跳转、成功选字、等宽格、原文选择、缩放和 CLS 证据。
  * [POS]: 可在普通 Chromium 回归或独立多引擎字体配置下运行，不需要真实账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -180,7 +180,7 @@ test("font request failure keeps text visible and navigation usable", async ({ p
 });
 
 test("loaded mono is single and double width while source selection preserves tabs", async ({ page }, info) => {
-  await page.goto("/repos/alice/demo");
+  await page.goto("/alice/demo");
   await readyFonts(page);
   await installSamples(page);
   await expect(page.locator("[data-font-sample=mono]")).toBeVisible();
@@ -247,7 +247,7 @@ test("pixel font remains readable under layout scaling with bounded cold and del
   const rectangles = () => page.evaluate(() => Array.from(document.querySelectorAll("header, .repo-actions, main > nav, main article, main article p")).map(node => ({
     tag: node.tagName, text: node.textContent?.slice(0, 80), rect: node.getBoundingClientRect().toJSON(),
   })));
-  await page.goto("/repos/alice/demo");
+  await page.goto("/alice/demo");
   await paintedFonts();
   const cold = await readShift();
   await info.attach("cold-font-layout-shift", { body: JSON.stringify(cold, null, 2), contentType: "application/json" });

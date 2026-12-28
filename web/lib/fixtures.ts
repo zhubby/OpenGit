@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 演示仓库、含跳转和摘要的主页活动、工作项和通知。
- * [OUTPUT]: 可筛选的样例及共用展示类型，远端仓库可携带稳定 ID 和本人星标。
+ * [OUTPUT]: 带短链接的活动和通知样例，共用展示类型支持远端仓库稳定 ID 和本人星标。
  * [POS]: Web 展示数据和静态样例，缺失的远端统计不使用样例填充。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,24 +29,24 @@ const demoRepo = "alice/demo";
 const tip = "9f3a1c2".padEnd(40, "1");
 export const homeActivity: ActivityItem[] = [
   { id: "1843", actor: "alice", action: "mr.created", repo: demoRepo, number: "43", created: "1 min ago",
-    kind: "mr", href: "/repos/alice/demo/pulls/43", title: "Fix event replay", reference: "!43", excerpt: "fix/stream-retry → main" },
+    kind: "mr", href: "/alice/demo/pulls/43", title: "Fix event replay", reference: "!43", excerpt: "fix/stream-retry → main" },
   { id: "1842", actor: "mika", action: "issue.created", repo: demoRepo, number: "42", created: "2 min ago",
-    kind: "issue", href: "/repos/alice/demo/issues/42", title: "SSE reconnect loses the last event", reference: "#42" },
+    kind: "issue", href: "/alice/demo/issues/42", title: "SSE reconnect loses the last event", reference: "#42" },
   { id: "1841", actor: "alice", action: "push", repo: demoRepo, created: "18 min ago",
-    kind: "push", refType: "heads", href: "/repos/alice/demo/commit/" + tip + "?ref=main", title: "Filter events by cursor", oid: tip, change: "updated", reference: "main" },
+    kind: "push", refType: "heads", href: "/alice/demo/commit/" + tip + "?ref=main", title: "Filter events by cursor", oid: tip, change: "updated", reference: "main" },
   { id: "1840", actor: "jules", action: "comment", repo: demoRepo, number: "39", created: "41 min ago",
-    kind: "comment", href: "/repos/alice/demo/issues/39", title: "Archive download should expose checksum", reference: "#39",
+    kind: "comment", href: "/alice/demo/issues/39", title: "Archive download should expose checksum", reference: "#39",
     excerpt: "Could we include a SHA-256 checksum next to each archive?" },
   { id: "1839", actor: "mika", action: "push", repo: demoRepo, created: "1 hr ago",
-    kind: "push", refType: "heads", href: "/repos/alice/demo/tree?ref=fix%2Fstream-retry", reference: "fix/stream-retry", change: "created" },
+    kind: "push", refType: "heads", href: "/alice/demo/tree?ref=fix%2Fstream-retry", reference: "fix/stream-retry", change: "created" },
   { id: "1838", actor: "alice", action: "release", repo: demoRepo, created: "yesterday",
-    kind: "release", href: "/repos/alice/demo/releases/djEuNy4y", title: "Resource explorer", reference: "v1.7.2" },
+    kind: "release", href: "/alice/demo/releases/v1.7.2", title: "Resource explorer", reference: "v1.7.2" },
 ];
 export const events: Event[] = homeActivity;
 
 // 按事件 ID 升序，收件箱优先显示较早的未读通知。
 export const notifications: Notification[] = [
-  { id: "n-1811", text: "You were added as a reviewer on a change", time: "yesterday", unread: false, href: "/repos/alice/demo" },
-  { id: "n-1840", text: "jules commented on Issue #39", activity: { actor: "jules", action: "fixture.issue.commented", number: "39" }, time: "41 min ago", unread: true, href: "/repos/alice/demo/issues/39" },
-  { id: "n-1842", text: "mika opened Issue #42", activity: { actor: "mika", action: "fixture.issue.opened", number: "42" }, time: "2 min ago", unread: true, href: "/repos/alice/demo/issues/42" },
+  { id: "n-1811", text: "You were added as a reviewer on a change", time: "yesterday", unread: false, href: "/alice/demo" },
+  { id: "n-1840", text: "jules commented on Issue #39", activity: { actor: "jules", action: "fixture.issue.commented", number: "39" }, time: "41 min ago", unread: true, href: "/alice/demo/issues/39" },
+  { id: "n-1842", text: "mika opened Issue #42", activity: { actor: "mika", action: "fixture.issue.opened", number: "42" }, time: "2 min ago", unread: true, href: "/alice/demo/issues/42" },
 ];

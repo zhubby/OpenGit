@@ -1,5 +1,5 @@
 // [INPUT]: 真实 OpenGit 服务、隔离的 og 会话、私有仓库与多语言提交
-// [OUTPUT]: 符号查询和重建、增量索引、旧提交及格式升级回退、游标及权限回归
+// [OUTPUT]: 符号短链接、查询和重建、增量索引、旧提交及格式升级回退、游标及权限回归
 // [POS]: 通过公开 RPC 和 CLI 验证后台索引与 Git 回退的行为一致性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -160,10 +160,9 @@ async fn index_cli_and_incremental_revision() {
             .unwrap()
             .to_string()
     );
-    assert!(
-        hit.url.ends_with(&format!("src/lib.rs?ref={base}#L2")),
-        "{}",
-        hit.url
+    assert_eq!(
+        hit.url,
+        format!("/alice/demo/tree/src/lib.rs?ref={base}#L2")
     );
     let next = SearchSymbolsRequest {
         cursor: first.next_cursor.clone(),

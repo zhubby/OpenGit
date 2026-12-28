@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS runner 的四种身份、真实 BFF 与一次性独立仓库。
- * [OUTPUT]: MR 编号边界、创建、快照、评审、保护合并、讨论和跨 Fork 的非跳过验收。
+ * [OUTPUT]: MR 短路由、编号边界、创建、快照、评审、保护合并、讨论和跨 Fork 的非跳过验收。
  * [POS]: 只修改 runner 自建临时数据，不接受常驻实例的默认写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,7 +36,7 @@ async function fixture() {
   await rpc("ChangeRef", { repo, name: "refs/heads/feature/mr", target: main, expected: "" });
   const feature = await rpc("CommitFile", { repo, branch: "feature/mr", path: "review.txt", content: Buffer.from("MR source content\n"), message: "MR fixture", expected: main });
   for (const [login, role] of [["reader", "1"], ["writer", "3"]]) await rpc("SetCollaborator", { repo, login, role });
-  return { repo, main, head: String(feature.oid), path: `/api/repos/${repo}/pulls`, page: `/repos/${repo}/pulls` };
+  return { repo, main, head: String(feature.oid), path: `/api/repos/${repo}/pulls`, page: `/${repo}/pulls` };
 }
 async function create(request: APIRequestContext, f: Awaited<ReturnType<typeof fixture>>, extra = {}) { const response = await write(request, f.path, { title: "Real review acceptance", body: "真实评审内容", head: "feature/mr", base: "main", ...extra }); expect(response.status(), await response.text()).toBe(201); return (await response.json()).data.item as { number: string; version: string; title: string }; }
 async function detail(request: APIRequestContext, path: string) { const response = await request.get(path); expect(response.status(), await response.text()).toBe(200); return (await response.json()).data; }

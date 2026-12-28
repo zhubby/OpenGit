@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 当前账号可见的组织摘要。
- * [OUTPUT]: 首页“我的组织”卡片和组织详情入口。
+ * [OUTPUT]: 首页“我的组织”卡片与组织概览短链接。
  * [POS]: 个人主页右栏，位于我的仓库和个人活动统计之间。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 
+import { ownerHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ArrowRight, Building2 } from "lucide-react";
@@ -17,10 +18,10 @@ export function HomeOrganizations({ organizations }: { organizations: HomeOrgani
   return <section className="panel overflow-hidden" aria-label={t("my_organizations")}>
     <div className="panel-heading">
       <h2 className="section-label"><Building2 size={16} aria-hidden />{t("my_organizations")}</h2>
-      <Link href="/orgs" className="terminal-link flex items-center gap-1">{t("view_all")} <ArrowRight size={14} aria-hidden /></Link>
+      <Link href="/organizations" className="terminal-link flex items-center gap-1">{t("view_all")} <ArrowRight size={14} aria-hidden /></Link>
     </div>
     {organizations.length ? <div className="divide-y divide-border">
-      {organizations.map(organization => <Link key={organization.name} href={`/orgs/${encodeURIComponent(organization.name)}`} className="group flex min-w-0 items-start gap-3 px-4 py-3.5 hover:bg-muted sm:px-5">
+      {organizations.map(organization => <Link key={organization.name} href={ownerHref(organization.name)} className="group flex min-w-0 items-start gap-3 px-4 py-3.5 hover:bg-muted sm:px-5">
         <span className="grid size-9 shrink-0 place-items-center border border-primary/45 bg-background text-primary group-hover:border-primary" aria-hidden>
           {organization.avatarSeed ? <Avatar name={organization.name} seed={organization.avatarSeed} resolve={false} /> : <Building2 size={17} />}
         </span>

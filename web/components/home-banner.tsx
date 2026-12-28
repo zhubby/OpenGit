@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、可见仓库、开放 Issue 和未读通知计数，以及新建、导入和收件箱入口。
- * [OUTPUT]: 按当前语言和账号显示的终端欢迎栏、快捷操作、像素山景与一次性星光。
+ * [OUTPUT]: 按语言和账号显示的终端欢迎栏、仓库目录等快捷操作、像素山景与星光。
  * [POS]: 个人主页摘要，终端提示符使用主目录，插图不承载业务信息。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,7 +17,7 @@ export function HomeBanner({ repoCount, issueCount, login = "alice", display = "
   const t = useTranslations("home");
   const { unread } = useDemo();
   const stats = [
-    { label: t("repos"), count: repoCount, href: "/repos" },
+    { label: t("repos"), count: repoCount, href: "/explore" },
     { label: t("open_issues"), count: issueCount, href: "#issues" },
     { label: t("unread"), count: unread.length, href: "/notifications" },
   ];
@@ -37,8 +37,8 @@ export function HomeBanner({ repoCount, issueCount, login = "alice", display = "
           ))}
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button asChild size="sm"><Link href="/repos/new"><Plus size={14} aria-hidden />{t("new_repository")}</Link></Button>
-          <Button asChild size="sm" variant="outline"><Link href="/repos/import"><Download size={14} aria-hidden />{t("import_repository")}</Link></Button>
+          <Button asChild size="sm"><Link href="/new"><Plus size={14} aria-hidden />{t("new_repository")}</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link href="/new/import"><Download size={14} aria-hidden />{t("import_repository")}</Link></Button>
           <Link href="/notifications" className="terminal-link inline-flex items-center gap-1 px-2 text-xs">{t("view_inbox")} <ArrowRight size={14} aria-hidden /></Link>
         </div>
       </div>

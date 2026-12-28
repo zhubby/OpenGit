@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 多仓统一搜索条件、可见仓库、保存查询与地址栏续读位置。
- * [OUTPUT]: 代码、资源或符号结果，互斥筛选、刷新续读、按名称运行和管理保存查询。
+ * [OUTPUT]: 代码、资源和符号结果短链接，互斥筛选、刷新续读、按名称运行和管理保存查询。
  * [POS]: 统一搜索页面客户端交互。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 "use client";
 
+import { repositoryHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -35,7 +36,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   const pieces = text.split(new RegExp(`(${escapeRegExp(query)})`, "ig"));
   return <>{pieces.map((piece, index) => piece.toLowerCase() === query.toLowerCase() ? <mark key={index}>{piece}</mark> : <span key={index}>{piece}</span>)}</>;
 }
-function codeHref(hit: Hit, revision: string) { const [owner, repo] = hit.repo.split("/", 2); const path = hit.path.split("/").map(encodeURIComponent).join("/"); return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${path}${revision ? `?ref=${encodeURIComponent(revision)}` : ""}#L${hit.line}`; }
+function codeHref(hit: Hit, revision: string) { const [owner, repo] = hit.repo.split("/", 2); const path = hit.path.split("/").map(encodeURIComponent).join("/"); return `${repositoryHref(owner, repo)}/tree/${path}${revision ? `?ref=${encodeURIComponent(revision)}` : ""}#L${hit.line}`; }
 
 type Results = NonNullable<ResponseBody["data"]>;
 const emptySymbolFilters = { name: "", language: "", symbolKind: "" };
@@ -319,7 +320,7 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
         return <article key={`${item.kind}:${item.repo}:${index}`} className="flex gap-3 border-b border-border p-4 last:border-0">
           <Icon size={16} className="mt-1 shrink-0 text-primary" aria-hidden />
           <div className="min-w-0 flex-1 break-words">
-            <Link href={item.href || "/repos"} className="text-sm text-primary hover:underline">{item.title || item.repo}{item.kind === "code" && ` · ${t("line", { line: item.line ?? "" })}`}</Link>
+            <Link href={item.href || "/explore"} className="text-sm text-primary hover:underline">{item.title || item.repo}{item.kind === "code" && ` · ${t("line", { line: item.line ?? "" })}`}</Link>
             <p className="text-xs text-muted-foreground">{t(`kind_${item.kind}`)} · {item.repo}{item.score === undefined ? "" : ` · ${item.score.toFixed(1)}`}</p>
             {item.kind === "code"
               ? <pre className="mt-2 overflow-x-auto text-xs text-muted-foreground"><code><Highlight text={item.snippet ?? ""} query={query.trim()} /></code></pre>

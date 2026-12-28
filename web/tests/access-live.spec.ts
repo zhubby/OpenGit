@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人与组织仓库导航、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人与组织共享的所有者短路由、组织成员和设置标签、同名系统路径与仓库导航、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -41,23 +41,54 @@ test.describe("real OpenGit organization and access management", () => {
     const owner = await actor(browser, "owner");
     try {
       const name = await org(owner.request);
-      const page = await owner.newPage(); await page.goto(`/orgs/${name}/members`); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
+      const page = await owner.newPage(); await page.goto(`/${name}?tab=members`); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
       const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(members.getByRole("status")).toContainText("Changes saved");
       await page.reload(); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("reader");
       const response = await owner.request.get(`/api/orgs/${name}`); expect((await response.json()).data.members).toEqual(expect.arrayContaining([expect.objectContaining({ login: "reader", role: "member", team: "" })]));
     } finally { await owner.close(); }
   });
 
-  test("keeps a visible personal repository owner out of the organization namespace", async ({ browser }) => {
+  test("distinguishes reserved names from system pages on a disposable instance", async ({ browser }) => {
+    // 固定名称只能在每次重建的隔离实例中使用。
+    test.skip(!process.env.OPENGIT_TEST_CONTROL_URL, "Fixed names require a fresh disposable instance.");
+    const owner = await actor(browser, "owner");
+    try {
+      const page = await owner.newPage();
+      for (const [name, repo, profile, path] of [
+        ["new", "import", "/~new", "/~new/import"],
+        ["repos", "demo", "/~repos", "/~repos/demo"],
+        ["admin", "health", "/admin", "/~admin/health"],
+      ]) {
+        const created = await mutate(owner.request, "/api/orgs", { name, description: "System path collision" }, "POST");
+        expect(created.status(), name).toBe(201);
+        await repository(owner.request, name, repo);
+        expect((await page.goto(profile))?.status(), profile).toBe(200);
+        await page.getByRole("region", { name: "Organization repositories" }).locator(`a[href="${path}"]`).first().click();
+        await expect(page).toHaveURL(path);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${name}/${repo}`);
+        await expect(page.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true })).toHaveAttribute("href", profile);
+        expect((await owner.request.get(path + "/issues", { maxRedirects: 0 })).status()).toBe(200);
+        expect((await owner.request.get(`/${name}/${repo}/issues`, { maxRedirects: 0 })).status()).toBe(404);
+      }
+      expect((await owner.request.get("/repos/demo", { maxRedirects: 0 })).status()).toBe(404);
+      expect((await owner.request.get("/new/import", { maxRedirects: 0 })).status()).toBe(200);
+      expect((await owner.request.get("/admin/health", { maxRedirects: 0 })).status()).toBe(200);
+    } finally { await owner.close(); }
+  });
+
+  test("uses the personal profile at the owner URL and rejects organization tabs", async ({ browser }) => {
     const reader = await actor(browser, "reader");
     try {
       const page = await reader.newPage();
-      expect((await page.goto(`/repos/${process.env.OPENGIT_TEST_REPO}`))?.status()).toBe(200);
+      expect((await page.goto(`/${process.env.OPENGIT_TEST_REPO}`))?.status()).toBe(200);
       const owner = page.getByRole("heading", { level: 1 }).getByRole("link", { name: "alice", exact: true });
-      await expect(owner).toHaveAttribute("href", "/users/alice");
+      await expect(owner).toHaveAttribute("href", "/alice");
       await owner.click();
-      await expect(page).toHaveURL("/users/alice");
-      expect((await reader.request.get("/orgs/alice", { maxRedirects: 0 })).status()).toBe(404);
+      await expect(page).toHaveURL("/alice");
+      await expect(page.getByRole("heading", { name: "Pinned repositories" })).toBeVisible();
+      for (const path of ["/alice?tab=members", "/alice?tab=settings", "/users/alice", "/orgs/alice"]) {
+        expect((await reader.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
+      }
     } finally { await reader.close(); }
   });
 
@@ -70,34 +101,38 @@ test.describe("real OpenGit organization and access management", () => {
       expect((await mutate(owner.request, `/api/orgs/${name}/members`, { login: "alice", role: "member" })).status()).toBe(412);
       const current = (await (await owner.request.get(`/api/orgs/${name}`)).json()).data; expect(current.members).toEqual([expect.objectContaining({ login: "alice", role: "owner" })]);
       const shared = await outsider.newPage();
-      expect((await shared.goto(`/orgs/${name}/members`))?.status()).toBe(404);
+      expect((await shared.goto(`/${name}?tab=members`))?.status()).toBe(404);
       await expect(shared.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
-      const repo = await repository(owner.request, name);
-      const privateRepo = await repository(owner.request, name, "members-only");
+      // 即使仓库与组织管理标签同名，授权也只允许访问该仓库。
+      const repo = await repository(owner.request, name, "members");
+      const privateRepo = await repository(owner.request, name, "settings");
       expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "1" })).status()).toBe(204);
       try {
         const page = await owner.newPage();
-        await page.goto(`/repos/${repo}`);
+        await page.goto(`/${repo}`);
         await page.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }).click();
-        await expect(page).toHaveURL(`/orgs/${name}`);
-        await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText(repo);
-        await shared.goto(`/repos/${repo}`);
+        await expect(page).toHaveURL(`/${name}`);
+        const repositories = page.getByRole("region", { name: "Organization repositories" });
+        await expect(repositories).toContainText(repo);
+        await repositories.locator(`a[href="/${privateRepo}"]`).first().click();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(privateRepo);
+        await shared.goto(`/${repo}`);
         await expect(shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }))
-          .toHaveAttribute("href", `/orgs/${name}`);
+          .toHaveAttribute("href", `/${name}`);
         await shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }).click();
-        await expect(shared).toHaveURL(`/orgs/${name}`);
+        await expect(shared).toHaveURL(`/${name}`);
         await expect(shared.getByRole("region", { name: "Repositories" })).toContainText(repo);
         await expect(shared.getByRole("region", { name: "Repositories" })).not.toContainText(privateRepo);
         await expect(shared.getByRole("region", { name: "Organization members" })).toHaveCount(0);
-        await expect(shared.locator(`a[href="/orgs/${name}/members"], a[href="/orgs/${name}/settings"]`)).toHaveCount(0);
-        for (const path of [`/orgs/${name}/members`, `/orgs/${name}/settings`, `/users/${name}`]) {
+        await expect(shared.locator(`a[href="/${name}?tab=members"], a[href="/${name}?tab=settings"]`)).toHaveCount(0);
+        for (const path of [`/${name}?tab=members`, `/${name}?tab=settings`, `/users/${name}`, `/orgs/${name}`]) {
           expect((await outsider.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
         }
       } finally {
         expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "0" })).status()).toBe(204);
       }
       expect((await outsider.request.get(`/api/repos/${repo}`)).status()).toBe(404);
-      expect((await outsider.request.get(`/orgs/${name}`, { maxRedirects: 0 })).status()).toBe(404);
+      expect((await outsider.request.get(`/${name}`, { maxRedirects: 0 })).status()).toBe(404);
     } finally { await owner.close(); await outsider.close(); }
   });
 
@@ -114,7 +149,7 @@ test.describe("real OpenGit organization and access management", () => {
       expect((await mutate(outsider.request, `/api/orgs/${name}/notifications`, { emailEnabled: true })).status()).toBe(403);
       const page = await owner.newPage();
       try {
-        await page.goto(`/orgs/${name}/settings`);
+        await page.goto(`/${name}?tab=settings`);
         const checkbox = page.getByRole("checkbox", { name: /Email notifications for organization activity/i });
         await expect(checkbox).not.toBeChecked(); await checkbox.check();
         await expect(page.getByRole("status")).toContainText("Organization notification settings saved");
@@ -130,7 +165,7 @@ test.describe("real OpenGit organization and access management", () => {
       expect((await mutate(owner.request, `/api/orgs/${name}/policy`, { role: "2" })).status()).toBe(204);
       expect((await access(reader.request, repo, "2")).sources).toContain("org/default");
       expect((await mutate(reader.request, `/api/orgs/${name}/policy`, { role: "5" })).status()).toBe(403);
-      const memberPage = await reader.newPage(); await memberPage.goto(`/orgs/${name}/members`); await expect(memberPage.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+      const memberPage = await reader.newPage(); await memberPage.goto(`/${name}?tab=members`); await expect(memberPage.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
       const issueResponse = await owner.request.post(`/api/repos/${repo}/issues`, { headers: { ...await csrf(owner.request), "idempotency-key": crypto.randomUUID() }, data: { title: "Triage another author's issue", body: "Temporary role boundary" } }); expect(issueResponse.status()).toBe(201);
       const issue = (await issueResponse.json()).data.item;
       const updated = await mutate(reader.request, `/api/repos/${repo}/issues/${issue.number}`, { version: issue.version, state: "closed" }); expect(updated.status()).toBe(200);
@@ -165,13 +200,13 @@ test.describe("real OpenGit organization and access management", () => {
     const outsider = await actor(browser, "outsider");
     try {
       const repo = await repository(owner.request, await org(owner.request));
-      const settings = `/repos/${repo}/settings`;
+      const settings = `/${repo}/settings`;
       const accessUrl = `${settings}?tab=access`;
       const grants = `/api/repos/${repo}/access/collaborators`;
       const page = await outsider.newPage();
       for (const [role, label] of [["1", "read"], ["2", "triage"], ["3", "write"]]) {
         expect((await mutate(owner.request, grants, { login: "outsider", role })).status()).toBe(204);
-        await page.goto(`/repos/${repo}`);
+        await page.goto(`/${repo}`);
         const navigation = page.getByRole("navigation", { name: "Repository navigation" });
         await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
         const link = navigation.getByRole("link", { name: "Repository settings" });
@@ -198,16 +233,18 @@ test.describe("real OpenGit organization and access management", () => {
       const name = await org(owner.request);
       const repo = await repository(owner.request, name);
       const page = await owner.newPage();
-      expect((await owner.request.get(`/repos/${repo}/access`, { maxRedirects: 0 })).status()).toBe(404);
-      await page.goto(`/repos/${repo}`);
+      for (const path of [`/${repo}/access`, `/repos/${repo}`, `/repos/${repo}/settings?tab=access`]) {
+        expect((await owner.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
+      }
+      await page.goto(`/${repo}`);
       const navigation = page.getByRole("navigation", { name: "Repository navigation" });
       await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
       await navigation.getByRole("link", { name: "Repository settings" }).click();
-      await expect(page).toHaveURL(`/repos/${repo}/settings`);
+      await expect(page).toHaveURL(`/${repo}/settings`);
       await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
       const accessTab = page.getByRole("tab", { name: "Access", exact: true });
       await accessTab.click();
-      await expect(page).toHaveURL(`/repos/${repo}/settings?tab=access`);
+      await expect(page).toHaveURL(`/${repo}/settings?tab=access`);
       expect((await page.reload())?.status()).toBe(200);
       await expect(accessTab).toHaveAttribute("aria-selected", "true");
       const grants = page.getByRole("form", { name: "Manage collaborators" }); await grants.getByLabel("Username").fill("reader"); await grants.getByRole("combobox", { name: "Role", exact: true }).selectOption("2"); await grants.getByRole("button", { name: "Save changes" }).click(); await expect(grants.getByRole("status")).toContainText("Changes saved");
@@ -224,16 +261,16 @@ test.describe("real OpenGit organization and access management", () => {
     const owner = await actor(browser, "owner");
     const originalLanguage = (await (await owner.request.get("/api/account/preferences")).json()).data.language;
     try {
-      const name = await org(owner.request); const page = await owner.newPage(); await page.goto(`/orgs/${name}/members`); const form = page.getByRole("form", { name: "Manage organization members", exact: true }); await form.getByLabel("Username").fill("alice"); await form.getByRole("combobox", { name: "Role", exact: true }).selectOption("member"); await form.getByRole("button", { name: "Save changes" }).click(); await expect(form.getByRole("alert")).toBeVisible(); await expect(form.getByLabel("Username")).toHaveValue("alice");
+      const name = await org(owner.request); const page = await owner.newPage(); await page.goto(`/${name}?tab=members`); const form = page.getByRole("form", { name: "Manage organization members", exact: true }); await form.getByLabel("Username").fill("alice"); await form.getByRole("combobox", { name: "Role", exact: true }).selectOption("member"); await form.getByRole("button", { name: "Save changes" }).click(); await expect(form.getByRole("alert")).toBeVisible(); await expect(form.getByLabel("Username")).toHaveValue("alice");
       const repo = await repository(owner.request, name);
       for (const language of ["en", "zh-CN"]) {
         expect((await mutate(owner.request, "/api/account/preferences", { language })).status()).toBe(200);
         for (const width of [1440, 390, 320]) {
           await page.setViewportSize({ width, height: 900 });
-          await page.goto(`/orgs/${name}/members`);
+          await page.goto(`/${name}?tab=members`);
           await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-          await page.goto(`/repos/${repo}/settings?tab=access`);
+          await page.goto(`/${repo}/settings?tab=access`);
           const selected = page.getByRole("tab", { name: language === "en" ? "Access" : "访问权限", exact: true });
           await expect(selected).toHaveAttribute("aria-selected", "true");
           await expect(page.getByRole("region", { name: language === "en" ? "Your effective access" : "你的有效访问权限" })).toBeVisible();

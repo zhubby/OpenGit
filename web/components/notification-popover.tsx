@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享通知状态、当前未读数量和导入任务查询结果。
- * [OUTPUT]: 顶栏通知弹窗，展示最近通知和进行中的任务，并提供收件箱入口。
+ * [OUTPUT]: 顶栏最近通知和进行中的任务，附收件箱和导入页入口。
  * [POS]: 全局顶栏铃铛的交互内容，通知写入仍由共享状态和 BFF 负责。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -122,7 +122,7 @@ export function NotificationPopover({ unread, active }: { unread: number; active
       {jobs.length > 0 && <section className="border-t border-border" aria-label={t("pending_tasks")}>
         <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-primary"><LoaderCircle size={14} aria-hidden />{t("pending_tasks")}</h3>
         <div className="divide-y divide-border">
-          {jobs.map(job => { const value = progress[job.state] ?? 10; return <Link key={job.id} href="/repos/import" className="block px-3 py-3 hover:bg-muted">
+          {jobs.map(job => { const value = progress[job.state] ?? 10; return <Link key={job.id} href="/new/import" className="block px-3 py-3 hover:bg-muted">
             <div className="flex items-center justify-between gap-2"><span className="truncate">{job.owner}/{job.name}</span><span className="shrink-0 text-xs text-muted-foreground">{value}%</span></div>
             <div className="mt-2 h-1 bg-muted"><div className="h-full bg-primary" style={{ width: `${value}%` }} /></div>
             <span className="mt-1 block text-xs text-muted-foreground">{imports(`stage_${job.state}`)}</span>

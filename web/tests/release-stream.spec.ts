@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 受控附件迭代器、摘要、长度及取消信号。
+ * [INPUT]: 发布 API 的 base64url 键、受控附件迭代器、摘要、长度及取消信号。
  * [OUTPUT]: 末块、摘要错误、长度错误、超时和取消的确定性回归。
  * [POS]: 不依赖远端的附件下载完整性边界测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@ import { verifiedAssetBody, type AssetFrame } from "../lib/releases-live/downloa
 const checksum = (value: string) => createHash("sha256").update(value).digest("hex");
 async function* frames(...values: string[]) { for (const value of values) yield { data: Buffer.from(value) }; }
 function body(iterator: AsyncIterator<AssetFrame>, first: IteratorResult<AssetFrame>, size: bigint, hash: string, cancelled: () => void = () => {}) { return verifiedAssetBody(iterator, first, size, hash, cancelled, new AbortController().signal); }
-test("release route keys preserve slashes and reject noncanonical encodings", () => {
+test("release API keys preserve slashes and reject noncanonical encodings", () => {
   const key = releaseRouteKey("release/中文-v1"); expect(decodeReleaseKey(key)).toBe("release/中文-v1");
   for (const invalid of ["", "a=", "a", "Lw==", releaseRouteKey("a\n")]) expect(decodeReleaseKey(invalid)).toBeNull();
 });

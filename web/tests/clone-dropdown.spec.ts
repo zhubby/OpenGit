@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 演示仓库、WebKit、模拟的剪贴板权限和部署方提供的 Git 入口。
+ * [INPUT]: 演示仓库代码短路由、WebKit、模拟的剪贴板权限和部署方提供的 Git 入口。
  * [OUTPUT]: 双语操作、复制内容、权限拒绝后的选区、键盘与触屏关闭、地址生成与错误配置隔离。
  * [POS]: 代码页克隆面板回归，真实克隆和归档另由隔离 TLS 套件验证。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
@@ -10,7 +10,7 @@ import { captureClipboard } from "./helpers/clipboard";
 
 test.use({ browserName: "webkit" });
 
-const tree = "/repos/alice/demo/tree";
+const tree = "/alice/demo/tree";
 const addresses = {
   HTTPS: /^https:\/\/[^/@?#\s]+\/alice\/demo\.git$/,
   SSH: /^ssh:\/\/git@[^/@?#\s]+\/alice\/demo\.git$/,

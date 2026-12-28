@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 主页统计、同秒跨仓事件与受权限约束的资源详情。
- * [OUTPUT]: 保留大整数与采样标志，验证最新五条、精确评论、资源跳转与脱敏降级。
+ * [OUTPUT]: 保留大整数与采样标志，验证最新五条、精确评论、资源短链接跳转与脱敏降级。
  * [POS]: 主页服务端投影回归，真实 TLS 与账号隔离由 live 套件覆盖。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -74,10 +74,10 @@ test("merges same-second int64 events before fetching details for only the lates
   expect(items.map(item => item.id)).toEqual([5, 4, 3, 2, 1].map(eventId));
   expect(calls.sort()).toEqual(["2", "9"]);
   expect(items[0]).toMatchObject({ title: "Document deployment", refType: "heads", reference: "docs/stable", change: "created",
-    href: "/repos/alice/terminal-ui/commit/" + oid + "?ref=docs%2Fstable" });
+    href: "/alice/terminal-ui/commit/" + oid + "?ref=docs%2Fstable" });
   expect(items[1]).toMatchObject({ reference: "#9", title: "Restore search", excerpt: "First line " + "字".repeat(129) + "…" });
   expect(items[2]).toMatchObject({ reference: "!2", verdict: "approve", excerpt: "docs → main" });
-  expect(items[3]).toMatchObject({ title: "Version two", href: "/repos/alice/demo/releases/djI" });
+  expect(items[3]).toMatchObject({ title: "Version two", href: "/alice/demo/releases/v2" });
   expect(JSON.stringify(items)).not.toMatch(/private|detail|repoId|too old/);
 });
 
@@ -101,6 +101,6 @@ test("omits inaccessible repositories, restricted commit details, mismatched com
   expect(await repositoryActivity(client, "viewer", second)).toEqual([]);
   const items = await describeActivities(client, "viewer", await repositoryActivity(client, "viewer", first));
   expect(items).toHaveLength(4);
-  expect(items[1]).toMatchObject({ href: "/repos/alice/demo", reference: "docs/stable" });
+  expect(items[1]).toMatchObject({ href: "/alice/demo", reference: "docs/stable" });
   expect(JSON.stringify(items)).not.toMatch(/hidden|Draft|unrelated|excerpt|oid|aaaaaaa/);
 });

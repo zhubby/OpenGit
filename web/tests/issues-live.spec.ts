@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人及 reader/outsider 身份与真实 Web BFF。
- * [OUTPUT]: 建单、编辑、实时同步、状态、指派、版本冲突、权限及双语移动端交互验收。
+ * [OUTPUT]: 短路由建单、编辑、实时同步、状态、指派、版本冲突、权限及双语移动端交互验收。
  * [POS]: 只修改 runner 自有临时实例，缺少完整配置时不伪称真实验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,7 +28,7 @@ async function create(request: APIRequestContext, title = `Issue workflow ${cryp
 test("creates once through the real browser and edits, closes and reopens", async ({ browser }) => {
   const context = await actor(browser, file!);
   try {
-    const page = await context.newPage(); await page.goto(`/repos/${repo}/issues`);
+    const page = await context.newPage(); await page.goto(`/${repo}/issues`);
     await page.getByRole("link", { name: "New issue", exact: true }).click();
     const title = `Browser issue ${crypto.randomUUID()}`;
     await page.getByLabel("Title", { exact: true }).fill(title); await page.getByLabel("Description", { exact: true }).fill("Browser created issue");
@@ -44,7 +44,7 @@ test("creates once through the real browser and edits, closes and reopens", asyn
 test("keeps an edit draft after a real version conflict and allows explicit retry", async ({ browser }) => {
   const context = await actor(browser, file!);
   try {
-    const issue = await create(context.request); const path = `${endpoint}/${issue.number}`; const page = await context.newPage(); await page.goto(`/repos/${repo}/issues/${issue.number}`);
+    const issue = await create(context.request); const path = `${endpoint}/${issue.number}`; const page = await context.newPage(); await page.goto(`/${repo}/issues/${issue.number}`);
     await page.getByText("Edit issue", { exact: true }).click(); const editor = page.getByRole("form", { name: "Edit issue", exact: true }); await editor.getByLabel("Title", { exact: true }).fill("My retained draft");
     const updated = await context.request.patch(path, { headers: await csrf(context.request), data: { version: issue.version, title: "Concurrent edit" } }); expect(updated.status()).toBe(200);
     await editor.getByRole("button", { name: "Save changes", exact: true }).click(); await expect(editor.getByRole("alert")).toContainText("This issue changed");
@@ -61,7 +61,7 @@ test("applies atomic multiple assignees and rejects stale or mixed mutations", a
     const assigned = await context.request.patch(path, { headers, data: { version: issue.version, assignees: ["reader", "writer"] } }); expect(assigned.status(), await assigned.text()).toBe(200); expect((await assigned.json()).data.item.assignees).toEqual(["reader", "writer"]);
     expect((await context.request.patch(path, { headers, data: { version: issue.version, assignees: [] } })).status()).toBe(409);
     expect((await context.request.patch(path, { headers, data: { version: issue.version, title: "mixed", assignees: [] } })).status()).toBe(400);
-    const page = await context.newPage(); await page.goto(`/repos/${repo}/issues/${issue.number}`); await expect(page.getByText("reader · writer", { exact: true })).toBeVisible();
+    const page = await context.newPage(); await page.goto(`/${repo}/issues/${issue.number}`); await expect(page.getByText("reader · writer", { exact: true })).toBeVisible();
   } finally { await context.close(); }
 });
 test("enforces reader authorship, outsider denial, CSRF and idempotent creation", async ({ browser }) => {
@@ -80,7 +80,7 @@ test("enforces reader authorship, outsider denial, CSRF and idempotent creation"
 test("creates and reads a Chinese issue at 320 pixels", async ({ browser }) => {
   const context = await actor(browser, readerFile!, "zh-CN", 320);
   try {
-    const page = await context.newPage(); await page.goto(`/repos/${repo}/issues/new`);
+    const page = await context.newPage(); await page.goto(`/${repo}/issues/new`);
     await expect(page.getByLabel("标签，以逗号分隔", { exact: true })).toHaveCount(0);
     await page.getByLabel("标题", { exact: true }).fill(`中文 Issue ${crypto.randomUUID()}`); await page.getByLabel("描述", { exact: true }).fill("中文交互验收");
     await page.getByRole("button", { name: "创建 Issue", exact: true }).click(); await expect(page).toHaveURL(/\/issues\/\d+$/); await expect(page.getByRole("article").getByText("中文交互验收", { exact: true })).toBeVisible();
@@ -100,7 +100,7 @@ test("edits real label and milestone metadata through the browser", async ({ bro
   try {
     const label = `label-${crypto.randomUUID().slice(0, 8)}`; const milestone = `milestone-${crypto.randomUUID().slice(0, 8)}`;
     await rpc("PutLabel", { repo, name: label, color: "22aa44" }); await rpc("PutMilestone", { repo, name: milestone });
-    const issue = await create(context.request); const page = await context.newPage(); await page.goto(`/repos/${repo}/issues/${issue.number}`);
+    const issue = await create(context.request); const page = await context.newPage(); await page.goto(`/${repo}/issues/${issue.number}`);
     await page.getByText("Edit labels and milestone", { exact: true }).click(); const form = page.getByRole("form", { name: "Edit labels and milestone", exact: true });
     await form.getByLabel("Labels, separated by commas", { exact: true }).fill(label); await form.getByLabel("Milestone", { exact: true }).fill(milestone);
     await form.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -111,7 +111,7 @@ test("edits real label and milestone metadata through the browser", async ({ bro
 test("retries an unknown create result with the same idempotency key", async ({ browser }) => {
   const context = await actor(browser, file!);
   try {
-    const page = await context.newPage(); await page.goto(`/repos/${repo}/issues/new`);
+    const page = await context.newPage(); await page.goto(`/${repo}/issues/new`);
     const title = `Unknown result ${crypto.randomUUID()}`; const keys: string[] = [];
     await page.route(`**${endpoint}`, async route => {
       if (route.request().method() !== "POST") { await route.continue(); return; }
@@ -151,7 +151,7 @@ test("paginates large Issue discussions, preserves drafts and refreshes the late
       intercepted = true; startHistory(); await historyGate;
       await route.fulfill({ response: await route.fetch() });
     });
-    await page.goto(`/repos/${repo}/issues/${issue.number}`);
+    await page.goto(`/${repo}/issues/${issue.number}`);
     await historyStarted;
     const raced = `Comment between SSR and history ${crypto.randomUUID()}`;
     expect((await context.request.post(`${path}/comments`, { headers: { ...headers, "idempotency-key": crypto.randomUUID() }, data: { body: raced } })).status()).toBe(201);

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 1.13 Web 分类型个人凭证、GitHub 与 GitLab 的公有或自建项目地址、导入进程和 OpenGit 目标权限。
-[OUTPUT]: 单仓预检、平台排队与容量限制、Git 与 LFS 核验、可选协作历史、故障恢复、导入镜像权限检查和部署指南。
+[OUTPUT]: Web 导入入口、单仓预检、平台排队与容量限制、Git 与 LFS 核验、可选协作历史、故障恢复、导入镜像权限检查和部署指南。
 [POS]: 面向仓库所有者与管理员。命令行离线操作、LFS 日常使用和协议另见各自指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@
 
 | 入口 | 来源与凭证 | 迁入内容 |
 | --- | --- | --- |
-| Web `/repos/import` | GitHub.com、GitLab.com，以及用户在个人凭证管理中保存的自建 GitLab 和 GitHub Enterprise Server（GHES）配置。公开项目可匿名访问，私有项目从个人凭证管理选择 Token | 分支、标签、Git notes、历史 LFS 对象，可选协作历史 |
+| Web `/new/import` | GitHub.com、GitLab.com，以及用户在个人凭证管理中保存的自建 GitLab 和 GitHub Enterprise Server（GHES）配置。公开项目可匿名访问，私有项目从个人凭证管理选择 Token | 分支、标签、Git notes、历史 LFS 对象，可选协作历史 |
 | [og repo import](cli.md#批量导入导出和镜像) | 受信客户端的 HTTPS、SSH 或本机绝对路径，沿用本机 Git 认证 | Git 对象与引用。支持 `--dry-run` 和 `--state`，LFS 数据须[单独迁移](lfs.md) |
 | [og repo import-history](history.md) | 本地 GitHub JSON 或通用 JSON Lines | 向已有仓库分批写入协作记录，按来源查询编号映射 |
 
@@ -27,7 +27,7 @@ Web 目前只支持 Token 作为第三方凭证。公开项目可选择「匿名
 
 ## 预检与确认
 
-1. 打开 `/repos/import`，粘贴 HTTPS 项目地址。可带 `.git` 后缀。GitHub.com 和 GHES 只接受 `所有者/仓库` 两段路径，例如 `https://github.com/example/lib`。GitLab.com 和自建 GitLab 支持嵌套群组，例如 `https://gitlab.com/group/subgroup/project`。自建实例使用凭证配置中保存的端口和路径前缀。请去掉分支页面、查询参数和片段。
+1. 打开 `/new/import`，粘贴 HTTPS 项目地址。可带 `.git` 后缀。GitHub.com 和 GHES 只接受 `所有者/仓库` 两段路径，例如 `https://github.com/example/lib`。GitLab.com 和自建 GitLab 支持嵌套群组，例如 `https://gitlab.com/group/subgroup/project`。自建实例使用凭证配置中保存的端口和路径前缀。请去掉分支页面、查询参数和片段。
 2. 选择来源凭证、目标所有者和新仓库名。组织目标要求本人是组织所有者。默认分支留空时读取来源符号 HEAD，无法识别时指定已存在的分支。按需勾选「同时导入可读取的协作历史」。
 3. 点击「开始预检」。导入进程抓取临时裸仓，比较来源公告和实际引用，扫描可达历史，下载并校验所需的 LFS 对象。预检会占用网络和临时空间。空来源、缺失默认分支或无法核对对象时停止。
 4. 核对快照时间、默认分支、分支和标签数量、notes、对象数、预估字节、LFS 对象数与总字节。组织仓库还应核对成员默认权限，私有仓库可能已对组织成员开放。引用清单的 SHA-256 摘要按完整引用名排序，使用原始对象 ID，包括附注标签本身的 ID。

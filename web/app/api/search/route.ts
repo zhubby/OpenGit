@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 已认证会话、全局资源、代码或符号查询、可选筛选项和分页游标。
- * [OUTPUT]: 脱敏的跨仓及目录搜索结果、统一资源和源码行链接、下一游标和索引状态。
+ * [OUTPUT]: 脱敏的跨仓及目录搜索结果、资源和源码行短链接、下一游标和索引状态。
  * [POS]: 全局搜索的显式 BFF 边界，不暴露任意 OpenGit RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { ownerHref, releaseHref, repositoryHref } from "@/lib/resource-routes";
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { isSession, pathPart, requireSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
 import { projectResources, type SearchResource } from "@/lib/search/resources";
@@ -154,7 +155,7 @@ async function remoteDirectoryResources(request: Request, token: string, query: 
     const name = String(item.name ?? "");
     const description = String(item.description ?? "");
     if (!name || !directoryMatch(query, `${name} ${description}`)) continue;
-    resources.push({ kind: "organization", repo: name, title: name, summary: description, href: `/orgs/${encodeURIComponent(name)}` });
+    resources.push({ kind: "organization", repo: name, title: name, summary: description, href: ownerHref(name) });
   }
   if (kinds.includes("user")) {
     const users = new Map<string, { display: string; organizations: string[] }>();
@@ -177,7 +178,7 @@ async function remoteDirectoryResources(request: Request, token: string, query: 
     for (const [login, user] of users) {
       const summary = `${user.display} · ${user.organizations.join(", ")}`;
       if (!directoryMatch(query, `${login} ${summary}`)) continue;
-      resources.push({ kind: "user", repo: login, title: `${user.display} (@${login})`, summary, href: `/users/${encodeURIComponent(login)}` });
+      resources.push({ kind: "user", repo: login, title: `${user.display} (@${login})`, summary, href: ownerHref(login) });
     }
   }
   return resources;
@@ -224,7 +225,7 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
   const resources: SearchResource[] = [];
   if (allowed.has("organization")) for (const organization of fixtureOrganizations) {
     if (!matchesSearchQuery(query, `${organization.name} ${organization.description}`)) continue;
-    resources.push({ kind: "organization", repo: organization.name, title: organization.name, summary: organization.description, href: `/orgs/${encodeURIComponent(organization.name)}`, score: searchScore(query, organization.name, organization.description, "repository") });
+    resources.push({ kind: "organization", repo: organization.name, title: organization.name, summary: organization.description, href: ownerHref(organization.name), score: searchScore(query, organization.name, organization.description, "repository") });
   }
   if (allowed.has("user")) {
     const users = new Map<string, { display: string; organizations: string[] }>();
@@ -236,30 +237,30 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
     for (const [login, user] of users) {
       const summary = `${user.display} · ${user.organizations.join(", ")}`;
       if (!matchesSearchQuery(query, `${login} ${summary}`)) continue;
-      resources.push({ kind: "user", repo: login, title: `${user.display} (@${login})`, summary, href: `/users/${encodeURIComponent(login)}`, score: searchScore(query, login, summary, "repository") });
+      resources.push({ kind: "user", repo: login, title: `${user.display} (@${login})`, summary, href: ownerHref(login), score: searchScore(query, login, summary, "repository") });
     }
   }
   for (const repo of selected) {
     const name = `${repo.owner}/${repo.name}`;
     if (allowed.has("repository") && matchesSearchQuery(query, [name, repo.description, repo.language].join(" "))) {
-      resources.push({ kind: "repository", repo: name, title: name, summary: repo.description, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`, updated: repo.updated, score: searchScore(query, name, repo.description, "repository") });
+      resources.push({ kind: "repository", repo: name, title: name, summary: repo.description, href: repositoryHref(repo.owner, repo.name), updated: repo.updated, score: searchScore(query, name, repo.description, "repository") });
     }
     if (allowed.has("issue")) for (const issue of issuesForRepo(name)) {
       const body = issueDescription(issue).body;
       if (!matchesSearchQuery(query, `${issue.title} ${issue.author} ${issue.labels.join(" ")} ${body}`)) continue;
       const summary = displaySummary(body);
-      resources.push({ kind: "issue", repo: name, title: issue.title, summary, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/issues/${issue.number}`, number: String(issue.number), updated: issue.updated, score: searchScore(query, issue.title, summary, "issue") });
+      resources.push({ kind: "issue", repo: name, title: issue.title, summary, href: `${repositoryHref(repo.owner, repo.name)}/issues/${issue.number}`, number: String(issue.number), updated: issue.updated, score: searchScore(query, issue.title, summary, "issue") });
     }
     if (allowed.has("merge_request")) for (const mr of mergeRequestsForRepo(name)) {
       if (!matchesSearchQuery(query, `${mr.title} ${mr.author} ${mr.source} ${mr.target} ${mr.description}`)) continue;
       const summary = displaySummary(mr.description);
-      resources.push({ kind: "merge_request", repo: name, title: mr.title, summary, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${mr.number}`, number: String(mr.number), updated: mr.updated, score: searchScore(query, mr.title, summary, "merge_request") });
+      resources.push({ kind: "merge_request", repo: name, title: mr.title, summary, href: `${repositoryHref(repo.owner, repo.name)}/pulls/${mr.number}`, number: String(mr.number), updated: mr.updated, score: searchScore(query, mr.title, summary, "merge_request") });
     }
   }
   if (allowed.has("release")) for (const repo of selected) for (const release of releasesForRepo(`${repo.owner}/${repo.name}`)) {
     if (!matchesSearchQuery(query, `${release.tag} ${release.title} ${release.body}`)) continue;
     const summary = displaySummary(release.body);
-    resources.push({ kind: "release", repo: release.repo, title: release.title, summary, href: `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/releases/${release.key}`, oid: release.tag, score: searchScore(query, release.title, summary, "release", "", "", release.tag) });
+    resources.push({ kind: "release", repo: release.repo, title: release.title, summary, href: releaseHref(release.repo, release.tag), oid: release.tag, score: searchScore(query, release.title, summary, "release", "", "", release.tag) });
   }
   if (allowed.has("code")) {
     const code = fixtureSearch(query, selectedRepos, revision, path, BigInt(0), Number.MAX_SAFE_INTEGER);
@@ -271,7 +272,7 @@ function fixtureResources(query: string, selectedRepos: string[], kinds: string[
         repo: hit.repo,
         title: `${hit.repo}/${hit.path}`,
         summary: `line ${hit.line}`,
-        href: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/tree/${encodedPath}${revision ? `?ref=${encodeURIComponent(revision)}` : ""}#L${encodeURIComponent(hit.line)}`,
+        href: `${repositoryHref(owner, name)}/tree/${encodedPath}${revision ? `?ref=${encodeURIComponent(revision)}` : ""}#L${encodeURIComponent(hit.line)}`,
         path: hit.path,
         line: hit.line,
         snippet: hit.snippet,

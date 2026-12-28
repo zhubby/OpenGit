@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 当前账号可见的待办、近期活动、工作项、仓库与贡献统计。
- * [OUTPUT]: 固定顺序的个人主页，宽屏两列独立排列，窄屏按阅读顺序堆叠，包含我的仓库和组织卡片。
+ * [OUTPUT]: 固定双栏个人主页，窄屏按阅读顺序堆叠，仓库、组织和 Issue 卡片直达详情。
  * [POS]: 点击 OpenGit 标志返回的个人主页，不读取账号的历史布局偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { repositoryPath } from "@/lib/resource-routes";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ArrowRight, MessageSquare } from "lucide-react";
@@ -26,7 +27,7 @@ export default async function HomePage() {
   const remote = webDataMode() === "remote";
   const account = remote ? await currentSession() : null;
   const { repositories, recentRepositories, organizations, pendingNotifications, openIssues, openIssueCount, mergeRequests, activities, stats } = await readHomeSummary();
-  const viewAll = <Link href="/repos" className="terminal-link flex items-center gap-1">{t("view_all")} <ArrowRight size={14} aria-hidden /></Link>;
+  const viewAll = <Link href="/explore" className="terminal-link flex items-center gap-1">{t("view_all")} <ArrowRight size={14} aria-hidden /></Link>;
 
   return <>
     <HomeBanner repoCount={repositories.length} issueCount={openIssueCount} login={account?.login} display={account ? account.display || account.login : undefined} />
@@ -40,7 +41,7 @@ export default async function HomePage() {
             {viewAll}
           </div>
           {openIssues.slice(0, 5).map(issue => (
-            <Link key={issue.repo + "/" + issue.number} href={`/repos/${issue.repo}/issues/${issue.number}`}
+            <Link key={issue.repo + "/" + issue.number} href={`${repositoryPath(issue.repo)}/issues/${issue.number}`}
               className="flex items-center gap-3 border-b border-border px-4 py-3.5 text-[13px] last:border-0 hover:bg-muted sm:px-5">
               <span className="text-primary">#{issue.number}</span>
               <span className="min-w-0 flex-1">{issue.title}

@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 仓库摘要、默认分支根目录许可证文件名、已发布版本与当前语言。
- * [OUTPUT]: 简介、可见性、分支和许可原文链接，以及最近发布的详情入口。
+ * [OUTPUT]: 简介、可见性、分支、许可原文链接和按原始标签生成的发布详情链接。
  * [POS]: 仓库概览的响应式辅助栏，缺少许可文件时不推断授权条款。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
+import { releaseHref, repositoryHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { GitBranch, Scale, Tag } from "lucide-react";
@@ -15,14 +16,14 @@ import { DisplayTime } from "@/components/localized-data";
 type Props = {
   repo: Repo;
   licenses: string[];
-  releases: (Pick<Release, "key" | "title" | "tag" | "prerelease" | "created"> & { published?: string })[];
+  releases: (Pick<Release, "title" | "tag" | "prerelease" | "created"> & { published?: string })[];
 };
 
 export function RepositoryOverviewSidebar({ repo, licenses, releases }: Props) {
   const t = useTranslations("repository");
   const home = useTranslations("home");
   const release = useTranslations("releases");
-  const path = `/repos/${repo.owner}/${repo.name}/releases`;
+  const path = `${repositoryHref(repo.owner, repo.name)}/releases`;
   return <aside className="min-w-0 space-y-5 [overflow-wrap:anywhere]" aria-label={t("repository_information")}>
     <section className="panel p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -62,7 +63,7 @@ export function RepositoryOverviewSidebar({ repo, licenses, releases }: Props) {
         <Link className="terminal-link text-xs" href={path}>{t("view_all")}</Link>
       </div>
       {releases.map(item => (
-        <Link key={item.key} href={`${path}/${item.key}`} className="block border-b border-border p-4 last:border-b-0 hover:bg-muted">
+        <Link key={item.tag} href={releaseHref(`${repo.owner}/${repo.name}`, item.tag)} className="block border-b border-border p-4 last:border-b-0 hover:bg-muted">
           <span className="block text-sm font-semibold text-primary">{item.title}</span>
           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {item.title !== item.tag && <code>{item.tag}</code>}

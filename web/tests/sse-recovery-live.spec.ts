@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、持久化 Web 会话、多用户令牌和临时故障控制端。
- * [OUTPUT]: 仓库导航同步状态、真实 SSE 代次恢复、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
+ * [OUTPUT]: 仓库短路由的导航同步状态、真实 SSE 代次恢复、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
  * [POS]: 扩展 live 套件，仅通过一次性 runner 启用，不替代页面自动恢复验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -225,7 +225,7 @@ test.describe("real SSE recovery", () => {
     let connections = 0;
     page.on("request", request => { if (new URL(request.url()).pathname === `${api}/events`) connections += 1; });
     try {
-      await page.goto(`/repos/${repository}`);
+      await page.goto(`/${repository}`);
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       await expect(page.getByRole("status", { name: "Repository live status" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: /All repositories/ })).toHaveCount(0);
@@ -234,7 +234,7 @@ test.describe("real SSE recovery", () => {
       await page.getByRole("link", { name: "Code", exact: true }).click();
       await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
       await page.getByRole("navigation", { name: "Repository navigation" }).getByRole("link", { name: /^Issues/ }).click();
-      await page.getByRole("region", { name: "Repository issues" }).locator(`a[href="/repos/${repository}/issues/${issueNumber}"]`).click();
+      await page.getByRole("region", { name: "Repository issues" }).locator(`a[href="/${repository}/issues/${issueNumber}"]`).click();
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       expect(connections).toBe(started);
       const comment = `Automatic Issue refresh ${crypto.randomUUID()}`;
@@ -248,7 +248,7 @@ test.describe("real SSE recovery", () => {
     let resyncs = 0;
     page.on("response", response => { if (new URL(response.url()).pathname === `${api}/events` && response.status() === 409) resyncs += 1; });
     try {
-      await page.goto(`/repos/${repository}`);
+      await page.goto(`/${repository}`);
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       const initial = await snapshot(context.request);
       await control("disconnect-streams");
@@ -271,12 +271,12 @@ test.describe("real SSE recovery", () => {
   test("removes a revoked repository from the browser and retains the other repository session", async ({ browser }) => {
     const { context, page } = await session(browser);
     try {
-      await page.goto(`/repos/${repository}`);
+      await page.goto(`/${repository}`);
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
       await control("grant", { login: "reader", role: "remove" });
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveCount(0, { timeout: 12_000 });
       expect((await context.request.get("/api/session")).status()).toBe(200);
-      await page.goto(`/repos/${secondRepository}`);
+      await page.goto(`/${secondRepository}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(secondRepository);
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
     } finally { await control("grant", { login: "reader", role: "read" }); await context.close(); }
@@ -288,7 +288,7 @@ test.describe("real SSE recovery", () => {
     try {
       const initial = await snapshot(held.context.request);
       expect((await openStream(held.page, api, initial.epoch, initial.after)).status).toBe(200);
-      await client.page.goto(`/repos/${repository}`);
+      await client.page.goto(`/${repository}`);
       await expect(client.page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE_UNAVAILABLE");
       await control("comment", { body: `Capacity fallback ${crypto.randomUUID()}` });
       const expected = await snapshot(client.context.request);

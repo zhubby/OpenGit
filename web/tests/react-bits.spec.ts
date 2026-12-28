@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本地演示页面、触屏和桌面指针、运行时切换的系统动态效果偏好。
+ * [INPUT]: 本地演示页面与仓库短路由、触屏和桌面指针、运行时切换的系统动态效果偏好。
  * [OUTPUT]: 首页星光与卡片、登录面板和星标成功反馈的动画及静态回退检查。
  * [POS]: Web 动效浏览器回归，真实设置表单和远端星标写入另在仓库集成测试验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -62,7 +62,7 @@ test("switching login methods keeps the active form interactive and respects mot
 });
 
 test("only adding a star sparks and changing motion preferences cancels an active burst", async ({ page }) => {
-  await page.goto("/repos/alice/terminal-ui");
+  await page.goto("/alice/terminal-ui");
   const star = page.getByRole("button", { name: "Star", exact: true });
   const unstar = page.getByRole("button", { name: "Starred", exact: true });
   await expect(star).toContainText("8");

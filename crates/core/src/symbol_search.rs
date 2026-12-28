@@ -1,11 +1,10 @@
 // [INPUT]: 已认证读会话、名称和语言筛选、仓库版本与分页游标
-// [OUTPUT]: 指向可达提交原行的符号声明、续页游标和索引及扫描状态
+// [OUTPUT]: 以仓库短链接指向可达提交原行的符号声明、续页游标和索引及扫描状态
 // [POS]: 复用代码搜索的签名游标、仓库范围和 Git 快照，授权后校验已读声明顺序，允许跨索引构建续页
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::{Bare, MAX_BLOB, MAX_SCAN, SearchCursor, valid_path, visible_scope};
-use crate::{git, path_rules, search_symbols, store::*};
-use std::fmt::Write;
+use crate::{git, path_rules, resource_search::code_url, search_symbols, store::*};
 
 const BATCH: usize = 256;
 const SIGNATURE_BYTES: usize = 512;
@@ -71,18 +70,6 @@ fn sources(c: &Ctx, q: &SearchSymbolsRequest) -> R<(Vec<Source>, String)> {
     Ok((sources, hex::encode(scope.finalize())))
 }
 
-fn url_path(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for byte in path.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
-            out.push(byte as char);
-        } else {
-            write!(out, "%{byte:02X}").expect("writing to String");
-        }
-    }
-    out
-}
-
 struct PageBuilder<'a> {
     query: &'a SearchSymbolsRequest,
     result: SearchSymbolsResults,
@@ -114,13 +101,7 @@ impl PageBuilder<'_> {
             return Ok(true);
         }
         hit.repo = format!("{}/{}", source.repo.owner, source.repo.name);
-        hit.url = format!(
-            "/repos/{}/tree/{}?ref={}#L{}",
-            hit.repo,
-            url_path(&hit.path),
-            source.commit,
-            hit.line
-        );
+        hit.url = code_url(&hit.repo, &hit.path, &source.commit, hit.line);
         hit.signature
             .truncate(hit.signature.floor_char_boundary(SIGNATURE_BYTES));
         self.result.symbols.push(hit);
@@ -353,6 +334,9 @@ mod tests {
 
     #[test]
     fn url_escapes_reserved_path_bytes() {
-        assert_eq!(url_path("src/a #?%中.rs"), "src/a%20%23%3F%25%E4%B8%AD.rs");
+        assert_eq!(
+            code_url("alice/demo", "src/a #?%中.rs", "abc", 7),
+            "/alice/demo/tree/src/a%20%23%3F%25%E4%B8%AD.rs?ref=abc#L7"
+        );
     }
 }

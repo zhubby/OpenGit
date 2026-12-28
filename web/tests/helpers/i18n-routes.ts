@@ -1,33 +1,33 @@
 /**
- * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数，仓库设置使用只读访问权限标签。
+ * [INPUT]: 所有 App Router 页面与代表性短地址，个人和组织各标签共用所有者页，仓库设置使用只读访问权限标签。
  * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export const i18nRoutes = [
   ["(app)/page.tsx", "/"],
-  ["(app)/repos/page.tsx", "/repos"],
+  ["(app)/explore/page.tsx", "/explore"],
   ["(app)/stars/page.tsx", "/stars"],
   ["(app)/search/page.tsx", "/search"],
-  ["(app)/users/[login]/page.tsx", "/users/alice"],
-  ["(app)/repos/[owner]/[repo]/page.tsx", "/repos/alice/demo"],
-  ["(app)/repos/[owner]/[repo]/stats/page.tsx", "/repos/alice/demo/stats"],
-  ["(app)/repos/[owner]/[repo]/commits/page.tsx", "/repos/alice/demo/commits"],
-  ["(app)/repos/[owner]/[repo]/commit/[oid]/page.tsx", "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111"],
-  ["(app)/repos/[owner]/[repo]/tree/[[...path]]/page.tsx", "/repos/alice/demo/tree/crates/core/src/activity.rs"],
-  ["(app)/repos/[owner]/[repo]/issues/page.tsx", "/repos/alice/demo/issues"],
-  ["(app)/repos/[owner]/[repo]/issues/[number]/page.tsx", "/repos/alice/demo/issues/42"],
-  ["(app)/repos/[owner]/[repo]/(p1)/pulls/page.tsx", "/repos/alice/demo/pulls"],
-  ["(app)/repos/[owner]/[repo]/(p1)/pulls/[number]/page.tsx", "/repos/alice/demo/pulls/43"],
-  ["(app)/repos/[owner]/[repo]/(p1)/releases/page.tsx", "/repos/alice/demo/releases"],
-  ["(app)/repos/[owner]/[repo]/(p1)/releases/[tag]/page.tsx", "/repos/alice/demo/releases/djEuNy4y"],
-  ["(app)/repos/[owner]/[repo]/settings/page.tsx", "/repos/alice/demo/settings?tab=access"],
+  ["(app)/[owner]/page.tsx", "/alice"],
+  ["(app)/[owner]/page.tsx", "/infra"],
+  ["(app)/[owner]/page.tsx", "/infra?tab=members"],
+  ["(app)/[owner]/page.tsx", "/infra?tab=settings"],
+  ["(app)/[owner]/[repo]/page.tsx", "/alice/demo"],
+  ["(app)/[owner]/[repo]/stats/page.tsx", "/alice/demo/stats"],
+  ["(app)/[owner]/[repo]/commits/page.tsx", "/alice/demo/commits"],
+  ["(app)/[owner]/[repo]/commit/[oid]/page.tsx", "/alice/demo/commit/9f3a1c2111111111111111111111111111111111"],
+  ["(app)/[owner]/[repo]/tree/[[...path]]/page.tsx", "/alice/demo/tree/crates/core/src/activity.rs"],
+  ["(app)/[owner]/[repo]/issues/page.tsx", "/alice/demo/issues"],
+  ["(app)/[owner]/[repo]/issues/[number]/page.tsx", "/alice/demo/issues/42"],
+  ["(app)/[owner]/[repo]/(p1)/pulls/page.tsx", "/alice/demo/pulls"],
+  ["(app)/[owner]/[repo]/(p1)/pulls/[number]/page.tsx", "/alice/demo/pulls/43"],
+  ["(app)/[owner]/[repo]/(p1)/releases/page.tsx", "/alice/demo/releases"],
+  ["(app)/[owner]/[repo]/(p1)/releases/[...tag]/page.tsx", "/alice/demo/releases/v1.7.2"],
+  ["(app)/[owner]/[repo]/settings/page.tsx", "/alice/demo/settings?tab=access"],
   ["(app)/notifications/page.tsx", "/notifications"],
-  ["(app)/(p1)/orgs/page.tsx", "/orgs"],
-  ["(app)/(p1)/orgs/new/page.tsx", "/orgs/new"],
-  ["(app)/(p1)/orgs/[org]/page.tsx", "/orgs/infra"],
-  ["(app)/(p1)/orgs/[org]/members/page.tsx", "/orgs/infra/members"],
-  ["(app)/(p1)/orgs/[org]/settings/page.tsx", "/orgs/infra/settings"],
+  ["(app)/(p1)/organizations/page.tsx", "/organizations"],
+  ["(app)/(p1)/organizations/new/page.tsx", "/organizations/new"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
   ["(app)/(p1)/admin/mail/page.tsx", "/admin/mail"],
   ["(app)/(p1)/admin/organizations/page.tsx", "/admin/organizations"],
@@ -48,8 +48,8 @@ export const redirectRoutes = [
 ] as const;
 // 写入页面在 fixture 模式拒绝访问，由真实 TLS 双语验收验证交互。
 export const liveOnlyRoutes = [
-  ["(app)/repos/import/page.tsx", "/repos/import"],
+  ["(app)/new/import/page.tsx", "/new/import"],
   ["(app)/account/credentials/page.tsx", "/account/credentials"],
-  ["(app)/repos/new/page.tsx", "/repos/new"],
-  ["(app)/repos/[owner]/[repo]/issues/new/page.tsx", "/repos/alice/demo/issues/new"],
+  ["(app)/new/page.tsx", "/new"],
+  ["(app)/[owner]/[repo]/issues/new/page.tsx", "/alice/demo/issues/new"],
 ] as const;

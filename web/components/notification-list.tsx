@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
- * [OUTPUT]: 当前语言的待处理通知或收件箱列表，支持有界展示、真实轮询、单条已读和仓库解析跳转。
+ * [OUTPUT]: 当前语言的待处理通知或收件箱列表，支持有界展示、真实轮询、单条已读，按真实仓库名核对 Issue 后跳转到短地址。
  * [POS]: 首页与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { repositoryHref } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import { DisplayTime, useEventText } from "@/components/localized-data";
 import Link from "next/link";
@@ -86,10 +87,11 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
       }
       if (!lookup.ok) throw new Error(t("notification_source_is_unavailable"));
       const source = await lookup.json() as { data: { owner: string; name: string } };
-      const repository = `/repos/${encodeURIComponent(source.data.owner)}/${encodeURIComponent(source.data.name)}`;
+      const { owner, name } = source.data;
+      const repository = repositoryHref(owner, name);
       let destination = repository;
       if (item.number && item.number !== "0") {
-        const issue = await fetch(`/api${repository}/issues/${encodeURIComponent(item.number)}`, { cache: "no-store" });
+        const issue = await fetch(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(item.number)}`, { cache: "no-store" });
         if (issue.ok) destination = `${repository}/issues/${encodeURIComponent(item.number)}`;
       }
       await markRead(item.id);
@@ -122,7 +124,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
           <span className={isUnread ? "mt-1.5 size-2 shrink-0 bg-[var(--amber)]" : "mt-1.5 size-2 shrink-0 border border-border"} aria-hidden />
           <span><span className={!isUnread ? "text-muted-foreground" : ""}>{noticeText(item)}</span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {item.repositoryId ? t("repository_event") : item.href.split("/").slice(2, 4).join("/")} · <DisplayTime value={item.time} />
+              {item.repositoryId ? t("repository_event") : item.href.split("/").slice(1, 3).join("/").replace(/^~/, "")} · <DisplayTime value={item.time} />
               {!compact && (isUnread ? t("unread_label") : t("read"))}
             </span>
           </span>

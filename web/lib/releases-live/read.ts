@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已认证用户 Cookie、仓库路径和已编码标签键。
+ * [INPUT]: 已认证用户 Cookie、仓库路径和页面解码后的原始标签名。
  * [OUTPUT]: 概览只读已发布摘要，完整列表和详情另取附件，保持上游可见性规则。
  * [POS]: 发布服务端页面数据入口，真实模式不回退演示数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 import { currentSession } from "@/lib/auth/session";
 import { openGitClient, OpenGitGrpcError } from "@/lib/opengit/grpc";
 import * as grpc from "@grpc/grpc-js";
-import { decodeReleaseKey, projectAsset, projectRelease } from "./contracts";
+import { projectAsset, projectRelease } from "./contracts";
 async function releaseList(owner: string, name: string) {
   const session = await currentSession(); if (!session) throw new OpenGitGrpcError(grpc.status.UNAUTHENTICATED);
   const repo = `${owner}/${name}`; const client = openGitClient();
@@ -30,8 +30,7 @@ export async function readLiveReleases(owner: string, name: string) {
   }
   return releases;
 }
-export async function readLiveRelease(owner: string, name: string, key: string) {
-  const tag = decodeReleaseKey(key); if (!tag) throw new OpenGitGrpcError(grpc.status.NOT_FOUND);
+export async function readLiveRelease(owner: string, name: string, tag: string) {
   const session = await currentSession(); if (!session) throw new OpenGitGrpcError(grpc.status.UNAUTHENTICATED);
   const repo = `${owner}/${name}`; const client = openGitClient();
   const item = await client.getRelease(session.token, { repo, tag });

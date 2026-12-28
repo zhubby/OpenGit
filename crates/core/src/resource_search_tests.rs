@@ -1,5 +1,5 @@
 // [INPUT]: 隔离实例中的真实 Git 提交、统一资源查询与知识协作索引测试 fixture
-// [OUTPUT]: 混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
+// [OUTPUT]: 正式短链接、系统路径冲突与路径编码、混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
 // [POS]: resource_search.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -50,6 +50,71 @@ fn fixture() -> R<(TempDir, Connection, Repository)> {
         params![repo.id, repo.owner, repo.name, encode(&repo)?],
     )?;
     Ok((root, db, repo))
+}
+
+#[test]
+fn search_urls_escape_only_actual_repository_conflicts() {
+    for (owner, name, expected) in [
+        ("api", "demo", "/~api/demo"),
+        ("docs", "guide", "/~docs/guide"),
+        ("users", "alice", "/~users/alice"),
+        ("orgs", "infra", "/~orgs/infra"),
+        ("repos", "demo", "/~repos/demo"),
+        ("new", "import", "/~new/import"),
+        ("organizations", "new", "/~organizations/new"),
+        ("admin", "health", "/~admin/health"),
+        ("account", "security", "/~account/security"),
+        ("brand", "opengit-logo.png", "/~brand/opengit-logo.png"),
+        ("licenses", "react-bits.md", "/~licenses/react-bits.md"),
+        ("admin", "demo", "/admin/demo"),
+        ("search", "demo", "/search/demo"),
+        ("new", "demo", "/new/demo"),
+    ] {
+        let repo = Repository {
+            owner: owner.into(),
+            name: name.into(),
+            ..Default::default()
+        };
+        let result = resource_from_index(&repo, "issue", 1, "", "", "", "");
+        assert_eq!(result.repo, format!("{owner}/{name}"));
+        assert_eq!(result.url, format!("{expected}/issues/1"));
+        assert_eq!(result.href, result.url);
+        assert_eq!(
+            code_url(&result.repo, "a.rs", "abc", 3),
+            format!("{expected}/tree/a.rs?ref=abc#L3")
+        );
+    }
+}
+
+#[test]
+fn canonical_links_encode_segments_and_preserve_release_tag_slashes() {
+    let repo = Repository {
+        owner: "alice".into(),
+        name: "demo".into(),
+        ..Default::default()
+    };
+    for (kind, oid, path, suffix) in [
+        ("repository", "", "", ""),
+        ("issue", "", "", "/issues/7"),
+        ("merge_request", "", "", "/pulls/7"),
+        (
+            "release",
+            "fix/1.0#中%",
+            "",
+            "/releases/fix/1.0%23%E4%B8%AD%25",
+        ),
+        (
+            "wiki",
+            "",
+            "guide/安 装",
+            "/wiki/guide/%E5%AE%89%20%E8%A3%85",
+        ),
+        ("snippet", "abc", "", "/snippets/abc"),
+    ] {
+        let result = resource_from_index(&repo, kind, 7, oid, path, "", "");
+        assert_eq!(result.url, format!("/alice/demo{suffix}"));
+        assert_eq!(result.href, result.url);
+    }
 }
 
 #[test]
@@ -250,6 +315,14 @@ fn indexed_wiki_and_shared_snippet_match_current_content() -> R<()> {
     );
     assert_eq!(resources[0].path, "guide/start");
     assert_eq!(resources[1].oid, snippet_id);
+    assert_eq!(resources[0].url, "/alice/demo/wiki/guide/start");
+    assert_eq!(
+        resources[1].href,
+        format!("/alice/demo/snippets/{snippet_id}")
+    );
+    let fallback =
+        resource_search_knowledge::legacy_knowledge_resources(&c, &repo, &kinds, "needle")?;
+    assert_eq!(resources, fallback);
 
     let title_match = resource_search_knowledge::indexed_knowledge_resources(
         &c,
@@ -510,6 +583,16 @@ fn mixed_index_pages_preserve_order_and_apply_rules_per_repo() -> R<()> {
         let mut hits = Vec::new();
         for index in 0..6 {
             let page = search_resources(c, request.clone())?;
+            for hit in &page.results {
+                assert_eq!(
+                    hit.url,
+                    format!(
+                        "/{}/tree/{}?ref={}#L{}",
+                        hit.repo, hit.path, hit.oid, hit.number
+                    )
+                );
+                assert_eq!(hit.href, hit.url);
+            }
             // 首页与下一条候选均来自第一仓的索引，后续页才需要回退扫描。
             assert_eq!(page.index_lag, index > 0);
             assert_eq!(page.truncated, !page.next_cursor.is_empty());

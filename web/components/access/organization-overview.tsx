@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 所有者、当前账号可见仓库和可选的组织成员信息。
- * [OUTPUT]: 组织工作区头部、仓库列表、成员摘要和组织访问入口。
- * [POS]: 组织主页展示层，仓库行复用全局仓库导航，成员管理保持独立路由。
+ * [OUTPUT]: 组织工作区头部、仓库列表、成员摘要和成员与设置标签入口。
+ * [POS]: 组织主页展示层，仓库行复用全局仓库导航，成员管理和设置使用组织标签。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 
+import { ownerHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ArrowRight, Building2, FolderGit2, Settings2, ShieldCheck, UsersRound } from "lucide-react";
@@ -47,8 +48,8 @@ export function OrganizationOverview({ organization, repositories, members }: { 
   const t = useTranslations("directory");
   const people = members.filter(member => !member.team);
   const teamCount = new Set(members.flatMap(memberTeams)).size;
-  const membersHref = `/orgs/${encodeURIComponent(organization.name)}/members`;
-  const settingsHref = `/orgs/${encodeURIComponent(organization.name)}/settings`;
+  const membersHref = ownerHref(organization.name, "members");
+  const settingsHref = ownerHref(organization.name, "settings");
   return <div className="org-overview">
     <section className="panel org-overview-hero" aria-label={t("organization_details")}>
       <div className="org-overview-hero-main">

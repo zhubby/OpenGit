@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 双语演示仓库、默认分支和包含斜杠的分支、三种视口。
- * [OUTPUT]: 历史入口、路径筛选、复制、父提交、文件过滤与两种差异布局的浏览器断言。
+ * [OUTPUT]: 提交历史与详情短路由、路径筛选、复制、父提交、文件过滤与两种差异布局的浏览器断言。
  * [POS]: 前端交互回归，真实分页与合并在 repositories-live 中验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 import { captureClipboard } from "./helpers/clipboard";
 
 test.skip(Boolean(process.env.OPENGIT_TEST_URL), "Uses the local demo repositories.");
-const base = "/repos/alice/demo";
+const base = "/alice/demo";
 const activity = "crates/core/src/activity.rs";
 
 test("follows a file across branches, compares it and returns to the same history", async ({ page }) => {

@@ -1,15 +1,15 @@
 /**
  * [INPUT]: 当前账号可见的仓库、事件及按权限读取的工作项、评论、提交和发布。
- * [OUTPUT]: 按全局事件 ID 倒排的五条主页活动，附资源链接和有界纯文本摘要。
+ * [OUTPUT]: 按全局事件 ID 倒排的五条主页活动，附资源短链接和有界纯文本摘要。
  * [POS]: 仅服务端使用。原始 detail、推送选项、访问规则和完整正文不进入页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { releaseHref, repositoryPath } from "@/lib/resource-routes";
 import { status } from "@grpc/grpc-js";
 import { projectEvent, type RpcValue } from "@/lib/api/opengit";
 import { commitHref, isCommitOid } from "@/lib/commit-links";
 import type { Event, Repo } from "@/lib/fixtures";
 import { OpenGitGrpcError, type ReadonlyOpenGitClient } from "@/lib/opengit/grpc";
-import { releaseRouteKey } from "@/lib/releases-live/contracts";
 
 export const HOME_ACTIVITY_LIMIT = 5;
 
@@ -74,7 +74,7 @@ function refChange(detail: string) {
 }
 
 async function describe(client: ActivityClient, token: string, { repoId: repo, detail, ...event }: Candidate): Promise<ActivityItem> {
-  const root = "/repos/" + event.repo;
+  const root = repositoryPath(event.repo);
   const item: ActivityItem = { ...event, kind: "repository", href: root };
   const { action, number } = event;
   try {
@@ -119,7 +119,7 @@ async function describe(client: ActivityClient, token: string, { repoId: repo, d
       const release = await client.getRelease(token, { repo, tag: detail });
       if (release.draft === false && release.tag === detail) {
         item.reference = detail;
-        item.href += "/" + releaseRouteKey(detail);
+        item.href = releaseHref(event.repo, detail);
         if (release.name !== detail) item.title = summary(release.name);
       }
     }

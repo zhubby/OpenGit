@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 组织、仓库设置的访问权限标签和管理员目录页面的本地样例。
+ * [INPUT]: 组织短路由与管理标签、仓库设置的访问权限标签和管理员目录页面的本地样例。
  * [OUTPUT]: P1 目录筛选、权限继承、角色门禁和审计分页的回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -8,18 +8,18 @@
 import { expect, test } from "@playwright/test";
 
 test("organization directory opens details and members filters by name and team", async ({ page }) => {
-  await page.goto("/orgs");
+  await page.goto("/organizations");
   const directory = page.getByRole("region", { name: "Organization directory" });
   await expect(directory.getByRole("link")).toHaveCount(2);
   await directory.getByRole("link", { name: /infra/ }).click();
-  await expect(page).toHaveURL("/orgs/infra");
+  await expect(page).toHaveURL("/infra");
   await expect(page.locator("main h1", { hasText: "infra" }).first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
   const overviewMembers = page.getByRole("region", { name: "Organization members" });
   await expect(overviewMembers).toContainText("Alice Chen");
   await expect(overviewMembers).toContainText("Bob Reyes");
-  await page.getByRole("region", { name: "Organization details" }).locator('a[href="/orgs/infra/members"]').first().click();
-  await expect(page).toHaveURL("/orgs/infra/members");
+  await page.getByRole("region", { name: "Organization details" }).locator('a[href="/infra?tab=members"]').first().click();
+  await expect(page).toHaveURL("/infra?tab=members");
 
   const members = page.getByRole("region", { name: "Organization members" });
   await expect(members).toContainText("Alice Chen");
@@ -40,29 +40,29 @@ test("organization directory opens details and members filters by name and team"
 });
 
 test("create menu and organization directory link to the organization form", async ({ page }) => {
-  await page.goto("/orgs");
-  await expect(page.getByRole("link", { name: "Create organization", exact: true })).toHaveAttribute("href", "/orgs/new");
+  await page.goto("/organizations");
+  await expect(page.getByRole("link", { name: "Create organization", exact: true })).toHaveAttribute("href", "/organizations/new");
   await expect(page.getByRole("form", { name: "Create organization" })).toHaveCount(0);
   await page.getByLabel("Create new").click();
   const createMenu = page.getByRole("banner");
-  await expect(createMenu.getByRole("link", { name: "New organization" })).toHaveAttribute("href", "/orgs/new");
-  await expect(createMenu.getByRole("link", { name: "New repository" })).toHaveAttribute("href", "/repos/new");
+  await expect(createMenu.getByRole("link", { name: "New organization" })).toHaveAttribute("href", "/organizations/new");
+  await expect(createMenu.getByRole("link", { name: "New repository" })).toHaveAttribute("href", "/new");
   await createMenu.getByRole("link", { name: "New organization" }).click();
-  await expect(page).toHaveURL("/orgs/new");
+  await expect(page).toHaveURL("/organizations/new");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Create organization");
   await expect(page.getByRole("form", { name: "Create organization" })).toBeVisible();
-  await page.goto("/repos");
+  await page.goto("/explore");
   await expect(page.getByRole("button", { name: "Create repository" })).toHaveCount(0);
   await expect(page.getByText("LIVE", { exact: true })).toHaveCount(0);
 });
 
 test("repository settings opens read-only access with inherited grants and branch rules", async ({ page }) => {
-  await page.goto("/repos/alice/demo");
+  await page.goto("/alice/demo");
   const nav = page.getByRole("navigation", { name: "Repository navigation" });
   await expect(nav.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
   const settings = nav.getByRole("link", { name: "Repository settings" });
   await settings.click();
-  await expect(page).toHaveURL("/repos/alice/demo/settings?tab=access");
+  await expect(page).toHaveURL("/alice/demo/settings?tab=access");
   await expect(settings).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("tab")).toHaveText(["Access"]);
   const collaborators = page.getByRole("region", { name: "Repository collaborators" });
@@ -84,7 +84,7 @@ test("the command bar opens access in repository settings", async ({ page }) => 
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search OpenGit" }).fill("alice/demo access");
   const result = page.getByRole("link", { name: /^alice\/demo access/i });
-  await expect(result).toHaveAttribute("href", "/repos/alice/demo/settings?tab=access");
+  await expect(result).toHaveAttribute("href", "/alice/demo/settings?tab=access");
   await result.click();
   await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
 });
@@ -119,11 +119,11 @@ test("audit log filters categories and paginates results", async ({ page }) => {
 
 test("unknown directory resources return 404", async ({ request }) => {
   for (const path of [
-    "/orgs/ghost/members",
-    "/repos/ghost/missing/settings?tab=access",
-    "/repos/alice/missing/settings?tab=access",
-    "/repos/alice/demo/settings",
-    "/repos/alice/demo/settings?tab=general",
+    "/ghost?tab=members",
+    "/ghost/missing/settings?tab=access",
+    "/alice/missing/settings?tab=access",
+    "/alice/demo/settings",
+    "/alice/demo/settings?tab=general",
     "/admin/health?role=member",
   ]) {
     const response = await request.get(path);

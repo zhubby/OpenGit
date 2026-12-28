@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 新建普通账号的仓库、Issue、MR、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 短路由下新建普通账号的仓库、Issue、MR、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,7 +59,7 @@ try {
     const stats = await cliJson(["admin", "stats"]); assert.equal(health.database, String(stats.database)); assert.equal(health.schemaVersion, String(stats.schema_version ?? stats.schemaVersion));
     report.deployment = { version: health.version, database: health.database, schemaVersion: health.schemaVersion, priorSessionPreserved: Boolean(process.env.OPENGIT_ADMIN_STORAGE_STATE) };
   });
-  let owner; let reviewer; let repo; let repoName; let issueNumber; let mrNumber; let releaseKey;
+  let owner; let reviewer; let repo; let repoName; let issueNumber; let mrNumber;
   await check("two private ordinary identities and instance admin denial", async () => {
     owner = await createAccount(); reviewer = await createAccount();
     for (const account of accounts) assert.equal((await account.primary.request.get("/api/admin/health")).status(), 403);
@@ -69,8 +69,8 @@ try {
     const entry = { account: owner, repo, created: false }; repositories.push(entry);
     const page = await owner.primary.newPage();
     try {
-      await page.goto("/repos/new"); await page.getByLabel("Repository name", { exact: true }).fill(repoName); await page.getByLabel("Description", { exact: true }).fill("Owned temporary cluster workflow acceptance");
-      await page.getByRole("button", { name: "Create repository", exact: true }).click(); await expect(page).toHaveURL(`/repos/${repo}`); entry.created = true;
+      await page.goto("/new"); await page.getByLabel("Repository name", { exact: true }).fill(repoName); await page.getByLabel("Description", { exact: true }).fill("Owned temporary cluster workflow acceptance");
+      await page.getByRole("button", { name: "Create repository", exact: true }).click(); await expect(page).toHaveURL(`/${repo}`); entry.created = true;
       const repository = await rpc.call("GetRepository", { repo }, owner.token); assert.equal(repository.owner, owner.login); assert.equal(repository.branch, "main");
       const readme = await rpc.call("ReadCode", { repo, action: "file", revision: "main", path: "README.md" }, owner.token); assert(Buffer.from(readme.data).length > 0);
     } finally { await page.close(); }
@@ -79,7 +79,7 @@ try {
   await check("browser Issue create edit assign close and reopen", async () => {
     const page = await owner.primary.newPage();
     try {
-      await page.goto(`/repos/${repo}/issues/new`); await page.getByLabel("Title", { exact: true }).fill("集群真实 Issue 工作流"); await page.getByLabel("Description", { exact: true }).fill("Temporary deployment acceptance");
+      await page.goto(`/${repo}/issues/new`); await page.getByLabel("Title", { exact: true }).fill("集群真实 Issue 工作流"); await page.getByLabel("Description", { exact: true }).fill("Temporary deployment acceptance");
       await page.getByRole("button", { name: "Create issue", exact: true }).click(); await expect(page).toHaveURL(/\/issues\/\d+$/); issueNumber = new URL(page.url()).pathname.split("/").at(-1);
       await page.getByText("Edit issue", { exact: true }).click(); const editor = page.getByRole("form", { name: "Edit issue", exact: true }); await editor.getByLabel("Title", { exact: true }).fill("集群真实 Issue 工作流已编辑"); await editor.getByRole("button", { name: "Save changes", exact: true }).click(); await expect(page.locator("h1")).toContainText("已编辑");
       await page.getByText("Edit assignees", { exact: true }).click(); const assignments = page.getByRole("form", { name: "Edit assignees", exact: true }); await assignments.getByLabel("Assignees, separated by commas", { exact: true }).fill(reviewer.login); await assignments.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -94,9 +94,9 @@ try {
     await rpc.call("CommitFile", { repo, branch: "acceptance/workflow", path: "acceptance.txt", content: Buffer.from("Cluster real merge acceptance\n"), message: "Owned deployment acceptance", expected: main }, owner.token);
     const page = await owner.primary.newPage(); const reviewPage = await reviewer.primary.newPage();
     try {
-      await page.goto(`/repos/${repo}/pulls`); await page.getByRole("button", { name: "New MR", exact: true }).click(); await page.getByLabel("Title", { exact: true }).fill("Cluster real merge request"); await page.getByLabel("Source branch", { exact: true }).fill("acceptance/workflow"); await page.getByLabel("Description", { exact: true }).fill("Temporary review workflow"); await page.getByRole("button", { name: "Create merge request", exact: true }).click(); await expect(page).toHaveURL(/\/pulls\/\d+$/); mrNumber = new URL(page.url()).pathname.split("/").at(-1);
+      await page.goto(`/${repo}/pulls`); await page.getByRole("button", { name: "New MR", exact: true }).click(); await page.getByLabel("Title", { exact: true }).fill("Cluster real merge request"); await page.getByLabel("Source branch", { exact: true }).fill("acceptance/workflow"); await page.getByLabel("Description", { exact: true }).fill("Temporary review workflow"); await page.getByRole("button", { name: "Create merge request", exact: true }).click(); await expect(page).toHaveURL(/\/pulls\/\d+$/); mrNumber = new URL(page.url()).pathname.split("/").at(-1);
       await expect(page.getByRole("region", { name: "Diff for version 1", exact: true })).toContainText("Cluster real merge acceptance");
-      await reviewPage.goto(`/repos/${repo}/pulls/${mrNumber}`); await reviewPage.getByRole("combobox", { name: "Review decision", exact: true }).selectOption("approve"); await reviewPage.getByLabel("Review comment", { exact: true }).fill("Reviewed on deployment"); await reviewPage.getByRole("button", { name: "Submit review", exact: true }).click();
+      await reviewPage.goto(`/${repo}/pulls/${mrNumber}`); await reviewPage.getByRole("combobox", { name: "Review decision", exact: true }).selectOption("approve"); await reviewPage.getByLabel("Review comment", { exact: true }).fill("Reviewed on deployment"); await reviewPage.getByRole("button", { name: "Submit review", exact: true }).click();
       await expect.poll(async () => (await json(await owner.primary.request.get(`/api/repos/${repo}/pulls/${mrNumber}`))).data.status.approvals).toBe("1");
       await page.reload(); await page.getByLabel("I confirm merging the displayed source and target commits.", { exact: true }).check(); await page.getByRole("button", { name: "Merge request", exact: true }).click(); await expect(page.getByRole("main").locator("p").filter({ hasText: /· MERGED/ }).first()).toBeVisible();
       const file = await rpc.call("ReadCode", { repo, action: "file", revision: "main", path: "acceptance.txt" }, owner.token); assert.equal(Buffer.from(file.data).toString(), "Cluster real merge acceptance\n");
@@ -105,7 +105,7 @@ try {
   await check("browser organization members teams and owner permission boundaries", async () => {
     const name = unique("workflow-org"); const entry = { account: owner, name, created: false }; organizations.push(entry); const page = await owner.primary.newPage();
     try {
-      await page.goto("/orgs"); const create = page.getByRole("form", { name: "Create organization" }); await create.getByLabel("Organization name").fill(name); await create.getByLabel("Description").fill("Owned temporary organization without retained repositories"); await create.getByRole("button", { name: "Create organization" }).click(); await expect(page).toHaveURL(`/orgs/${name}/members`); entry.created = true;
+      await page.goto("/organizations/new"); const create = page.getByRole("form", { name: "Create organization" }); await create.getByLabel("Organization name").fill(name); await create.getByLabel("Description").fill("Owned temporary organization without retained repositories"); await create.getByRole("button", { name: "Create organization" }).click(); await expect(page).toHaveURL(`/${name}?tab=members`); entry.created = true;
       const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill(reviewer.login); await members.getByRole("button", { name: "Save changes" }).click(); await expect(members.getByRole("status")).toContainText("Changes saved");
       const team = page.getByRole("form", { name: "Manage team members", exact: true });
       for (const [login, name] of [[owner.login, "parent"], [reviewer.login, "child"]]) { await team.getByLabel("Username").fill(login); await team.getByLabel("Team name").fill(name); await team.getByRole("button", { name: "Save changes" }).click(); await expect.poll(async () => (await json(await owner.primary.request.get(`/api/orgs/${entry.name}`))).data.members.some(row => row.login === login && row.team === name)).toBe(true); }
@@ -115,12 +115,12 @@ try {
       assert.equal((await mutate(owner.primary, origin, `/api/orgs/${name}/members`, { login: owner.login, role: "member" })).status(), 412);
     } finally { await page.close(); }
   });
-  const bytes = Buffer.from("OpenGit 集群真实附件\n".repeat(1000)); const digest = createHash("sha256").update(bytes).digest("hex"); const tag = "acceptance/workflow-v1"; const filename = "集群验收 artifact.bin"; releaseKey = Buffer.from(tag).toString("base64url");
+  const bytes = Buffer.from("OpenGit 集群真实附件\n".repeat(1000)); const digest = createHash("sha256").update(bytes).digest("hex"); const tag = "acceptance/workflow-v1"; const filename = "集群验收 artifact.bin"; const releaseKey = Buffer.from(tag).toString("base64url");
   await check("real published Release attachment read and browser download", async () => {
     await rpc.call("CreateRelease", { repo, tag, target: "main", name: "Cluster workflow release", body: "Temporary release fixture", draft: true }, owner.token); await rpc.upload(owner.token, repo, tag, filename, bytes, digest); const draft = await rpc.call("GetRelease", { repo, tag }, owner.token); await rpc.call("UpdateRelease", { ...draft, draft: false }, owner.token);
     const page = await reviewer.primary.newPage();
     try {
-      await page.goto(`/repos/${repo}/releases/${releaseKey}`); await expect(page.locator("h1")).toContainText("Cluster workflow release"); const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "Download", exact: true }).click(); const download = await downloadEvent; assert.equal(download.suggestedFilename(), filename); assert.equal(await download.failure(), null); assert.deepEqual(await readFile(await download.path()), bytes);
+      await page.goto(`/${repo}/releases/${tag}`); await expect(page.locator("h1")).toContainText("Cluster workflow release"); const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "Download", exact: true }).click(); const download = await downloadEvent; assert.equal(download.suggestedFilename(), filename); assert.equal(await download.failure(), null); assert.deepEqual(await readFile(await download.path()), bytes);
       const detail = (await json(await reviewer.primary.request.get(`/api/repos/${repo}/releases/${releaseKey}`))).data.release; assert.equal(detail.assets[0].sha256, digest); report.release = { sha256: digest, size: bytes.length, bytesVerified: true };
     } finally { await page.close(); }
   });
@@ -128,11 +128,11 @@ try {
     await preference(owner.primary, origin, language); const page = await owner.primary.newPage(); await page.setViewportSize({ width, height: 900 });
     try {
       for (const [name, route] of [
-        ["issue", `/repos/${repo}/issues/${issueNumber}`],
-        ["review", `/repos/${repo}/pulls/${mrNumber}`],
-        ["access", `/repos/${repo}/settings?tab=access`],
-        ["organization", `/orgs/${organizations[0].name}/members`],
-        ["release", `/repos/${repo}/releases/${releaseKey}`],
+        ["issue", `/${repo}/issues/${issueNumber}`],
+        ["review", `/${repo}/pulls/${mrNumber}`],
+        ["access", `/${repo}/settings?tab=access`],
+        ["organization", `/${organizations[0].name}?tab=members`],
+        ["release", `/${repo}/releases/${tag}`],
       ]) {
         await page.goto(route);
         await expect(page.locator("html")).toHaveAttribute("lang", language);

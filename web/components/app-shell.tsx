@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 仓库及当前账号的星标状态。
- * [OUTPUT]: 当前语言的可导航仓库列表。
+ * [OUTPUT]: 当前语言的仓库列表和仓库概览短链接。
  * [POS]: 个人主页与仓库列表、星标仓库共用的仓库行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { repositoryHref } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import Link from "next/link";
@@ -20,7 +21,7 @@ export function RepoRow({ repo }: { repo: Repo }) {
   const saved = isStarred(repo);
   const color = repo.language === "Rust" ? "var(--amber)" : repo.language === "TypeScript" ? "var(--blue)" : "var(--green)";
   const Privacy = repo.visibility === "PRIVATE" ? LockKeyhole : Globe2;
-  return <Link href={"/repos/" + name} aria-label={t("open_repository", {name})}
+  return <Link href={repositoryHref(repo.owner, repo.name)} aria-label={t("open_repository", {name})}
     className="group flex items-center justify-between gap-2 border-b border-border px-4 py-4 last:border-b-0 hover:bg-muted sm:px-5">
     <div className="min-w-0">
       <div className="flex items-center gap-2 text-[15px] font-semibold text-primary">

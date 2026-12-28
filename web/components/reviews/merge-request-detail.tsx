@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 一个只读 MR、其版本快照、评审意见和检查项。
- * [OUTPUT]: 当前语言的版本切换、diff、评审时间线和合并状态预览。
+ * [OUTPUT]: 版本切换、diff、评审时间线、合并预览和 MR 列表短链接。
  * [POS]: P1-A MR 详情原型，不执行合并或评论写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 "use client";
 
+import { repositoryPath } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import Link from "next/link";
@@ -49,7 +50,7 @@ export function MergeRequestDetail({ item }: { item: MergeRequest }) {
   const [versionNumber, setVersionNumber] = useState(item.versions[0]?.number ?? 1);
   const version = item.versions.find((entry) => entry.number === versionNumber) ?? item.versions[0];
   return <>
-    <Link href={`/repos/${item.repo}/pulls`} className="terminal-link inline-flex items-center gap-2">{t("all_merge_requests")}</Link>
+    <Link href={`${repositoryPath(item.repo)}/pulls`} className="terminal-link inline-flex items-center gap-2">{t("all_merge_requests")}</Link>
     <div className="my-5">
       <h1 className="text-xl font-semibold leading-snug sm:text-2xl">{item.title} <span className="text-muted-foreground">!{item.number}</span></h1>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">

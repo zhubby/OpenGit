@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产构建的演示页面、OpenGit 搜索和可控延迟的导航请求。
+ * [INPUT]: 生产构建的演示短路由页面、OpenGit 搜索和可控延迟的导航请求。
  * [OUTPUT]: 顶部光带的进度、结束、连续跳转和减少动态效果回归。
  * [POS]: Web 导航反馈验收，覆盖客户端和整页跳转。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -95,7 +95,7 @@ test("a slow abandoned route cannot keep the next page loading", async ({ page }
 });
 
 test("branch changes use a static light with reduced motion and skip anchors", async ({ page }) => {
-  const path = "/repos/alice/demo/tree/crates/core/src/activity.rs";
+  const path = "/alice/demo/tree/crates/core/src/activity.rs";
   const release = await hold(page, url => url.pathname === path && url.searchParams.get("ref") === "fix/stream-retry");
   await page.goto(path);
   try {

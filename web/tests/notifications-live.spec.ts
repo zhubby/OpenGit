@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 个人主页与铃铛未读摘要、通知分页、轮询、单条已读持久化、来源跳转和客户端初始化后的可见性刷新验收。
+ * [OUTPUT]: 个人主页与铃铛未读摘要、通知分页、轮询、单条已读持久化、来源短链接跳转和客户端初始化后的可见性刷新验收。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -135,8 +135,10 @@ test.describe("real OpenGit notifications", () => {
     const persisted = await notices(page.request);
     expect(persisted.find(notice => notice.event.id === target)?.read).toBe(true);
     expect(persisted.find(notice => notice.event.id === other)?.read).toBe(false);
+    const issueLookup = page.waitForResponse(response => new URL(response.url()).pathname === `/api/repos/${repository}/issues/1`);
     await inbox.locator(`[data-notification-id="${other}"]`).getByRole("link").click();
-    await expect(page).toHaveURL(`/repos/${repository}/issues/1`);
+    expect((await issueLookup).status()).toBe(200);
+    await expect(page).toHaveURL(`/${repository}/issues/1`);
     expect((await notices(page.request)).find(notice => notice.event.id === other)?.read).toBe(true);
     await page.goto("/notifications");
     await page.getByRole("button", { name: "Unread", exact: true }).click();

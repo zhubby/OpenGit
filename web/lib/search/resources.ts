@@ -1,11 +1,11 @@
 /**
  * [INPUT]: SearchResources 或 RunSavedResourcesSearch 返回的协议消息和请求引用。
- * [OUTPUT]: 统一的资源摘要、站内深链、行号与不透明续读游标。
+ * [OUTPUT]: 统一的资源摘要、站内短链接、行号与不透明续读游标。
  * [POS]: 普通查询和保存查询共用的服务端投影，代码行号来自协议的 number。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { ownerHref, releaseHref, repositoryHref } from "@/lib/resource-routes";
 import { isCommitOid } from "@/lib/commit-links";
-import { releaseRouteKey } from "@/lib/releases-live/contracts";
 import { isSafeTreePath, treeHref } from "@/lib/tree";
 
 const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet", "organization", "user"] as const;
@@ -35,14 +35,14 @@ function projectResource(value: unknown, revision: string): SearchResource {
       repo: name,
       title: String(item.title ?? (kind === "organization" ? name : `@${name}`)),
       summary: String(item.summary ?? item.description ?? ""),
-      href: kind === "organization" ? `/orgs/${encodeURIComponent(name)}` : `/users/${encodeURIComponent(name)}`,
+      href: ownerHref(name),
       score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : undefined,
     };
   }
   const repo = String(item.repo ?? "");
   const [owner, name, ...extra] = repo.split("/");
   if (!kind || !owner || !name || extra.length || !isSafeTreePath([owner, name])) throw new Error("Invalid search resource");
-  const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  const base = repositoryHref(owner, name);
   const number = String(item.number ?? "");
   const path = String(item.path ?? "");
   const oid = String(item.oid ?? "");
@@ -55,7 +55,7 @@ function projectResource(value: unknown, revision: string): SearchResource {
     const line = String(item.line || number);
     const segments = path.split("/");
     if (!/^[1-9]\d*$/.test(line) || !isSafeTreePath(segments)) throw new Error("Invalid code location");
-    // oid 是 blob。若上游提供固定提交，优先于用户检索时的分支名。
+    // 优先使用上游链接中的固定提交，避免分支前移后行号错位。
     const ref = new URL(String(item.url || item.href || ""), "https://opengit.invalid").searchParams.get("ref");
     const branch = revision === "HEAD" ? "" : revision.replace(/^refs\/heads\//, "");
     const file = treeHref(owner, name, segments, isCommitOid(ref) ? ref : branch);
@@ -66,11 +66,8 @@ function projectResource(value: unknown, revision: string): SearchResource {
     return { ...common, href: `${base}/${kind === "issue" ? "issues" : "pulls"}/${number}` };
   }
   if (kind === "release") {
-    const prefix = `${base}/releases/`;
-    const url = String(item.href || item.url || "");
-    const tag = oid || (url.startsWith(prefix) ? url.slice(prefix.length) : "");
-    if (!tag) throw new Error("Invalid release");
-    return { ...common, title: title || tag, href: prefix + releaseRouteKey(tag) };
+    if (!oid || !isSafeTreePath(oid.split("/"))) throw new Error("Invalid release");
+    return { ...common, title: title || oid, href: releaseHref(repo, oid) };
   }
   if (kind === "wiki" || kind === "snippet") {
     const parts = kind === "wiki" ? path.split("/") : [oid];

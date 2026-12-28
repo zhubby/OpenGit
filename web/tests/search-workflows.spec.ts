@@ -1,23 +1,23 @@
 /**
  * [INPUT]: 演示仓库、保存查询 BFF 和浏览器中可控的分页大小。
- * [OUTPUT]: 顶栏分组与直达、跨仓保存重跑、三种模式刷新续读和失效恢复验收。
+ * [OUTPUT]: 顶栏分组、源码和发布短链接直达、跨仓保存重跑、三种模式刷新续读和失效恢复验收。
  * [POS]: P4 搜索交互回归，真实签名游标和权限另见 repositories-live.spec.ts。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { projectResources } from "../lib/search/resources";
 
-test("projects code locations and release tag keys from resource RPC fields", () => {
+test("projects code locations and readable release tags from resource RPC fields", () => {
   const repo = "alice/demo";
   const code = { repo, kind: "code", number: "17", path: "src/a #1.rs", snippet: "let x = 1;", summary: "code" };
-  const release = { repo, kind: "release", href: "/repos/alice/demo/releases/fix/1.0" };
+  const release = { repo, kind: "release", oid: "fix/中文#1" };
   const { results } = projectResources({ results: [code, release] }, "feature/demo");
   expect(results[0]).toMatchObject({
-    href: "/repos/alice/demo/tree/src/a%20%231.rs?ref=feature%2Fdemo#L17", line: "17", summary: code.snippet,
+    href: "/alice/demo/tree/src/a%20%231.rs?ref=feature%2Fdemo#L17", line: "17", summary: code.snippet,
   });
-  expect(projectResources({ results: [code] }, "HEAD").results[0].href).toBe("/repos/alice/demo/tree/src/a%20%231.rs#L17");
+  expect(projectResources({ results: [code] }, "HEAD").results[0].href).toBe("/alice/demo/tree/src/a%20%231.rs#L17");
   expect(projectResources({ results: [code] }, "refs/heads/feature/demo").results[0].href).toBe(results[0].href);
-  expect(results[1].href).toBe(`/repos/alice/demo/releases/${Buffer.from("fix/1.0").toString("base64url")}`);
+  expect(results[1].href).toBe("/alice/demo/releases/fix/%E4%B8%AD%E6%96%87%231");
   expect(() => projectResources({ results: [{ ...code, path: "../bad" }] }, "")).toThrow();
 });
 
@@ -37,7 +37,7 @@ test("keeps the latest header query, groups code and opens its source line", asy
   await input.fill("Terminal");
   await expect(hit).toHaveCount(0);
   const source = group.getByRole("link", { name: /terminal.tsx:1/ });
-  await expect(source).toHaveAttribute("href", "/repos/alice/terminal-ui/tree/src/components/terminal.tsx#L1");
+  await expect(source).toHaveAttribute("href", "/alice/terminal-ui/tree/src/components/terminal.tsx#L1");
   await source.click();
   await expect(page.locator("#L1")).toContainText("export function Terminal()");
 });

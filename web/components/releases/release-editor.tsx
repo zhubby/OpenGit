@@ -1,10 +1,11 @@
 /**
  * [INPUT]: Release 草稿或创建字段、仓库路径和真实 BFF 写入接口。
- * [OUTPUT]: 列表页弹窗创建、详情页原地编辑与发布、附件上传，提交失败保留输入。
+ * [OUTPUT]: 弹窗创建后跳转至可读标签地址，详情页支持原地编辑、发布与上传，失败保留输入。
  * [POS]: Release 真实写入界面，权限最终由 OpenGit 执行。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
+import { releaseHref } from "@/lib/resource-routes";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -83,7 +84,7 @@ function ReleaseForm({ repo, item, onClose }: { repo: string; item?: LiveRelease
         router.refresh();
       } else {
         dialog.current?.close();
-        router.push(`/repos/${repo}/releases/${result.release.key}`);
+        router.push(releaseHref(repo, result.release.tag));
       }
     } catch (cause) {
       setError(t(`write_${cause instanceof WriteFailure ? cause.kind : "unavailable"}`));

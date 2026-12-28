@@ -1,5 +1,5 @@
 // [INPUT]: 当前仓库的 Wiki 修订、共享片段版本和持久搜索文档
-// [OUTPUT]: Wiki 与共享代码片段搜索结果，或要求调用方回退的滞后状态
+// [OUTPUT]: 使用统一短链接的 Wiki 与共享代码片段搜索结果，或要求调用方回退的滞后状态
 // [POS]: 统一资源搜索的知识协作索引适配层，所有返回结果仍依赖调用方实时权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -154,45 +154,22 @@ pub(crate) fn legacy_knowledge_resources(
     kinds: &[String],
     request_query: &str,
 ) -> R<Vec<SearchResource>> {
-    let repo_name = format!("{}/{}", repo.owner, repo.name);
     let mut resources = Vec::new();
     if kinds.iter().any(|kind| kind == "wiki") {
         for (path, version, title, body) in current_wiki(c, repo)? {
             if matches_search_query(request_query, &format!("{path}\n{title}\n{body}"))? {
-                let url = format!("/repos/{repo_name}/wiki/{path}");
-                resources.push(SearchResource {
-                    kind: "wiki".into(),
-                    repo: repo_name.clone(),
-                    path: path.clone(),
-                    number: version,
-                    title,
-                    snippet: body.chars().take(512).collect(),
-                    summary: body.chars().take(512).collect(),
-                    url: url.clone(),
-                    href: url,
-                    score: 1.0,
-                    ..Default::default()
-                });
+                resources.push(resource_from_index(
+                    repo, "wiki", version, "", &path, &title, &body,
+                ));
             }
         }
     }
     if kinds.iter().any(|kind| kind == "snippet") {
         for (id, version, title, content) in current_snippets(c, repo)? {
             if matches_search_query(request_query, &content)? {
-                let summary = content.chars().take(512).collect::<String>();
-                resources.push(SearchResource {
-                    kind: "snippet".into(),
-                    repo: repo_name.clone(),
-                    number: version,
-                    title,
-                    snippet: summary.clone(),
-                    summary,
-                    oid: id.clone(),
-                    url: format!("/repos/{repo_name}/snippets/{id}"),
-                    href: format!("/repos/{repo_name}/snippets/{id}"),
-                    score: 1.0,
-                    ..Default::default()
-                });
+                resources.push(resource_from_index(
+                    repo, "snippet", version, &id, "", &title, &content,
+                ));
             }
         }
     }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 固定 Release/Asset protobuf 响应与 base64url 路由键。
+ * [INPUT]: 固定 Release/Asset protobuf 响应与 附件与发布 API 的 Base64url 键。
  * [OUTPUT]: 显式浏览器投影、安全标签键和可验证附件摘要。
  * [POS]: 发布 BFF 与页面的共享边界，不暴露内部 blob ID。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,7 +12,7 @@ export function decodeReleaseKey(value: string): string | null {
   if (!decoded || /[\u0000-\u001f\u007f]/.test(decoded) || releaseRouteKey(decoded) !== value) return null;
   return decoded;
 }
-export type LiveRelease = Release & { draft: boolean; version: string; target: string; oid: string; published: string };
+export type LiveRelease = Release & { key: string; draft: boolean; version: string; target: string; oid: string; published: string };
 export function projectRelease(value: Record<string, unknown>, repo: string): LiveRelease {
   const tag = String(value.tag ?? "");
   return { repo, tag, key: releaseRouteKey(tag), title: String(value.name || tag), author: String(value.author ?? ""), created: String(value.created ?? "0"), prerelease: value.prerelease === true, body: String(value.body ?? ""), assets: [], draft: value.draft === true, version: String(value.version ?? "0"), target: String(value.target ?? ""), oid: String(value.oid ?? ""), published: String(value.published ?? "0") };

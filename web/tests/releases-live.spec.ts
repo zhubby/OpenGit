@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS OpenGit、真实 gRPC 发布与上传接口及 Web BFF。
- * [OUTPUT]: 双语弹窗创建、详情页发布、概览草稿可见性、含斜杠标签跳转和附件上传下载验收。
+ * [OUTPUT]: 双语弹窗创建、详情页发布、概览草稿可见性、带斜杠的可读标签短路由与附件上传下载验收。
  * [POS]: 自有临时仓库发布读取回归，不修改已有集群数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -66,12 +66,12 @@ test("lists real published releases and restricts drafts by role", async ({ brow
     expect((await reader.request.get(`/api/repos/${repository}/releases/${key(draft)}/assets/${key(filename)}`)).status()).toBe(404);
     expect((await reader.request.get(`/api/repos/${repository}/releases?after=0`)).status()).toBe(400);
     const page = await owner.newPage();
-    await page.goto(`/repos/${repository}`);
+    await page.goto(`/${repository}`);
     const sidebar = page.getByRole("complementary", { name: "Repository information" });
     await expect(sidebar).toContainText(published);
     await expect(sidebar).not.toContainText(draft);
     await sidebar.getByRole("link").filter({ hasText: published }).click();
-    await expect(page).toHaveURL(`/repos/${repository}/releases/${key(published)}`);
+    await expect(page).toHaveURL(`/${repository}/releases/${published}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Real ${published}`);
   } finally { await owner.close(); await reader.close(); }
 });
@@ -93,7 +93,7 @@ test("supports the create dialog and real downloads at compact Chinese viewport"
   try {
     const page = await owner.newPage();
     await page.setViewportSize({ width: 320, height: 560 });
-    await page.goto(`/repos/${repository}/releases`);
+    await page.goto(`/${repository}/releases`);
     const create = page.getByRole("button", { name: "创建发布", exact: true });
     const dialog = page.getByRole("dialog", { name: "创建发布" });
     await create.click();
@@ -109,7 +109,7 @@ test("supports the create dialog and real downloads at compact Chinese viewport"
 
   const context = await actor(browser, readerFile!, "zh-CN", 320);
   try {
-    const page = await context.newPage(); await page.goto(`/repos/${repository}/releases/${key(published)}`);
+    const page = await context.newPage(); await page.goto(`/${repository}/releases/${published}`);
     await expect(page.locator("h1")).toContainText(`Real ${published}`); await expect(page.getByText(digest, { exact: false })).toBeVisible();
     const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "下载", exact: true }).click(); const download = await downloadEvent;
     expect(download.suggestedFilename()).toBe(filename); expect(await download.failure()).toBeNull(); expect(readFileSync((await download.path())!)).toEqual(bytes);
@@ -135,7 +135,7 @@ test("creates, uploads and publishes a release through the browser BFF", async (
     const api = `/api/repos/${repository}/releases`;
     const detailPath = `${api}/${key(createdTag)}`;
     const browserFilename = "浏览器 artifact.txt";
-    await page.goto(`/repos/${repository}/releases`);
+    await page.goto(`/${repository}/releases`);
     const create = page.getByRole("button", { name: "Create release", exact: true });
     const dialog = page.getByRole("dialog", { name: "Create release" });
     const tag = dialog.getByRole("textbox", { name: "Tag", exact: true });
@@ -167,7 +167,7 @@ test("creates, uploads and publishes a release through the browser BFF", async (
     ]);
     expect(creation.status()).toBe(201);
     expect(upload.status()).toBe(201);
-    await expect(page).toHaveURL(`/repos/${repository}/releases/${key(createdTag)}`);
+    await expect(page).toHaveURL(`/${repository}/releases/${createdTag}`);
     await expect(dialog).toHaveCount(0);
     const expected = {
       tag: createdTag, title: "Browser draft", body: "Created in the browser",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: 组织和个人路径隔离、仓库标题导航、独立代码统计标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 共享短路由的组织和个人内容隔离、仓库标题导航、独立代码统计标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,7 +8,7 @@ import { expect, test, type Locator } from "@playwright/test";
 import { findTreeNode, getRepoTree } from "../lib/tree";
 
 test("code statistics load only on their own repository tab", async ({ page }, info) => {
-  const base = "/repos/alice/terminal-ui";
+  const base = "/alice/terminal-ui";
   const nav = page.getByRole("navigation", { name: "Repository navigation" });
   const overview = nav.getByRole("link", { name: "Overview" });
   const stats = nav.getByRole("link", { name: "Code statistics", exact: true });
@@ -43,13 +43,13 @@ test("code statistics load only on their own repository tab", async ({ page }, i
 });
 
 test("repository heading links independently to the organization and the overview", async ({ page }) => {
-  const base = "/repos/infra/opengit-docs";
+  const base = "/infra/opengit-docs";
   await page.goto(base + "/tree");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("infra/opengit-docs");
   const owner = heading.getByRole("link", { name: "infra", exact: true });
   const repository = heading.getByRole("link", { name: "opengit-docs", exact: true });
-  await expect(owner).toHaveAttribute("href", "/orgs/infra");
+  await expect(owner).toHaveAttribute("href", "/infra");
   await expect(repository).toHaveAttribute("href", base);
   await owner.focus();
   await page.keyboard.press("Tab");
@@ -59,29 +59,29 @@ test("repository heading links independently to the organization and the overvie
   await expect(page.getByRole("article")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await owner.click();
-  await expect(page).toHaveURL("/orgs/infra");
+  await expect(page).toHaveURL("/infra");
   await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
 });
 
 test("personal repository heading opens the personal detail page without organization controls", async ({ page }) => {
-  await page.goto("/repos/alice/demo");
+  await page.goto("/alice/demo");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("alice/demo");
   await heading.getByRole("link", { name: "alice", exact: true }).click();
-  await expect(page).toHaveURL("/users/alice");
+  await expect(page).toHaveURL("/alice");
   await expect(page.getByRole("heading", { name: "Alice Chen", level: 1 })).toBeVisible();
-  await expect(page.locator('main a[href^="/orgs/alice/"]')).toHaveCount(0);
+  await expect(page.locator('main a[href="/alice?tab=members"], main a[href="/alice?tab=settings"]')).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Organization members" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Pinned repositories" })).toBeVisible();
-  await page.goto("/repos/alice/demo");
-  await expect(page).toHaveURL("/repos/alice/demo");
-  expect((await page.goto("/orgs/alice"))?.status()).toBe(404);
-  await expect(page).toHaveURL("/orgs/alice");
-  expect((await page.goto("/orgs/unknown-owner"))?.status()).toBe(404);
+  await page.goto("/alice/demo");
+  await expect(page).toHaveURL("/alice/demo");
+  expect((await page.goto("/alice?tab=members"))?.status()).toBe(404);
+  await expect(page).toHaveURL("/alice?tab=members");
+  expect((await page.goto("/unknown-owner"))?.status()).toBe(404);
 });
 
 test("shows directory entries as name, latest commit and modified time columns", async ({ page }) => {
-  await page.goto("/repos/alice/demo/tree");
+  await page.goto("/alice/demo/tree");
   const directory = page.getByRole("region", { name: "Directory contents" });
   if (page.viewportSize()!.width >= 640) {
     await expect(directory.getByText("Latest commit", { exact: true })).toBeVisible();
@@ -113,7 +113,7 @@ async function expectHighlighted(code: Locator) {
 }
 
 test("renders GFM, links to a heading and opens TSX on the default branch", async ({ page }, info) => {
-  const base = "/repos/alice/terminal-ui";
+  const base = "/alice/terminal-ui";
   await page.goto(base);
   const article = page.getByRole("article");
   await expect(page.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
@@ -160,17 +160,18 @@ test("renders GFM, links to a heading and opens TSX on the default branch", asyn
 });
 
 test("opens a recent release from the overview sidebar", async ({ page }) => {
-  await page.goto("/repos/alice/demo");
+  await page.goto("/alice/demo");
   const sidebar = page.getByRole("complementary", { name: "Repository information" });
-  await expect(sidebar.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/repos/alice/demo/releases");
+  await expect(sidebar.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/alice/demo/releases");
   await sidebar.getByRole("link", { name: /Resource explorer/ }).click();
+  await expect(page).toHaveURL("/alice/demo/releases/v1.7.2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Resource explorer");
 });
 
 test("follows a README line link and preserves the selectable source across branch changes", async ({ page }, info) => {
-  await page.goto("/repos/alice/demo");
+  await page.goto("/alice/demo");
   await page.getByRole("article").getByRole("link", { name: "Rust event stream" }).click();
-  await expect(page).toHaveURL("/repos/alice/demo/tree/crates/core/src/activity.rs?ref=main#L2");
+  await expect(page).toHaveURL("/alice/demo/tree/crates/core/src/activity.rs?ref=main#L2");
   const source = page.getByRole("region", { name: "Source preview" });
   const code = source.locator("pre code");
   await expect(code.locator("#L2")).toBeInViewport();

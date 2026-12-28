@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含仓库设置的访问权限标签。
+ * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由与组织和仓库设置标签。
  * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,41 +15,41 @@ function translated(locale: string, domain: string, key: string, values: Record<
   return messages[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
 }
 const routeHeadings: Record<string, [string, string]> = {
-  "/": ["home", "welcome_back"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
+  "/": ["home", "welcome_back"], "/explore": ["repository", "repositories"], "/search": ["search", "page_title"],
   "/stars": ["common", "stars"],
-  "/repos/alice/demo/stats": ["repository", "code_statistics"],
+  "/alice/demo/stats": ["repository", "code_statistics"],
   "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
-  "/repos/alice/demo/commits": ["history", "title"],
-  "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
-  "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/settings?tab=access": ["repository", "settings"],
-  "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
-  "/orgs/infra/members": ["directory", "members"], "/orgs/infra/settings": ["directory", "settings"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
+  "/alice/demo/commits": ["history", "title"],
+  "/alice/demo/issues": ["issues", "issues"], "/alice/demo/pulls": ["reviews", "merge_requests_label"],
+  "/alice/demo/releases": ["releases", "releases"], "/alice/demo/settings?tab=access": ["repository", "settings"],
+  "/notifications": ["notifications", "title"], "/organizations": ["directory", "organizations"], "/organizations/new": ["directory", "create_organization"],
+  "/infra?tab=members": ["directory", "members"], "/infra?tab=settings": ["directory", "settings"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
   "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
 };
 function expectedTitle(locale: string, route: string): string {
-  if (route === "/users/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
-  if (route === "/repos/alice/demo/settings?tab=access") return `alice/demo · ${translated(locale, "repository", "settings")} · OpenGit`;
+  if (route === "/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
+  if (route === "/alice/demo/settings?tab=access") return `alice/demo · ${translated(locale, "repository", "settings")} · OpenGit`;
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
-    "/": ["common", "home"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
+    "/": ["common", "home"], "/explore": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/stars": ["common", "stars"],
-    "/repos/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
-    "/repos/alice/demo/stats": ["repository", "code_statistics_title", { name: "alice/demo" }],
+    "/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
+    "/alice/demo/stats": ["repository", "code_statistics_title", { name: "alice/demo" }],
     "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
-    "/repos/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
-    "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111": ["commit", "page_title", { name: "alice/demo", sha: "9f3a1c2" }],
-    "/repos/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
-    "/repos/alice/demo/issues": ["issues", "issues"],
-    "/repos/alice/demo/issues/42": ["issues", "detail_title", { number: "42" }],
-    "/repos/alice/demo/pulls": ["reviews", "merge_requests_title"],
-    "/repos/alice/demo/pulls/43": ["reviews", "detail_title", { number: "43" }],
-    "/repos/alice/demo/releases": ["releases", "releases"],
-    "/repos/alice/demo/releases/djEuNy4y": ["releases", "detail_title", { tag: "v1.7.2" }],
-    "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
-    "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],
-    "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
-    "/orgs/infra/settings": ["directory", "organization_settings_title", { org: "infra" }],
+    "/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
+    "/alice/demo/commit/9f3a1c2111111111111111111111111111111111": ["commit", "page_title", { name: "alice/demo", sha: "9f3a1c2" }],
+    "/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
+    "/alice/demo/issues": ["issues", "issues"],
+    "/alice/demo/issues/42": ["issues", "detail_title", { number: "42" }],
+    "/alice/demo/pulls": ["reviews", "merge_requests_title"],
+    "/alice/demo/pulls/43": ["reviews", "detail_title", { number: "43" }],
+    "/alice/demo/releases": ["releases", "releases"],
+    "/alice/demo/releases/v1.7.2": ["releases", "detail_title", { tag: "v1.7.2" }],
+    "/notifications": ["notifications", "title"], "/organizations": ["directory", "organizations"], "/organizations/new": ["directory", "create_organization"],
+    "/infra": ["directory", "organization_page_title", { org: "infra" }],
+    "/infra?tab=members": ["directory", "members_title", { org: "infra" }],
+    "/infra?tab=settings": ["directory", "organization_settings_title", { org: "infra" }],
     "/admin/health": ["admin", "health"], "/admin/mail": ["admin", "mailTitle"], "/account/audit": ["common", "audit"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
@@ -67,7 +67,9 @@ test("the bilingual route manifest covers every current page", () => {
       return entry.isDirectory() ? pages(name) : entry.name === "page.tsx" ? [name] : [];
     });
   }
-  expect([...i18nRoutes, ...liveOnlyRoutes, ...redirectRoutes].map(([source]) => source).sort()).toEqual(pages("").sort());
+  const routes = [...i18nRoutes, ...liveOnlyRoutes, ...redirectRoutes];
+  expect(new Set(routes.map(([, route]) => route)).size).toBe(routes.length);
+  expect([...new Set(routes.map(([source]) => source))].sort()).toEqual(pages("").sort());
 });
 
 for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`, () => {
@@ -95,11 +97,11 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       const [domain, key] = routeHeadings[route];
       await expect(page.locator("h1")).toContainText(translated(locale, domain, key));
     } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
-    else if (route === "/users/alice") await expect(page.locator("h1")).toHaveText("Alice Chen");
+    else if (route === "/alice") await expect(page.locator("h1")).toHaveText("Alice Chen");
     else if (route.includes("/commit/")) await expect(page.locator("h1")).toHaveText("Filter events by cursor");
     else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
     else if (route.includes("/releases/")) await expect(page.locator("h1")).toHaveText("Resource explorer");
-    else if (route === "/orgs/infra") await expect(page.locator("h1")).toHaveText("infra");
+    else if (route === "/infra") await expect(page.locator("h1")).toHaveText("infra");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
     if (route.endsWith("/settings?tab=access")) {
@@ -139,10 +141,10 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
   });
 
   test("keeps user issue bodies and source code in their original language", async ({ page }) => {
-    await page.goto("/repos/alice/demo/issues/42");
+    await page.goto("/alice/demo/issues/42");
     await expect(page.locator("h1")).toContainText("SSE reconnect");
     await expect(page.getByText("When the browser reconnects after a proxy timeout, the cursor can point past the last confirmed event.", { exact: false })).toBeVisible();
-    await page.goto("/repos/alice/demo/tree/crates/core/src/activity.rs");
+    await page.goto("/alice/demo/tree/crates/core/src/activity.rs");
     await expect(page.locator("pre")).toContainText("last_id: u64");
     await expect(page.locator("pre")).toContainText("open_repo_stream");
   });
@@ -224,9 +226,9 @@ test.describe("demo language settings", () => {
   });
 
   test("keeps organization settings read-only in fixture mode", async ({ page }) => {
-    await page.goto("/orgs/infra/settings");
+    await page.goto("/infra?tab=settings");
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", "/orgs/infra/members");
+    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", "/infra?tab=members");
     await expect(page.getByRole("checkbox", { name: "Email notifications for organization activity" })).toBeDisabled();
     await expect(page.getByText("FULL SESSION · READ ONLY DEMO")).toBeVisible();
   });

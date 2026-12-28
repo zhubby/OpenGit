@@ -1,9 +1,13 @@
 /**
  * [INPUT]: 静态仓库、分支和路径片段。
- * [OUTPUT]: 对应分支的只读目录、源码、Markdown README 和可往返的浏览地址。
+ * [OUTPUT]: 对应分支的只读目录、源码、Markdown README 和保留分支的浏览短链接。
  * [POS]: 总览和代码树共用的演示数据，后续由 ReadCode 响应替换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+
+import { isSafeTreePath, repositoryHref } from "@/lib/resource-routes";
+
+export { isSafeTreePath };
 
 export type TreeFile = {
   kind: "file";
@@ -136,14 +140,6 @@ export function getTreeRoot(tree: RepoTree, ref: string): TreeDirectory | undefi
   return Object.hasOwn(tree.roots, ref) ? tree.roots[ref] : undefined;
 }
 
-export function isSafeTreePath(path: string[]): boolean {
-  // Next.js 已对每个段做过 URL 解码，此处拒绝分隔符和控制字符。
-  return path.every((segment) => (
-    segment.length > 0 && segment !== "." && segment !== ".."
-    && !/[\\/\p{Cc}]/u.test(segment)
-  ));
-}
-
 export function findTreeNode(root: TreeDirectory, path: string[]): TreeNode | undefined {
   if (!isSafeTreePath(path)) return undefined;
   let current: TreeNode = root;
@@ -155,6 +151,6 @@ export function findTreeNode(root: TreeDirectory, path: string[]): TreeNode | un
 }
 
 export function treeHref(owner: string, repo: string, path: string[], ref: string): string {
-  const parts = [owner, repo, "tree", ...path].map(encodeURIComponent);
-  return `/repos/${parts.join("/")}?ref=${encodeURIComponent(ref)}`;
+  const parts = ["tree", ...path].map(encodeURIComponent);
+  return `${repositoryHref(owner, repo)}/${parts.join("/")}?ref=${encodeURIComponent(ref)}`;
 }

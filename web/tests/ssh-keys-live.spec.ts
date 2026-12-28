@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、两个独立账号、回环 HTTPS 和 SSH 服务及临时 Ed25519 密钥。
- * [OUTPUT]: 本人密钥管理、三视口交互、复制代码页两种地址并真实克隆、SSH 鉴权、秒级到期与撤销回归。
+ * [OUTPUT]: 本人密钥管理、三视口交互、通过代码短路由复制两种地址并真实克隆、SSH 鉴权、秒级到期与撤销回归。
  * [POS]: 仅在隔离 runner 运行，浏览器只接收临时公钥，私钥仅由本机 SSH 客户端使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -72,7 +72,7 @@ async function cloneFromCodePage(page: Page) {
   if (!origin || !/^https:\/\/127\.0\.0\.1:\d+$/.test(origin) || !process.env.OPENGIT_GRPC_CA_FILE) {
     throw new Error("Clone acceptance requires the disposable HTTPS endpoint and CA.");
   }
-  await page.goto(`/repos/${repository}/tree`);
+  await page.goto(`/${repository}/tree`);
   await page.getByRole("button", { name: "Clone", exact: true }).click();
   const copied = await captureClipboard(page);
   async function copyUrl(protocol: string) {

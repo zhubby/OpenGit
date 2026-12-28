@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 隔离 TLS OpenGit、四种真实身份、两个私有仓库与临时授权控制入口。
+ * [INPUT]: 隔离 TLS OpenGit、四种真实身份、两个私有仓库的短路由与临时授权控制入口。
  * [OUTPUT]: 匿名、reader、writer、仓库管理员和实例管理员的真实权限矩阵。
  * [POS]: 仅在显式扩展验收中运行，角色变化结束后恢复，保留既有用户会话验证撤权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -119,9 +119,9 @@ test.describe("real OpenGit permission matrix", () => {
       expect(identity.admin).toBe(false);
       await readRepository(context.request, "1");
       const page = await context.newPage();
-      expect((await page.goto(`/repos/${repository}/tree`))?.status()).toBe(200);
+      expect((await page.goto(`/${repository}/tree`))?.status()).toBe(200);
       await expect(page.getByRole("navigation", { name: "Repository ref" })).toBeVisible();
-      expect((await page.goto(`/repos/${repository}/issues/${issueNumber}`))?.status()).toBe(200);
+      expect((await page.goto(`/${repository}/issues/${issueNumber}`))?.status()).toBe(200);
       await expect(page.getByLabel("Comment on issue")).toBeVisible();
     });
   });
@@ -138,7 +138,7 @@ test.describe("real OpenGit permission matrix", () => {
       const headers = { ...await csrf(context.request), "idempotency-key": crypto.randomUUID() };
       await denied(await context.request.post(`${issuePath}/comments`, { headers, data: { body: "Forbidden outsider comment" } }), 404);
       const page = await context.newPage();
-      expect((await page.goto(`/repos/${repository}`))?.status()).toBe(404);
+      expect((await page.goto(`/${repository}`))?.status()).toBe(404);
       await expect(page.getByText("Real upstream integration fixture.", { exact: false })).toHaveCount(0);
     });
   });

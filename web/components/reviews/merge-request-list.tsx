@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 当前仓库的只读 Merge Request fixture 列表。
- * [OUTPUT]: 当前语言的状态筛选、计数和可进入详情的 MR 行。
+ * [OUTPUT]: 当前语言的状态筛选、计数和带详情短链接的 MR 行。
  * [POS]: P1-A MR 列表原型，不提交写操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 "use client";
 
+import { repositoryPath } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import Link from "next/link";
@@ -49,7 +50,7 @@ export function MergeRequestList({ items }: { items: MergeRequest[] }) {
         {visible.length ? t("merge_count", {count: visible.length}) : t("no_matching_merge_requests")}
       </p>
       {visible.map((item) => (
-        <Link key={item.number} href={`/repos/${item.repo}/pulls/${item.number}`}
+        <Link key={item.number} href={`${repositoryPath(item.repo)}/pulls/${item.number}`}
           className="group flex items-start gap-3 border-b border-border px-4 py-5 last:border-b-0 hover:bg-muted sm:px-5">
           <GitMerge size={18} aria-label={t(item.state)} className={item.state === "OPEN" ? "mt-0.5 text-primary" : "mt-0.5 text-muted-foreground"} />
           <span className="min-w-0 flex-1">

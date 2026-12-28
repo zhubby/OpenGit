@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 当前账号、可选真实仓库与用户输入。
- * [OUTPUT]: 双语建仓表单或仓库常规设置面板，失败保留输入且不自动重试。
+ * [OUTPUT]: 双语建仓和常规设置表单，建仓成功后进入仓库短地址，失败保留输入且不自动重试。
  * [POS]: 仓库日常操作入口，权限最终由真实服务执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
+import { repositoryHref } from "@/lib/resource-routes";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -39,7 +40,7 @@ export function RepositoryForm({ login, repository, owners }: { login: string; r
       const input = repository ? { version, description, ...(Number(repository.role) >= 5 ? { public: publicRepository, ...(branch !== savedBranch ? { branch } : {}) } : {}) } : { owner, name, description, branch, public: publicRepository, readme };
       const result = await browserWrite<{ repository: { owner: string; name: string; version: string } }>(repository ? `/api/repos/${owner}/${name}` : "/api/repos", repository ? "PATCH" : "POST", input);
       setVersion(result.repository.version); setSavedBranch(branch); setSaved(true);
-      if (!repository) router.push(`/repos/${result.repository.owner}/${result.repository.name}`);
+      if (!repository) router.push(repositoryHref(result.repository.owner, result.repository.name));
       router.refresh();
     } catch (cause) { setError(t(`write_${cause instanceof WriteFailure ? cause.kind : "unavailable"}`)); }
     finally { busy.current = false; setPending(false); }

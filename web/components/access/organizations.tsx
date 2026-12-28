@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 当前账号可见的组织列表投影。
- * [OUTPUT]: 双语组织目录和可扫描的组织概览条目。
+ * [OUTPUT]: 双语组织目录和概览链接，新建成功后进入成员标签。
  * [POS]: 组织权限入口，详情页继续承担成员和策略管理。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
+import { ownerHref } from "@/lib/resource-routes";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -34,7 +35,7 @@ export function OrganizationForm({ readOnly = false }: { readOnly?: boolean }) {
     event.preventDefault();
     void mutation.mutate("/api/orgs", "POST", { name, description }, data => {
       const organization = data.organization as Organization | undefined;
-      if (organization) router.push(`/orgs/${encodeURIComponent(organization.name)}/members`);
+      if (organization) router.push(ownerHref(organization.name, "members"));
     });
   }
   return <form className="panel min-w-0 overflow-hidden" aria-label={t("create_organization")} onSubmit={readOnly ? undefined : submit}>
@@ -65,7 +66,7 @@ export function OrganizationDirectory({ organizations }: { organizations: Organi
       <span className="font-mono text-xs text-primary">{String(organizations.length).padStart(2, "0")} {t("organization_count_suffix")}</span>
     </header>
     {organizations.length ? <div className="divide-y divide-border">
-      {organizations.map((organization, index) => <Link key={organization.name} href={`/orgs/${encodeURIComponent(organization.name)}`} className="group grid gap-4 px-4 py-5 transition-colors hover:bg-muted sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-5">
+      {organizations.map((organization, index) => <Link key={organization.name} href={ownerHref(organization.name)} className="group grid gap-4 px-4 py-5 transition-colors hover:bg-muted sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-5">
         <span className="relative grid size-12 shrink-0 place-items-center border border-primary/45 bg-background text-primary transition-colors group-hover:border-primary" aria-hidden>
           {organization.avatarSeed ? <span className="[&_svg]:size-9"><Avatar name={organization.name} seed={organization.avatarSeed} resolve={false} /></span> : <Building2 size={21} />}
           <span className="absolute -bottom-px -right-px bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground">{String(index + 1).padStart(2, "0")}</span>

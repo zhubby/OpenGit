@@ -1,9 +1,10 @@
 // [INPUT]: 当前会话可见仓库、统一资源查询条件和持久搜索文档
-// [OUTPUT]: 跨仓资源结果、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
+// [OUTPUT]: 含正式短链接及系统路径冲突转义的跨仓结果、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
 // [POS]: 每仓核对默认分支与实时权限，按相同的字段、摘要和排序规则投影索引或回退结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{discovery::*, git, releases, resource_search_knowledge, store::*};
+use std::fmt::Write;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SearchQuery {
@@ -165,6 +166,56 @@ fn indexed_revision(c: &Ctx<'_>, repo: &Repository, requested: &str) -> R<Option
     Ok(Some(current))
 }
 
+// 路径已由 Git 或领域校验，保留目录分隔符，其他字节按 Web 的 encodeURIComponent 编码。
+fn url_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~!'()*/".contains(&byte) {
+            out.push(byte as char);
+        } else {
+            write!(out, "%{byte:02X}").expect("writing to String");
+        }
+    }
+    out
+}
+
+// 与 web/lib/resource-routes.ts 同步。只有仓库路径与系统前缀或具体页面冲突时才转义。
+fn repository_url(repo: &str) -> String {
+    let owner = repo.split('/').next().unwrap_or_default();
+    if matches!(owner, "api" | "docs" | "users" | "orgs" | "repos")
+        || matches!(
+            repo,
+            "new/import"
+                | "organizations/new"
+                | "admin/health"
+                | "admin/mail"
+                | "admin/projects"
+                | "admin/organizations"
+                | "account/preferences"
+                | "account/security"
+                | "account/ssh-keys"
+                | "account/credentials"
+                | "account/notifications"
+                | "account/interface"
+                | "account/audit"
+                | "brand/opengit-logo.png"
+                | "brand/opengit-logo.svg"
+                | "brand/opengit-logo-64.png"
+                | "brand/opengit-logo-128.png"
+                | "licenses/react-bits.md"
+        )
+    {
+        format!("/~{repo}")
+    } else {
+        format!("/{repo}")
+    }
+}
+
+pub(crate) fn code_url(repo: &str, path: &str, commit: &str, line: i64) -> String {
+    let base = repository_url(repo);
+    format!("{base}/tree/{}?ref={commit}#L{line}", url_path(path))
+}
+
 pub(crate) fn resource_from_index(
     repo: &Repository,
     kind: &str,
@@ -175,13 +226,14 @@ pub(crate) fn resource_from_index(
     summary: &str,
 ) -> SearchResource {
     let repo_name = format!("{}/{}", repo.owner, repo.name);
+    let base = repository_url(&repo_name);
     let url = match kind {
-        "issue" => format!("/repos/{repo_name}/issues/{number}"),
-        "merge_request" => format!("/repos/{repo_name}/pulls/{number}"),
-        "release" => format!("/repos/{repo_name}/releases/{oid}"),
-        "wiki" => format!("/repos/{repo_name}/wiki/{path}"),
-        "snippet" => format!("/repos/{repo_name}/snippets/{oid}"),
-        _ => format!("/repos/{repo_name}"),
+        "issue" => format!("{base}/issues/{number}"),
+        "merge_request" => format!("{base}/pulls/{number}"),
+        "release" => format!("{base}/releases/{}", url_path(oid)),
+        "wiki" => format!("{base}/wiki/{}", url_path(path)),
+        "snippet" => format!("{base}/snippets/{oid}"),
+        _ => base,
     };
     SearchResource {
         kind: kind.to_owned(),
@@ -573,7 +625,10 @@ pub(crate) fn search_resources(
         index_lag |= lag;
         truncated = code.truncated;
         page.extend(code.hits.into_iter().map(|hit| {
+            let url = code_url(&hit.repo, &hit.path, &hit.oid, hit.line);
             let mut resource = SearchResource {
+                url: url.clone(),
+                href: url,
                 kind: "code".into(),
                 repo: hit.repo,
                 path: hit.path,

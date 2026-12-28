@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 首页新增和账户菜单、搜索框的交互就绪状态、鼠标与触屏操作以及键盘焦点。
- * [OUTPUT]: 验证搜索清空与跳转、新增、个人资料和星标仓库入口，菜单可关闭且在窄屏内完整显示。
+ * [OUTPUT]: 验证搜索清空与仓库短路由跳转、新增、个人资料和星标仓库入口，菜单可关闭且在窄屏内完整显示。
  * [POS]: WebKit 桌面和触屏点击失焦回归，真实建仓表单由仓库 TLS 套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,8 +9,8 @@ import { expect, test } from "@playwright/test";
 test.use({ browserName: "webkit" });
 
 for (const [trigger, label, path] of [
-  ["Create new", "New organization", "/orgs/new"],
-  ["Create new", "New repository", "/repos/new"],
+  ["Create new", "New organization", "/organizations/new"],
+  ["Create new", "New repository", "/new"],
   ["alice account", "Stars", "/stars"],
   ["alice account", "Personal settings", "/account/preferences"],
 ]) {
@@ -29,7 +29,7 @@ for (const [trigger, label, path] of [
     else await item.click();
     await expect(page).toHaveURL(path);
     // 演示模式没有写入权限，建仓页在真实实例中验证。
-    if (path !== "/repos/new") await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/account/preferences" ? "Profile" : path === "/orgs/new" ? "Create organization" : label);
+    if (path !== "/new") await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/account/preferences" ? "Profile" : path === "/organizations/new" ? "Create organization" : label);
   });
 }
 
@@ -73,10 +73,10 @@ test("clearing the expanded search keeps the field and its suggestions usable", 
   else await clear.click();
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
-  await expect(form.locator('a[href="/repos"]')).toBeVisible();
+  await expect(form.locator('a[href="/explore"]')).toBeVisible();
   await input.fill("terminal-ui");
-  const link = form.locator('a[href="/repos/alice/terminal-ui"]');
+  const link = form.locator('a[href="/alice/terminal-ui"]');
   if (hasTouch) await link.tap();
   else await link.click();
-  await expect(page).toHaveURL("/repos/alice/terminal-ui");
+  await expect(page).toHaveURL("/alice/terminal-ui");
 });

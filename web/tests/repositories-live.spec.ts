@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
+ * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,7 +57,7 @@ test("creates a real repository and updates version-bound settings", async ({ br
     expect(stale.status()).toBe(409);
     const page = await context.newPage();
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto(`/repos/alice/${name}/settings`);
+    await page.goto(`/alice/${name}/settings`);
     const tabs = page.getByRole("tablist");
     const general = tabs.getByRole("tab", { name: "General" });
     const access = tabs.getByRole("tab", { name: "Access", exact: true });
@@ -94,7 +94,7 @@ test("creates a real repository and updates version-bound settings", async ({ br
     await expect(webhooks).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("region", { name: "Webhooks" })).toBeVisible();
     await access.click();
-    await expect(page).toHaveURL(`/repos/alice/${name}/settings?tab=access`);
+    await expect(page).toHaveURL(`/alice/${name}/settings?tab=access`);
     const username = page.getByRole("form", { name: "Manage collaborators" }).getByLabel("Username");
     await username.fill("reader");
     await general.click();
@@ -126,10 +126,10 @@ test("shows an empty repository and refuses outsider settings", async ({ browser
     const result = await owner.request.post("/api/repos", { headers: await csrf(owner.request), data: fields(name, false) });
     expect(result.status(), await result.text()).toBe(201);
     const page = await owner.newPage();
-    expect((await page.goto(`/repos/alice/${name}`))?.status()).toBe(200);
+    expect((await page.goto(`/alice/${name}`))?.status()).toBe(200);
     await expect(page.getByText("This repository is empty.", { exact: true })).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Repository information" })).toContainText(fields(name).description);
-    await page.goto(`/repos/alice/${name}/settings`);
+    await page.goto(`/alice/${name}/settings`);
     await page.getByRole("textbox", { name: "Description", exact: true }).fill("Updated empty repository");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
@@ -158,7 +158,7 @@ test("keeps Stars personal across reloads and preserves watch and mute when togg
     expect((await owner.request.patch(preference, { headers, data: { star: true, mute: false } })).status()).toBe(400);
 
     const page = await owner.newPage();
-    await page.goto("/repos");
+    await page.goto("/explore");
     const link = page.getByRole("link", { name: `Open repository ${repo}`, exact: true });
     await expect(link).toBeVisible();
     await expect(page.getByRole("button", { name: "Starred", exact: true })).toHaveCount(0);
@@ -223,12 +223,12 @@ test("creates a repository through the compact Chinese browser form", async ({ b
     const page = await context.newPage(); await page.goto("/");
     await page.getByLabel("新增", { exact: true }).tap();
     await page.getByRole("link", { name: "新增仓库", exact: true }).tap();
-    await expect(page).toHaveURL("/repos/new");
-    await expect(page.getByRole("link", { name: "导入仓库", exact: true })).toHaveAttribute("href", "/repos/import");
+    await expect(page).toHaveURL("/new");
+    await expect(page.getByRole("link", { name: "导入仓库", exact: true })).toHaveAttribute("href", "/new/import");
     const name = unique(); await page.getByLabel("仓库名称", { exact: true }).fill(name);
     await page.getByLabel("描述", { exact: true }).fill("真实中文建仓");
     await page.getByRole("button", { name: "创建仓库", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/repos/alice/${name}$`));
+    await expect(page).toHaveURL(new RegExp(`/alice/${name}$`));
     await expect(page.getByText("真实中文建仓", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await context.close(); }
@@ -246,11 +246,11 @@ test("renders repository and Issue records after the first 200 without invented 
   const context = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, locale: "en", ignoreHTTPSErrors: true });
   try {
     expect((await context.request.post("/api/auth/session", { headers: await csrf(context.request), data: { token } })).status()).toBe(200);
-    const page = await context.newPage(); await page.goto("/repos");
+    const page = await context.newPage(); await page.goto("/explore");
     await expect(page.getByRole("link", { name: `Open repository ${repo}`, exact: true })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "201 of 201 repositories" })).toBeVisible();
     await expect(page.locator("main time").first()).toBeVisible();
-    await page.goto(`/repos/${repo}/issues`);
+    await page.goto(`/${repo}/issues`);
     await expect(page.getByRole("link", { name: /Pagination issue 201/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open 201", exact: true })).toBeVisible();
     expect(await page.getByRole("link", { name: /Pagination issue 201/ }).innerText()).not.toContain("0 comments");
@@ -285,7 +285,7 @@ async function historyFixture(request: APIRequestContext, temporary: string, bra
     await run("commit", "-m", subject, ...extra);
     return head();
   }
-  return { run, remote, write, head, commit, base: `/repos/alice/${name}` };
+  return { run, remote, write, head, commit, base: `/alice/${name}` };
 }
 
 test("runs both saved repositories with an opaque cursor and opens a header code hit", async ({ browser }) => {
@@ -334,7 +334,7 @@ test("symbol search links stay pinned when the private branch advances", async (
   const temporary = await mkdtemp(path.join(tmpdir(), "opengit-symbols-"));
   try {
     const { run, remote, write, commit, base } = await historyFixture(owner.request, temporary, "main");
-    const repo = base.slice("/repos/".length);
+    const repo = base.slice(1);
     const file = "search API #1.rs";
     await write(file, "// declaration\npub fn lookup_name() {}\npub fn lookup_other() {}\n");
     const tip = await commit("Add symbol declarations");
@@ -478,7 +478,7 @@ test("compares a merge against each direct parent and protects private commit re
     const merge = await head();
     await run("push", remote, "HEAD:refs/heads/main");
 
-    const api = `/api${base}/code?revision=${merge}&action=`;
+    const api = `/api/repos${base}/code?revision=${merge}&action=`;
     const metadata = await owner.request.get(api + "commit");
     expect(metadata.status()).toBe(200);
     const bytes = Buffer.from((await metadata.json()).data.dataBase64, "base64");
@@ -580,7 +580,7 @@ test("renders a private Markdown README and follows its branch and line into hig
     await git(["push", remote, `HEAD:refs/heads/${branch}`], source);
 
     const page = await context.newPage();
-    const overview = `/repos/alice/${name}`;
+    const overview = `/alice/${name}`;
     await page.goto(overview);
     const sidebar = page.getByRole("complementary", { name: "Repository information" });
     await expect(sidebar).not.toContainText("license.ts");
@@ -647,7 +647,7 @@ test("pushes and clones a repository created through the real Web API", async ({
     const panel = page.getByRole("region", { name: "Webhooks" });
     if (origin) {
       const id = (await created.json()).data.repository.id;
-      await page.goto(`/repos/alice/${name}`);
+      await page.goto(`/alice/${name}`);
       await page.getByRole("link", { name: "Repository settings", exact: true }).click();
       await page.getByRole("tab", { name: "Webhooks" }).click();
       await panel.getByRole("button", { name: "Add webhook" }).click();
@@ -686,12 +686,12 @@ test("manages webhook filters, activation and deletion in a compact Chinese view
     expect((await request.post("/api/repos", { headers: await csrf(request), data: fields(name) })).status()).toBe(201);
     const api = `/api/repos/alice/${name}/webhooks`;
     const page = await context.newPage();
-    await page.goto(`/repos/alice/${name}/settings`);
+    await page.goto(`/alice/${name}/settings`);
     const tabs = page.getByRole("tablist");
     await expect(tabs.getByRole("tab", { name: "常规" })).toHaveAttribute("aria-selected", "true");
     const webhooks = tabs.getByRole("tab", { name: "Webhooks" });
     await webhooks.click();
-    await expect(page).toHaveURL(`/repos/alice/${name}/settings?tab=webhooks`);
+    await expect(page).toHaveURL(`/alice/${name}/settings?tab=webhooks`);
     const panel = page.getByRole("region", { name: "Webhooks" });
     await expect(panel).toBeVisible();
     const navigation = await tabs.boundingBox();
@@ -772,12 +772,12 @@ test("protects webhook reads and writes from outsiders, stale versions and missi
     await setOutsiderRole(owner.request, name, "4");
     try {
       const page = await outsider.newPage();
-      await page.goto(`/repos/alice/${name}/settings?tab=webhooks`);
+      await page.goto(`/alice/${name}/settings?tab=webhooks`);
       await expect(page.getByRole("textbox", { name: "Description", exact: true })).toBeEditable();
       await expect(page.getByRole("tab", { name: "Webhooks" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Webhooks" })).toHaveCount(0);
       await page.getByRole("tab", { name: "Access", exact: true }).click();
-      await expect(page).toHaveURL(`/repos/alice/${name}/settings?tab=access`);
+      await expect(page).toHaveURL(`/alice/${name}/settings?tab=access`);
       await expect(page.getByRole("region", { name: "Your effective access" }).getByText("maintain", { exact: true })).toBeVisible();
       await expect(page.getByRole("form", { name: "Manage collaborators" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Add rule" })).toHaveCount(0);

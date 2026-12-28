@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产 Web 和仅存在于临时 Chromium 上下文的 tabs 权限扩展。
+ * [INPUT]: 生产 Web 仓库短路由和仅存在于临时 Chromium 上下文的 tabs 权限扩展。
  * [OUTPUT]: 100/125/150/200% 原生页面缩放、实际 DPR/视口和字体截图证据。
  * [POS]: 独立字体配置专用，不修改用户浏览器配置或使用 CSS zoom 代替原生缩放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -37,7 +37,7 @@ test("native browser zoom preserves readable UI and source at 100/125/150/200 pe
   try {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
     const page = await context.newPage();
-    await page.goto("/repos/alice/demo");
+    await page.goto("/alice/demo");
     await page.evaluate(async () => {
       await Promise.all([
         document.fonts.load('14px "OpenGit Fusion UI"', "OpenGit 中文 한글"),

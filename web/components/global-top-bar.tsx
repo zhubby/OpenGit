@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前路由、搜索数据、账户摘要和共享未读数量。
- * [OUTPUT]: 全站统一高度的顶栏、品牌、可展开搜索和右侧账户操作。
+ * [OUTPUT]: 统一高度的顶栏、品牌、可展开搜索、新建组织和仓库入口及账户操作。
  * [POS]: 应用与个人设置共用的顶层导航，由应用布局统一提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,8 +58,8 @@ function AppActions({ account, unread, path, releases, searchRepos }: { account:
       </summary>
       <div className="panel absolute right-0 z-40 mt-2 w-52 p-2 text-[13px] shadow-2xl">
         <p className="border-b border-border p-2 text-muted-foreground">{t("createMenu")}</p>
-        <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/orgs/new"><Building2 size={15} aria-hidden />{t("newOrganization")}</Link>
-        <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/repos/new"><Terminal size={15} aria-hidden />{t("newRepository")}</Link>
+        <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/organizations/new"><Building2 size={15} aria-hidden />{t("newOrganization")}</Link>
+        <Link className="flex items-center gap-2 p-2 hover:bg-muted" href="/new"><Terminal size={15} aria-hidden />{t("newRepository")}</Link>
       </div>
     </HeaderMenu>
     <HeaderMenu key={path}>

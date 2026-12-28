@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 按仓库和类型筛选后的 Issue 数据与真实新建入口。
- * [OUTPUT]: 当前语言的状态过滤、计数、空列表和可跳转的完整标题。
+ * [OUTPUT]: 当前语言的状态筛选、计数、空列表与指向 Issue 详情的短链接。
  * [POS]: Issue 列表交互边界，演示模式禁用写操作，真实模式链接建单页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { repositoryPath } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import Link from "next/link";
@@ -44,7 +45,7 @@ export function IssueBrowser({ issues, newIssueHref }: { issues: Issue[]; newIss
       {visible.map(issue => {
         const StateIcon = issue.state === "OPEN" ? CircleDot : CircleCheck;
         return (
-          <Link key={issue.number} href={"/repos/" + issue.repo + "/issues/" + issue.number}
+          <Link key={issue.number} href={repositoryPath(issue.repo) + "/issues/" + issue.number}
             className="group flex items-start gap-3 border-b border-border px-4 py-5 last:border-b-0 hover:bg-muted sm:px-5">
             <StateIcon size={17} aria-label={t(issue.state)} className={issue.state === "OPEN" ? "mt-0.5 text-primary" : "mt-0.5 text-muted-foreground"} />
             <span className="min-w-0 flex-1">

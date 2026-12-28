@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 仓库路径、可编辑 Issue 快照与真实仓库权限。
- * [OUTPUT]: 新建、内容编辑和受权限约束的元数据表单，失败保留草稿。
+ * [OUTPUT]: 新建、内容编辑和受权限约束的元数据表单，创建后跳转到详情，失败保留草稿。
  * [POS]: Issue 写操作客户端，版本冲突由用户刷新确认，创建重试保留幂等键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
+import { repositoryHref } from "@/lib/resource-routes";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -58,7 +59,7 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
       const serialized = JSON.stringify(input);
       if (!attempt.current || attempt.current.body !== serialized) attempt.current = { body: serialized, key: crypto.randomUUID() };
       const data = await issueMutation(path, issue ? "PATCH" : "POST", input, issue ? undefined : attempt.current.key);
-      if (!issue) { router.push(`/repos/${owner}/${repo}/issues/${data.item.number}`); router.refresh(); }
+      if (!issue) { router.push(`${repositoryHref(owner, repo)}/issues/${data.item.number}`); router.refresh(); }
       else { dirty.current = false; setVersion(data.item.version); attempt.current = null; router.refresh(); }
     } catch (cause) { setError(failure(cause)); }
     finally { setPending(false); busy.current = false; }
