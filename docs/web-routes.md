@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit Web App Router 页面、参数约束和站内链接。
-[OUTPUT]: Web 正式 canonical 路由的唯一规范、编码规则和回归要求。
+[OUTPUT]: Web 正式 canonical 路由、仓库设置标签、编码规则和回归要求。
 [POS]: 路由设计与实现的共同契约，不提供旧地址兼容层。
 [PROTOCOL]: 新增或修改页面路由时同步更新本文件、Web 路由清单和回归测试。
 -->
@@ -36,8 +36,8 @@ OpenGit Web 只使用本文件列出的 canonical 路由。页面链接、搜索
 | MR 详情 | `/repos/{owner}/{repo}/pulls/{number}` |
 | Release 列表 | `/repos/{owner}/{repo}/releases` |
 | Release 详情 | `/repos/{owner}/{repo}/releases/{tagKey}` |
-| 访问权限 | `/repos/{owner}/{repo}/access` |
 | 仓库设置 | `/repos/{owner}/{repo}/settings` |
+| 仓库设置 → 访问权限 | `/repos/{owner}/{repo}/settings?tab=access` |
 
 全局页面继续使用 `/`、`/login`、`/register`、`/activate`、`/search`、`/notifications`、`/stars`、`/account/*`、`/admin/*` 和 `/docs/*`。这些路径是独立命名空间，不能被资源别名覆盖。
 
@@ -56,6 +56,8 @@ OpenGit Web 只使用本文件列出的 canonical 路由。页面链接、搜索
 
 仓库标题根据已授权仓库的实际所有者类型生成个人或组织链接。组织成员可以打开完整概览。非成员仅在有可见组织仓库时才能打开该组织页，页面只列出其可见仓库，不提供成员或设置入口。最后一个可见仓库的权限撤销后，非成员再次访问该组织页返回 404。
 
+仓库一级导航只保留「仓库设置」入口。维护者和仓库管理员默认打开「常规」，read、triage、write 角色直接进入只读的「访问权限」标签，访问其他设置返回 404。顶栏搜索的权限结果直达 `?tab=access`。旧页面 `/repos/{owner}/{repo}/access` 已移除，直接返回 404。权限接口仍使用 `/api/repos/{owner}/{repo}/access` 及其子路径。
+
 新增页面时必须同时完成以下事项
 
 1. 在 `web/app/` 下创建正式页面路径。
@@ -66,4 +68,4 @@ OpenGit Web 只使用本文件列出的 canonical 路由。页面链接、搜索
 
 ## 回归边界
 
-`web/tests/canonical-routes.spec.ts` 验证个人、组织、仓库和代码统计页面可以直接访问，并确认已废弃的短路径保持 404。`web/tests/i18n.spec.ts` 验证所有登记页面的双语首屏和 metadata。任何新增的短路径重定向都属于路由回归失败。
+`web/tests/canonical-routes.spec.ts` 验证个人、组织、仓库、代码统计和仓库设置的访问权限标签可以直接访问，并确认旧权限页及已废弃的短路径保持 404。`web/tests/i18n.spec.ts` 验证所有登记页面的双语首屏和 metadata。任何新增的短路径重定向都属于路由回归失败。

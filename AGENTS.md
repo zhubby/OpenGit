@@ -26,7 +26,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [docs/](docs/AGENTS.md) 由 [mdBook](book.toml) 生成[使用与运维指南](docs/introduction.md)，[目录](docs/SUMMARY.md) 收录使用说明、架构、运维、验收记录和历史计划。[theme/](theme/AGENTS.md) 提供中文搜索与阅读样式。构建与校验见 [README](README.md#documentation)。Web 镜像内的[手册入口](web/app/docs/)仅供实例管理员访问。
 - [README.md](README.md) 是源码与离线包共用的英文快速入门，包含居中的 [OpenGit 圆角提示符标志](web/public/brand/opengit-logo.png)、本机启动、首次激活与仓库克隆。令牌身份自查、实例指纹、账号密码登录、保持登录与撤销、注册、初始管理员与换密见[认证说明](docs/auth.md)。
 - [评审历史](docs/reviews.md)说明跨仓版本、批准决定和行内回复。
-- [仓库设置](web/README.md#仓库设置)说明常规与 Webhooks 分栏导航和管理权限。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
+- [仓库设置](web/README.md#仓库设置)说明常规、访问权限、Webhooks 和 Tag 管理的分栏导航与角色边界。仓库详情通过「仓库设置 → 访问权限」查看授权和保护规则，正式地址见[路由规范](docs/web-routes.md)。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、实例登记、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、符号检索、签名游标、保存查询和持久索引管理。P0 至 P4、四仓基准与隔离集群验收见[搜索重构实施计划](docs/plans/2026-12-24-007-feat-search-refactor-plan.md)。
 - [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人与组织仓库导航、外部协作者隔离、邮件通知、团队继承、角色、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人与组织仓库导航、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -160,10 +160,56 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); await reader.close(); }
   });
 
-  test("edits collaborators and reference rules through the browser", async ({ browser }) => {
+  test("limits contributors to the Access tab and rechecks revoked permissions", async ({ browser }) => {
+    const owner = await actor(browser, "owner");
+    const outsider = await actor(browser, "outsider");
+    try {
+      const repo = await repository(owner.request, await org(owner.request));
+      const settings = `/repos/${repo}/settings`;
+      const accessUrl = `${settings}?tab=access`;
+      const grants = `/api/repos/${repo}/access/collaborators`;
+      const page = await outsider.newPage();
+      for (const [role, label] of [["1", "read"], ["2", "triage"], ["3", "write"]]) {
+        expect((await mutate(owner.request, grants, { login: "outsider", role })).status()).toBe(204);
+        await page.goto(`/repos/${repo}`);
+        const navigation = page.getByRole("navigation", { name: "Repository navigation" });
+        await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
+        const link = navigation.getByRole("link", { name: "Repository settings" });
+        await expect(link).toHaveAttribute("href", accessUrl);
+        await link.click();
+        await expect(page).toHaveURL(accessUrl);
+        await expect(link).toHaveAttribute("aria-current", "page");
+        await expect(page.getByRole("tablist").getByRole("tab")).toHaveText(["Access"]);
+        await expect(page.getByRole("region", { name: "Your effective access" }).getByText(label, { exact: true })).toBeVisible();
+        await expect(page.getByRole("form", { name: "Manage collaborators" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Add rule" })).toHaveCount(0);
+        for (const suffix of ["", "?tab=general", "?tab=webhooks", "?tab=tags"]) {
+          expect((await outsider.request.get(settings + suffix, { maxRedirects: 0 })).status(), settings + suffix).toBe(404);
+        }
+      }
+      expect((await mutate(owner.request, grants, { login: "outsider", role: "0" })).status()).toBe(204);
+      expect((await outsider.request.get(accessUrl, { maxRedirects: 0 })).status()).toBe(404);
+    } finally { await owner.close(); await outsider.close(); }
+  });
+
+  test("edits collaborators and reference rules through the Access tab in repository settings", async ({ browser }) => {
     const owner = await actor(browser, "owner");
     try {
-      const name = await org(owner.request); const repo = await repository(owner.request, name); const page = await owner.newPage(); await page.goto(`/repos/${repo}/access`);
+      const name = await org(owner.request);
+      const repo = await repository(owner.request, name);
+      const page = await owner.newPage();
+      expect((await owner.request.get(`/repos/${repo}/access`, { maxRedirects: 0 })).status()).toBe(404);
+      await page.goto(`/repos/${repo}`);
+      const navigation = page.getByRole("navigation", { name: "Repository navigation" });
+      await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
+      await navigation.getByRole("link", { name: "Repository settings" }).click();
+      await expect(page).toHaveURL(`/repos/${repo}/settings`);
+      await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+      const accessTab = page.getByRole("tab", { name: "Access", exact: true });
+      await accessTab.click();
+      await expect(page).toHaveURL(`/repos/${repo}/settings?tab=access`);
+      expect((await page.reload())?.status()).toBe(200);
+      await expect(accessTab).toHaveAttribute("aria-selected", "true");
       const grants = page.getByRole("form", { name: "Manage collaborators" }); await grants.getByLabel("Username").fill("reader"); await grants.getByRole("combobox", { name: "Role", exact: true }).selectOption("2"); await grants.getByRole("button", { name: "Save changes" }).click(); await expect(grants.getByRole("status")).toContainText("Changes saved");
       await expect(page.getByRole("region", { name: "Repository collaborators" })).toContainText("reader");
       await page.getByRole("button", { name: "Add rule" }).click(); const rule = page.getByRole("form", { name: "Reference rule refs/heads/main" }); await rule.getByLabel("Deny force push", { exact: true }).check(); await rule.getByLabel("Deny deletion", { exact: true }).check(); await rule.getByRole("button", { name: "Save changes" }).click();
@@ -182,7 +228,17 @@ test.describe("real OpenGit organization and access management", () => {
       const repo = await repository(owner.request, name);
       for (const language of ["en", "zh-CN"]) {
         expect((await mutate(owner.request, "/api/account/preferences", { language })).status()).toBe(200);
-        for (const width of [1440, 390, 320]) { await page.setViewportSize({ width, height: 900 }); await page.goto(`/orgs/${name}/members`); await expect(page.getByRole("heading", { name, exact: true })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.goto(`/repos/${repo}/access`); await expect(page.getByRole("region", { name: language === "en" ? "Your effective access" : "你的有效访问权限" })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); }
+        for (const width of [1440, 390, 320]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(`/orgs/${name}/members`);
+          await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          await page.goto(`/repos/${repo}/settings?tab=access`);
+          const selected = page.getByRole("tab", { name: language === "en" ? "Access" : "访问权限", exact: true });
+          await expect(selected).toHaveAttribute("aria-selected", "true");
+          await expect(page.getByRole("region", { name: language === "en" ? "Your effective access" : "你的有效访问权限" })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        }
       }
     } finally {
       try { expect((await mutate(owner.request, "/api/account/preferences", { language: originalLanguage })).status()).toBe(200); }

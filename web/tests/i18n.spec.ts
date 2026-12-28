@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由。
+ * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含仓库设置的访问权限标签。
  * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -21,7 +21,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
   "/repos/alice/demo/commits": ["history", "title"],
   "/repos/alice/demo/issues": ["issues", "issues"], "/repos/alice/demo/pulls": ["reviews", "merge_requests_label"],
-  "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/access": ["directory", "access"],
+  "/repos/alice/demo/releases": ["releases", "releases"], "/repos/alice/demo/settings?tab=access": ["repository", "settings"],
   "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
   "/orgs/infra/members": ["directory", "members"], "/orgs/infra/settings": ["directory", "settings"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
@@ -30,6 +30,7 @@ const routeHeadings: Record<string, [string, string]> = {
 };
 function expectedTitle(locale: string, route: string): string {
   if (route === "/users/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
+  if (route === "/repos/alice/demo/settings?tab=access") return `alice/demo · ${translated(locale, "repository", "settings")} · OpenGit`;
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
     "/": ["common", "home"], "/repos": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/stars": ["common", "stars"],
@@ -45,7 +46,6 @@ function expectedTitle(locale: string, route: string): string {
     "/repos/alice/demo/pulls/43": ["reviews", "detail_title", { number: "43" }],
     "/repos/alice/demo/releases": ["releases", "releases"],
     "/repos/alice/demo/releases/djEuNy4y": ["releases", "detail_title", { tag: "v1.7.2" }],
-    "/repos/alice/demo/access": ["directory", "access_title", { name: "alice/demo" }],
     "/notifications": ["notifications", "title"], "/orgs": ["directory", "organizations"], "/orgs/new": ["directory", "create_organization"],
     "/orgs/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/orgs/infra/members": ["directory", "members_title", { org: "infra" }],
@@ -102,6 +102,10 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     else if (route === "/orgs/infra") await expect(page.locator("h1")).toHaveText("infra");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
+    if (route.endsWith("/settings?tab=access")) {
+      await expect(page.getByRole("tab", { name: translated(locale, "repository", "access"), exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("region", { name: translated(locale, "directory", "repository_collaborators") })).toBeVisible();
+    }
     if (route === "/") {
       const activity = page.getByRole("region", { name: translated(locale, "home", "recent_activity") });
       await expect(activity).toContainText(locale === "en" ? "pushed to branch main" : "推送到分支 main");

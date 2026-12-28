@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、设置、Webhook 投递及权限验收。
+ * [OUTPUT]: 顶栏建仓、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -60,6 +60,7 @@ test("creates a real repository and updates version-bound settings", async ({ br
     await page.goto(`/repos/alice/${name}/settings`);
     const tabs = page.getByRole("tablist");
     const general = tabs.getByRole("tab", { name: "General" });
+    const access = tabs.getByRole("tab", { name: "Access", exact: true });
     const webhooks = tabs.getByRole("tab", { name: "Webhooks" });
     const description = page.getByRole("textbox", { name: "Description", exact: true });
     await expect(general).toHaveAttribute("aria-selected", "true");
@@ -76,20 +77,31 @@ test("creates a real repository and updates version-bound settings", async ({ br
     }
     await description.fill("Unsaved description");
     await general.press("ArrowDown");
-    await expect(webhooks).toBeFocused();
-    await expect(webhooks).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("region", { name: "Webhooks" })).toBeVisible();
+    await expect(access).toBeFocused();
+    await expect(access).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel")).not.toHaveCSS("animation-name", "none");
     await expect(description).toBeHidden();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await webhooks.press("ArrowUp");
+    await access.press("ArrowUp");
     await expect(general).toBeFocused();
     await expect(page.getByRole("tabpanel")).toHaveCSS("animation-name", "none");
     await expect(description).toHaveValue("Unsaved description");
     await page.goBack();
-    await expect(webhooks).toHaveAttribute("aria-selected", "true");
+    await expect(access).toHaveAttribute("aria-selected", "true");
     await page.goForward();
     await expect(description).toHaveValue("Unsaved description");
+    await webhooks.click();
+    await expect(webhooks).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("region", { name: "Webhooks" })).toBeVisible();
+    await access.click();
+    await expect(page).toHaveURL(`/repos/alice/${name}/settings?tab=access`);
+    const username = page.getByRole("form", { name: "Manage collaborators" }).getByLabel("Username");
+    await username.fill("reader");
+    await general.click();
+    await expect(description).toHaveValue("Unsaved description");
+    await page.goBack();
+    await expect(access).toHaveAttribute("aria-selected", "true");
+    await expect(username).toHaveValue("reader");
   } finally { await context.close(); }
 });
 
@@ -764,6 +776,11 @@ test("protects webhook reads and writes from outsiders, stale versions and missi
       await expect(page.getByRole("textbox", { name: "Description", exact: true })).toBeEditable();
       await expect(page.getByRole("tab", { name: "Webhooks" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Webhooks" })).toHaveCount(0);
+      await page.getByRole("tab", { name: "Access", exact: true }).click();
+      await expect(page).toHaveURL(`/repos/alice/${name}/settings?tab=access`);
+      await expect(page.getByRole("region", { name: "Your effective access" }).getByText("maintain", { exact: true })).toBeVisible();
+      await expect(page.getByRole("form", { name: "Manage collaborators" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Add rule" })).toHaveCount(0);
     } finally { await setOutsiderRole(owner.request, name, "0"); }
   } finally { await owner.close(); await outsider.close(); }
 });

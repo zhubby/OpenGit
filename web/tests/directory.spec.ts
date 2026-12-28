@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 组织、仓库权限和管理员目录页面的本地样例。
+ * [INPUT]: 组织、仓库设置的访问权限标签和管理员目录页面的本地样例。
  * [OUTPUT]: P1 目录筛选、权限继承、角色门禁和审计分页的回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -56,8 +56,15 @@ test("create menu and organization directory link to the organization form", asy
   await expect(page.getByText("LIVE", { exact: true })).toHaveCount(0);
 });
 
-test("repository access toggles inherited grants and branch rules", async ({ page }) => {
-  await page.goto("/repos/alice/demo/access");
+test("repository settings opens read-only access with inherited grants and branch rules", async ({ page }) => {
+  await page.goto("/repos/alice/demo");
+  const nav = page.getByRole("navigation", { name: "Repository navigation" });
+  await expect(nav.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
+  const settings = nav.getByRole("link", { name: "Repository settings" });
+  await settings.click();
+  await expect(page).toHaveURL("/repos/alice/demo/settings?tab=access");
+  await expect(settings).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tab")).toHaveText(["Access"]);
   const collaborators = page.getByRole("region", { name: "Repository collaborators" });
   await expect(collaborators).toContainText("on-call");
   await expect(collaborators).toContainText("inherited");
@@ -71,6 +78,15 @@ test("repository access toggles inherited grants and branch rules", async ({ pag
   await expect(rules).toContainText("Rules hidden for this view.");
   await rules.getByRole("button", { name: "Hidden" }).click();
   await expect(rules).toContainText("refs/heads/main");
+});
+
+test("the command bar opens access in repository settings", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Search OpenGit" }).fill("alice/demo access");
+  const result = page.getByRole("link", { name: /^alice\/demo access/i });
+  await expect(result).toHaveAttribute("href", "/repos/alice/demo/settings?tab=access");
+  await result.click();
+  await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("admin health role preview exposes a simulated forbidden member view", async ({ page }) => {
@@ -104,8 +120,10 @@ test("audit log filters categories and paginates results", async ({ page }) => {
 test("unknown directory resources return 404", async ({ request }) => {
   for (const path of [
     "/orgs/ghost/members",
-    "/repos/ghost/missing/access",
-    "/repos/alice/missing/access",
+    "/repos/ghost/missing/settings?tab=access",
+    "/repos/alice/missing/settings?tab=access",
+    "/repos/alice/demo/settings",
+    "/repos/alice/demo/settings?tab=general",
     "/admin/health?role=member",
   ]) {
     const response = await request.get(path);

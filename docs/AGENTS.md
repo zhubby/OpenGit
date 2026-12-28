@@ -15,7 +15,7 @@
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、邮件投递、授权、存储归属与恢复约束。
 - [compatibility.md](compatibility.md) 说明 Go SDK、最新仓库事件查询、提交历史和父提交差异、协议语义、兼容范围与限制。
-- [web-routes.md](web-routes.md) 规定 Web 只使用 `/users`、`/orgs` 和 `/repos` canonical 路由，列出页面参数、编码和回归要求。
+- [web-routes.md](web-routes.md) 规定 Web 只使用 `/users`、`/orgs` 和 `/repos` canonical 路由，列出仓库设置的访问权限入口、页面参数、编码和回归要求。
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织设置、通知开关、成员管理、组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。

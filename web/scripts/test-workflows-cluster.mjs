@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 新建普通账号的仓库、Issue、MR、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 新建普通账号的仓库、Issue、MR、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -127,7 +127,23 @@ try {
   for (const language of ["en", "zh-CN"]) for (const width of [1440, 390, 320]) await check(`real workflows ${language} ${width}px`, async () => {
     await preference(owner.primary, origin, language); const page = await owner.primary.newPage(); await page.setViewportSize({ width, height: 900 });
     try {
-      for (const [name, route] of [["issue", `/repos/${repo}/issues/${issueNumber}`], ["review", `/repos/${repo}/pulls/${mrNumber}`], ["access", `/repos/${repo}/access`], ["organization", `/orgs/${organizations[0].name}/members`], ["release", `/repos/${repo}/releases/${releaseKey}`]]) { await page.goto(route); await expect(page.locator("html")).toHaveAttribute("lang", language); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); await noOverflow(page); await page.screenshot({ path: path.join(reportDirectory, `${name}-${language}-${width}.png`), fullPage: true }); }
+      for (const [name, route] of [
+        ["issue", `/repos/${repo}/issues/${issueNumber}`],
+        ["review", `/repos/${repo}/pulls/${mrNumber}`],
+        ["access", `/repos/${repo}/settings?tab=access`],
+        ["organization", `/orgs/${organizations[0].name}/members`],
+        ["release", `/repos/${repo}/releases/${releaseKey}`],
+      ]) {
+        await page.goto(route);
+        await expect(page.locator("html")).toHaveAttribute("lang", language);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        if (name === "access") {
+          const tab = page.getByRole("tab", { name: language === "en" ? "Access" : "访问权限", exact: true });
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+        }
+        await noOverflow(page);
+        await page.screenshot({ path: path.join(reportDirectory, `${name}-${language}-${width}.png`), fullPage: true });
+      }
     } finally { await page.close(); }
   });
   report.status = "passed";

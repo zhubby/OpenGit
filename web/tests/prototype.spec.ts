@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 启动后的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -376,7 +376,7 @@ test("application pages share the frame width", async ({ page }) => {
     "/repos/alice/demo/commit/9f3a1c2111111111111111111111111111111111",
     "/repos/alice/demo/tree/crates/core/src/activity.rs", "/repos/alice/demo/issues",
     "/repos/alice/demo/issues/42", "/repos/alice/demo/pulls", "/repos/alice/demo/pulls/43",
-    "/repos/alice/demo/releases", "/repos/alice/demo/releases/djEuNy4y", "/repos/alice/demo/access",
+    "/repos/alice/demo/releases", "/repos/alice/demo/releases/djEuNy4y", "/repos/alice/demo/settings?tab=access",
     "/account/preferences", "/account/interface", "/account/notifications", "/account/audit",
     "/users/alice", "/admin/health", "/admin/mail",
   ];

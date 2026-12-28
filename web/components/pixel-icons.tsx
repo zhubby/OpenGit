@@ -1,7 +1,7 @@
 /**
  * [INPUT]: OpenGit 自绘的点阵图标、所在区域的高亮状态。
  * [OUTPUT]: 用 PxlKit 渲染的装饰性图标，名称由旁边的文本提供。
- * [POS]: 全局导航、仓库分区（含代码统计）与内容标题共享的图形资源。
+ * [POS]: 全局导航、仓库分区（含代码统计和设置）与内容标题共享的图形资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { PxlKitIcon } from "@pxlkit/core";
@@ -18,7 +18,7 @@ const glyphs = {
   issue: ["..gggg..", ".g....g.", "g..gg..g", "g..gg..g", "g......g", "g..gg..g", ".g....g.", "..gggg.."],
   merge: [".g...gg.", "g.g.g..g", ".g...gg.", ".g....g.", ".ggggg..", ".g......", "g.g.....", ".g......"],
   tag: ["ggggg...", "g....g..", "g.g...g.", "g......g", "g......g", ".g....g.", "..g..g..", "...gg..."],
-  access: ["..gggg..", ".g....g.", ".g....g.", "gggggggg", "ggg..ggg", "ggg..ggg", "gggggggg", "........"],
+  settings: ["...gg...", ".gggggg.", ".gg..gg.", "gg....gg", "gg....gg", ".gg..gg.", ".gggggg.", "...gg..."],
   feed: ["........", "..g.....", "..g..g..", ".g.g.g..", "gg.g.ggg", "...gg...", "....g...", "........"],
 };
 

@@ -1,24 +1,27 @@
 /**
- * [INPUT]: 服务端按仓库权限提供的常规设置、可选 Webhooks、Tag 面板与当前 URL。
+ * [INPUT]: 服务端按仓库权限提供的常规、访问权限、Webhooks、Tag 面板与当前 URL。
  * [OUTPUT]: 响应式设置标签与淡入面板，切换时保留表单草稿与浏览历史。
  * [POS]: 仓库设置页的客户端导航，权限由页面和各写入接口独立校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { ChevronRight, SlidersHorizontal, Tag, Webhook } from "lucide-react";
+import { ChevronRight, ShieldCheck, SlidersHorizontal, Tag, Webhook } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import styles from "./react-bits/animated-content.module.css";
 
-export function RepositorySettingsTabs({ general, tags, webhooks }: { general: ReactNode; tags: ReactNode; webhooks: ReactNode }) {
+type SettingsPanels = { general?: ReactNode; access?: ReactNode; tags?: ReactNode; webhooks?: ReactNode };
+
+export function RepositorySettingsTabs({ general, access, tags, webhooks }: SettingsPanels) {
   const t = useTranslations("repository");
   const hooks = useTranslations("webhooks");
   const id = useId();
   const params = useSearchParams();
   const tabs = [
-    { key: "general", label: t("settings_general"), Icon: SlidersHorizontal, content: general },
+    ...(general ? [{ key: "general", label: t("settings_general"), Icon: SlidersHorizontal, content: general }] : []),
+    ...(access ? [{ key: "access", label: t("access"), Icon: ShieldCheck, content: access }] : []),
     ...(webhooks ? [{ key: "webhooks", label: hooks("title"), Icon: Webhook, content: webhooks }] : []),
     ...(tags ? [{ key: "tags", label: t("settings_tags"), Icon: Tag, content: tags }] : []),
   ];
@@ -61,13 +64,13 @@ export function RepositorySettingsTabs({ general, tags, webhooks }: { general: R
         <h1 id={id} className="text-base font-semibold">{t("settings")}</h1>
       </div>
       <div role="tablist" aria-labelledby={id} aria-orientation={vertical ? "vertical" : "horizontal"}
-        className="flex gap-1 p-1.5 md:flex-col md:p-2">
+        className="flex flex-wrap gap-1 p-1.5 md:flex-col md:p-2">
         {tabs.map(({ key, label, Icon }, index) => (
           <button key={key} id={`${id}-${key}`} type="button" role="tab"
             aria-controls={`${id}-${key}-panel`} aria-selected={key === active.key} tabIndex={key === active.key ? 0 : -1}
             onClick={() => select(key)} onKeyDown={event => move(event, index)}
-            className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 border-b-2 border-transparent px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-selected:border-primary aria-selected:bg-muted aria-selected:text-primary md:justify-start md:gap-3 md:border-b-0 md:border-l-2 md:px-3">
-            <Icon size={16} aria-hidden />
+            className="flex min-h-11 flex-auto items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-1 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-selected:border-primary aria-selected:bg-muted aria-selected:text-primary sm:px-2 sm:text-sm md:justify-start md:gap-3 md:border-b-0 md:border-l-2 md:px-3">
+            <Icon size={16} className="hidden shrink-0 sm:block" aria-hidden />
             {label}
             {key === active.key && <ChevronRight size={15} className="ml-auto hidden md:block" aria-hidden />}
           </button>

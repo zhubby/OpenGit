@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已匹配仓库、已核验的所有者类型、当前路由、仓库订阅状态和当前账号的仓库偏好。
  * [OUTPUT]: 所有者与仓库链接、关注和星标操作、分区导航和 Issue 数，代码统计独立按需加载，提交历史与详情沿用代码分区。
- * [POS]: 仓库页面的客户端导航。
+ * [POS]: 仓库页面的客户端导航，访问权限统一由仓库设置进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -14,6 +14,7 @@ import { PixelIcon, type Glyph } from "./pixel-icons";
 import { Bell, BookMarked, Star } from "lucide-react";
 import { issuesForRepo } from "@/lib/issues";
 import type { Repo } from "@/lib/fixtures";
+import { repositorySettingsHref } from "@/lib/repository-settings";
 import { useDemo } from "./demo-state";
 import { useRepositoryEvents } from "./repository-events";
 import { ClickSpark } from "./react-bits/click-spark";
@@ -37,9 +38,8 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     { label: t("issues"), href: base + "/issues", icon: "issue", count },
     { label: t("mrs"), href: base + "/pulls", icon: "merge" },
     { label: t("releases"), href: base + "/releases", icon: "tag" },
-    { label: t("access"), href: base + "/access", icon: "access" },
+    { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
   ];
-  if (Number(repo.role) >= 4) links.push({ label: t("settings"), href: base + "/settings", icon: "access" });
   async function toggleStar() {
     if (starStatus === "saving") return;
     setStarStatus("saving");
@@ -83,7 +83,8 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
       data-event-ids={live?.events.map(event => event.id).join(" ")}
       className="mb-6 grid grid-cols-[repeat(4,auto)] gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">
       {links.map(({ label, href, icon, count, prefetch }) => {
-        const active = path === href || (href !== base && path.startsWith(href + "/"))
+        const [pathname] = href.split("?");
+        const active = path === pathname || (pathname !== base && path.startsWith(pathname + "/"))
           || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
         return <Link key={href} href={href} prefetch={prefetch} aria-current={active ? "page" : undefined}
           className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary md:text-sm">

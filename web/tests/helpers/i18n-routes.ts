@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数。
+ * [INPUT]: 当前所有 App Router page.tsx 与代表性的 fixture 参数，仓库设置使用只读访问权限标签。
  * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -21,7 +21,7 @@ export const i18nRoutes = [
   ["(app)/repos/[owner]/[repo]/(p1)/pulls/[number]/page.tsx", "/repos/alice/demo/pulls/43"],
   ["(app)/repos/[owner]/[repo]/(p1)/releases/page.tsx", "/repos/alice/demo/releases"],
   ["(app)/repos/[owner]/[repo]/(p1)/releases/[tag]/page.tsx", "/repos/alice/demo/releases/djEuNy4y"],
-  ["(app)/repos/[owner]/[repo]/(p1)/access/page.tsx", "/repos/alice/demo/access"],
+  ["(app)/repos/[owner]/[repo]/settings/page.tsx", "/repos/alice/demo/settings?tab=access"],
   ["(app)/notifications/page.tsx", "/notifications"],
   ["(app)/(p1)/orgs/page.tsx", "/orgs"],
   ["(app)/(p1)/orgs/new/page.tsx", "/orgs/new"],
@@ -51,6 +51,5 @@ export const liveOnlyRoutes = [
   ["(app)/repos/import/page.tsx", "/repos/import"],
   ["(app)/account/credentials/page.tsx", "/account/credentials"],
   ["(app)/repos/new/page.tsx", "/repos/new"],
-  ["(app)/repos/[owner]/[repo]/settings/page.tsx", "/repos/alice/demo/settings"],
   ["(app)/repos/[owner]/[repo]/issues/new/page.tsx", "/repos/alice/demo/issues/new"],
 ] as const;

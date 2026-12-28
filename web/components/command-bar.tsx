@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库、代码行、Issue、MR、版本和页面索引、搜索短语和键盘操作。
- * [OUTPUT]: 分组下拉链接直接打开资源与源码行，回车进入跨资源全局搜索页。
+ * [OUTPUT]: 分组下拉链接直达资源、源码行和仓库设置的访问权限标签，回车进入跨资源全局搜索页。
  * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, Users, ShieldCheck, UserRound, Building2 } from "lucide-react";
 import { repos, type Repo } from "@/lib/fixtures";
+import { repositorySettingsHref } from "@/lib/repository-settings";
 import { getMembers, organizations as fixtureOrganizations } from "@/lib/directory";
 import { issuesForRepo } from "@/lib/issues";
 import { mergeRequestsForRepo } from "@/lib/reviews";
@@ -48,7 +49,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
         label: "!" + item.number + " " + item.title,
         detail: name + " · " + t("merge_request"), icon: GitMerge, tags: item.source + " " + item.target,
       })),
-      { href: href + "/access", label: t("repository_access", {name}), icon: ShieldCheck, detail: t("repository"), tags: "rules collaborators" },
+      { href: repositorySettingsHref(repo, "access"), label: t("repository_access", {name}), icon: ShieldCheck, detail: t("repository"), tags: "rules collaborators" },
     ];
   });
 
