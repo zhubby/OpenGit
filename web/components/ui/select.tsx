@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 表单字段、辅助说明关联、当前值和带可选图标的单选列表。
- * [OUTPUT]: 支持表单和紧凑工具栏的主题化下拉菜单、键盘导航与可提交的表单值。
+ * [OUTPUT]: 支持表单、弹窗内展开和紧凑工具栏的主题化下拉菜单、键盘导航与可提交的表单值。
  * [POS]: 共享选择器。焦点保留在组合框，以 aria-activedescendant 标记浏览项。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 type Option<T> = { value: T; label: string; icon?: ReactNode };
 
-export function Select<T extends string>({ name, label, options, value, onChange, disabled, compact, describedBy }: {
+export function Select<T extends string>({ name, label, options, value, onChange, disabled, compact, inline, describedBy }: {
   name?: string;
   label: string;
   options: Option<T>[];
@@ -20,6 +20,7 @@ export function Select<T extends string>({ name, label, options, value, onChange
   onChange: (value: T) => void;
   disabled?: boolean;
   compact?: boolean;
+  inline?: boolean;
   describedBy?: string;
 }) {
   const id = useId();
@@ -45,9 +46,11 @@ export function Select<T extends string>({ name, label, options, value, onChange
   }, [active, id, open]);
 
   function show(index = Math.max(0, selected)) {
-    const bounds = trigger.current!.getBoundingClientRect();
-    const below = window.innerHeight - bounds.bottom;
-    setAbove(below < Math.min(288, options.length * 48 + 16) && bounds.top > below);
+    if (!inline) {
+      const bounds = trigger.current!.getBoundingClientRect();
+      const below = window.innerHeight - bounds.bottom;
+      setAbove(below < Math.min(288, options.length * 48 + 16) && bounds.top > below);
+    }
     setActive(index);
   }
   function choose(index: number) {
@@ -93,8 +96,8 @@ export function Select<T extends string>({ name, label, options, value, onChange
       </button>
       {open && <ul id={id + "-list"} role="listbox" aria-labelledby={id + "-label"}
         onMouseDown={event => event.preventDefault()}
-        className={cn("panel absolute inset-x-0 z-40 max-h-[min(18rem,42dvh)] overflow-y-auto overscroll-contain p-1 shadow-2xl",
-          above ? "bottom-full mb-1" : "top-full mt-1")}>
+        className={cn("panel z-40 max-h-[min(18rem,42dvh)] overflow-y-auto overscroll-contain p-1 shadow-2xl",
+          inline ? "mt-1" : ["absolute inset-x-0", above ? "bottom-full mb-1" : "top-full mt-1"])}>
         {options.map((option, index) => <li key={option.value} id={id + "-" + index} role="option" aria-selected={index === selected}
           onClick={() => choose(index)}
           className={cn("flex min-h-11 cursor-pointer items-center gap-2.5 px-2 py-2 text-sm hover:bg-muted hover:text-primary aria-selected:text-primary",

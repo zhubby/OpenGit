@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织设置的成员与独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索和权限弹窗、独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -62,10 +62,73 @@ test.describe("real OpenGit organization and access management", () => {
       await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
       const receipt = page.locator('[data-notify="success"]');
       await expect(receipt).toHaveCount(0);
-      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(receipt).toHaveText("Changes saved.");
-      await page.reload(); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("reader");
+      const directory = page.getByRole("region", { name: "Organization members" });
+      await expect(directory.locator("select, form")).toHaveCount(0);
+      await expect(page.getByText(/Manage team|Teams and inheritance/i)).toHaveCount(0);
+      const candidates = `/api/orgs/${name}/members/candidates`;
+      for (const query of ["", "?q=", "?q=re&q=al", "?q=re&other=1"]) {
+        expect((await owner.request.get(candidates + query)).status()).toBe(400);
+      }
+      const matches = await owner.request.get(candidates + "?q=REA");
+      expect(matches.status()).toBe(200);
+      expect((await matches.json()).data).toEqual({ logins: ["reader"] });
+      expect((await (await owner.request.get(candidates + "?q=alice")).json()).data.logins).toEqual([]);
+
+      await directory.getByRole("button", { name: "Add member" }).click();
+      const add = page.getByRole("dialog", { name: "Add member" });
+      const username = add.getByRole("combobox", { name: "Username" });
+      const save = add.getByRole("button", { name: "Save changes" });
+      await expect(username).toBeFocused();
+      await expect(add.locator("select")).toHaveCount(0);
+      await expect(save).toBeDisabled();
+      await username.fill("alice");
+      await expect(add.getByRole("status")).toHaveText("No matching users.");
+      await page.route("**/members/candidates?*", route => route.fulfill({ status: 503 }), { times: 1 });
+      await username.fill("@REA");
+      await expect(add.getByRole("alert")).toBeVisible();
+      await add.getByRole("button", { name: "Try again" }).click();
+      const reader = add.getByRole("option", { name: "@reader" });
+      await expect(reader).toBeVisible();
+      await expect(save).toBeDisabled();
+      await username.press("ArrowDown");
+      await username.press("Enter");
+      await expect(username).toHaveValue("reader");
+      await expect(save).toBeEnabled();
+      await username.fill("rea");
+      await expect(save).toBeDisabled();
+      await reader.click();
+      const role = add.getByRole("combobox", { name: "Role", exact: true });
+      await role.click();
+      await expect(add.getByRole("option")).toHaveText(["member", "owner"]);
+      await role.press("Escape");
+      await expect(add).toBeVisible();
+      await save.click();
+      await expect(add).toHaveCount(0);
+      await expect(receipt).toHaveText("Changes saved.");
+      await page.reload();
+      const row = directory.locator(".org-member-row").filter({ hasText: "@reader" });
+      await expect(row).toContainText("member");
       await expect(membersLink).toHaveAttribute("aria-current", "page");
-      const response = await owner.request.get(`/api/orgs/${name}`); expect((await response.json()).data.members).toEqual(expect.arrayContaining([expect.objectContaining({ login: "reader", role: "member", team: "" })]));
+      expect((await (await owner.request.get(candidates + "?q=reader")).json()).data.logins).toEqual([]);
+
+      const edit = page.getByRole("dialog", { name: "Edit member" });
+      for (const nextRole of ["owner", "Remove member"]) {
+        await row.getByRole("button", { name: "Edit @reader" }).click();
+        await expect(edit).toContainText("@reader");
+        await edit.getByRole("combobox", { name: "Role" }).click();
+        await edit.getByRole("option", { name: nextRole, exact: true }).click();
+        if (nextRole === "Remove member") {
+          await edit.getByRole("button", { name: "Save changes" }).click();
+          await expect(edit.getByRole("checkbox")).toBeVisible();
+          await edit.getByRole("checkbox").check();
+        }
+        await edit.getByRole("button", { name: "Save changes" }).click();
+        await expect(edit).toHaveCount(0);
+        if (nextRole === "owner") await expect(row).toContainText("owner");
+      }
+      await expect(row).toHaveCount(0);
+      const response = await owner.request.get(`/api/orgs/${name}`);
+      expect((await response.json()).data.members).toEqual([expect.objectContaining({ login: "alice", role: "owner", team: "" })]);
     } finally { await owner.close(); }
   });
 
@@ -164,12 +227,13 @@ test.describe("real OpenGit organization and access management", () => {
     try {
       const name = await org(owner.request);
       expect((await outsider.request.get(`/api/orgs/${name}`)).status()).toBe(404);
+      expect((await outsider.request.get(`/api/orgs/${name}/members/candidates?q=rea`)).status()).toBe(404);
       expect((await mutate(outsider.request, `/api/orgs/${name}/members`, { login: "outsider", role: "owner" })).status()).toBe(403);
       expect((await mutate(owner.request, `/api/orgs/${name}/members`, { login: "alice", role: "member" })).status()).toBe(412);
       const current = (await (await owner.request.get(`/api/orgs/${name}`)).json()).data; expect(current.members).toEqual([expect.objectContaining({ login: "alice", role: "owner" })]);
       const shared = await outsider.newPage();
       expect((await shared.goto(`/${name}?tab=members`))?.status()).toBe(404);
-      await expect(shared.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+      await expect(shared.getByRole("button", { name: "Add member" })).toHaveCount(0);
       // 即使仓库与组织管理标签同名，授权也只允许访问该仓库。
       const repo = await repository(owner.request, name, "members");
       const privateRepo = await repository(owner.request, name, "settings");
@@ -255,7 +319,7 @@ test.describe("real OpenGit organization and access management", () => {
         await expect(page).toHaveURL(`/${name}?tab=notifications`);
         await expect(notifications).toHaveAttribute("aria-current", "page");
         await expect(details).toHaveCount(0);
-        await expect(page.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Add member" })).toHaveCount(0);
         await expect(checkbox).not.toBeChecked(); await checkbox.check();
         await expect(notice).toHaveText("Organization notification settings saved.");
         await expect(page.locator("[data-notify]")).toHaveCount(1);
@@ -300,10 +364,23 @@ test.describe("real OpenGit organization and access management", () => {
     const owner = await actor(browser, "owner"); const reader = await actor(browser, "reader");
     try {
       const name = await org(owner.request); await member(owner.request, name, "reader"); const repo = await repository(owner.request, name);
-      expect((await mutate(owner.request, `/api/orgs/${name}/policy`, { role: "2" })).status()).toBe(204);
+      const ownerPage = await owner.newPage();
+      await ownerPage.goto(`/${name}?tab=members`);
+      const policyButton = ownerPage.getByRole("button", { name: "Default repository role" });
+      await policyButton.click();
+      const policy = ownerPage.getByRole("dialog", { name: "Default repository role" });
+      await expect(policy.locator("select")).toHaveCount(0);
+      await policy.getByRole("combobox", { name: "Role" }).click();
+      await expect(policy.getByRole("option")).toHaveText(["none", "read", "triage", "write", "maintain", "admin"]);
+      await policy.getByRole("option", { name: "triage" }).click();
+      await policy.getByRole("button", { name: "Save changes" }).click();
+      await expect(policy).toHaveCount(0);
+      await expect(policyButton).toContainText("triage");
+      expect((await reader.request.get(`/api/orgs/${name}/members/candidates?q=out`)).status()).toBe(403);
       expect((await access(reader.request, repo, "2")).sources).toContain("org/default");
       expect((await mutate(reader.request, `/api/orgs/${name}/policy`, { role: "5" })).status()).toBe(403);
-      const memberPage = await reader.newPage(); await memberPage.goto(`/${name}?tab=members`); await expect(memberPage.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
+      const memberPage = await reader.newPage(); await memberPage.goto(`/${name}?tab=members`); await expect(memberPage.getByRole("region", { name: "Organization members" })).toContainText("triage");
+      await expect(memberPage.locator(".org-members-main button[aria-haspopup=dialog]")).toHaveCount(0);
       const issueResponse = await owner.request.post(`/api/repos/${repo}/issues`, { headers: { ...await csrf(owner.request), "idempotency-key": crypto.randomUUID() }, data: { title: "Triage another author's issue", body: "Temporary role boundary" } }); expect(issueResponse.status()).toBe(201);
       const issue = (await issueResponse.json()).data.item;
       const updated = await mutate(reader.request, `/api/repos/${repo}/issues/${issue.number}`, { version: issue.version, state: "closed" }); expect(updated.status()).toBe(200);
@@ -439,7 +516,19 @@ test.describe("real OpenGit organization and access management", () => {
     const owner = await actor(browser, "owner");
     const originalLanguage = (await (await owner.request.get("/api/account/preferences")).json()).data.language;
     try {
-      const name = await org(owner.request); const page = await owner.newPage(); await page.goto(`/${name}?tab=members`); const form = page.getByRole("form", { name: "Manage organization members", exact: true }); await form.getByLabel("Username").fill("alice"); await form.getByRole("combobox", { name: "Role", exact: true }).selectOption("member"); await form.getByRole("button", { name: "Save changes" }).click(); await expect(form.getByRole("alert")).toBeVisible(); await expect(form.getByLabel("Username")).toHaveValue("alice");
+      const name = await org(owner.request);
+      const page = await owner.newPage();
+      await page.goto(`/${name}?tab=members`);
+      await page.getByRole("button", { name: "Edit @alice" }).click();
+      const form = page.getByRole("dialog", { name: "Edit member" });
+      const role = form.getByRole("combobox", { name: "Role", exact: true });
+      await role.click();
+      await form.getByRole("option", { name: "member", exact: true }).click();
+      await form.getByRole("button", { name: "Save changes" }).click();
+      await expect(form.getByRole("alert")).toBeVisible();
+      await expect(form).toContainText("@alice");
+      await expect(role).toHaveText("member");
+      await form.getByRole("button", { name: "Cancel" }).click();
       const repo = await repository(owner.request, name);
       for (const language of ["en", "zh-CN"]) {
         expect((await mutate(owner.request, "/api/account/preferences", { language })).status()).toBe(200);
@@ -453,6 +542,19 @@ test.describe("real OpenGit organization and access management", () => {
             if (tab === "members") {
               const rows = page.locator(".org-member-row");
               await expect(rows.first()).toBeVisible();
+              if (width === 320) {
+                await page.setViewportSize({ width, height: 640 });
+                const title = language === "en" ? "Default repository role" : "默认仓库角色";
+                await page.getByRole("button", { name: title }).click();
+                const modal = page.getByRole("dialog", { name: title });
+                await modal.getByRole("combobox").click();
+                await expect(modal.getByRole("option")).toHaveCount(6);
+                expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+                await page.keyboard.press("Escape");
+                await expect(modal).toBeVisible();
+                await page.keyboard.press("Escape");
+                await expect(modal).toHaveCount(0);
+              }
               expect(await rows.evaluateAll(items => items.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
             }
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

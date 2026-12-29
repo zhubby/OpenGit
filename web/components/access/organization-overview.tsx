@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者、当前账号可见仓库和可选的组织成员信息。
- * [OUTPUT]: 带像素建筑图标的组织头部、单一设置入口、仓库列表和只读成员摘要。
+ * [OUTPUT]: 带像素建筑图标的组织头部、单一设置入口、仓库列表和只读的直接成员摘要。
  * [POS]: 组织概览复用全局仓库行，成员管理入口只放在组织设置中。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -22,7 +22,6 @@ type OrganizationMember = {
   display?: string;
   role: string;
   team?: string;
-  teams?: string[];
 };
 
 function memberRoleKey(role: string) {
@@ -65,17 +64,13 @@ export function OrganizationOverview({ organization, repositories, members }: { 
           <span className="org-overview-panel-count">{t("member_count", { count: people.length })}</span>
         </header>
         <div className="org-people-list">
-          {people.slice(0, 6).map(member => {
-            const teams = member.teams ?? [];
-            return <div key={member.login} className="org-person-row">
-              <Avatar name={member.login} />
-              <div className="min-w-0">
-                <p className="org-person-name">{member.display || member.login}</p>
-                <p className="org-person-meta">@{member.login} <span aria-hidden>·</span> {t("role_" + memberRoleKey(member.role))}</p>
-                {teams.length > 0 && <div className="org-person-teams">{teams.slice(0, 2).map(team => <span key={team}>{team}</span>)}{teams.length > 2 && <span>+{teams.length - 2}</span>}</div>}
-              </div>
-            </div>;
-          })}
+          {people.slice(0, 6).map(member => <div key={member.login} className="org-person-row">
+            <Avatar name={member.login} />
+            <div className="min-w-0">
+              <p className="org-person-name">{member.display || member.login}</p>
+              <p className="org-person-meta">@{member.login} <span aria-hidden>·</span> {t("role_" + memberRoleKey(member.role))}</p>
+            </div>
+          </div>)}
         </div>
         {!people.length && <p className="p-5 text-sm text-muted-foreground">{t("no_members_match_this_filter")}</p>}
       </section>

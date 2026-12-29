@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前语言、受控权限表单和固定 BFF 路径。
- * [OUTPUT]: CSRF 保护的写入、重复提交阻止、成功后通知并刷新，失败时保留草稿和行内反馈。
+ * [OUTPUT]: CSRF 保护的写入、重复提交阻止、成功时先完成弹窗关闭等回调再通知并刷新，失败时保留草稿和行内反馈。
  * [POS]: 权限管理表单共用交互，不包含任意 RPC 或凭据输入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -32,7 +32,7 @@ export function useAccessMutation() {
       const response = await fetch(path, { method, headers: { "content-type": "application/json", "x-csrf-token": csrf.data.token }, body: JSON.stringify(input) });
       const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(response.status === 401 ? "session_ended" : response.status === 403 || response.status === 404 ? "access_forbidden" : response.status === 409 || response.status === 412 ? "access_conflict" : response.status === 400 ? "access_invalid" : "access_unavailable");
-      notify.success(t("change_saved")); done?.(body.data ?? {}); router.refresh();
+      done?.(body.data ?? {}); notify.success(t("change_saved")); router.refresh();
     } catch (error) {
       const key = error instanceof Error && ["secure_request_failed", "session_ended", "access_forbidden", "access_conflict", "access_invalid", "access_unavailable"].includes(error.message) ? error.message : "access_unavailable";
       setMessage(t(key));

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 仓库、代码行、Issue、MR、版本和页面索引、搜索短语和键盘操作。
+ * [INPUT]: 仓库、代码行、Issue、MR、版本和页面索引、演示用户、搜索短语和键盘操作。
  * [OUTPUT]: 按权限分组的资源短链接和区分组织与个人的图标、源码行和访问权限入口，回车进入全局搜索。
  * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -59,7 +59,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
     ...releases.map(item => ({ ...item, group: "release", icon: Archive, tags: "release" })),
     { href: "/organizations", label: t("organizations"), detail: t("directory"), icon: Building2, tags: "teams members" },
     ...(remoteRepos ? [] : fixtureOrganizations).map(organization => ({ href: ownerHref(organization.name), group: "organization", label: organization.name, detail: organization.description, icon: Building2, tags: "organization team members" })),
-    ...Array.from(new Map((remoteRepos ? [] : fixtureOrganizations).flatMap(organization => (getMembers(organization.name) ?? []).map(member => [member.login, member] as const))).values()).map(member => ({ href: ownerHref(member.login), group: "user", label: `${member.display} (@${member.login})`, detail: member.teams.join(" · ") || "OpenGit user", icon: UserRound, tags: "user profile member" })),
+    ...Array.from(new Map((remoteRepos ? [] : fixtureOrganizations).flatMap(organization => (getMembers(organization.name) ?? []).map(member => [member.login, member] as const))).values()).map(member => ({ href: ownerHref(member.login), group: "user", label: `${member.display} (@${member.login})`, detail: "@" + member.login, icon: UserRound, tags: "user profile member" })),
     ...(admin ? [{ href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
     { href: "/account/audit", label: t("audit_log"), detail: t("instance"), icon: ShieldCheck, tags: "admin events" }] : []),
   ];

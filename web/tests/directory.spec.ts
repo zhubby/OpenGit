@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 组织短路由与管理标签、仓库设置的访问权限标签和管理员目录页面的本地样例。
- * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知和成员页的共享设置导航、筛选、权限继承、角色门禁和审计分页回归。
+ * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知和成员页的共享设置导航、直接成员只读筛选、仓库权限继承、角色门禁和审计分页回归。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -33,6 +33,7 @@ test("organization settings share navigation across details, notifications and m
   const overviewMembers = page.getByRole("region", { name: "Organization members" });
   await expect(overviewMembers).toContainText("Alice Chen");
   await expect(overviewMembers).toContainText("Bob Reyes");
+  await expect(overviewMembers).not.toContainText(/maintainers|on-call/i);
   await expect(overviewMembers.locator(icon)).toHaveCount(0);
   await expect(overviewMembers.locator(".org-person-row > svg").first()).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
@@ -77,11 +78,16 @@ test("organization settings share navigation across details, notifications and m
   await filter.fill("no-such-member");
   await expect(members.getByRole("status")).toContainText("No members match this filter.");
 
-  await filter.fill("");
-  await page.getByLabel("Filter by team").selectOption("on-call");
-  await expect(members).toContainText("Bob Reyes");
+  await filter.fill("@MIKA");
   await expect(members).toContainText("Mika Ito");
-  await expect(members).not.toContainText("Alice Chen");
+  await expect(members).toContainText("1/4");
+  await filter.fill("Chen");
+  await expect(members).toContainText("Alice Chen");
+  await filter.fill("");
+  await expect(members.locator(".org-member-row")).toHaveCount(4);
+  await expect(members).not.toContainText(/maintainers|on-call|teams/i);
+  await expect(members.locator("select, form, button[aria-haspopup=dialog]")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Organization teams" })).toHaveCount(0);
   await navigation.getByRole("link", { name: "Organization details", exact: true }).click();
   await checkSection("settings", "Organization details");
   await expect(details).toBeVisible();

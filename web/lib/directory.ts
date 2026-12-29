@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 组织、成员、团队、仓库授权、分支规则、健康快照和审计演示样例。
+ * [INPUT]: 组织、直接成员、仓库授权、分支规则、健康快照和审计演示样例。
  * [OUTPUT]: 只读目录与管理页面使用的本地类型安全查询。
  * [POS]: P1 组织权限与管理原型的数据边界，不连接 gRPC 或 BFF。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,18 +20,8 @@ export type OrgMember = {
   login: string;
   display: string;
   role: "owner" | "member";
-  teams: string[];
   status: "active" | "invited";
   lastActive: string;
-};
-
-export type Team = {
-  org: string;
-  name: string;
-  description: string;
-  members: string[];
-  parents: string[];
-  grants: string[];
 };
 
 export type AccessGrant = {
@@ -103,25 +93,15 @@ export const organizations: Organization[] = [
 
 const members: Record<string, OrgMember[]> = {
   infra: [
-    { org: "infra", login: "alice", display: "Alice Chen", role: "owner", teams: ["maintainers"], status: "active", lastActive: "now" },
-    { org: "infra", login: "bob", display: "Bob Reyes", role: "member", teams: ["maintainers", "on-call"], status: "active", lastActive: "8 min ago" },
-    { org: "infra", login: "mika", display: "Mika Ito", role: "member", teams: ["on-call"], status: "active", lastActive: "2 hr ago" },
-    { org: "infra", login: "jules", display: "Jules Martin", role: "member", teams: [], status: "invited", lastActive: "pending invite" },
+    { org: "infra", login: "alice", display: "Alice Chen", role: "owner", status: "active", lastActive: "now" },
+    { org: "infra", login: "bob", display: "Bob Reyes", role: "member", status: "active", lastActive: "8 min ago" },
+    { org: "infra", login: "mika", display: "Mika Ito", role: "member", status: "active", lastActive: "2 hr ago" },
+    { org: "infra", login: "jules", display: "Jules Martin", role: "member", status: "invited", lastActive: "pending invite" },
   ],
   studio: [
-    { org: "studio", login: "alice", display: "Alice Chen", role: "owner", teams: ["design"], status: "active", lastActive: "now" },
-    { org: "studio", login: "mika", display: "Mika Ito", role: "member", teams: ["design"], status: "active", lastActive: "2 hr ago" },
-    { org: "studio", login: "jules", display: "Jules Martin", role: "member", teams: [], status: "active", lastActive: "41 min ago" },
-  ],
-};
-
-const teams: Record<string, Team[]> = {
-  infra: [
-    { org: "infra", name: "maintainers", description: "Owns operational repositories and policy changes.", members: ["alice", "bob"], parents: [], grants: ["maintain", "admin"] },
-    { org: "infra", name: "on-call", description: "Responds to incidents and reviews recovery changes.", members: ["bob", "mika"], parents: [], grants: ["triage", "write"] },
-  ],
-  studio: [
-    { org: "studio", name: "design", description: "Maintains the pixel interface and visual language.", members: ["alice", "mika"], parents: [], grants: ["write"] },
+    { org: "studio", login: "alice", display: "Alice Chen", role: "owner", status: "active", lastActive: "now" },
+    { org: "studio", login: "mika", display: "Mika Ito", role: "member", status: "active", lastActive: "2 hr ago" },
+    { org: "studio", login: "jules", display: "Jules Martin", role: "member", status: "active", lastActive: "41 min ago" },
   ],
 };
 
@@ -204,10 +184,6 @@ export function getOrganization(name: string): Organization | undefined {
 
 export function getMembers(org: string): OrgMember[] | undefined {
   return members[org];
-}
-
-export function getTeams(org: string): Team[] | undefined {
-  return teams[org];
 }
 
 export function getRepoAccess(repo: string): RepoAccess | undefined {

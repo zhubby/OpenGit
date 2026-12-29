@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号邮箱、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -153,6 +153,7 @@ export type ReadonlyOpenGitClient = {
   updateOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
   listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
+  listUsers(token: string, input: Message, requestId?: string): Promise<Message>;
   setTeamMember(token: string, input: Message, requestId?: string): Promise<Message>;
   setTeamParent(token: string, input: Message, requestId?: string): Promise<Message>;
   setOrgDefault(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -287,6 +288,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     updateOrganization: (token, input, requestId) => unary(client, "updateOrganization", input, token, requestId),
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
     listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
+    listUsers: (token, input, requestId) => unary(client, "listUsers", input, token, requestId),
     setTeamMember: (token, input, requestId) => unary(client, "setTeamMember", input, token, requestId),
     setTeamParent: (token, input, requestId) => unary(client, "setTeamParent", input, token, requestId),
     setOrgDefault: (token, input, requestId) => unary(client, "setOrgDefault", input, token, requestId),

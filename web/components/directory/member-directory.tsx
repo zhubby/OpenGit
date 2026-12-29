@@ -1,80 +1,77 @@
 /**
- * [INPUT]: 组织成员、团队继承关系和权限默认值。
- * [OUTPUT]: 组织设置内的演示成员筛选、选择、团队与权限摘要。
- * [POS]: 组织成员页面的客户端交互，不执行成员变更。
- * [PROTOCOL]: Update this header, then check AGENTS.md
+ * [INPUT]: 组织名称、直接成员、默认仓库角色及当前用户的管理权限。
+ * [OUTPUT]: 按用户名或显示名筛选的成员列表，以及所有者的添加、编辑和默认角色入口。
+ * [POS]: 组织设置的共用成员页，演示数据和普通成员只读。
+ * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
-
 "use client";
 
+import { Pencil, Search, Settings2, UserPlus, UsersRound } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { MemberDialog, type MemberAction } from "@/components/access/organization-detail";
 import { DisplayTime } from "@/components/localized-data";
-import { useMemo, useState } from "react";
-import { Check, ChevronRight, Filter, ShieldAlert, UsersRound } from "lucide-react";
-import type { OrgMember, Team } from "@/lib/directory";
-import { roleNames } from "@/lib/directory";
 import { Avatar } from "@/components/pixels";
+import { Button } from "@/components/ui/button";
+import { roleNames, type OrgMember } from "@/lib/directory";
 
-export function MemberDirectory({ members, teams, defaultRole, repositoryCount = 0 }: {
-  members: OrgMember[];
-  teams: Team[];
+type Person = { login: string; role: string } & Partial<Pick<OrgMember, "display" | "status" | "lastActive">>;
+
+export function MemberDirectory({ org, members, defaultRole, canManage = false }: {
+  org: string;
+  members: Person[];
   defaultRole: number;
-  repositoryCount?: number;
+  canManage?: boolean;
 }) {
   const t = useTranslations("directory");
   const [query, setQuery] = useState("");
-  const [team, setTeam] = useState("all");
-  const [selected, setSelected] = useState<string[]>([]);
-  const filtered = useMemo(() => members.filter((member) => {
-    const haystack = [member.login, member.display, member.role, ...member.teams].join(" ").toLowerCase();
-    return haystack.includes(query.trim().toLowerCase()) && (team === "all" || member.teams.includes(team));
-  }), [members, query, team]);
-  const activeCount = members.filter(member => member.status === "active").length;
-  const defaultRoleName = roleNames[defaultRole] ?? "none";
-  function toggleSelected(login: string) {
-    setSelected(current => current.includes(login) ? current.filter(item => item !== login) : [...current, login]);
-  }
+  const [action, setAction] = useState<MemberAction | null>(null);
+  const search = query.trim().replace(/^@/, "").toLowerCase();
+  const filtered = members.filter(member =>
+    member.login.toLowerCase().includes(search) || member.display?.toLowerCase().includes(search));
+  const roleLabel = t("role_" + (roleNames[defaultRole] ?? "none"));
 
-  return <div className="org-members-content">
-    <section className="org-members-grid" aria-label={t("organization_members")}>
-      <div className="panel org-members-main">
-        <header className="org-members-panel-heading">
-          <h2 className="section-label"><UsersRound aria-hidden />{t("organization_members")} <span className="org-members-count">{filtered.length}/{members.length}</span></h2>
-          <span className="org-members-panel-meta">{t("read_only")}</span>
-        </header>
-        <div className="org-members-panel-summary"><span>{t("member_count", { count: members.length })} · {t("active_members_summary", { count: activeCount })}</span><span>{t("last_synced")}</span></div>
-        <div className="org-members-toolbar">
-          <label className="org-members-search"><Filter size={15} aria-hidden />
-          <span className="sr-only">{t("filter_members")}</span>
-          <input aria-label={t("filter_members")} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("filter_login_name_or_team")} /></label>
-          <select aria-label={t("filter_by_team")} value={team} onChange={(event) => setTeam(event.target.value)} className="org-members-select">
-          <option value="all">{t("all_teams")}</option>
-          {teams.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-          </select>
+  return <section className="panel org-members-main" aria-label={t("organization_members")}>
+    <header className="panel-heading">
+      <h2 className="section-label"><UsersRound aria-hidden />{t("organization_members")}
+        <span className="org-members-count">{filtered.length}/{members.length}</span>
+      </h2>
+      {canManage ? <Button size="sm" aria-haspopup="dialog" onClick={() => setAction({ kind: "add" })}>
+        <UserPlus aria-hidden />{t("add_member")}
+      </Button> : <span className="text-xs text-muted-foreground">{t("read_only")}</span>}
+    </header>
+    <div className="org-members-toolbar">
+      <label className="org-members-search">
+        <Search size={15} aria-hidden />
+        <span className="sr-only">{t("filter_members")}</span>
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t("filter_login_name")} />
+      </label>
+      {canManage ? <Button variant="outline" size="sm" aria-label={t("manage_default_role")} aria-haspopup="dialog"
+        className="h-auto min-h-9 max-w-full flex-wrap whitespace-normal py-2"
+        onClick={() => setAction({ kind: "default", role: String(defaultRole) })}>
+        <Settings2 aria-hidden />{t("manage_default_role")}<span className="text-primary">{roleLabel}</span>
+      </Button> : <span className="text-xs text-muted-foreground">{t("manage_default_role")} · {roleLabel}</span>}
+    </div>
+    {filtered.map(member => <article key={member.login} className="org-member-row">
+      <div className="org-member-person">
+        <Avatar name={member.login} />
+        <div className="min-w-0">
+          <h3>{member.display || "@" + member.login}</h3>
+          {member.display && <p>@{member.login}{member.lastActive && <> · <DisplayTime value={member.lastActive} /></>}</p>}
         </div>
-        <div className="org-members-list-head" aria-hidden="true"><span></span><span>{t("members")}</span><span>{t("role")}</span><span>{t("teams")}</span><span>{t("status_active")}</span></div>
-        <div className="org-members-list">
-          {filtered.map((member) => { const checked = selected.includes(member.login); return <article key={member.login} className={`org-member-row${checked ? " is-selected" : ""}`}>
-            <span className="org-member-check"><input type="checkbox" checked={checked} onChange={() => toggleSelected(member.login)} aria-label={t("select_member", { login: member.login })} /></span>
-            <div className="org-member-person"><Avatar name={member.login} /><div className="min-w-0"><h3>{member.display}</h3><p>@{member.login} · <DisplayTime value={member.lastActive} /></p></div></div>
-            <div className={`org-member-role${member.role === "owner" ? " is-owner" : ""}`}><span>{t("role_" + member.role)}</span><small>{member.role === "owner" ? t("organization_admin") : t("default_role_short", { role: t("role_" + defaultRoleName) })}</small></div>
-            <div className="org-member-teams">{member.teams.length ? member.teams.map(item => <span key={item}>{item}</span>) : <span className="is-empty">{t("no_team")}</span>}</div>
-            <div className={`org-member-status${member.status === "invited" ? " is-invited" : ""}`}><i aria-hidden></i>{t("status_" + member.status)}</div>
-          </article>; })}
-          {!filtered.length && <p role="status" className="org-members-empty">{t("no_members_match_this_filter")}</p>}
-        </div>
-        <footer className="org-members-bulk"><span>{t("selected_members", { count: selected.length })}</span><span className={selected.length ? "text-primary" : "text-muted-foreground"}>{t("bulk_actions")}　›</span></footer>
       </div>
-      <aside className="panel org-members-side" aria-label={t("organization_teams")}>
-        <section className="org-members-side-block"><header className="org-members-side-heading"><h2>{t("teams_and_inheritance")}</h2><span>{teams.length}</span></header>
-          {teams.map((item) => <details key={item.name} className="org-team" open={item.name === teams[0]?.name}><summary><ChevronRight size={15} aria-hidden /><span>{item.name}</span><small>{t("member_count", { count: item.members.length })}</small></summary><p>{item.description}</p><div className="org-team-members">{item.members.map(login => <span key={login}>@{login}</span>)}</div><p className="org-team-grants"><Check size={14} aria-hidden />{item.grants.map(role => t("role_" + role)).join(" · ")}</p></details>)}
-          {!teams.length && <p className="org-members-empty">{t("no_teams")}</p>}
-        </section>
-        <section className="org-members-side-block"><header className="org-members-side-heading"><h2>{t("permissions_summary")}</h2></header>
-          <div className="org-summary-row"><span>{t("organization_repository")}</span><span>{repositoryCount}</span></div><div className="org-summary-row"><span>{t("default_role_label")}</span><span className="text-primary">{t("role_" + defaultRoleName)}</span></div><div className="org-summary-row"><span>{t("protected_branch")}</span><span>main</span></div><div className="org-summary-row"><span>{t("recent_change")}</span><span>{t("last_synced")}</span></div>
-        </section>
-      </aside>
-    </section>
-    <p className="org-members-notice"><ShieldAlert size={15} aria-hidden /><span>{t("security_notice")}</span></p>
-  </div>;
+      <div className="org-member-meta">
+        <span className={member.role === "owner" ? "org-member-role is-owner" : "org-member-role"}>{t("role_" + member.role)}</span>
+        {member.status && <span className={member.status === "invited" ? "org-member-status is-invited" : "org-member-status"}>
+          <i aria-hidden />{t("status_" + member.status)}
+        </span>}
+      </div>
+      {canManage && <Button variant="ghost" size="icon" aria-haspopup="dialog" aria-label={t("edit_login", { login: member.login })}
+        onClick={() => setAction({ kind: "edit", login: member.login, role: member.role })}>
+        <Pencil aria-hidden />
+      </Button>}
+    </article>)}
+    {!filtered.length && <p role="status" className="p-5 text-sm text-muted-foreground">{t("no_members_match_this_filter")}</p>}
+    {canManage && action && <MemberDialog org={org} action={action} onClose={() => setAction(null)} />}
+  </section>;
 }
