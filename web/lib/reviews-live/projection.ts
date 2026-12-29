@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 固定 MR RPC 的响应、工作项和版本历史。
- * [OUTPUT]: 保持 int64 字符串的安全评审领域投影。
+ * [OUTPUT]: 保留批准撤回状态和 int64 字符串的安全评审领域投影。
  * [POS]: 真实 MR BFF 与浏览器之间的显式字段白名单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,7 +13,12 @@ export function mergeItem(item: RpcValue) {
 export type LiveMergeItem = ReturnType<typeof mergeItem>;
 export function snapshot(item: RpcValue) { return { version: text(item.version), head: text(item.head), base: text(item.base), ancestor: text(item.ancestor) }; }
 export type LiveSnapshot = ReturnType<typeof snapshot>;
-export function decision(item: RpcValue) { return { reviewer: text(item.reviewer), verdict: text(item.verdict), body: text(item.body), head: text(item.head), created: text(item.created) }; }
+export function decision(item: RpcValue) {
+  return {
+    reviewer: text(item.reviewer), verdict: text(item.verdict), withdrawn: item.withdrawn === true,
+    body: text(item.body), head: text(item.head), created: text(item.created),
+  };
+}
 export function discussion(item: RpcValue) { return { id: text(item.id), author: text(item.author), body: text(item.body), path: text(item.path), line: text(item.line), oid: text(item.oid), resolved: item.resolved === true, replyTo: text(item.replyTo), outdated: item.outdated === true, created: text(item.created) }; }
 export type LiveDiscussion = ReturnType<typeof discussion>;
 export function discussionTailCovered(next: string, latest: LiveDiscussion[]) { return latest.some(item => BigInt(item.id) <= BigInt(next)); }

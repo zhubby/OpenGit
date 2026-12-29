@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 历史 MR、外部作者与按编号续读的评审和讨论。
- * [OUTPUT]: 历史 MR 只读详情、逐页加载和返回 MR 列表的短链接。
+ * [OUTPUT]: 历史 MR 只读详情、批准撤回标记、逐页加载和返回 MR 列表的短链接。
  * [POS]: 迁移工作项不发起本地合并资格检查或写操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,7 +49,7 @@ export function HistoricalMerge({ repo, initial }: { repo: string; initial: Hist
     {failed && <p role="alert" className="text-destructive">{imp("unavailable")}</p>}
     <section className="panel"><h2 className="panel-heading">{t("review_history")}</h2>
       {reviews.reviews.map((review, index) => <article className="border-b border-border p-4" key={index}>
-        <p>{review.reviewer} · {imp(`verdict_${review.verdict}`)} · <DisplayTime value={review.created} /></p>
+        <p>{review.reviewer} · {review.withdrawn ? t("APPROVAL_WITHDRAWN") : imp(`verdict_${review.verdict}`)} · <DisplayTime value={review.created} /></p>
         <p className="whitespace-pre-wrap">{review.body}</p><code>{review.head}</code>
       </article>)}
       {reviews.more && <Button className="m-4" disabled={busy} onClick={() => void load("reviews")}>{t("load_more_history")}</Button>}

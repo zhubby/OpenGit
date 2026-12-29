@@ -33,6 +33,7 @@
   "merge_intent": "{author} wants to merge {source} into {target}",
   "snapshots": "{count} snapshots",
   "APPROVED": "APPROVED",
+  "APPROVAL_WITHDRAWN": "APPROVAL WITHDRAWN",
   "CHANGES_REQUESTED": "CHANGES_REQUESTED",
   "COMMENTED": "COMMENTED",
   "PASSING": "PASSING",

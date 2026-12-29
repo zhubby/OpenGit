@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 固定任务操作、同源会话、请求键和预检摘要。
- * [OUTPUT]: 仅本人可见的导入报告、候选主体与凭证描述，写入后唤醒平台调度器。
+ * [OUTPUT]: 仅本人可见的最近 50 条导入报告、候选主体与凭证描述，按入队身份提交和取消平台任务。
  * [POS]: 导入 API 核对凭证与来源实例是否匹配，按字段报告校验错误，拒绝在导入请求中夹带令牌、选项或任意 RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { pathPart, upstreamFailure } from "@/lib/api/opengit";
 import { branchName, objectBody } from "@/lib/api/validation";
 import { actor, type Access } from "./access";
 import { credentials, isId } from "./storage";
-import { actionJob, activeReports, createJob, digestOf, failQueued, jobById, JobError, report } from "./jobs";
+import { actionJob, reports, createJob, digestOf, failQueued, jobById, JobError, report, type Job } from "./jobs";
 import { instances } from "./instances";
 import { owners, policy, supported } from "./policy";
 import { isCanonicalInstance, parseSource, sameInstance } from "./source";
@@ -19,17 +19,13 @@ import { importTaskPool, wakeImports } from "./scheduler";
 export async function dashboard(access: Access) {
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
   const vault = credentials(access.user).filter(isCanonicalInstance);
-  return { jobs: activeReports(access.user), owners: eligible, credentials: vault, enabled };
+  return { jobs: reports(access.user), owners: eligible, credentials: vault, enabled };
 }
 
-function platformTaskId(job: { id: string; version: number }) {
-  return digestOf(["repository.import", job.id, job.version]).slice(0, 32);
-}
-
-async function enqueuePlatformImport(access: Access, job: { id: string; version: number }, requestKey: string) {
+async function enqueuePlatformImport(access: Access, job: Job, requestKey: string) {
   return access.client.submitPlatformTask(access.session.token, {
     kind: "repository.import",
-    taskId: platformTaskId(job),
+    taskId: job.platformId,
     requestKey: `repository.import:${requestKey}:${job.version}`,
     payload: JSON.stringify({ job_id: job.id, account: access.user, version: job.version }),
   });
@@ -47,7 +43,7 @@ export async function imports(request: Request, id?: string, operation?: string)
     const header = request.headers.get("idempotency-key");
     if (!header || !/^[\x21-\x7e]{1,128}$/.test(header)) return invalid();
     const key = digestOf(header);
-    let result;
+    let result: { job: Job; start: boolean; cancelId?: string };
     if (id) {
       if (operation !== "confirm" && operation !== "cancel" && operation !== "retry") return invalid();
       const body = await objectBody(request, operation === "confirm" ? ["version", "digest"] : ["version"]);
@@ -77,15 +73,14 @@ export async function imports(request: Request, id?: string, operation?: string)
       if (!await supported(access)) throw new JobError("unavailable", 503);
       result = createJob(user, { ...parsed, owner, name, branch, history, credentialId }, await policy(access, owner), key, access.session);
     }
-    if (operation === "cancel" && result.start) {
-      // 只有本人取消成功后才撤销对应 Rust 任务。旧执行者失去租约时不能撤掉新版本。
-      importTaskPool.cancel(result.job.id);
-      const previousVersion = Math.max(1, result.job.version - 1);
-      await access.client.cancelPlatformTask(access.session.token, {
-        id: platformTaskId({ id: result.job.id, version: previousVersion }),
-      }).catch(() => undefined);
-      await stop(access, result.job);
-    } else if (result.job.state === "queued") {
+    if (operation === "cancel") {
+      // 仅首次取消停止本地进程。同键重放可补发原平台取消，不能取消后续核验任务。
+      if (result.start) importTaskPool.cancel(result.job.id);
+      await Promise.all([
+        result.start && stop(access, result.job),
+        result.cancelId && access.client.cancelPlatformTask(access.session.token, { id: result.cancelId }),
+      ]);
+    } else if (result.start && result.job.state === "queued") {
       try {
         await enqueuePlatformImport(access, result.job, key);
       } catch (error) {

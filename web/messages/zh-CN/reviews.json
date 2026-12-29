@@ -33,6 +33,7 @@
   "merge_intent": "{author} 请求将 {source} 合并到 {target}",
   "snapshots": "{count} 个快照",
   "APPROVED": "已批准",
+  "APPROVAL_WITHDRAWN": "已撤回批准",
   "CHANGES_REQUESTED": "要求修改",
   "COMMENTED": "已评论",
   "PASSING": "通过",

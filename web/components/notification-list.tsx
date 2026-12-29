@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
- * [OUTPUT]: 当前语言的待处理通知或收件箱列表，区分加载、刷新失败和空列表，支持有界展示、轮询、单条已读与来源短地址跳转。
+ * [OUTPUT]: 当前语言的通知列表，按可见工作项类型跳到议题或合并请求，来源解析失败时保留未读。
  * [POS]: 首页与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -79,7 +79,9 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     setPending(true);
     setError("");
     try {
-      const lookup = await fetch(`/api/repository-lookup/${encodeURIComponent(item.repositoryId ?? "")}`, { cache: "no-store" });
+      const number = item.number && item.number !== "0" ? item.number : undefined;
+      const query = number ? `?number=${encodeURIComponent(number)}` : "";
+      const lookup = await fetch(`/api/repository-lookup/${encodeURIComponent(item.repositoryId ?? "")}${query}`, { cache: "no-store" });
       if ([403, 404].includes(lookup.status)) {
         removeNotification(item.id);
         setPage(current => current && ({ ...current, items: current.items.filter(candidate => candidate.id !== item.id) }));
@@ -87,13 +89,12 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
         return;
       }
       if (!lookup.ok) throw new Error(t("notification_source_is_unavailable"));
-      const source = await lookup.json() as { data: { owner: string; name: string } };
-      const { owner, name } = source.data;
-      const repository = repositoryHref(owner, name);
-      let destination = repository;
-      if (item.number && item.number !== "0") {
-        const issue = await fetch(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/issues/${encodeURIComponent(item.number)}`, { cache: "no-store" });
-        if (issue.ok) destination = `${repository}/issues/${encodeURIComponent(item.number)}`;
+      const source = await lookup.json() as { data: { owner: string; name: string; kind?: string } };
+      const { owner, name, kind } = source.data;
+      let destination = repositoryHref(owner, name);
+      if (number) {
+        if (kind !== "issue" && kind !== "mr") throw new Error(t("notification_source_is_unavailable"));
+        destination += `/${kind === "mr" ? "pulls" : "issues"}/${encodeURIComponent(number)}`;
       }
       await markRead(item.id);
       router.push(destination);

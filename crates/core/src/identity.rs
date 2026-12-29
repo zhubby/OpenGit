@@ -1,5 +1,5 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、带 RPC 响应类型的操作回执、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -67,36 +67,7 @@ pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationRe
         params![c.token, x.method, x.key],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
-    let result_type = match x.method.as_str() {
-        "create_repository"
-        | "update_repository"
-        | "transfer_repository"
-        | "set_rules"
-        | "fork_repository"
-        | "sync_fork"
-        | "restore_repository" => "opengit.v1.Repository",
-        "delete_repository" | "purge_repository" | "set_collaborator" | "delete_webhook"
-        | "delete_release" | "delete_asset" | "retry_merge" | "cancel_merge" | "comment"
-        | "delete_comment" | "set_assignees" | "put_label" | "put_milestone" | "set_relation"
-        | "delete_snippet" => "opengit.v1.Empty",
-        "set_path_rule" => "opengit.v1.PathRule",
-        "set_ref_rule" => "opengit.v1.RefRule",
-        "create_webhook" | "update_webhook" => "opengit.v1.Webhook",
-        "create_release" | "update_release" => "opengit.v1.Release",
-        "merge"
-        | "merge_with"
-        | "create_issue"
-        | "update_item"
-        | "create_merge_request"
-        | "cross_merge"
-        | "refresh_cross_merge" => "opengit.v1.Item",
-        "merge_preview" | "commit_file" | "commit_files" | "apply_commit" | "change_ref"
-        | "restore_ref" => "opengit.v1.Commit",
-        "review" => "opengit.v1.Decision",
-        "report_check" => "opengit.v1.Check",
-        "create_snippet" | "update_snippet" => "opengit.v1.Snippet",
-        _ => "",
-    };
+    let result_type = crate::rpc::result_type(&x.method);
     Ok(OperationReceipt {
         method: x.method,
         key: x.key,

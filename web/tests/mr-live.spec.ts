@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS runner 的四种身份、真实 BFF 与一次性独立仓库。
- * [OUTPUT]: MR 短路由、编号边界、富文本新建和编辑、分支及 Fork 选择、快照、评审、保护合并和讨论验收。
+ * [OUTPUT]: MR 短路由、编号边界、富文本新建和编辑、分支及 Fork 选择、快照、评审通知跳转、撤回、保护合并和讨论验收。
  * [POS]: 只修改 runner 自建临时数据，不接受常驻实例的默认写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -129,6 +129,42 @@ test.describe("real merge request and review", () => {
     await expect(page.locator("h1")).toContainText("Browser MR acceptance"); await expect(page.getByRole("main").getByText(/^alice · feature\/mr → main · MERGED\s*$/)).toBeVisible();
     const merged = await detail(page.request, `${f.path}/${page.url().split("/").at(-1)}`); expect(merged.item.state).toBe("merged"); expect(merged.item.mergedOid).toMatch(/^[0-9a-f]{40}$/);
     const code = await rpc("ReadCode", { repo: f.repo, action: "file", revision: "main", path: "review.txt" }); expect(Buffer.from(code.data as Uint8Array).toString()).toBe("MR source content\n");
+  });
+
+  test("opens a review notification at its MR and displays the withdrawn approval after reload", async ({ page }) => {
+    const f = await fixture();
+    await login(page.request, "writer");
+    const mr = await create(page.request, f);
+    const key = { repo: f.repo, number: mr.number, head: f.head };
+    const review = await rpc("Review", { ...key, verdict: "approve", body: "Reviewed version" });
+    const notifications = async (after: string) => detail(page.request, `/api/notifications?limit=50&after=${after}`);
+    await page.goto("/notifications");
+    const inbox = page.getByRole("region", { name: "Inbox" });
+    let after = "0";
+    for (;;) {
+      const notices = (await notifications(after)).notifications as { event: { id: string; repo: string; action: string }; read: boolean }[];
+      const notice = notices.find(row => row.event.repo === review.repo && row.event.action === "review");
+      if (notice) {
+        expect(notice.read).toBe(false);
+        await inbox.locator(`[data-notification-id="${notice.event.id}"]`).getByRole("link").click();
+        await expect(page).toHaveURL(`${f.page}/${mr.number}`);
+        expect((await notifications(after)).notifications).toContainEqual({ ...notice, read: true });
+        break;
+      }
+      expect(notices).toHaveLength(50);
+      after = notices[49].event.id;
+      await expect(inbox.locator(`[data-notification-id="${after}"]`)).toBeVisible();
+      await inbox.getByRole("button", { name: "Next notifications" }).click();
+    }
+    const history = page.getByRole("region", { name: "Review history" }).getByRole("article");
+    await expect(history).toContainText("alice · APPROVED");
+    await rpc("Unapprove", key);
+    const result = await detail(page.request, `${f.path}/${mr.number}`);
+    expect(result.status.approvals).toBe("0");
+    expect(result.history.versions[0].reviews[0]).toMatchObject({ verdict: "approve", withdrawn: true });
+    await page.reload();
+    await expect(history).toContainText("alice · APPROVAL WITHDRAWN");
+    await expect(history).toContainText("Reviewed version");
   });
 
   test("binds reviews to exact heads and invalidates approval after source advancement", async ({ request }) => {

@@ -1,19 +1,21 @@
 /**
- * [INPUT]: 本人可用的第三方凭证（含自建 GitLab HTTP 实例）、来源仓库列表和目标所有者。
- * [OUTPUT]: 凭证优先的仓库导入表单，隔离切换凭证前的响应并按字段提示预检错误。
- * [POS]: 导入页面主交互，凭证由 BFF 保管，浏览器只接收仓库摘要。
+ * [INPUT]: 本人可用的第三方凭证、来源仓库列表、目标所有者和最近导入任务。
+ * [OUTPUT]: 凭证优先的仓库导入表单与可恢复的预检、确认、取消和重试列表。
+ * [POS]: 导入页面主交互，凭证由 BFF 保管，浏览器只接收仓库和本人任务摘要。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
+import { WriteFailure } from "@/lib/api/browser-write";
 import { Select } from "@/components/ui/select";
 import { pathPart } from "@/lib/resource-routes";
 import type { dashboard } from "@/lib/imports/api";
 import type { Report } from "@/lib/imports/jobs";
+import { ImportTask, useImportWrite } from "./import-task";
 
 type Initial = Awaited<ReturnType<typeof dashboard>>;
 type SourceRepository = { id: string; owner: string; name: string; fullName: string; source: string; branch: string; description: string; private: boolean };
@@ -37,12 +39,22 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const [branch, setBranch] = useState("");
   const [history, setHistory] = useState(false);
   const [loadingRepositories, setLoadingRepositories] = useState(false);
-  const [pendingForm, setPendingForm] = useState(false);
+  const [jobs, setJobs] = useState(initial.jobs);
+  const { pending: pendingForm, send } = useImportWrite();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const locks = useRef(false);
   const repositoryRequest = useRef<AbortController | null>(null);
   const selected = repositories.find(row => row.id === repositoryId);
+
+  // 轮询与写入都可能返回同一个任务。保留操作中的卡片位置，忽略迟到的旧版本。
+  const update = useCallback((job: Report) => {
+    setJobs(rows => {
+      const previous = rows.find(row => row.id === job.id);
+      if (!previous) return [job, ...rows].slice(0, 50);
+      if (previous.version >= job.version) return rows;
+      return rows.map(row => row.id === job.id ? job : row);
+    });
+  }, []);
 
   async function chooseCredential(id: string) {
     repositoryRequest.current?.abort();
@@ -82,34 +94,32 @@ export function ImportPanel({ initial }: { initial: Initial }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (locks.current || !selected || !credentialId) return;
+    if (pendingForm || !selected || !credentialId) return;
     setNotice("");
     if (!pathPart(name)) {
       setError("name_invalid");
       (event.currentTarget.elements.namedItem("name") as HTMLInputElement).focus();
       return;
     }
-    locks.current = true;
-    setPendingForm(true);
     setError("");
     try {
       const data = { source: selected.source, owner, name, branch: branch || selected.branch, credentialId, history };
-      await browserWrite<{ job: Report }>("/api/imports", "POST", data, crypto.randomUUID());
+      const job = await send("/api/imports", data);
+      if (!job) return;
+      update(job);
       setNotice("import_started");
     } catch (cause) {
       setError(cause instanceof WriteFailure ? validationMessages.get(cause.code ?? "") ?? "request_" + cause.kind : "unavailable");
     }
-    finally { locks.current = false; setPendingForm(false); }
   }
 
   return <>
-    <p className="text-sm leading-6 text-muted-foreground">{t("intro")}</p>
     {!initial.enabled ? <p role="alert" className="panel p-4 text-sm">{t("disabled")}</p> :
       <form className="panel grid min-w-0 gap-5 p-4 text-xs sm:p-6" method="post" noValidate onSubmit={submit}>
         <div className="grid gap-2">
           <Select name="credentialId" disabled={pendingForm} label={t("credential_first")} value={credentialId} onChange={chooseCredential}
             options={[{ value: "", label: t("select_credential") }, ...initial.credentials.map(row => ({ value: row.id, label: `${row.label} · ${t("provider_" + row.provider)}` }))]} />
-          <p className="text-[11px] leading-5 text-muted-foreground">{t("credential_select_help")}</p>
+          {!initial.credentials.length && <Link className="terminal-link" href="/account/credentials">{t("open_credentials")}</Link>}
           {initial.credentials.find(row => row.id === credentialId)?.instance.startsWith("http://") &&
             <p role="status" className="leading-5 text-amber-500">{t("http_warning")}</p>}
         </div>
@@ -138,5 +148,11 @@ export function ImportPanel({ initial }: { initial: Initial }) {
         {notice && <p role="status" className="text-primary">{t(notice)}</p>}
         <div><Button type="submit" disabled={!selected || !credentialId || pendingForm || loadingRepositories}>{t("preview")}</Button></div>
       </form>}
+    <section aria-label={t("recent")} className="mt-6 grid min-w-0 gap-4">
+      <h2 className="section-label">{t("recent")}</h2>
+      {!jobs.length && <p className="text-sm text-muted-foreground">{t("no_jobs")}</p>}
+      {jobs.map(job => <ImportTask key={job.id} job={job} enabled={initial.enabled}
+        organization={job.owner !== initial.owners[0]} onUpdate={update} />)}
+    </section>
   </>;
 }

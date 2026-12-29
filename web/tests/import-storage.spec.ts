@@ -1,20 +1,23 @@
 /**
  * [INPUT]: 临时新旧 SQLite 凭证记录、随机测试令牌和人工快照。
- * [OUTPUT]: 四类平台、自建 GitLab HTTP 直连与凭证作用域校验、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约与取消恢复回归。
+ * [OUTPUT]: 四类平台、自建 GitLab HTTP 直连与凭证作用域校验、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约、平台重试耗尽、取消和恢复回归。
  * [POS]: 无网络访问，测试进程使用独立的临时目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { status } from "@grpc/grpc-js";
+import { createSession, closeSessionStoreForTests } from "../lib/auth/session";
+import { OpenGitGrpcError } from "../lib/opengit/grpc";
 import { expect, test } from "@playwright/test";
 import { createCipheriv, createHmac, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { actionJob, admit, createJob, failQueued, jobById, queuedJobs, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
-import { credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
+import { actionJob, admit, createJob, platformTaskId, failQueued, jobById, queuedJobs, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
+import { account, credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
 import { credentialErrors, instanceRoot, parseSource, sameInstance } from "../lib/imports/source";
 import { instances } from "../lib/imports/instances";
-import { availableJobs, importTaskPool } from "../lib/imports/scheduler";
+import { availableJobs, dispatch, recoverImports, importTaskPool } from "../lib/imports/scheduler";
 import { stop } from "../lib/imports/runner";
 import type { Access } from "../lib/imports/access";
 
@@ -157,15 +160,23 @@ test("binds confirmation to the snapshot and protects jobs from cancellation rac
   expect(started.start).toBe(true);
   expect(actionJob("alice", job.id, "confirm", job.version, snapshot.digest, "second").start).toBe(false);
   save("alice", started.job, { state: "publishing", repoId: randomId(), grantId: randomId(), creatorHash: "private" }, true);
+  const confirmedId = platformTaskId(job.id, job.version + 1);
+  expect(started.job.platformId).toBe(confirmedId);
   const visible = report(started.job);
-  for (const field of ["grantId", "creatorHash", "credentialId"]) expect(visible).not.toHaveProperty(field);
+  for (const field of ["grantId", "creatorHash", "credentialId", "platformId"]) expect(visible).not.toHaveProperty(field);
   expect(visible.snapshot?.lfsBytes).toBe("9007199254740995");
   const cancelled = actionJob("alice", job.id, "cancel", started.job.version, "", "cancel").job;
   expect(cancelled.state).toBe("unknown");
+  expect(cancelled.platformId).toBe(confirmedId);
+  expect(actionJob("alice", job.id, "cancel", started.job.version, "", "cancel"))
+    .toMatchObject({ start: false, cancelId: confirmedId });
   expect(renew("alice", started.job)).toBe(false);
   expect(() => save("alice", started.job, { state: "done" }, false)).toThrow("stale");
   const retry = actionJob("alice", job.id, "retry", cancelled.version, "", "retry").job;
   expect(retry.state).toBe("queued");
+  expect(retry.platformId).not.toBe(confirmedId);
+  expect(actionJob("alice", job.id, "cancel", started.job.version, "", "cancel"))
+    .toMatchObject({ start: false, cancelId: undefined, job: { state: "queued", platformId: retry.platformId } });
   save("alice", jobById("alice", job.id), { state: "verifying", repoId: randomId(), creatorHash: "private" }, true);
   database().prepare("UPDATE imports SET lease=1 WHERE id=?").run(job.id);
   recover();
@@ -370,4 +381,93 @@ test("credential validation returns all bad fields and normalizes duplicate name
     "http://user@git.test", "http://git.test?test", "http://git.test/a#b", privateUrl + "/api/v4/", privateUrl + "/repo.git"]) {
     expect(instanceRoot(url, selfManaged.provider)).toBeNull();
   }
+});
+
+test("expired snapshots free all preview slots before the next background sweep", () => {
+  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+  const expired = Array.from({ length: 18 }, (_, i) => createJob("preview", input, "0", String(i)).job);
+  for (const job of expired) save("preview", job, { state: "ready", checkedAt: Date.now() - snapshotMs - 1, snapshot }, false);
+  expect(createJob("another", input, "0", "new").start).toBe(true);
+  recover();
+  for (const job of expired) expect(jobById("preview", job.id)).toMatchObject({ state: "failed", error: "expired" });
+});
+
+test.describe("platform import claims", () => {
+  const saved = new Map(["OPENGIT_GRPC_TARGET", "WEB_SESSION_KEY", "WEB_SESSION_DB"].map(key => [key, process.env[key]]));
+  test.beforeEach(() => {
+    database().exec("DELETE FROM import_actions; DELETE FROM imports;");
+    closeSessionStoreForTests();
+    process.env.OPENGIT_GRPC_TARGET = "example.test:443";
+    process.env.WEB_SESSION_KEY = randomBytes(32).toString("base64");
+    process.env.WEB_SESSION_DB = join(root, randomId());
+  });
+  test.afterEach(() => {
+    closeSessionStoreForTests();
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  function claim() {
+    const actor = "alice";
+    const session = createSession(actor, randomId());
+    const user = account(actor);
+    const job = createJob(user, input, "0", "submit", session).job;
+    const payload = JSON.stringify({ account: user, job_id: job.id, version: job.version });
+    const task = { id: job.platformId, kind: "repository.import", actor, leaseToken: randomId(), payload };
+    const receipts: string[] = [];
+    const client = {
+      async failPlatformTask() { receipts.push("fail"); return { applied: true }; },
+      async releasePlatformTask() { receipts.push("release"); return { applied: true }; },
+      async completePlatformTask() { receipts.push("complete"); return { applied: true }; },
+      async getPlatformTask() { return { state: receipts.length < 5 ? "queued" : "failed" }; },
+    } as unknown as Access["client"];
+    return { client, task, user, job, receipts, session };
+  }
+
+  test("releases a full local slot without consuming a platform attempt", async () => {
+    const { client, task, user, job, session, receipts } = claim();
+    for (const key of ["first", "second"]) expect(admit(user, createJob(user, input, "0", key).job)).toBe(true);
+    await dispatch(client, task, async () => ({ client, session, user }));
+    expect(receipts).toEqual(["release"]);
+    expect(jobById(user, job.id).state).toBe("queued");
+  });
+
+  test("stops queueing when Rust exhausts temporary authorization retries", async () => {
+    const { client, task, user, job, receipts, session } = claim();
+    for (let n = 1; n <= 5; n++) {
+      await dispatch(client, task, async () => { throw new OpenGitGrpcError(status.UNAVAILABLE); });
+      expect(jobById(user, job.id).state).toBe(n === 5 ? "failed" : "queued");
+    }
+    expect(receipts).toEqual(Array(5).fill("fail"));
+    const failed = jobById(user, job.id);
+    const retry = actionJob(user, job.id, "retry", failed.version, "", "again", session).job;
+    expect(retry.platformId).not.toBe(task.id);
+    await dispatch(client, task);
+    expect(receipts.at(-1)).toBe("fail");
+    expect(jobById(user, job.id).state).toBe("queued");
+  });
+
+  test("reconciles terminal platform state after restart and never confirms a failed job", async () => {
+    const { client, task, user, job, receipts } = claim();
+    client.getPlatformTask = async () => { throw new OpenGitGrpcError(status.UNAVAILABLE); };
+    await recoverImports(client);
+    expect(jobById(user, job.id).state).toBe("queued");
+    client.getPlatformTask = async () => ({ state: "failed" });
+    await recoverImports(client);
+    expect(jobById(user, job.id)).toMatchObject({ state: "failed", error: "unavailable" });
+    await dispatch(client, task);
+    expect(receipts).toEqual(["fail"]);
+  });
+
+  test("recovers a lost publication lease as unverified and refuses a success receipt", async () => {
+    const { client, task, user, job, receipts } = claim();
+    expect(admit(user, job)).toBe(true);
+    save(user, job, { state: "publishing", repoId: randomId() }, true);
+    database().prepare("UPDATE imports SET lease=1 WHERE id=?").run(job.id);
+    await recoverImports(client);
+    await dispatch(client, task);
+    expect(jobById(user, job.id)).toMatchObject({ state: "unknown", error: "interrupted" });
+    expect(receipts).toEqual(["fail"]);
+  });
 });

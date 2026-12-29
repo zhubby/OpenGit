@@ -1,9 +1,10 @@
 // [INPUT]: 工作项、提交快照、评审、分支规则及检查记录
-// [OUTPUT]: MR 准入、评审快照、入队与取消、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
+// [OUTPUT]: MR 准入、按源提交和评审者判定最新决定及撤回、评审快照、入队与取消、历史 MR 和历史编号保留与恢复前审批隔离、合并、补记与检查上报
 // [POS]: 合并前验证两端引用，失败保留源分支
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, issues, store::*};
+use std::ops::ControlFlow;
 pub fn role(c: &Ctx, r: &Repository, user: &str) -> R<i64> {
     if !c.db.query_row(
         "SELECT EXISTS(SELECT 1 FROM principals WHERE kind='user' AND NOT disabled AND name=?)",
@@ -164,6 +165,7 @@ pub fn review(c: &Ctx, mut x: Decision) -> R<Decision> {
     ensure!(x.verdict == "comment" || c.user != i.author, denied());
     opengit_git::pin(&git::path(c, &r), i.number, &head)?;
     x.reviewer = c.user.clone();
+    x.withdrawn = false;
     x.repo = r.id;
     x.created = now();
     insert_review(c.db, &x)?;
@@ -172,9 +174,49 @@ pub fn review(c: &Ctx, mut x: Decision) -> R<Decision> {
     Ok(x)
 }
 
-/// Withdraw the caller's active approval for the current MR head. The review
-/// row remains in history and is marked withdrawn so audit and history views
-/// retain the original decision while merge eligibility ignores it.
+// 只读恢复后的评审。按行号逆序分批取正文，普通评论不取代决定。
+// 已撤回的批准仍占据该评审者的最新决定位置，防止更早的决定重新生效。
+fn current_decisions(
+    c: &Ctx,
+    repo: &str,
+    number: i64,
+    head: &str,
+    mut visit: impl FnMut(i64, Decision) -> R<ControlFlow<()>>,
+) -> R<()> {
+    let cutoff = setting(c.db, &format!("restored-review/{repo}"))
+        .optional()?
+        .map(|v| v.parse::<i64>())
+        .transpose()?
+        .unwrap_or(0);
+    let mut seen = std::collections::HashSet::new();
+    let mut before = i64::MAX;
+    loop {
+        let reviews = list(
+            c.db,
+            "SELECT rowid,body FROM reviews WHERE repo=? AND number=? AND rowid>? AND rowid<=? ORDER BY rowid DESC LIMIT 4",
+            params![repo, number, cutoff, before],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )?;
+        let done = reviews.len() < 4;
+        for (id, body) in reviews {
+            before = id - 1;
+            let review: Decision = decode(&body)?;
+            if review.head != head
+                || review.verdict == "comment"
+                || !seen.insert(review.reviewer.clone())
+            {
+                continue;
+            }
+            if !review.withdrawn && visit(id, review)?.is_break() {
+                return Ok(());
+            }
+        }
+        if done {
+            return Ok(());
+        }
+    }
+}
+
 pub fn unapprove(c: &Ctx, x: Decision) -> R<Empty> {
     let r = c.repo(&x.repo, 3)?;
     let i = issues::load(c, &r.id, x.number)?;
@@ -182,28 +224,20 @@ pub fn unapprove(c: &Ctx, x: Decision) -> R<Empty> {
     if !x.head.is_empty() {
         ensure!(x.head == head, stale());
     }
-    let rows = list(
-        c.db,
-        "SELECT rowid,body FROM reviews WHERE repo=? AND number=? ORDER BY rowid DESC",
-        [&r.id as &dyn Bind, &x.number as &dyn Bind],
-        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-    )?;
-    for (id, body) in rows {
-        let mut review: Decision = decode(&body)?;
-        if review.reviewer == c.user
-            && review.verdict == "approve"
-            && review.head == head
-            && !review.withdrawn
-        {
+    current_decisions(c, &r.id, i.number, &head, |id, mut review| {
+        if review.reviewer != c.user {
+            return Ok(ControlFlow::Continue(()));
+        }
+        if review.verdict == "approve" {
             review.withdrawn = true;
             c.db.execute(
                 "UPDATE reviews SET body=? WHERE rowid=?",
                 params![encode(&review)?, id],
             )?;
             c.event(&r.id, "review.withdrawn", &id.to_string(), x.number)?;
-            break;
         }
-    }
+        Ok(ControlFlow::Break(()))
+    })?;
     Ok(Empty {})
 }
 pub fn list_reviews(c: &Ctx, x: ItemKey) -> R<Decisions> {
@@ -318,48 +352,18 @@ pub(crate) fn evaluate(c: &Ctx, r: &Repository, i: &Item) -> R<Eligibility> {
     if opengit_git::merge(&dir, &base, &head, None).is_err() {
         out.reasons.push("conflict".into());
     }
-    let mut seen = std::collections::HashSet::new();
     let mut approved = std::collections::HashSet::new();
-    // 还原历史评审仅供阅读。重新批准必须在恢复之后写入。
-    let cutoff = setting(c.db, &format!("restored-review/{}", r.id))
-        .optional()?
-        .map(|v| v.parse::<i64>())
-        .transpose()?
-        .unwrap_or(0);
-    let mut before = i64::MAX;
-    loop {
-        let reviews = list(
-            c.db,
-            "SELECT rowid,body FROM reviews WHERE repo=? AND number=? AND rowid>? AND rowid<=? ORDER BY rowid DESC LIMIT 4",
-            params![r.id, i.number, cutoff, before],
-            |row| {
-                let mut v: Decision = decode(&row.get::<_, String>(1)?)?;
-                v.body = String::new();
-                Ok((row.get::<_, i64>(0)?, v))
-            },
-        )?;
-        let done = reviews.len() < 4;
-        for (id, v) in reviews {
-            before = id - 1;
-            if v.head != head
-                || v.withdrawn
-                || v.verdict == "comment"
-                || !seen.insert(v.reviewer.clone())
-                || role(c, r, &v.reviewer)? < 3
-            {
-                continue;
-            }
-            if v.verdict == "approve" {
-                approved.insert(v.reviewer);
+    current_decisions(c, &r.id, i.number, &head, |_, review| {
+        if role(c, r, &review.reviewer)? >= 3 {
+            if review.verdict == "approve" {
+                approved.insert(review.reviewer);
                 out.approvals += 1;
             } else {
                 out.reasons.push("changes requested".into());
             }
         }
-        if done {
-            break;
-        }
-    }
+        Ok(ControlFlow::Continue(()))
+    })?;
     if i.base == r.branch {
         let rules = r.rules.as_ref().unwrap();
         if out.approvals < rules.approvals {

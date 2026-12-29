@@ -1,5 +1,5 @@
 // [INPUT]: 仓库定位、工作项编号和合并准入快照
-// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审历史分段续读、队列查询与重试、多策略合并
+// [OUTPUT]: Issue 多人指派与关联，MR 跨仓快照更新、评审历史分段续读与撤回标记、队列查询与重试、多策略合并
 // [POS]: 共享编号先检查工作项类型，写入携带版本或提交 ID
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -438,6 +438,14 @@ pub(super) async fn issue(cx: &mut Client, cmd: Issue) -> Result<()> {
     }
 }
 
+fn review_verdict(review: &Decision) -> String {
+    if review.withdrawn {
+        format!("{}（已撤回）", review.verdict)
+    } else {
+        review.verdict.clone()
+    }
+}
+
 pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
     let repo = cx.repo(None)?;
     let key = |number| ItemKey {
@@ -583,7 +591,9 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
                 for review in group.reviews {
                     lines.push(format!(
                         "  @{} · {} · {}",
-                        review.reviewer, review.verdict, review.body
+                        review.reviewer,
+                        review_verdict(&review),
+                        review.body
                     ));
                 }
                 for comment in group.comments {
@@ -626,7 +636,7 @@ pub(super) async fn mr(cx: &mut Client, cmd: Mr) -> Result<()> {
             get(cx, &key(number), "mr").await?;
             let rows = rpc!(cx, list_reviews, key(number));
             return cx.list(&rows.reviews, "评审人\t结论\t内容", |r| {
-                format!("{}\t{}\t{}", r.reviewer, r.verdict, r.body)
+                format!("{}\t{}\t{}", r.reviewer, review_verdict(r), r.body)
             });
         }
         Mr::Status { number } => {

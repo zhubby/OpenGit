@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 原会话、本人命名空间、来源平台与实例、请求摘要、目标版本和预检快照。
- * [OUTPUT]: 任务幂等登记、全平台排队、预检名额预留、执行租约、取消、过期回收和脱敏结果。
+ * [OUTPUT]: 任务幂等登记、稳定的平台任务 ID、全平台排队、预检名额预留、执行租约、取消、过期回收和脱敏结果。
  * [POS]: SQLite 按版本写入。仅排队任务自动恢复，执行中断须核验目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,13 +19,16 @@ export type Snapshot = {
 export type Source = Instance & { owner: string; name: string; branch: string; credentialId: string; source: string; history: boolean };
 export type Job = Source & {
   id: string; version: number; state: Stage; updated: number; orgRole: string;
-  taskSession?: string; waitingFor?: Stage; snapshot?: Snapshot; checkedAt?: number; repoId?: string; repoVersion?: string;
+  platformId?: string; taskSession?: string; waitingFor?: Stage; snapshot?: Snapshot; checkedAt?: number; repoId?: string; repoVersion?: string;
   error?: string; grantId?: string; creatorHash?: string; gitVerified?: boolean;
   cursor?: string; projectId?: number; historyStarted?: number; historyEnded?: number; pages?: number;
   imported: number; skipped: number; excluded: number; mappings: number; attempts: number;
 };
 export type JobAction = "confirm" | "retry" | "cancel";
 export const digestOf = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export function platformTaskId(id: string, version: number) {
+  return digestOf(["repository.import", id, version]).slice(0, 32);
+}
 export function taskBinding(user: string, id: string, version: number) {
   return JSON.stringify(["repository.import", user, id, version]);
 }
@@ -40,6 +43,8 @@ export class JobError extends Error {
 function readJob(state: unknown): Job {
   const job = JSON.parse(String(state)) as Job;
   job.provider ??= legacyProvider(job.instance);
+  // 旧排队记录的版本尚未递增，仍可恢复准确的入队身份。
+  if (job.state === "queued") job.platformId ??= platformTaskId(job.id, job.version);
   return job;
 }
 
@@ -61,9 +66,6 @@ export function reports(user: string) {
     .all(user).map(row => report(readJob(row.state)));
 }
 
-export function activeReports(user: string) {
-  return reports(user).filter(job => ["queued", "checking", "ready", "downloading", "creating", "publishing", "verifying", "history"].includes(job.state));
-}
 export function save(user: string, job: Job, change: Partial<Job>, leased: boolean) {
   const now = Date.now();
   const next = { ...job, ...change, updated: now, version: job.version + 1 };
@@ -97,7 +99,8 @@ export function recover() {
   atomic(db => {
     db.prepare("DELETE FROM imports WHERE lease=0 AND updated<? AND json_extract(state,'$.state') <> 'queued'").run(now - 7 * day);
     const rows = db.prepare(`SELECT account,state,lease FROM imports WHERE lease>0 AND lease<=?
-      UNION ALL SELECT account,state,lease FROM imports WHERE lease=0 AND updated<? AND json_extract(state,'$.state')='ready'`)
+      UNION ALL SELECT account,state,lease FROM imports WHERE lease=0 AND json_extract(state,'$.state')='ready'
+        AND coalesce(json_extract(state,'$.checkedAt'),0)<?`)
       .all(now, now - snapshotMs);
     for (const row of rows) {
       const job = readJob(row.state);
@@ -116,9 +119,9 @@ function capacity(preview: boolean) {
   if (!preview) return;
   // 预检在排队时即占用待确认名额。已有建仓意图的核验重试不会再生成待确认快照。
   const count = database().prepare(`SELECT COUNT(*) AS n FROM imports WHERE
-    json_extract(state,'$.state')='ready' OR (json_extract(state,'$.creatorHash') IS NULL AND (
+    (json_extract(state,'$.state')='ready' AND json_extract(state,'$.checkedAt')>=?) OR (json_extract(state,'$.creatorHash') IS NULL AND (
       (json_extract(state,'$.state')='queued' AND json_extract(state,'$.waitingFor')='checking') OR
-      (json_extract(state,'$.state')='checking' AND lease>?)))`).get(Date.now());
+      (json_extract(state,'$.state')='checking' AND lease>?)))`).get(Date.now() - snapshotMs, Date.now());
   if (Number(count?.n) >= importLimits.previews) throw new JobError("busy", 429);
 }
 
@@ -152,6 +155,7 @@ export function createJob(user: string, input: Source, orgRole: string, key: str
     }
     capacity(true);
     const job: Job = { ...input, id: randomId(), version: 1, state: "queued", waitingFor: "checking", updated: Date.now(), orgRole, imported: 0, skipped: 0, excluded: 0, mappings: 0, attempts: 0 };
+    job.platformId = platformTaskId(job.id, job.version);
     if (session) job.taskSession = sealTaskSession(session, taskBinding(user, job.id, job.version));
     db.prepare("INSERT INTO imports VALUES(?,?,?,?,?,?,?,?)").run(job.id, user, key, digest, job.version, 0, job.updated, JSON.stringify(job));
     return { job, start: true };
@@ -164,7 +168,9 @@ export function actionJob(user: string, id: string, operation: JobAction, versio
     const previous = db.prepare("SELECT digest FROM import_actions WHERE account=? AND request_key=?").get(user, key);
     if (previous) {
       if (previous.digest !== fingerprint) throw new JobError("stale");
-      return { job, start: false };
+      // 平台取消可以幂等重放，但仅限本次取消写入的版本。后续重试已拥有新的平台 ID。
+      const cancelId = operation === "cancel" && job.version === version + 1 ? job.platformId : undefined;
+      return { job, start: false, cancelId };
     }
     if (job.version !== version) throw new JobError("stale");
     if (operation === "confirm" && (job.state !== "ready" || !job.snapshot || job.snapshot.digest !== digest ||
@@ -177,8 +183,9 @@ export function actionJob(user: string, id: string, operation: JobAction, versio
       : (job.creatorHash || job.repoId) && !job.gitVerified ? "unknown" : "cancelled";
     if (running) capacity(state === "checking" && !job.creatorHash);
     const taskSession = running && session ? sealTaskSession(session, taskBinding(user, id, job.version + 1)) : undefined;
-    save(user, job, { taskSession, state: running ? "queued" : state, waitingFor: running ? state : undefined, error: state === "unknown" ? "interrupted" : undefined, attempts: job.attempts + Number(running) }, false);
+    const platformId = running ? platformTaskId(id, job.version + 1) : job.platformId;
+    save(user, job, { platformId, taskSession, state: running ? "queued" : state, waitingFor: running ? state : undefined, error: state === "unknown" ? "interrupted" : undefined, attempts: job.attempts + Number(running) }, false);
     db.prepare("INSERT INTO import_actions VALUES(?,?,?,?)").run(user, key, id, fingerprint);
-    return { job, start: true };
+    return { job, start: true, cancelId: operation === "cancel" ? platformId : undefined };
   });
 }

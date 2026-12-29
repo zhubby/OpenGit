@@ -1,5 +1,5 @@
 // [INPUT]: 已解析的提交 ID、相对路径和查询参数
-// [OUTPUT]: 有界代码数据、按路径和模式过滤的提交历史与完整记录的作者回调、父提交补丁、模板列表和 tar 字节
+// [OUTPUT]: 有界代码数据、按路径和模式过滤的提交历史与完整记录的作者回调、父提交补丁、模板列表和 tar/ZIP 归档
 // [POS]: 只读取对象库，不检出文件或执行过滤器
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -389,6 +389,7 @@ fn archive_name(path: &Path, mode: i32) -> Result<Vec<u8>> {
 
 struct ZipEntry {
     name: Vec<u8>,
+    flags: u16,
     crc: u32,
     size: u32,
     offset: u32,
@@ -433,11 +434,17 @@ impl<W: Write> ZipWriter<W> {
             "archive too large"
         );
         let size = data.len() as u32;
+        // Git 允许非 UTF-8 路径，仅为有效的 UTF-8 名称声明 ZIP 语言编码位。
+        let flags = if std::str::from_utf8(&name).is_ok() {
+            1 << 11
+        } else {
+            0
+        };
         let crc = crc32fast::hash(data);
         let offset = self.offset as u32;
         self.u32(0x0403_4b50)?;
         self.u16(20)?;
-        self.u16(0)?;
+        self.u16(flags)?;
         self.u16(0)?;
         self.u16(0)?;
         self.u16(0)?;
@@ -457,6 +464,7 @@ impl<W: Write> ZipWriter<W> {
         };
         self.entries.push(ZipEntry {
             name,
+            flags,
             crc,
             size,
             offset,
@@ -472,12 +480,13 @@ impl<W: Write> ZipWriter<W> {
         );
         let central_offset = self.offset;
         let entries = std::mem::take(&mut self.entries);
+        let count = entries.len() as u16;
         for entry in entries {
             ensure!(self.offset <= u32::MAX as u64, "archive too large");
             self.u32(0x0201_4b50)?;
+            self.u16((3 << 8) | 20)?; // Unix 权限和符号链接类型记录在外部属性中。
             self.u16(20)?;
-            self.u16(20)?;
-            self.u16(0)?;
+            self.u16(entry.flags)?;
             self.u16(0)?;
             self.u16(0)?;
             self.u16(0)?;
@@ -502,8 +511,8 @@ impl<W: Write> ZipWriter<W> {
         self.u32(0x0605_4b50)?;
         self.u16(0)?;
         self.u16(0)?;
-        self.u16(self.entries.len() as u16)?;
-        self.u16(self.entries.len() as u16)?;
+        self.u16(count)?;
+        self.u16(count)?;
         self.u32(central_size as u32)?;
         self.u32(central_offset as u32)?;
         self.u16(0)?;
@@ -515,6 +524,33 @@ impl<W: Write> ZipWriter<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zip_directory_counts_and_utf8_names_round_trip() -> Result<()> {
+        let mut bytes = Vec::new();
+        let mut zip = ZipWriter::new(&mut bytes);
+        zip.append(Path::new("docs"), 0o040000, b"")?;
+        zip.append(Path::new("docs/说明.md"), 0o100644, b"contents")?;
+        zip.finish()?;
+        let end = &bytes[bytes.len() - 22..];
+        assert_eq!(&end[8..12], &[2, 0, 2, 0]);
+        let mut central = u32::from_le_bytes(end[16..20].try_into()?) as usize;
+        for name in ["docs/", "docs/说明.md"] {
+            let header = &bytes[central..];
+            let local = u32::from_le_bytes(header[42..46].try_into()?) as usize;
+            assert_eq!(&header[..4], b"PK\x01\x02");
+            assert_eq!(&bytes[local..local + 4], b"PK\x03\x04");
+            assert_eq!(&header[8..10], &bytes[local + 6..local + 8]);
+            if !name.is_ascii() {
+                assert_ne!(header[9] & 8, 0);
+            }
+            assert_eq!(&header[46..46 + name.len()], name.as_bytes());
+            assert_eq!(&bytes[local + 30..local + 30 + name.len()], name.as_bytes());
+            central += 46 + name.len();
+        }
+        assert_eq!(central, bytes.len() - 22);
+        Ok(())
+    }
 
     fn commit(repo: &Repository, parents: &[Oid], files: &[(&str, &[u8], i32)]) -> Result<Oid> {
         let mut tree = repo.treebuilder(None)?;

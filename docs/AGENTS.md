@@ -14,7 +14,7 @@
 - [relations.md](relations.md) 说明 Issue 富文本描述、标签弹窗、可选里程碑、候选权限、多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、邮件投递、授权、存储归属与恢复约束。
-- [compatibility.md](compatibility.md) 说明 Go SDK、最新仓库事件查询、Fork 直接上游 ID、提交历史、作者邮箱关联和父提交差异、协议语义、兼容范围与限制。
+- [compatibility.md](compatibility.md) 说明 Go SDK、幂等回执类型、最新仓库事件查询、Fork 直接上游 ID、提交历史、作者邮箱关联和父提交差异、协议语义、兼容范围与限制。
 - [web-routes.md](web-routes.md) 规定个人、组织与仓库统一使用 GitHub 风格短地址，列出系统路径重名处理、个人公开仓库的展示范围、组织设置中详情、通知与成员的独立地址、权限边界、合并请求与发布创建页、独立 Git 标签页、发布标签编码及旧地址 404 回归要求。
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织概览、组织设置的共享导航、资料编辑、独立通知页、用户名检索、成员管理弹窗与保存反馈、组织改名、历史 Git 地址和安全删除。
@@ -33,12 +33,12 @@
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、迁入步骤、平台导入队列、心跳与租约、预检名额、无人值守恢复、导入镜像权限检查和运行配置。
+- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、迁入步骤、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、出站策略、恢复及独立客户端重投。
 
-- [reviews.md](reviews.md) 说明版本快照、审批、行内回复分页、超大版本续读和 Web 有界评论页。
+- [reviews.md](reviews.md) 说明版本快照、审批与撤回、行内回复分页、超大版本续读和 Web 有界评论页。
 
 - [upkeep.md](upkeep.md) 说明维护计划、按仓巡检、自动回收和监控口径。
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。

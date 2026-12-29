@@ -1,5 +1,5 @@
 // [INPUT]: ../../proto 下的协议模块与 protoc
-// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无 latest 的事件查询、无摘要或上游 ID 的旧仓库和无 assignees 的旧工作项
+// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无 latest 的事件查询、无摘要或上游 ID 的旧仓库和无 assignees 的旧工作项及无 withdrawn 的旧评审
 // [POS]: 构建时生成协议，保持单一来源
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,6 +14,7 @@ fn main() {
             ".opengit.v1.HistoryRecord",
             "#[serde(default, deny_unknown_fields)]",
         )
+        .field_attribute(".opengit.v1.Decision.withdrawn", "#[serde(default)]")
         .field_attribute(".opengit.v1.Item.assignees", "#[serde(default)]")
         .field_attribute(".opengit.v1.EventQuery.latest", "#[serde(default)]")
         .field_attribute(".opengit.v1.Repository.stars", "#[serde(default)]")

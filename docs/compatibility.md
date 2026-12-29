@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: Go SDK、最新仓库事件查询、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: Go SDK、最新仓库事件查询、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -48,7 +48,7 @@
 
 集成客户端可先检查 `HealthInfo.instance_fingerprint`，再使用 `GetTokenIdentity` 和 `GetCapabilities` 校验当前令牌身份、scope 与实例或仓库能力，见[认证说明](auth.md#实例绑定与能力协商)。这两个接口只描述当前调用者，不能用来枚举其他账号或绕过仓库授权。`ReadCode` 的 `resolve` 操作仅解析可达提交，结果中 `data` 为空。所有 `ReadCode` 响应通过 `repository_id` 和 `owner` 标明当前仓库授权归属。依赖此绑定的客户端应拒绝缺少这些字段的旧服务。
 
-支持幂等键的写入会把完整响应保存为 `OperationReceipt.result`。`OperationReceipt.result_type` 给出对应的完整 protobuf 消息名，例如 `opengit.v1.Repository`、`opengit.v1.Item` 或 `opengit.v1.Empty`。客户端应按 `result_type` 选择解码器，并在同一令牌、方法和键下复用原请求。请求内容变化会返回冲突，令牌撤销、过期或仓库权限变化后不能依赖旧回执恢复写入权限。
+支持幂等键的写入会把完整响应保存为 `OperationReceipt.result`。`OperationReceipt.result_type` 给出对应的完整 protobuf 消息名，例如 `opengit.v1.Repository`、`opengit.v1.Item` 或 `opengit.v1.Empty`。`Comment` 与 `ResolveDiscussion` 返回 `opengit.v1.Discussion`，`Unapprove` 返回 `opengit.v1.Empty`。`SetAssignees`、`PutLabel` 与 `PutMilestone` 分别返回 `opengit.v1.Item`、`opengit.v1.Label` 与 `opengit.v1.Milestone`。客户端应按 `result_type` 选择解码器，并在同一令牌、方法和键下复用原请求。请求内容变化会返回冲突，令牌撤销、过期或仓库权限变化后不能依赖旧回执恢复写入权限。
 
 组织成员、团队和组织通知使用 `members:read`、`members:write`，团队继承和组织默认角色使用 `policy:read`、`policy:write`。这些是实例级个人权限，只接受未限定仓库、非服务、角色足够的个人令牌。写入要求 role 5，读取要求 role 至少 1，并且仍需通过组织所有者或成员关系检查。仓库范围令牌只声明仓库级 `members.*` 和 `policy.*`，不会声明组织级能力。`audit:read` 只对实例管理员的非服务令牌生效，仓库管理员、服务令牌和受限仓库令牌不能读取实例审计。
 

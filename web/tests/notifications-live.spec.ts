@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 个人主页与铃铛未读摘要、通知分页、轮询、单条已读持久化、来源短链接跳转和首次刷新失败后恢复验收。
+ * [OUTPUT]: 未读摘要、分页、轮询、单条已读、来源类型与短链接、来源解析失败保留未读和首次刷新恢复。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -141,9 +141,22 @@ test.describe("real OpenGit notifications", () => {
     const persisted = await notices(page.request);
     expect(persisted.find(notice => notice.event.id === target)?.read).toBe(true);
     expect(persisted.find(notice => notice.event.id === other)?.read).toBe(false);
-    const issueLookup = page.waitForResponse(response => new URL(response.url()).pathname === `/api/repos/${repository}/issues/1`);
-    await inbox.locator(`[data-notification-id="${other}"]`).getByRole("link").click();
-    expect((await issueLookup).status()).toBe(200);
+    const lookup = `/api/repository-lookup/${unread[1].event.repo}`;
+    const [owner, name] = repository.split("/");
+    expect((await (await page.request.get(lookup)).json()).data).toEqual({ owner, name });
+    for (const query of ["number=0", "number=01", "number=9223372036854775808", "number=1&number=2", "extra=1"]) {
+      expect((await page.request.get(lookup + "?" + query)).status()).toBe(400);
+    }
+    const link = inbox.locator(`[data-notification-id="${other}"]`).getByRole("link");
+    const url = lookup + "?number=1";
+    await page.route(url, route => route.fulfill({ status: 503 }), { times: 1 });
+    await link.click();
+    await expect(inbox.getByRole("alert")).toHaveText("Notification source is unavailable.");
+    await expect(page).toHaveURL("/notifications");
+    expect((await notices(page.request)).find(notice => notice.event.id === other)?.read).toBe(false);
+    const issueLookup = page.waitForResponse(url);
+    await link.click();
+    expect((await (await issueLookup).json()).data).toEqual({ owner, name, kind: "issue" });
     await expect(page).toHaveURL(`/${repository}/issues/1`);
     expect((await notices(page.request)).find(notice => notice.event.id === other)?.read).toBe(true);
     await page.goto("/notifications");
