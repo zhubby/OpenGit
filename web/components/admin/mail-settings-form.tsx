@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已脱敏的系统邮箱配置与管理员输入的 SMTP 参数。
- * [OUTPUT]: 发信开关、传输安全、认证配置与保存回执，密码在提交后清空。
+ * [OUTPUT]: 发信开关、传输安全、认证配置与顶部成功通知，密码在提交后清空。
  * [POS]: 管理员系统邮箱表单，仅向同源 Admin BFF 写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Mail, Save } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 import { Select } from "@/components/ui/select";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import type { MailSecurity, MailSettings } from "@/lib/mail";
@@ -28,7 +29,7 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
   const [username, setUsername] = useState(initial.username);
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
-  const [result, setResult] = useState<"saved" | "invalid" | "forbidden" | "failure" | "">("");
+  const [result, setResult] = useState<"invalid" | "forbidden" | "failure" | "">("");
   const password = useRef<HTMLInputElement>(null);
   const local = security === "local";
   const reusable = saved.hasPassword && saved.host === host.trim() && saved.port === Number(port)
@@ -62,7 +63,7 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
       setSender(next.sender);
       setUsername(next.username);
       setEnabled(next.enabled);
-      setResult("saved");
+      notify.success(t("saved"));
     } catch (error) {
       const kind = error instanceof WriteFailure ? error.kind : "unavailable";
       setResult(kind === "forbidden" ? "forbidden" : kind === "invalid" || kind === "conflict" ? "invalid" : "failure");
@@ -113,8 +114,7 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 sm:px-5">
       <div className="min-w-0 text-xs leading-5">
         {demo && <p className="text-[var(--amber)]">{t("preview")}</p>}
-        {result === "saved" && <p role="status" className="text-primary">{t("saved")}</p>}
-        {result && result !== "saved" && <p role="alert" className="text-destructive">{t(result)}</p>}
+        {result && <p role="alert" className="text-destructive">{t(result)}</p>}
       </div>
       <Button type="submit" className="h-11" disabled={disabled}><Save aria-hidden />{t(pending ? "saving" : "save")}</Button>
     </div>

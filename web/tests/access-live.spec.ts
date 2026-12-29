@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人与组织共享的所有者短路由、组织成员和设置标签、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人与组织共享的所有者短路由、组织成员和设置标签与保存通知、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -42,7 +42,7 @@ test.describe("real OpenGit organization and access management", () => {
     try {
       const name = await org(owner.request);
       const page = await owner.newPage(); await page.goto(`/${name}?tab=members`); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
-      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(members.getByRole("status")).toContainText("Changes saved");
+      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(page.locator('[data-notify="success"]')).toContainText("Changes saved");
       await page.reload(); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("reader");
       const response = await owner.request.get(`/api/orgs/${name}`); expect((await response.json()).data.members).toEqual(expect.arrayContaining([expect.objectContaining({ login: "reader", role: "member", team: "" })]));
     } finally { await owner.close(); }
@@ -150,9 +150,20 @@ test.describe("real OpenGit organization and access management", () => {
       const page = await owner.newPage();
       try {
         await page.goto(`/${name}?tab=settings`);
+        const details = page.getByRole("region", { name: "Organization details" });
+        const notice = page.locator('[data-notify="success"]');
+        await details.getByLabel("Description").fill("Updated organization profile");
+        await details.getByRole("button", { name: "Save changes" }).click();
+        await expect(notice).toHaveText("Organization details saved.");
+        await expect(details.getByText("Organization details saved.")).toHaveCount(0);
         const checkbox = page.getByRole("checkbox", { name: /Email notifications for organization activity/i });
         await expect(checkbox).not.toBeChecked(); await checkbox.check();
-        await expect(page.getByRole("status")).toContainText("Organization notification settings saved");
+        await expect(notice).toHaveText("Organization notification settings saved.");
+        await expect(page.locator("[data-notify]")).toHaveCount(1);
+        await notice.getByRole("button", { name: "Dismiss notification" }).click();
+        await expect(notice).toHaveCount(0);
+        await page.getByRole("link", { name: "Organization overview" }).click();
+        await expect(page.getByRole("region", { name: "Organization details" })).toContainText("Updated organization profile");
         expect((await (await owner.request.get(`/api/orgs/${name}/notifications`)).json()).data.emailEnabled).toBe(true);
       } finally { await page.close(); }
     } finally { await owner.close(); await reader.close(); await outsider.close(); }
@@ -287,7 +298,7 @@ test.describe("real OpenGit organization and access management", () => {
       await expect(page).toHaveURL(`/${repo}/settings?tab=access`);
       expect((await page.reload())?.status()).toBe(200);
       await expect(accessTab).toHaveAttribute("aria-selected", "true");
-      const grants = page.getByRole("form", { name: "Manage collaborators" }); await grants.getByLabel("Username").fill("reader"); await grants.getByRole("combobox", { name: "Role", exact: true }).selectOption("2"); await grants.getByRole("button", { name: "Save changes" }).click(); await expect(grants.getByRole("status")).toContainText("Changes saved");
+      const grants = page.getByRole("form", { name: "Manage collaborators" }); await grants.getByLabel("Username").fill("reader"); await grants.getByRole("combobox", { name: "Role", exact: true }).selectOption("2"); await grants.getByRole("button", { name: "Save changes" }).click(); await expect(page.locator('[data-notify="success"]')).toHaveText("Changes saved.");
       await expect(page.getByRole("region", { name: "Repository collaborators" })).toContainText("reader");
       await page.getByRole("button", { name: "Add rule" }).click(); const rule = page.getByRole("form", { name: "Reference rule refs/heads/main" }); await rule.getByLabel("Deny force push", { exact: true }).check(); await rule.getByLabel("Deny deletion", { exact: true }).check(); await rule.getByRole("button", { name: "Save changes" }).click();
       await expect.poll(async () => (await (await owner.request.get(`/api/repos/${repo}/access`)).json()).data.rules.length).toBe(1);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 组织名称、当前组织权限和组织设置表单。
- * [OUTPUT]: 组织资料与邮件通知设置，以及进入成员标签的导航。
+ * [OUTPUT]: 组织资料与邮件通知设置、保存成功通知、行内错误以及成员管理入口。
  * [POS]: 组织级设置页面，写入权限仍由组织 API 最终校验。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -11,9 +11,11 @@ import Link from "next/link";
 import { Bell, Building2, Shuffle, UsersRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import { Avatar } from "@/components/pixels";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 
 function randomSeed() {
   const bytes = new Uint8Array(16);
@@ -24,39 +26,37 @@ function randomSeed() {
 export function OrganizationSettings({ org, canManage, initialDescription = "", initialAvatarSeed = "", initialEmailEnabled = false, readOnly = false }: { org: string; canManage: boolean; initialDescription?: string; initialAvatarSeed?: string; initialEmailEnabled?: boolean; readOnly?: boolean }) {
   const t = useTranslations("directory");
   const encoded = encodeURIComponent(org);
+  const router = useRouter();
   const [description, setDescription] = useState(initialDescription);
   const [avatarSeed, setAvatarSeed] = useState(initialAvatarSeed);
   const [detailsPending, setDetailsPending] = useState(false);
-  const [detailsFeedback, setDetailsFeedback] = useState("");
-  const [detailsFailed, setDetailsFailed] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
   const [emailEnabled, setEmailEnabled] = useState(initialEmailEnabled);
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [emailError, setEmailError] = useState("");
   async function saveDetails() {
     if (readOnly || !canManage || detailsPending || !avatarSeed) return;
-    setDetailsPending(true); setDetailsFeedback(""); setDetailsFailed(false);
+    setDetailsPending(true); setDetailsError("");
     try {
       const result = await browserWrite<{ organization?: { description?: string; avatarSeed?: string } }>(`/api/orgs/${encoded}`, "PATCH", { description, avatarSeed });
       setDescription(result.organization?.description ?? description);
       setAvatarSeed(result.organization?.avatarSeed ?? avatarSeed);
-      setDetailsFeedback(t("organization_details_saved"));
+      notify.success(t("organization_details_saved"));
+      router.refresh();
     } catch (error) {
-      setDetailsFailed(true);
-      setDetailsFeedback(t(error instanceof WriteFailure && error.kind === "forbidden" ? "access_forbidden" : "organization_details_failed"));
+      setDetailsError(t(error instanceof WriteFailure && error.kind === "forbidden" ? "access_forbidden" : "organization_details_failed"));
     } finally { setDetailsPending(false); }
   }
   async function update(next: boolean) {
     if (readOnly || !canManage || pending) return;
-    setPending(true); setFeedback(""); setFailed(false); setEmailEnabled(next);
+    setPending(true); setEmailError(""); setEmailEnabled(next);
     try {
       const result = await browserWrite<{ emailEnabled: boolean }>(`/api/orgs/${encoded}/notifications`, "PATCH", { emailEnabled: next });
       setEmailEnabled(result.emailEnabled);
-      setFeedback(t("organization_notifications_saved"));
+      notify.success(t("organization_notifications_saved"));
     } catch (error) {
       setEmailEnabled(!next);
-      setFailed(true);
-      setFeedback(t(error instanceof WriteFailure && error.kind === "forbidden" ? "access_forbidden" : "organization_notifications_failed"));
+      setEmailError(t(error instanceof WriteFailure && error.kind === "forbidden" ? "access_forbidden" : "organization_notifications_failed"));
     } finally { setPending(false); }
   }
   return <div className="grid w-full items-start gap-6 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
@@ -82,7 +82,11 @@ export function OrganizationSettings({ org, canManage, initialDescription = "", 
         </div>
         <label className="grid gap-2 text-xs text-muted-foreground">{t("description")}<textarea rows={4} maxLength={4096} disabled={readOnly || !canManage || detailsPending} value={description} onChange={event => setDescription(event.target.value)} className="w-full min-w-0 border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none" /></label>
         {!readOnly && !canManage && <p className="text-xs text-muted-foreground">{t("organization_owner_required")}</p>}
-        {canManage && <div className="flex flex-wrap items-center justify-between gap-3"><p role={detailsFailed ? "alert" : (detailsPending || detailsFeedback ? "status" : undefined)} className={`text-xs ${detailsFailed ? "text-destructive" : "text-primary"}`}>{detailsPending ? t("saving") : detailsFeedback || t("organization_details_ready")}</p><Button type="button" disabled={detailsPending || readOnly} onClick={() => void saveDetails()}>{detailsPending ? t("saving") : t("save_changes")}</Button></div>}
+        {canManage && <div className="flex flex-wrap items-center justify-between gap-3">
+          {detailsError ? <p role="alert" className="text-xs text-destructive">{detailsError}</p>
+            : <p className="text-xs text-muted-foreground">{t("organization_details_ready")}</p>}
+          <Button type="button" disabled={detailsPending || readOnly} onClick={() => void saveDetails()}>{detailsPending ? t("saving") : t("save_changes")}</Button>
+        </div>}
       </div>
     </section>
     <section id="organization-notifications" className="panel" aria-label={t("organization_notifications")}>
@@ -95,7 +99,10 @@ export function OrganizationSettings({ org, canManage, initialDescription = "", 
         </label>
         {readOnly && <p className="text-xs text-muted-foreground">{t("full_session_read_only_demo")}</p>}
         {!readOnly && !canManage && <p className="text-xs text-muted-foreground">{t("organization_owner_required")}</p>}
-        {canManage && <p role={failed ? "alert" : (pending || feedback ? "status" : undefined)} className={`text-xs ${failed ? "text-destructive" : "text-primary"}`}>{pending ? t("saving") : feedback || t("organization_notifications_ready")}</p>}
+        {emailError && <p role="alert" className="text-xs text-destructive">{emailError}</p>}
+        {canManage && !emailError && <p role={pending ? "status" : undefined} className="text-xs text-muted-foreground">
+          {pending ? t("saving") : t("organization_notifications_ready")}
+        </p>}
       </div>
     </section>
     </div>

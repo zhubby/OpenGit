@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库管理员可见路径和同源 Webhook API。
- * [OUTPUT]: 管理订阅、启停、确认删除与刷新最近投递，撤权时清空敏感视图。
+ * [OUTPUT]: 管理订阅、启停、确认删除与刷新最近投递，成功时顶部通知，撤权时清空敏感视图。
  * [POS]: 远端仓库设置的 Webhooks 标签内容，读取失败不影响常规设置，不自动重试写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import type { Webhook } from "@/lib/webhooks/contracts";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 import { WebhookEditor } from "./editor";
 import { Deliveries } from "./deliveries";
 
@@ -31,7 +32,6 @@ export function WebhookSettings({ repo }: { repo: string }) {
   const [dialog, setDialog] = useState<Dialog>();
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const busy = useRef(false);
 
   useEffect(() => {
@@ -49,7 +49,6 @@ export function WebhookSettings({ repo }: { repo: string }) {
   function show(next?: Dialog) {
     setDialog(next);
     setError("");
-    setNotice("");
   }
 
   async function run(change?: { method: Mutation; data: object; hook?: Webhook }) {
@@ -57,11 +56,10 @@ export function WebhookSettings({ repo }: { repo: string }) {
     busy.current = true;
     setPending(true);
     setError("");
-    setNotice("");
     try {
       if (!change) {
         setHooks(await list(path));
-        setNotice("refreshed");
+        notify.success(t("refreshed"));
         return;
       }
       const { method, data, hook } = change;
@@ -69,12 +67,12 @@ export function WebhookSettings({ repo }: { repo: string }) {
       if (method === "DELETE") {
         await browserWrite(path, method, input);
         setHooks(current => current?.filter(row => row.id !== hook?.id));
-        setNotice("deleted");
+        notify.success(t("deleted"));
       } else {
         const result = await browserWrite<{ webhook: Webhook }>(path, method, input);
         setHooks(current => method === "POST" ? [result.webhook, ...(current ?? [])] :
           current?.map(row => row.id === result.webhook.id ? result.webhook : row));
-        setNotice(method === "POST" ? "created" : "saved");
+        notify.success(t(method === "POST" ? "created" : "saved"));
       }
       setDialog(undefined);
     } catch (cause) {
@@ -102,7 +100,6 @@ export function WebhookSettings({ repo }: { repo: string }) {
     <p className="px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">{t("intro")}</p>
     {hooks && hooks.length >= 20 && <p className="px-4 pb-3 text-xs text-[var(--amber)]">{t("limit")}</p>}
     {pending && !hooks && <p role="status" className="px-4 pb-4 text-sm">{t("loading")}</p>}
-    {notice && <p role="status" className="px-4 pb-3 text-sm text-primary">{t(notice)}</p>}
     {dialog?.type === "create" && <WebhookEditor pending={pending} cancel={() => show()}
       save={data => run({ method: "POST", data })} />}
     {(!dialog || dialog.type === "create") && alert}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人账号邮箱与服务端分配的占位状态。
- * [OUTPUT]: 修改登录和 Git 提交匹配邮箱，保留独立通知设置。
+ * [OUTPUT]: 修改登录和 Git 提交匹配邮箱，顶部通知保存成功，保留独立通知设置。
  * [POS]: 个人资料中的私有邮箱表单，写入前校验地址并获取 CSRF 证明。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,7 @@ import { Mail } from "lucide-react";
 import { accountEmail, type AccountEmail } from "@/lib/account/email";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 
 export function AccountEmailForm({ initial }: { initial: AccountEmail }) {
   const t = useTranslations("account");
@@ -19,7 +20,7 @@ export function AccountEmailForm({ initial }: { initial: AccountEmail }) {
   const [draft, setDraft] = useState(initial.email);
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
-  const [feedback, setFeedback] = useState<"emailSaved" | "emailInvalid" | "emailConflict" | "emailSaveFailure" | "">("");
+  const [feedback, setFeedback] = useState<"emailInvalid" | "emailConflict" | "emailSaveFailure" | "">("");
   useEffect(() => setReady(true), []);
   const disabled = !ready || pending;
   const unchanged = draft.trim().toLowerCase() === saved.email;
@@ -35,7 +36,7 @@ export function AccountEmailForm({ initial }: { initial: AccountEmail }) {
       const value = await browserWrite<AccountEmail>("/api/account/email", "PATCH", { email });
       setSaved(value);
       setDraft(value.email);
-      setFeedback("emailSaved");
+      notify.success(t("emailSaved"));
     } catch (error) {
       const kind = error instanceof WriteFailure ? error.kind : "unavailable";
       setFeedback(kind === "conflict" ? "emailConflict" : kind === "invalid" ? "emailInvalid" : "emailSaveFailure");
@@ -56,8 +57,7 @@ export function AccountEmailForm({ initial }: { initial: AccountEmail }) {
           onChange={event => { setDraft(event.target.value); setFeedback(""); }} />
         <Button className="h-11" type="submit" disabled={disabled || unchanged}>{pending ? t("saving") : t("saveEmail")}</Button>
       </div>
-      {feedback && <p className={feedback === "emailSaved" ? "text-xs text-primary" : "text-xs text-destructive"}
-        role={feedback === "emailSaved" ? "status" : "alert"}>{t(feedback)}</p>}
+      {feedback && <p role="alert" className="text-xs text-destructive">{t(feedback)}</p>}
     </form>
   </section>;
 }

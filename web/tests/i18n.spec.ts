@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签与组织和仓库设置。
- * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -212,6 +212,15 @@ test.describe("demo language settings", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("heading", { name: "界面偏好" })).toBeVisible();
     await expect(page.getByText("当前语言 · 简体中文")).toBeVisible();
+    const notice = page.locator('[data-notify="success"]');
+    await expect(notice.getByRole("status")).toHaveText("语言设置已保存。");
+    await expect(notice).toHaveCSS("position", "fixed");
+    await expect(notice).toHaveCSS("animation-name", "none");
+    const box = (await notice.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeLessThan(50);
+    expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(1);
+    await expect(notice).toHaveCount(0, { timeout: 5000 });
     expect(new URL(page.url()).search + new URL(page.url()).hash).toBe("?from=demo#language");
     const cookie = (await context.cookies()).find(value => value.name === "opengit_demo_language");
     expect(cookie?.value).toBe("zh-CN");
@@ -225,6 +234,8 @@ test.describe("demo language settings", () => {
     await chinesePicker.press("Enter");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveText("Follow browser");
+    await notice.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(notice).toHaveCount(0);
   });
 
   test("keeps organization settings read-only in fixture mode", async ({ page }) => {

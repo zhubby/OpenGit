@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱编辑、改密撤权、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱编辑及保存通知、改密撤权、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -155,7 +155,7 @@ test.describe("real password authentication", () => {
     await expect(field).toHaveValue(email);
     await field.fill(next.toUpperCase());
     await page.getByRole("button", { name: "Save email" }).click();
-    await expect(page.getByText("Account email saved.")).toBeVisible();
+    await expect(page.locator('[data-notify="success"]')).toHaveText("Account email saved.");
     await expect(field).toHaveValue(next);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.reload();

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人 SSH 公钥摘要、服务端时间和用户在当前表单输入的公钥。
- * [OUTPUT]: 添加 Ed25519 公钥、按 UTC 秒管理到期时间、确认删除和操作反馈。
+ * [OUTPUT]: 添加 Ed25519 公钥、按 UTC 秒管理到期时间、确认删除及顶部成功通知。
  * [POS]: 个人设置的 SSH 密钥面板，写入只走同源 BFF，公钥原文不进入列表。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import { CalendarClock, Check, Fingerprint, KeyRound, Plus, Trash2 } from "lucide-react";
 import { DisplayTime } from "@/components/localized-data";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import { validSshKeyTitle, validSshPublicKey } from "@/lib/account/ssh-key-validation";
 import type { PersonalSshKey } from "@/lib/account/ssh-keys";
@@ -25,7 +26,6 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
   const [rows, setRows] = useState(keys);
   const [time, setTime] = useState(now);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const lock = useRef(false);
@@ -41,7 +41,6 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
   function show(next: Editor | null) {
     setEditor(next);
     setError("");
-    setNotice("");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -60,7 +59,7 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
         if (!validSshPublicKey(publicKey)) return setError("invalidKey");
         const { key } = await browserWrite<{ key: PersonalSshKey }>(endpoint, "POST", { title, publicKey });
         setRows(previous => [key, ...previous]);
-        setNotice("added");
+        notify.success(t("added"));
       } else {
         const path = endpoint + "/" + encodeURIComponent(editor.id);
         if (editor.mode === "expiry") {
@@ -69,11 +68,11 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
           if (value && (!Number.isSafeInteger(expires) || expires <= seconds())) return setError("invalidDate");
           const { key } = await browserWrite<{ key: PersonalSshKey }>(path, "PATCH", { expires });
           setRows(previous => previous.map(row => row.id === key.id ? key : row));
-          setNotice("updated");
+          notify.success(t("updated"));
         } else {
           await browserWrite<void>(path, "DELETE", undefined);
           setRows(previous => previous.filter(row => row.id !== editor.id));
-          setNotice("deleted");
+          notify.success(t("deleted"));
         }
       }
       setEditor(null);
@@ -109,9 +108,6 @@ export function SshKeyManager({ keys, now }: { keys: PersonalSshKey[]; now: numb
         <Plus aria-hidden />{t("new")}
       </Button>
     </header>
-    {notice && <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm text-primary sm:px-5">
-      <Check size={16} aria-hidden />{t(notice)}
-    </p>}
     {editor?.mode === "add" && <form method="post" aria-label={t("new")} autoComplete="off" onSubmit={submit}
       className="grid min-w-0 gap-4 p-4 text-sm sm:p-5">
       <label className="grid min-w-0 gap-2">{t("label")}

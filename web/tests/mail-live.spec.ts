@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS 实例、管理员和收件人、关注仓库与仅回环的 SMTP 接收器。
- * [OUTPUT]: 验证系统邮箱权限、凭据脱敏、收件地址确认、真实通知投递与停用。
+ * [OUTPUT]: 验证系统邮箱权限、凭据脱敏、设置通知、收件地址确认、真实通知投递与停用。
  * [POS]: 完整一次性 runner 专用，绝不连接外部邮件服务或现有集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -128,13 +128,15 @@ test.describe("real email delivery", () => {
       await page.getByLabel("Port", { exact: true }).fill(String(smtp.port));
       await page.getByRole("checkbox", { name: "Enable outgoing email" }).check();
       await page.getByRole("button", { name: "Save settings" }).click();
-      await expect(page.getByText("Email settings saved.")).toBeVisible();
+      await expect(page.locator('[data-notify="success"]')).toHaveText("Email settings saved.");
       expect((await (await admin.get(system)).json()).data).toEqual({ ...local, enabled: true, hasPassword: false });
 
       await account.goto("/account/preferences");
       await account.locator('nav a[href="/account/notifications"]').click();
       await account.getByLabel("Email address", { exact: true }).fill(email);
       await account.getByRole("button", { name: "Send verification code" }).click();
+      const notice = account.locator('[data-notify="success"]');
+      await expect(notice).toHaveText("Verification email queued. Check your inbox.");
       await expect(account.getByText("Verification required", { exact: true })).toBeVisible();
       await expect.poll(() => smtp.messages.length, { timeout: 20_000 }).toBe(1);
       const code = smtp.messages[0].split("\n\n").slice(1).join("\n").match(/\b\d{6}\b/)?.[0];
@@ -145,7 +147,7 @@ test.describe("real email delivery", () => {
       await expect(account.getByRole("region", { name: "Email notifications" }).getByRole("alert")).toContainText("Invalid or expired code");
       await input.fill(code!);
       await account.getByRole("button", { name: "Verify email" }).click();
-      await expect(account.getByText("Email notifications are on.")).toBeVisible();
+      await expect(notice).toHaveText("Email notifications are on.");
       expect(await account.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect((await (await user.get(preferences)).json()).data).toEqual({ email, enabled: true, verified: true, available: true });
       expect((await (await admin.get(preferences)).json()).data.email).toBe("");
@@ -159,7 +161,7 @@ test.describe("real email delivery", () => {
       expect(smtp.messages[1]).toContain(sender);
       expect(smtp.messages[1]).not.toContain(marker);
       await account.getByRole("button", { name: "Turn off email notifications" }).click();
-      await expect(account.getByText("Email notifications are off.")).toBeVisible();
+      await expect(notice).toHaveText("Email notifications are off.");
       expect((await (await user.get(preferences)).json()).data.enabled).toBe(false);
       expect((await admin.patch(system, { headers: await proof(admin), data: local })).status()).toBe(200);
       expect((await (await user.get(preferences)).json()).data.available).toBe(false);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人收件地址、通知开关、邮箱验证及系统发信状态。
- * [OUTPUT]: 申请和重发验证码、确认邮箱、修改收件地址、停用邮件通知及按需打开管理员系统邮箱页。
+ * [OUTPUT]: 申请和重发验证码、确认邮箱、变更收件设置及顶部成功通知，表单保留验证步骤和错误。
  * [POS]: 个人设置的邮件通知渠道，仅写入当前账号，不影响站内收件箱。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import Link from "next/link";
 import { Check, Mail } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import type { EmailPreferences } from "@/lib/mail";
 
@@ -24,7 +25,6 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
-  const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const { enabled, verified, available } = settings;
   const dirty = email.trim() !== settings.email;
@@ -34,7 +34,6 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
 
   async function update(action: "enable" | "disable" | "verify") {
     if (disabled) return;
-    setNotice("");
     setFailure("");
     setPending(true);
     try {
@@ -46,7 +45,7 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
       setSettings(next);
       setEmail(next.email);
       setCode("");
-      setNotice(!next.enabled ? "disabled" : next.verified ? "enabled" : "queued");
+      notify.success(t(!next.enabled ? "disabled" : next.verified ? "enabled" : "queued"));
     } catch (error) {
       const kind = error instanceof WriteFailure ? error.kind : "unavailable";
       if (kind === "forbidden") setFailure("forbidden");
@@ -75,7 +74,7 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
       }}>
         <label className="grid min-w-0 gap-2">{t("address")}
           <input type="email" required maxLength={254} autoComplete="email" disabled={disabled} placeholder="you@example.org" className={field}
-            value={email} onChange={event => { setEmail(event.target.value); setFailure(""); setNotice(""); }} />
+            value={email} onChange={event => { setEmail(event.target.value); setFailure(""); }} />
         </label>
         {(!enabled || dirty) && <Button className="h-11" type="submit" disabled={disabled}>
           {t(!dirty && verified ? "enable" : "request")}
@@ -97,7 +96,7 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
       </form>}
       {dirty && enabled && <p className="text-xs leading-5 text-[var(--amber)]">{t("replace")}</p>}
       {failure && <p role="alert" className="text-xs leading-5 text-destructive">{t(failure)}</p>}
-      <p role="status" className="text-xs leading-5 text-primary empty:hidden">{pending ? t("updating") : notice ? t(notice) : ""}</p>
+      {pending && <p role="status" className="text-xs leading-5 text-primary">{t("updating")}</p>}
     </div>
     {enabled && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 sm:px-5">
       <p className="text-xs leading-5 text-muted-foreground">{t("inbox")}</p>

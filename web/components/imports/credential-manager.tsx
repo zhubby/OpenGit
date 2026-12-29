@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人凭证公开描述，以及公有平台和自建平台的凭证字段。
- * [OUTPUT]: 凭证列表、添加弹窗和确认删除操作。令牌仅由添加表单短暂持有。
+ * [OUTPUT]: 凭证列表、添加弹窗、确认删除操作和成功通知。令牌仅由添加表单短暂持有。
  * [POS]: 个人凭证管理和导入向导共用，不提供凭证修改或轮换。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import { Github, Gitlab, Plus, X } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { providers, type Instance, type Provider } from "@/lib/imports/source";
 import { Button } from "@/components/ui/button";
+import { notify } from "@/components/ui/notify";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import type { Credential } from "@/lib/imports/storage";
 
@@ -28,7 +29,6 @@ export function CredentialManager({ initial, onChange }: { initial: Vault; onCha
   const [dialog, setDialog] = useState(false);
   const [remove, setRemove] = useState("");
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const lock = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -63,11 +63,11 @@ export function CredentialManager({ initial, onChange }: { initial: Vault; onCha
 
   async function write(method: "POST" | "PATCH", body: object) {
     if (lock.current) return;
-    lock.current = true; setPending(true); setError(""); setNotice("");
+    lock.current = true; setPending(true); setError("");
     try {
       const result = await browserWrite<Vault>("/api/account/credentials", method, body);
       setRows(result.credentials); onChange?.(result.credentials);
-      setNotice(method === "POST" ? "credential_saved" : "credential_removed");
+      notify.success(t(method === "POST" ? "credential_saved" : "credential_removed"));
       setRemove("");
       if (method === "POST") closeDialog();
     } catch (cause) {
@@ -90,9 +90,8 @@ export function CredentialManager({ initial, onChange }: { initial: Vault; onCha
   return <div className="grid min-w-0 gap-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="max-w-2xl text-xs leading-6 text-muted-foreground">{t("credential_help")}</p>
-      <Button size="sm" onClick={() => { setDialog(true); setNotice(""); setError(""); }}><Plus aria-hidden />{t("add_credential")}</Button>
+      <Button size="sm" onClick={() => { setDialog(true); setError(""); }}><Plus aria-hidden />{t("add_credential")}</Button>
     </div>
-    {notice && <p role="status" className="text-sm text-primary">{t(notice)}</p>}
     {rows.length > 0 ? <ul className="min-w-0 divide-y divide-border border border-border">{rows.map(row =>
       <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
         <div className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
@@ -104,7 +103,7 @@ export function CredentialManager({ initial, onChange }: { initial: Vault; onCha
           <span className="text-xs">{t("confirm_remove")}</span>
           <Button size="sm" variant="destructive" disabled={pending} onClick={() => void write("PATCH", { id: row.id, version: row.version, remove: true })}>{t("remove")}</Button>
           <Button size="sm" variant="outline" disabled={pending} onClick={() => setRemove("")}>{t("cancel")}</Button>
-        </div> : <Button size="sm" variant="ghost" disabled={pending} onClick={() => { setRemove(row.id); setNotice(""); setError(""); }}>{t("remove")}</Button>}
+        </div> : <Button size="sm" variant="ghost" disabled={pending} onClick={() => { setRemove(row.id); setError(""); }}>{t("remove")}</Button>}
       </li>)}</ul> : <p className="border border-dashed border-border p-4 text-sm text-muted-foreground">{t("no_credentials")}</p>}
     {error && !dialog && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
     {dialog && <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeDialog(); }}>

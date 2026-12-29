@@ -9,6 +9,7 @@
   "skip": "Skip to content",
   "navigation": "Primary navigation",
   "notifications": "Notifications",
+  "dismissNotice": "Dismiss notification",
   "createMenu": "Create new",
   "newOrganization": "New organization",
   "newRepository": "New repository",

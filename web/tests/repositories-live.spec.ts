@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
+ * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、保存通知与 Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -132,7 +132,7 @@ test("shows an empty repository and refuses outsider settings", async ({ browser
     await page.goto(`/alice/${name}/settings`);
     await page.getByRole("textbox", { name: "Description", exact: true }).fill("Updated empty repository");
     await page.getByRole("button", { name: "Save settings", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
+    await expect(page.locator('[data-notify="success"]')).toHaveText("Settings saved.");
     const current = (await (await owner.request.get(`/api/repos/alice/${name}`)).json()).data.repository;
     expect(current.description).toBe("Updated empty repository");
     const invalidBranch = await owner.request.patch(`/api/repos/alice/${name}`, { headers: await csrf(owner.request), data: { version: current.version, branch: "missing" } });
@@ -669,7 +669,7 @@ test("pushes and clones a repository created through the real Web API", async ({
       await panel.getByLabel("Payload URL", { exact: true }).fill(`${origin}/hooks/${id}`);
       await panel.getByLabel("Signing secret", { exact: true }).fill(process.env.OPENGIT_TEST_WEBHOOK_SECRET!);
       await panel.getByRole("button", { name: "Create webhook" }).click();
-      await expect(panel.getByText("Webhook created.")).toBeVisible();
+      await expect(page.locator('[data-notify="success"]')).toHaveText("Webhook created.");
       await expect(panel.getByText("No deliveries recorded.")).toBeVisible();
     }
     const { git, remote } = gitFixture(temporary, name);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织权限与保存通知、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,7 +118,8 @@ try {
     const name = unique("workflow-org"); const entry = { account: owner, name, created: false }; organizations.push(entry); const page = await owner.primary.newPage();
     try {
       await page.goto("/organizations/new"); const create = page.getByRole("form", { name: "Create organization" }); await create.getByLabel("Organization name").fill(name); await create.getByLabel("Description").fill("Owned temporary organization without retained repositories"); await create.getByRole("button", { name: "Create organization" }).click(); await expect(page).toHaveURL(`/${name}?tab=members`); entry.created = true;
-      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill(reviewer.login); await members.getByRole("button", { name: "Save changes" }).click(); await expect(members.getByRole("status")).toContainText("Changes saved");
+      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill(reviewer.login); await members.getByRole("button", { name: "Save changes" }).click(); await expect(page.locator('[data-notify="success"]')).toHaveText("Changes saved.");
+      await expect(page.getByRole("region", { name: "Organization members" })).toContainText(reviewer.login);
       const team = page.getByRole("form", { name: "Manage team members", exact: true });
       for (const [login, name] of [[owner.login, "parent"], [reviewer.login, "child"]]) { await team.getByLabel("Username").fill(login); await team.getByLabel("Team name").fill(name); await team.getByRole("button", { name: "Save changes" }).click(); await expect.poll(async () => (await json(await owner.primary.request.get(`/api/orgs/${entry.name}`))).data.members.some(row => row.login === login && row.team === name)).toBe(true); }
       const inheritance = page.getByRole("form", { name: "Manage team inheritance", exact: true }); await inheritance.getByLabel("Parent team").fill("parent"); await inheritance.getByLabel("Child team").fill("child"); await inheritance.getByRole("button", { name: "Save changes" }).click(); await expect.poll(async () => (await json(await owner.primary.request.get(`/api/orgs/${name}`))).data.parents.length).toBe(1);

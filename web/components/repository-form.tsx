@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、可选真实仓库与用户输入。
- * [OUTPUT]: 双语建仓和常规设置表单，建仓成功后进入仓库短地址，失败保留输入且不自动重试。
+ * [OUTPUT]: 双语建仓和常规设置表单，建仓成功后进入仓库短地址，保存设置后顶部通知，失败保留输入且不自动重试。
  * [POS]: 仓库日常操作入口，权限最终由真实服务执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,7 @@ import { GitBranch, SlidersHorizontal } from "lucide-react";
 import type { Repo } from "@/lib/fixtures";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
 import { Button } from "./ui/button";
+import { notify } from "./ui/notify";
 import { Select } from "./ui/select";
 import { Avatar } from "./pixels";
 
@@ -32,15 +33,15 @@ export function RepositoryForm({ login, repository, owners }: { login: string; r
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault(); if (busy.current) return;
-    busy.current = true; setPending(true); setError(""); setSaved(false);
+    busy.current = true; setPending(true); setError("");
     try {
       const input = repository ? { version, description, ...(Number(repository.role) >= 5 ? { public: publicRepository, ...(branch !== savedBranch ? { branch } : {}) } : {}) } : { owner, name, description, branch, public: publicRepository, readme };
       const result = await browserWrite<{ repository: { owner: string; name: string; version: string } }>(repository ? `/api/repos/${owner}/${name}` : "/api/repos", repository ? "PATCH" : "POST", input);
-      setVersion(result.repository.version); setSavedBranch(branch); setSaved(true);
-      if (!repository) router.push(repositoryHref(result.repository.owner, result.repository.name));
+      setVersion(result.repository.version); setSavedBranch(branch);
+      if (repository) notify.success(t("saved"));
+      else router.push(repositoryHref(result.repository.owner, result.repository.name));
       router.refresh();
     } catch (cause) { setError(t(`write_${cause instanceof WriteFailure ? cause.kind : "unavailable"}`)); }
     finally { busy.current = false; setPending(false); }
@@ -84,7 +85,6 @@ export function RepositoryForm({ login, repository, owners }: { login: string; r
         </div>
       </section>
       {error && <p role="alert" className="border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-      {saved && <p role="status" className="border border-primary/40 bg-primary/10 p-3 text-sm text-primary">{t("saved")}</p>}
     </div>
     <footer className="flex flex-wrap gap-3 border-t border-border bg-[#14201b] px-5 py-4 sm:px-6"><Button type="submit" disabled={pending}>{pending ? t("saving") : t(repository ? "save_settings" : "create_repository")}</Button>{repository && <Button disabled={pending} variant="outline" onClick={refreshVersion}>{t("refresh_version")}</Button>}</footer>
   </form>;

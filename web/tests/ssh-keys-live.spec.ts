@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、两个独立账号、回环 HTTPS 和 SSH 服务及临时 Ed25519 密钥。
- * [OUTPUT]: 本人密钥管理、三视口交互、通过代码短路由复制两种地址并真实克隆、SSH 鉴权、秒级到期与撤销回归。
+ * [OUTPUT]: 本人密钥管理及操作通知、三视口交互、通过代码短路由复制两种地址并真实克隆、SSH 鉴权、秒级到期与撤销回归。
  * [POS]: 仅在隔离 runner 运行，浏览器只接收临时公钥，私钥仅由本机 SSH 客户端使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -196,6 +196,9 @@ test.describe("personal SSH keys", () => {
     await fits();
     await field.fill(publicKey);
     await click("Add SSH key");
+    const notice = page.locator('[data-notify="success"]');
+    await expect(notice).toHaveText("SSH key added.");
+    await fits();
     const row = page.getByRole("listitem").filter({ hasText: title });
     await expect(row.locator("code")).toHaveText(fingerprint);
     expect(writes).toHaveLength(1);
@@ -221,6 +224,7 @@ test.describe("personal SSH keys", () => {
     const future = new Date(Date.now() + 86_400_000).toISOString().slice(0, 16) + ":37";
     await expiry.fill(future);
     await click("Save expiration");
+    await expect(notice).toHaveText("Expiration updated.");
     await expect(expiry).toBeHidden();
     expect((await list(request))[0].expires).toBe(Date.parse(future + "Z") / 1000);
     const chinese = await browser.newContext({ baseURL: process.env.OPENGIT_TEST_URL, locale: "zh-CN", viewport: { width: 320, height: 640 }, ignoreHTTPSErrors: true });
@@ -245,6 +249,7 @@ test.describe("personal SSH keys", () => {
     await click("Delete");
     await fits();
     await click("Delete key");
+    await expect(notice).toHaveText("SSH key deleted.");
     await expect(row).toHaveCount(0);
     expect(await list(request)).toEqual([]);
     await checkSsh(false);

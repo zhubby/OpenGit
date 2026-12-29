@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 本人当前语言偏好或明确标识的演示偏好。
- * [OUTPUT]: 使用共享主题下拉菜单，选择后立即保存，失败时提供原选择重试，成功时保留完整地址刷新。
+ * [OUTPUT]: 选择后立即保存，失败时提供原选择重试，成功时保留完整地址刷新并按新语言通知一次。
  * [POS]: 界面设置的客户端语言选择，真实写入由本人接口授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { Check } from "lucide-react";
+import { notify } from "@/components/ui/notify";
 import { Select } from "@/components/ui/select";
 import type { LanguagePreference } from "@/i18n/config";
 import { browserWrite } from "@/lib/api/browser-write";
@@ -19,7 +19,6 @@ export function LanguageForm({ initial, demo = false }: { initial: LanguagePrefe
   const [language, setLanguage] = useState(initial);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     setReady(true);
@@ -27,13 +26,13 @@ export function LanguageForm({ initial, demo = false }: { initial: LanguagePrefe
     try {
       const previous = sessionStorage.getItem(savedLanguageKey);
       sessionStorage.removeItem(savedLanguageKey);
-      if (previous === initial) setSaved(true);
+      if (previous === initial) notify.success(t("saved"));
     } catch { /* 禁用存储时仍可切换语言。 */ }
-  }, [initial]);
+  }, [initial, t]);
 
   async function save(next: LanguagePreference) {
     if (pending) return;
-    setLanguage(next); setPending(true); setError(false); setSaved(false);
+    setLanguage(next); setPending(true); setError(false);
     try {
       if (demo) {
         document.cookie = `opengit_demo_language=${next}; Path=/; SameSite=Lax; Max-Age=31536000${location.protocol === "https:" ? "; Secure" : ""}`;
@@ -66,9 +65,7 @@ export function LanguageForm({ initial, demo = false }: { initial: LanguagePrefe
       {error ? <div className="mt-2 text-xs leading-5">
         <p role="alert" className="text-destructive">{t("saveFailure")}</p>
         <button type="button" className="terminal-link min-h-10" onClick={() => save(language)}>{t("retry")}</button>
-      </div> : (pending || saved) && <p role="status" className="mt-2 flex items-center gap-2 text-xs text-primary">
-        {saved && <Check size={16} aria-hidden />}{t(pending ? "saving" : "saved")}
-      </p>}
+      </div> : pending && <p role="status" className="mt-2 text-xs text-primary">{t("saving")}</p>}
     </div>
   </div>;
 }

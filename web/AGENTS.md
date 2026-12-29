@@ -8,6 +8,7 @@
 - [components/reviews/historical-merge.tsx](components/reviews/historical-merge.tsx) 分页显示迁入的评审和评论，历史 MR 保持只读。[tests/import-storage.spec.ts](tests/import-storage.spec.ts) 验证旧凭证升级、平台和实例隔离、幂等确认、预检名额、取消和恢复。[tests/import-history.spec.ts](tests/import-history.spec.ts) 验证四类来源的 API 路径、父项归属与历史映射。[tests/task-pool.spec.ts](tests/task-pool.spec.ts) 验证有界并发、全局 FIFO、周期唤醒、跨版本重试和排队取消。[任务会话测试](tests/task-session.spec.ts) 验证续期、旧版会话、原会话绑定、撤销与到期。[隔离导入验收](scripts/integration-imports.mjs) 通过一次性 Rust 平台任务库占用导入槽位，验证 Web 重启后跨账号自动恢复、过期会话和旧任务重试。
 - [README.md](README.md) 说明原型、真实 BFF、四身份双仓库扩展验收入口和未覆盖边界。
 - [i18n/](i18n/) 提供请求级语言、浏览器协商、受控表单错误与领域词典装配，`messages/en/` 和 `messages/zh-CN/` 提供同键 ICU 消息，根布局统一首屏语言与客户端上下文。
+- [顶部通知](components/ui/notify.tsx)及其[局部样式](components/ui/notify.module.css)由[根布局](app/layout.tsx)统一挂载，提供个人、组织、仓库与管理员设置的短时反馈，支持自动和手动关闭、模态框与双语切换。
 - [components/account/settings-dashboard.tsx](components/account/settings-dashboard.tsx) 为[个人资料](app/(app)/account/preferences/)、[界面偏好](app/(app)/account/interface/)、[通知设置](app/(app)/account/notifications/)、[账户安全](app/(app)/account/security/)、[个人 SSH 密钥](app/(app)/account/ssh-keys/)、[第三方凭证管理](app/(app)/account/credentials/)和管理员[审计日志](app/(app)/account/audit/)提供账号信息与响应式导航。个人资料展示账号信息并支持随机生成头像。界面、通知和 SSH 密钥页读取失败时通过 GET 整页重试。会话期限、改密和退出集中在账户安全页。
 - [像素头像](components/account/avatar.tsx) 通过 [头像接口](app/api/account/avatar/) 批量解析头像种子，个人操作仅允许请求重新生成。
 - [账号邮箱](components/account/account-email-form.tsx)在个人资料页提示占位状态并支持改绑。[邮箱 BFF](app/api/account/email/) 仅允许读写本人地址，和注册登录共用[邮箱校验](lib/account/email.ts)。
