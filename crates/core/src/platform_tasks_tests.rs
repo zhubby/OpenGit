@@ -1,10 +1,102 @@
 // [INPUT]: 平台任务策略、持久化队列和租约控制面的测试 fixture
-// [OUTPUT]: 含邮件唤醒标志的测试上下文、任务类型注册、并发隔离、租约 fencing、恢复和重试回归
+// [OUTPUT]: 任务类型注册、并发隔离、单仓发布期间的 gRPC 心跳与撤权、租约 fencing、恢复和重试回归
 // [POS]: platform_tasks.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
     use super::*;
     use std::cell::{Cell, RefCell};
+
+    #[test]
+    fn worker_heartbeat_during_repository_write() -> R<()> {
+        use opengit_proto::api::open_git_server::OpenGit;
+
+        let root = tempfile::tempdir()?;
+        let app = App::open(root.path())?;
+        let mut db = connect(root.path())?;
+        db.execute(
+            "INSERT INTO principals(name,kind) VALUES('alice','user')",
+            [],
+        )?;
+        let worker = crate::identity::issue(
+            &db,
+            "alice",
+            TokenSpec {
+                service: true,
+                role: 5,
+                ..Default::default()
+            },
+        )?;
+        let user = crate::identity::issue(
+            &db,
+            "alice",
+            TokenSpec {
+                role: 5,
+                ..Default::default()
+            },
+        )?;
+        let lease = PlatformTaskLease {
+            id: id(),
+            lease_token: id(),
+        };
+        db.execute(
+            "INSERT INTO platform_tasks(id,actor,kind,payload,state,created,updated,lease_until,lease_token)
+             VALUES(?,'alice','repository.import','{}','running',?,?,?,?)",
+            params![lease.id, now(), now(), now() + 60, lease.lease_token],
+        )?;
+        let request = |credential: &Credential| {
+            let mut req = Request::new(lease.clone());
+            req.metadata_mut().insert(
+                "authorization",
+                format!("Bearer {}", credential.token).parse().unwrap(),
+            );
+            req
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        // PostgreSQL 持有真实 Git 发布事务的共享写屏障。SQLite 仍然串行写入。
+        let publishing = if db.postgres() {
+            let tx = db.begin(crate::database::Mode::Repository)?;
+            tx.lock_repository("test-repo")?;
+            Some(tx)
+        } else {
+            None
+        };
+        rt.block_on(async {
+            assert!(
+                !app.is_platform_task_cancelled(request(&worker))
+                    .await?
+                    .into_inner()
+                    .applied
+            );
+            assert!(
+                app.renew_platform_task(request(&worker))
+                    .await?
+                    .into_inner()
+                    .applied
+            );
+            let mut stale = request(&worker);
+            stale.get_mut().lease_token = id();
+            assert!(!app.renew_platform_task(stale).await?.into_inner().applied);
+            assert_eq!(
+                app.renew_platform_task(request(&user))
+                    .await
+                    .unwrap_err()
+                    .code(),
+                tonic::Code::PermissionDenied
+            );
+            Ok::<_, Status>(())
+        })?;
+        drop(publishing);
+        db.execute("DELETE FROM tokens WHERE id=?", [&worker.id])?;
+        assert_eq!(
+            rt.block_on(app.renew_platform_task(request(&worker)))
+                .unwrap_err()
+                .code(),
+            tonic::Code::Unauthenticated
+        );
+        Ok(())
+    }
 
     #[test]
     fn task_kind_is_strictly_platform_scoped() {

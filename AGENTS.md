@@ -34,7 +34,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。
 - [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、邮件投递、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。
-- [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试和事务边界。
+- [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试、导入心跳的独立事务和 Git 推送的路径权限检查。
 - [加密归档](docs/archive.md)、[指标导出](docs/metrics.md)和[负载测试](docs/load.md)说明可选运维工具与验证流程。
 - [发布审查](docs/review.md) 记录版本风险、修复位置与回归测试。
 - [Cargo.toml](Cargo.toml) 定义构建依赖。Cargo.lock 固定解析结果。

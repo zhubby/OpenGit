@@ -10,9 +10,9 @@
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
 - snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留账号邮箱并补齐旧快照中的缺失记录，单仓恢复仅复制协作记录。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
-- store.rs 读取环境或文件激活密钥，校验数据库格式，执行 SQLite 写入排队、按仓和全局事务、幂等重放鉴权与审计排序。
+- store.rs 读取环境或文件激活密钥，校验数据库格式，执行 SQLite 写入排队、按仓和全局事务、外部任务独立心跳及令牌撤销协调、幂等重放鉴权与审计排序。
 - security.rs 校验操作权限、令牌范围、请求限额与可用磁盘空间，读取含导入任务 ID 的访问审计。
-- webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny 和显式拒绝优先级。platform_tasks.sql、platform_tasks_lease.sql 和 platform_tasks_schedule.sql 追加格式 18 至 20，保存平台任务、租约和退避时间。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
+- webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny、显式拒绝优先级和按适用规则核对提交历史的差异路径。platform_tasks.sql、platform_tasks_lease.sql 和 platform_tasks_schedule.sql 追加格式 18 至 20，保存平台任务、租约和退避时间。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
 - passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要，支持邮箱必填注册、用户名或邮箱登录、本人改密与一次性初始管理员，保持已有同名身份。
 - account_emails.sql 追加格式 29，account_email.rs 负责本人账号邮箱的规范化、唯一性、登录查询与 Git 作者匹配。迁移为既有个人账号分配随机占位邮箱，保留独立的通知设置。
@@ -24,7 +24,7 @@
 - teams.rs 管理组织默认角色与团队继承，按仓库及上游权限筛选指派候选，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。
 - repository_summary.rs 按当前可见仓库补充星标、更新时间、主要语言、LFS 用量及 Fork 直接上游 ID。repository_summary_tests.rs 验证分页、旧数据兼容和单仓令牌隔离。
-- git.rs 执行引用策略、导入空仓校验、引用发布前取事件锁、隔离包提升与未决写入核对。
+- git.rs 执行引用策略、导入空仓校验和事务内写入规则复用，发布前取事件锁并复核取消状态，负责隔离包提升与未决写入核对。
 - transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和传输期间的只读撤权复核。
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
 - code.rs 提供可达提交解析、代码读取、流式 Raw 文件与 tar/zip 归档。提交历史与详情按 Git 作者邮箱返回活跃账号名，详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。

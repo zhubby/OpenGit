@@ -33,7 +33,7 @@
 - [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、迁入步骤、平台导入队列、预检名额、无人值守恢复、导入镜像权限检查和运行配置。
+- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、迁入步骤、平台导入队列、心跳与租约、预检名额、无人值守恢复、导入镜像权限检查和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、出站策略、恢复及独立客户端重投。
@@ -44,7 +44,7 @@
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。
 
 - [queue.md](queue.md) 说明合并队列查询、退避与人工重试。
-- [concurrency.md](concurrency.md) 列出 PostgreSQL 按仓事务范围与排障步骤。
+- [concurrency.md](concurrency.md) 列出 PostgreSQL 按仓事务、导入心跳、权限复核与锁等待排障步骤。
 - [archive.md](archive.md) 说明定时加密归档、保留和恢复验证。
 - [metrics.md](metrics.md) 说明 Prometheus 文本和 OTLP 指标导出。
 - [load.md](load.md) 说明四仓检索和元数据负载基准、重启核对、未确认写入追查与大仓库传输。

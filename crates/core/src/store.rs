@@ -1,6 +1,6 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
-// [POS]: 业务 RPC 在阻塞线程池访问存储，只读查询共享不可变对象的语言摘要、目录与文本过滤索引，搜索和任务控制面避免阻塞全局写入
+// [POS]: 业务 RPC 在阻塞线程池访问存储，搜索和任务心跳使用独立事务，外部心跳以令牌行锁协调撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
@@ -676,8 +676,25 @@ impl App {
         let input = req.into_inner();
         // 请求键按令牌和方法全局唯一。同键可指向不同仓库，继续使用独占写事务。
         let repository = repository.filter(|_| key.is_empty() && !read_only);
-        self.execute_scoped(digest, read_only, repository, move |c| {
+        // Git 发布持有共享写屏障。心跳只检查取消或按租约令牌续期，不能等发布结束。
+        let heartbeat = key.is_empty()
+            && matches!(method, "is_platform_task_cancelled" | "renew_platform_task");
+        let run = move |c: &Ctx<'_>| {
             c.authorize(method)?;
+            if heartbeat && c.db.postgres() {
+                // 令牌撤销和停用账号都会删除令牌行。并发删除先提交时拒绝本次心跳，
+                // 否则保护令牌到事务结束，仍允许并发刷新 last_used。
+                ensure!(
+                    c.db.query_row(
+                        "SELECT id FROM tokens WHERE id=? FOR KEY SHARE",
+                        [&c.token],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some(),
+                    unauth()
+                );
+            }
             if !read_only {
                 crate::security::space(c.root, 0)?;
             }
@@ -748,8 +765,14 @@ impl App {
                 ],
             )?;
             Ok(out)
-        })
-        .await
-        .map(Response::new)
+        };
+        let result = if heartbeat {
+            self.execute_mode(digest, crate::database::Mode::Task, None, run)
+                .await
+        } else {
+            self.execute_scoped(digest, read_only, repository, run)
+                .await
+        };
+        result.map(Response::new)
     }
 }

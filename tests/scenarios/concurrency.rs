@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、同一令牌的并发仓库写、SQLite 和 PostgreSQL 的真实锁等待
-// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、最新事件快照与续读、编号、审计、锁超时下的引用一致性、幂等键与操作回执
+// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、导入心跳、最新事件快照与续读、编号、审计、锁超时下的引用一致性、幂等键与操作回执
 // [POS]: 两种数据库共用写入测试，仅在临时实例内主动阻塞写事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -348,6 +348,63 @@ async fn check_index_worker(db: &tokio_postgres::Client, repo: &str, head: &str)
     db.batch_execute("ROLLBACK").await.unwrap();
 }
 
+// 模拟 Git 发布期间的共享写屏障。外部导入进程的两次心跳 RPC 都应在释放锁前完成。
+async fn check_import_heartbeat(c: &mut Client, db: &tokio_postgres::Client, a: &str) {
+    let worker = call!(
+        c,
+        a,
+        mint_token,
+        TokenSpec {
+            role: 5,
+            service: true,
+            ..Default::default()
+        }
+    );
+    let task = call!(
+        c,
+        a,
+        submit_platform_task,
+        PlatformTaskSubmit {
+            kind: "repository.import".into(),
+            payload: "{}".into(),
+            ..Default::default()
+        }
+    );
+    let claim = call!(
+        c,
+        &worker.token,
+        claim_platform_task,
+        PlatformTaskClaimRequest { kind: task.kind }
+    );
+    assert_eq!(claim.id, task.id);
+    let lease = PlatformTaskLease {
+        id: claim.id,
+        lease_token: claim.lease_token,
+    };
+    db.batch_execute("BEGIN; SELECT pg_advisory_xact_lock_shared(1330071892)")
+        .await
+        .unwrap();
+    // 取消写入等待全局独占锁，心跳必须能读取当前已提交状态并续租。
+    let mut owner = c.clone();
+    let cancel = req(a, PlatformTaskKey { id: task.id });
+    let waiting = tokio::spawn(async move { owner.cancel_platform_task(cancel).await });
+    wait_blocked(db, true).await;
+    timeout(Duration::from_secs(3), async {
+        assert!(!call!(c, &worker.token, is_platform_task_cancelled, lease.clone()).applied);
+        assert!(call!(c, &worker.token, renew_platform_task, lease.clone()).applied);
+    })
+    .await
+    .expect("an import heartbeat must not wait for Git publication");
+    assert!(!waiting.is_finished());
+    db.batch_execute("ROLLBACK").await.unwrap();
+    assert_eq!(
+        waiting.await.unwrap().unwrap().into_inner().state,
+        "cancelled"
+    );
+    assert!(call!(c, &worker.token, is_platform_task_cancelled, lease.clone()).applied);
+    assert!(!call!(c, &worker.token, renew_platform_task, lease).applied);
+}
+
 #[tokio::test]
 async fn postgres_write_barriers() {
     if env::var("OPENGIT_DATABASE").as_deref() != Ok("postgres") {
@@ -369,6 +426,7 @@ async fn postgres_write_barriers() {
     .unwrap();
     tokio::spawn(async move { conn.await.unwrap() });
     check_index_worker(&db, &left, &change(&mut c, &a, &left).await.expected).await;
+    check_import_heartbeat(&mut c, &db, &a).await;
     db.batch_execute("BEGIN").await.unwrap();
     db.query_one(
         "SELECT number FROM items WHERE repo=$1 AND number=1 FOR UPDATE",

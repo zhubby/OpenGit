@@ -1,11 +1,12 @@
 // [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图
-// [OUTPUT]: 引用读取、发布标签锁定、写入前规则检查、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
-// [POS]: 协议推送与业务写入均在发布引用前取得审计顺序锁
+// [OUTPUT]: 引用读取、发布标签锁定、按批复用写入规则、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
+// [POS]: 协议推送与业务写入共享一次路径检查，取得审计顺序锁后复核传输取消信号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
 use git2::{Oid, Repository as Bare};
 use opengit_git_storage::{Quarantine, refs};
+use std::sync::atomic::{AtomicBool, Ordering};
 pub const ZERO: &str = "0000000000000000000000000000000000000000";
 pub fn path(c: &Ctx, r: &Repository) -> PathBuf {
     c.root.join("repos").join(&r.id)
@@ -128,6 +129,7 @@ fn commit(
     merge: i64,
     verify: Option<(&str, &str)>,
     staged: Option<(&Quarantine, &Bare)>,
+    cancelled: Option<&AtomicBool>,
 ) -> R<()> {
     let dir = path(c, r);
     let repo = Bare::open_bare(&dir)?;
@@ -146,6 +148,8 @@ fn commit(
         ops.push((v.key.as_str(), old, Oid::from_str(&v.new)?));
     }
     let objects = staged.map_or(&repo, |(_, objects)| objects);
+    // 仓库写事务阻止权限变更。只在本次事务内复用当前账号的适用规则。
+    let rules = crate::path_rules::all_applicable(c, r, "write")?;
     for v in &changes {
         if (v.key.starts_with("refs/heads/") || v.key.starts_with("refs/notes/")) && v.new != ZERO {
             objects.find_commit(Oid::from_str(&v.new)?)?;
@@ -153,7 +157,7 @@ fn commit(
         if merge == 0 {
             policy(c, r, v, objects)?;
         }
-        crate::path_rules::check_revision(c, r, objects, &v.old, &v.new, "write")?;
+        crate::path_rules::check_revision_with_rules(&rules, objects, &v.old, &v.new)?;
     }
     if staged.is_some() {
         // 隔离目录在仓库内，usage 已计入收到的 pack 与索引。
@@ -161,6 +165,10 @@ fn commit(
     }
     // 事件锁超时必须发生在引用、隔离包和未决日志落盘之前。
     c.lock_events()?;
+    ensure!(
+        !cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)),
+        blocked("cancelled")
+    );
     // 缺少锁时可以直接重试。开始提交后若失败，保留日志逐条核对实际引用。
     opengit_git::apply(&repo, &ops, expected, || {
         if let Some((stage, _)) = staged {
@@ -179,7 +187,7 @@ pub fn update(
     verify: Option<(&str, &str)>,
 ) -> R<()> {
     c.writable(&r.id)?;
-    commit(c, r, vec![v], merge, verify, None)
+    commit(c, r, vec![v], merge, verify, None, None)
 }
 
 pub fn publish(
@@ -189,7 +197,7 @@ pub fn publish(
     updates: &[opengit_git_protocol::Update],
     stage: Option<&Quarantine>,
     options: &[String],
-    cancelled: &std::sync::atomic::AtomicBool,
+    cancelled: &AtomicBool,
 ) -> R<()> {
     let root = app.root.as_path();
     // Session 已持有单仓写锁。遍历对象图期间允许其他仓库提交事务。
@@ -236,27 +244,6 @@ pub fn publish(
     if let Some(grant) = &permit {
         grant.publish(&c, &r, updates, options)?;
     }
-    if !updates.is_empty() {
-        let local = if isolated.is_none() {
-            Some(Bare::open_bare(path(&c, &r))?)
-        } else {
-            None
-        };
-        let bare = isolated
-            .as_ref()
-            .or(local.as_ref())
-            .expect("bare repository");
-        for update in updates {
-            crate::path_rules::check_revision(
-                &c,
-                &r,
-                bare,
-                &update.old.to_string(),
-                &update.new.to_string(),
-                "write",
-            )?;
-        }
-    }
     let changes = updates
         .iter()
         .map(|u| Change {
@@ -265,11 +252,15 @@ pub fn publish(
             new: u.new.to_string(),
         })
         .collect();
-    ensure!(
-        !cancelled.load(std::sync::atomic::Ordering::Acquire),
-        blocked("cancelled")
-    );
-    commit(&c, &r, changes, 0, None, stage.zip(isolated.as_ref()))?;
+    commit(
+        &c,
+        &r,
+        changes,
+        0,
+        None,
+        stage.zip(isolated.as_ref()),
+        Some(cancelled),
+    )?;
     if !options.is_empty() {
         c.event(id, "push.options", &encode(&options)?, 0)?;
     }

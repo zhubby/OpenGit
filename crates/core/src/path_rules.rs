@@ -1,5 +1,5 @@
 // [INPUT]: 当前仓库、路径规则、用户和团队继承关系
-// [OUTPUT]: 路径级读写授权与检索规则复用、规则管理及提交路径复核
+// [OUTPUT]: 路径级读写授权、规则管理、基于事务内适用规则的提交历史与差异路径复核
 // [POS]: 代码 API、Git 传输和合并流程共享的细粒度权限边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -279,6 +279,15 @@ pub(crate) fn check_revision(
     new: &str,
     action: &str,
 ) -> R<()> {
+    check_revision_with_rules(&all_applicable(c, repo, action)?, bare, old, new)
+}
+
+pub(crate) fn check_revision_with_rules(
+    rules: &[PathRule],
+    bare: &Bare,
+    old: &str,
+    new: &str,
+) -> R<()> {
     let old_id = Oid::from_str(old)?;
     let new_id = Oid::from_str(new)?;
     let commit_id = |id: Oid| -> R<Oid> { Ok(bare.find_object(id, None)?.peel_to_commit()?.id()) };
@@ -287,7 +296,7 @@ pub(crate) fn check_revision(
             return Ok(());
         }
         let old_tree = bare.find_commit(commit_id(old_id)?)?.tree()?;
-        check_tree_diff(c, repo, bare, Some(&old_tree), None, action)?;
+        check_tree_diff(rules, bare, Some(&old_tree), None)?;
         return Ok(());
     }
     let new_id = commit_id(new_id)?;
@@ -303,17 +312,10 @@ pub(crate) fn check_revision(
         ensure!(commits <= 100_000, full());
         let commit = bare.find_commit(id?)?;
         if commit.parent_count() == 0 {
-            check_tree_diff(c, repo, bare, None, Some(&commit.tree()?), action)?;
+            check_tree_diff(rules, bare, None, Some(&commit.tree()?))?;
         } else {
             for parent in commit.parents() {
-                check_tree_diff(
-                    c,
-                    repo,
-                    bare,
-                    Some(&parent.tree()?),
-                    Some(&commit.tree()?),
-                    action,
-                )?;
+                check_tree_diff(rules, bare, Some(&parent.tree()?), Some(&commit.tree()?))?;
             }
         }
     }
@@ -321,12 +323,10 @@ pub(crate) fn check_revision(
 }
 
 fn check_tree_diff(
-    c: &Ctx,
-    repo: &Repository,
+    rules: &[PathRule],
     bare: &Bare,
     old: Option<&git2::Tree<'_>>,
     new: Option<&git2::Tree<'_>>,
-    action: &str,
 ) -> R<()> {
     let mut options = DiffOptions::new();
     options.include_untracked(false);
@@ -338,7 +338,7 @@ fn check_tree_diff(
             .into_iter()
             .flatten()
         {
-            check(c, repo, &path.to_string_lossy(), action)?;
+            check_applicable(rules, &path.to_string_lossy())?;
         }
     }
     Ok(())
@@ -445,7 +445,48 @@ pub(crate) fn filter_code_output(
 
 #[cfg(test)]
 mod tests {
-    use super::{can_consume_prefix, matches, path_matches};
+    use super::{PathRule, can_consume_prefix, check_revision_with_rules, matches, path_matches};
+    use crate::git::ZERO;
+
+    #[test]
+    fn revision_checks_intermediate_paths_and_deletions() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = git2::Repository::init_bare(dir.path())?;
+        let sig = git2::Signature::now("Test", "test@example.invalid")?;
+        let mut builder = repo.treebuilder(None)?;
+        builder.insert("private", repo.blob(b"sample")?, 0o100644)?;
+        let first = repo.commit(
+            None,
+            &sig,
+            &sig,
+            "add",
+            &repo.find_tree(builder.write()?)?,
+            &[],
+        )?;
+        builder.remove("private")?;
+        builder.insert("public", repo.blob(b"sample")?, 0o100644)?;
+        let tip = repo.commit(
+            None,
+            &sig,
+            &sig,
+            "rename",
+            &repo.find_tree(builder.write()?)?,
+            &[&repo.find_commit(first)?],
+        )?;
+        let rules = [PathRule {
+            pattern: "private".into(),
+            effect: "deny".into(),
+            ..Default::default()
+        }];
+        let first = first.to_string();
+        let tip = tip.to_string();
+        check_revision_with_rules(&[], &repo, ZERO, &tip)?;
+        assert!(check_revision_with_rules(&rules, &repo, ZERO, &tip).is_err());
+        assert!(check_revision_with_rules(&rules, &repo, &first, &tip).is_err());
+        assert!(check_revision_with_rules(&rules, &repo, &first, ZERO).is_err());
+        check_revision_with_rules(&rules, &repo, &tip, ZERO)?;
+        Ok(())
+    }
 
     #[test]
     fn glob_rules_cover_nested_directory_entries() {
