@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 所有 App Router 页面与代表性短地址，个人和组织各标签共用所有者页，仓库设置使用只读访问权限标签。
+ * [INPUT]: 所有 App Router 页面与代表性短地址，个人和组织共用所有者页，Git 标签独立，仓库设置使用只读访问权限标签。
  * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,6 +24,7 @@ export const i18nRoutes = [
   ["(app)/[owner]/[repo]/(p1)/pulls/[number]/page.tsx", "/alice/demo/pulls/43"],
   ["(app)/[owner]/[repo]/(p1)/releases/page.tsx", "/alice/demo/releases"],
   ["(app)/[owner]/[repo]/(p1)/releases/[...tag]/page.tsx", "/alice/demo/releases/v1.7.2"],
+  ["(app)/[owner]/[repo]/tags/page.tsx", "/alice/demo/tags"],
   ["(app)/[owner]/[repo]/settings/page.tsx", "/alice/demo/settings?tab=access"],
   ["(app)/notifications/page.tsx", "/notifications"],
   ["(app)/(p1)/organizations/page.tsx", "/organizations"],

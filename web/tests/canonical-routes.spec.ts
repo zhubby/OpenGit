@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Web 个人、组织、仓库和各级详情的 GitHub 风格短路由。
- * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页和旧发布编码无跳转返回 404。
+ * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页、设置中的 Git 标签及旧发布编码无跳转返回 404。
  * [POS]: 路由规范回归，防止恢复兼容入口。
  * [PROTOCOL]: 新增正式页面时同步更新 docs/web-routes.md 和显式路由清单。
  */
@@ -29,6 +29,7 @@ const canonicalRoutes = [
   "/alice/demo/pulls/43",
   "/alice/demo/releases",
   "/alice/demo/releases/v1.7.2",
+  "/alice/demo/tags",
   "/alice/demo/settings?tab=access",
 ] as const;
 
@@ -52,6 +53,8 @@ const retiredRoutes = [
   "/repos/alice/demo/issues/42",
   "/repos/alice/demo/pulls/43",
   "/repos/alice/demo/releases/djEuNy4y",
+  "/repos/alice/demo/tags",
+  "/alice/demo/settings?tab=tags",
   "/repos/alice/demo/settings?tab=access",
   "/repos/alice/demo/access",
   "/alice/demo/access",

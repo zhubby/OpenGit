@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 短路径对应的可见仓库、当前有效角色、授权范围及请求的设置标签。
- * [OUTPUT]: 访问权限、维护者常规设置和 Tag 管理、管理员 Webhooks，演示仅展示只读权限。
+ * [OUTPUT]: 访问权限、维护者常规设置和管理员 Webhooks，演示仅展示只读权限。
  * [POS]: 仓库设置服务端入口，按当前身份筛选面板，直接访问也验证权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,6 @@ import { RepositoryForm } from "@/components/repository-form";
 import { RepositorySettingsTabs } from "@/components/repository-settings-tabs";
 import { WebhookSettings } from "@/components/webhooks/settings";
 import { LfsUsage } from "@/components/lfs-usage";
-import { RepositoryTags } from "@/components/repository-tags";
 
 type Props = {
   params: Promise<{ owner: string; repo: string }>;
@@ -34,6 +33,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function SettingsPage({ params, searchParams }: Props) {
   const [{ owner, repo }, { tab }] = await Promise.all([repositoryParams(params), searchParams]);
+  if (tab !== undefined && tab !== "general" && tab !== "access" && tab !== "webhooks") notFound();
   const repository = await readRepository(owner, repo);
   if (!repository) notFound();
   const path = `${repository.owner}/${repository.name}`;
@@ -49,7 +49,7 @@ export default async function SettingsPage({ params, searchParams }: Props) {
 
   const maintain = canMaintainRepository(repository.role);
   if (!maintain && tab !== "access") notFound();
-  // 常规、Tag 和 Webhooks 标签不依赖权限目录。只有直接打开访问权限标签时
+  // 常规和 Webhooks 不依赖权限目录。只有直接打开访问权限标签时
   // 才在服务端读取并鉴权，其他设置通过客户端延迟读取，避免上游超时阻塞首屏。
   const access = tab === "access" || !maintain
     ? await accessPage(token => repositoryAccess(token, path))
@@ -57,7 +57,6 @@ export default async function SettingsPage({ params, searchParams }: Props) {
   return <RepositorySettingsTabs key={path}
     general={maintain && <div className="grid gap-5"><RepositoryForm login={owner} repository={repository} /><LfsUsage repository={repository} /></div>}
     access={access ? <LiveRepositoryAccess data={access} /> : <RepositoryAccessLoader repo={path} />}
-    tags={maintain && <RepositoryTags repo={path} />}
     webhooks={repository.role === "5" ? <WebhookSettings repo={path} /> : null}
   />;
 }

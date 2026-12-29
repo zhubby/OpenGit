@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
+ * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -461,6 +461,16 @@ test("browses paginated private history, filters by file and opens root and ordi
     await expect(link("Create release notes")).toBeVisible();
     await expect(link("Update release notes")).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("path")).toBe(file);
+
+    await run("push", remote, "original:refs/tags/candidate");
+    await link("Tags").click();
+    await expect(page.getByRole("article")).toContainText(root);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Target commit, branch or tag").fill(tip);
+    await page.getByRole("button", { name: "Save tag" }).click();
+    await expect(page.getByText("Tag updated.", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("article")).toContainText(tip);
   } finally { await owner.close(); await rm(temporary, { recursive: true, force: true }); }
 });
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人与组织共享的所有者短路由、组织成员和设置标签、同名系统路径与仓库导航、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人与组织共享的所有者短路由、组织成员和设置标签、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -195,13 +195,17 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); await reader.close(); }
   });
 
-  test("limits contributors to the Access tab and rechecks revoked permissions", async ({ browser }) => {
+  test("keeps tags read-only for contributors, limits settings to Access and rechecks revocation", async ({ browser }) => {
     const owner = await actor(browser, "owner");
     const outsider = await actor(browser, "outsider");
     try {
       const repo = await repository(owner.request, await org(owner.request));
       const settings = `/${repo}/settings`;
       const accessUrl = `${settings}?tab=access`;
+      const tagsUrl = `/${repo}/tags`;
+      const tagsApi = `/api/repos/${repo}/tags`;
+      const tag = { name: "candidate/v1", target: "main" };
+      expect((await mutate(owner.request, tagsApi, tag, "POST")).status()).toBe(201);
       const grants = `/api/repos/${repo}/access/collaborators`;
       const page = await outsider.newPage();
       for (const [role, label] of [["1", "read"], ["2", "triage"], ["3", "write"]]) {
@@ -209,6 +213,13 @@ test.describe("real OpenGit organization and access management", () => {
         await page.goto(`/${repo}`);
         const navigation = page.getByRole("navigation", { name: "Repository navigation" });
         await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
+        const tags = navigation.getByRole("link", { name: "Tags", exact: true });
+        await tags.click();
+        await expect(page).toHaveURL(tagsUrl);
+        await expect(tags).toHaveAttribute("aria-current", "page");
+        await expect(page.getByRole("article")).toContainText(tag.name);
+        await expect(page.getByRole("button", { name: /^(Create tag|Edit|Delete)$/ })).toHaveCount(0);
+        if (role === "1") expect((await mutate(outsider.request, tagsApi, { ...tag, name: "forbidden" }, "POST")).status()).toBe(403);
         const link = navigation.getByRole("link", { name: "Repository settings" });
         await expect(link).toHaveAttribute("href", accessUrl);
         await link.click();
@@ -222,25 +233,54 @@ test.describe("real OpenGit organization and access management", () => {
           expect((await outsider.request.get(settings + suffix, { maxRedirects: 0 })).status(), settings + suffix).toBe(404);
         }
       }
+      expect((await mutate(owner.request, grants, { login: "outsider", role: "4" })).status()).toBe(204);
+      await page.goto(tagsUrl);
+      await expect(page.getByRole("textbox", { name: "Tag name" })).toBeEnabled();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("button", { name: "Confirm", exact: true }).click();
+      await expect(page.getByText("Tag deleted.", { exact: true })).toBeVisible();
+      expect((await (await owner.request.get(tagsApi)).json()).data.tags).toEqual([]);
       expect((await mutate(owner.request, grants, { login: "outsider", role: "0" })).status()).toBe(204);
       expect((await outsider.request.get(accessUrl, { maxRedirects: 0 })).status()).toBe(404);
+      expect((await outsider.request.get(tagsUrl, { maxRedirects: 0 })).status()).toBe(404);
+      expect((await outsider.request.get(tagsApi)).status()).toBe(404);
     } finally { await owner.close(); await outsider.close(); }
   });
 
-  test("edits collaborators and reference rules through the Access tab in repository settings", async ({ browser }) => {
+  test("manages tags from the repository navigation and collaborators and rules from Access settings", async ({ browser }) => {
     const owner = await actor(browser, "owner");
     try {
       const name = await org(owner.request);
       const repo = await repository(owner.request, name);
       const page = await owner.newPage();
-      for (const path of [`/${repo}/access`, `/repos/${repo}`, `/repos/${repo}/settings?tab=access`]) {
+      for (const path of [`/${repo}/access`, `/${repo}/settings?tab=tags`, `/repos/${repo}`, `/repos/${repo}/settings?tab=access`]) {
         expect((await owner.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
       }
       await page.goto(`/${repo}`);
       const navigation = page.getByRole("navigation", { name: "Repository navigation" });
       await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
+      expect((await navigation.getByRole("link").allTextContents()).slice(-3)).toEqual(["Releases", "Tags", "Repository settings"]);
+      const tags = navigation.getByRole("link", { name: "Tags", exact: true });
+      await expect(tags).toHaveAttribute("href", `/${repo}/tags`);
+      await tags.click();
+      await expect(page).toHaveURL(`/${repo}/tags`);
+      await expect(tags).toHaveAttribute("aria-current", "page");
+      const panel = page.getByRole("region", { name: "Repository tags" });
+      await expect(panel).toContainText("No tags have been created yet.");
+      await panel.getByLabel("Tag name").fill("candidate/v1");
+      await panel.getByLabel("Target commit, branch or tag").fill("main");
+      await panel.getByRole("button", { name: "Create tag" }).click();
+      await expect(panel.getByRole("status")).toHaveText("Tag created.");
+      await panel.getByRole("button", { name: "Refresh" }).click();
+      await expect(panel.getByRole("status")).toHaveText("Tags refreshed.");
+      await expect(panel.getByRole("article")).toContainText("candidate/v1");
+      await panel.getByRole("button", { name: "Edit" }).click();
+      await expect(panel.getByLabel("Tag name")).toBeDisabled();
+      await expect(panel.getByLabel("Target commit, branch or tag")).toHaveValue(/^[0-9a-f]{40}$/);
+      await panel.getByRole("button", { name: "Cancel" }).click();
       await navigation.getByRole("link", { name: "Repository settings" }).click();
       await expect(page).toHaveURL(`/${repo}/settings`);
+      await expect(page.getByRole("tablist").getByRole("tab")).toHaveText(["General", "Access", "Webhooks"]);
       await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
       const accessTab = page.getByRole("tab", { name: "Access", exact: true });
       await accessTab.click();
@@ -256,7 +296,7 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); }
   });
 
-  test("preserves drafts on rejected writes and renders access in both languages at small widths", async ({ browser }) => {
+  test("preserves drafts on rejected writes and renders access and tags in both languages at small widths", async ({ browser }) => {
     test.setTimeout(90_000);
     const owner = await actor(browser, "owner");
     const originalLanguage = (await (await owner.request.get("/api/account/preferences")).json()).data.language;
@@ -275,6 +315,12 @@ test.describe("real OpenGit organization and access management", () => {
           await expect(selected).toHaveAttribute("aria-selected", "true");
           await expect(page.getByRole("region", { name: language === "en" ? "Your effective access" : "你的有效访问权限" })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          if (width === 320) {
+            await page.getByRole("link", { name: language === "en" ? "Tags" : "标签", exact: true }).click();
+            await expect(page).toHaveURL(`/${repo}/tags`);
+            await expect(page.getByRole("textbox", { name: language === "en" ? "Tag name" : "标签名称" })).toBeEnabled();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          }
         }
       }
     } finally {

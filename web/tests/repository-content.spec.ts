@@ -1,11 +1,48 @@
 /**
- * [INPUT]: 生产版演示仓库、桌面与触屏 Chromium。
- * [OUTPUT]: 共享短路由的组织和个人内容隔离、仓库标题导航、独立代码统计标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [INPUT]: 生产版演示仓库、桌面、平板与手机宽度的 Chromium。
+ * [OUTPUT]: 共享短路由的组织和个人内容隔离、仓库标题导航、独立代码统计与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 import { expect, test, type Locator } from "@playwright/test";
 import { findTreeNode, getRepoTree } from "../lib/tree";
+
+test("opens read-only Git tags between releases and settings without requesting live data", async ({ page }, info) => {
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/repos/alice/demo/tags") requests.push(request.url());
+  });
+  await page.goto("/alice/demo/releases");
+  const nav = page.getByRole("navigation", { name: "Repository navigation" });
+  const tags = nav.getByRole("link", { name: "Tags", exact: true });
+  const settings = nav.getByRole("link", { name: "Repository settings" });
+  await expect(nav.locator('[aria-current="page"]')).toHaveText("Releases");
+  await tags.click();
+  await expect(page).toHaveURL("/alice/demo/tags");
+  await expect(nav.locator('[aria-current="page"]')).toHaveText("Tags");
+  const panel = page.getByRole("region", { name: "Repository tags" });
+  await expect(panel.getByRole("article")).toContainText(["v1.7.2", "v1.6.1"]);
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  const viewport = page.viewportSize()!;
+  for (const width of info.project.name === "desktop" ? [768, 840, 896, viewport.width] : [viewport.width]) {
+    await page.setViewportSize({ ...viewport, width });
+    await page.evaluate(() => document.fonts.ready);
+    const [release, tag, settings] = await nav.getByRole("link").evaluateAll(links =>
+      links.slice(-3).map(link => link.getBoundingClientRect().toJSON()));
+    expect(release.x).toBeLessThan(tag.x);
+    expect(tag.x).toBeLessThan(settings.x);
+    expect(release.y).toBe(settings.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath("repository-tags.png"), fullPage: true });
+  await settings.click();
+  await expect(page).toHaveURL("/alice/demo/settings?tab=access");
+  await expect(page.getByRole("tab")).toHaveText(["Access"]);
+  await expect(panel).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+  await page.goto("/alice/terminal-ui/tags");
+  await expect(panel).toContainText("No tags have been created yet.");
+});
 
 test("code statistics load only on their own repository tab", async ({ page }, info) => {
   const base = "/alice/terminal-ui";

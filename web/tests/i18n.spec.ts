@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由与组织和仓库设置标签。
+ * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签与组织和仓库设置。
  * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,6 +18,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/": ["home", "welcome_back"], "/explore": ["repository", "repositories"], "/search": ["search", "page_title"],
   "/stars": ["common", "stars"],
   "/alice/demo/stats": ["repository", "code_statistics"],
+  "/alice/demo/tags": ["repository", "tags_title"],
   "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
   "/alice/demo/commits": ["history", "title"],
   "/alice/demo/issues": ["issues", "issues"], "/alice/demo/pulls": ["reviews", "merge_requests_label"],
@@ -30,6 +31,7 @@ const routeHeadings: Record<string, [string, string]> = {
 };
 function expectedTitle(locale: string, route: string): string {
   if (route === "/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
+  if (route === "/alice/demo/tags") return `alice/demo · ${translated(locale, "repository", "tags")} · OpenGit`;
   if (route === "/alice/demo/settings?tab=access") return `alice/demo · ${translated(locale, "repository", "settings")} · OpenGit`;
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
     "/": ["common", "home"], "/explore": ["repository", "repositories"], "/search": ["search", "page_title"],

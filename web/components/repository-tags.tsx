@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 仓库路径与同源 Tag 管理 API。
- * [OUTPUT]: 展示、创建、移动和删除仓库 Tag 的设置面板。
- * [POS]: 仓库设置的 Tag 标签页，写入权限与引用并发校验由服务端负责。
+ * [INPUT]: 仓库路径、管理权限、同源 Git 标签 API 或只读演示数据。
+ * [OUTPUT]: 仓库 Git 标签列表，向有权限的用户提供创建、移动和确认删除操作。
+ * [POS]: 独立仓库标签页，写入权限与引用并发校验由服务端负责。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -23,20 +23,23 @@ async function listTags(path: string, signal?: AbortSignal): Promise<RepositoryT
   return data.tags;
 }
 
-export function RepositoryTags({ repo }: { repo: string }) {
+type Props = { repo: string; canManage: boolean; fixtureTags?: RepositoryTag[] };
+
+export function RepositoryTags({ repo, canManage, fixtureTags }: Props) {
   const t = useTranslations("repository");
   const path = `/api/repos/${repo}/tags`;
-  const [tags, setTags] = useState<RepositoryTag[]>();
+  const [tags, setTags] = useState(fixtureTags);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [editing, setEditing] = useState<string>();
-  const [pending, setPending] = useState(true);
+  const [pending, setPending] = useState(fixtureTags === undefined);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deleting, setDeleting] = useState<string>();
   const busy = useRef(false);
 
   useEffect(() => {
+    if (fixtureTags) return;
     const controller = new AbortController();
     listTags(path, controller.signal).then(result => {
       if (!controller.signal.aborted) setTags(result);
@@ -46,7 +49,7 @@ export function RepositoryTags({ repo }: { repo: string }) {
       if (!controller.signal.aborted) setPending(false);
     });
     return () => controller.abort();
-  }, [path]);
+  }, [path, fixtureTags]);
 
   function clearMessages() {
     setError("");
@@ -138,14 +141,14 @@ export function RepositoryTags({ repo }: { repo: string }) {
   return <section className="panel" aria-labelledby="repository-tags-heading" aria-busy={pending}>
     <div className="panel-heading min-h-16">
       <div>
-        <h2 id="repository-tags-heading" className="font-semibold">{t("tags_title")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{t("tags_intro")}</p>
+        <h1 id="repository-tags-heading" className="font-semibold">{t("tags_title")}</h1>
+        <p className="mt-1 text-xs text-muted-foreground">{t(canManage ? "tags_intro" : "tags_read_only")}</p>
       </div>
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => void refresh()}>
+      {!fixtureTags && <Button size="sm" variant="outline" disabled={pending} onClick={() => void refresh()}>
         <RefreshCw aria-hidden />{t("tags_refresh")}
-      </Button>
+      </Button>}
     </div>
-    <form onSubmit={submit} className="grid gap-4 border-b border-border p-4 sm:p-5">
+    {canManage && <form onSubmit={submit} className="grid gap-4 border-b border-border p-4 sm:p-5">
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <label className="min-w-0 text-xs text-muted-foreground">{t("tag_name")}
           <input className={field} required maxLength={240} disabled={pending || Boolean(editing)} value={name} onChange={event => setName(event.target.value)} placeholder={t("tag_name_placeholder")} />
@@ -158,23 +161,23 @@ export function RepositoryTags({ repo }: { repo: string }) {
         <Button type="submit" disabled={pending || !name.trim() || !target.trim()}>{editing ? t("tag_save") : t("tag_create")}</Button>
         {editing && <Button type="button" variant="outline" disabled={pending} onClick={cancelEdit}>{t("tag_cancel")}</Button>}
       </div>
-    </form>
+    </form>}
     {pending && !tags && <p role="status" className="px-4 py-4 text-sm sm:px-5">{t("tags_loading")}</p>}
     {notice && <p role="status" className="px-4 py-3 text-sm text-primary sm:px-5">{t(notice)}</p>}
     {error && <p role="alert" className="px-4 py-3 text-sm text-destructive sm:px-5">{t(error)}</p>}
     {!pending && tags?.length === 0 && <div className="px-4 py-10 text-center text-sm text-muted-foreground sm:px-5"><TagIcon className="mx-auto mb-2 size-5" aria-hidden />{t("tags_empty")}</div>}
     {!!tags?.length && <div className="divide-y divide-border">
       {tags.map(tag => <article key={tag.name} className="grid min-w-0 gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(0,1.5fr)_auto] sm:items-center sm:px-5">
-        <code className="min-w-0 truncate text-sm text-primary">{tag.name}</code>
-        <code className="min-w-0 truncate text-xs text-muted-foreground" title={tag.target}>{tag.target}</code>
-        {deleting === tag.name ? <div className="flex flex-wrap gap-2 sm:justify-end">
+        <code className="min-w-0 break-all text-sm text-primary">{tag.name}</code>
+        <code className="min-w-0 break-all text-xs text-muted-foreground">{tag.target}</code>
+        {canManage && (deleting === tag.name ? <div className="flex flex-wrap gap-2 sm:justify-end">
           <span className="self-center text-xs text-destructive">{t("tag_delete_warning")}</span>
           <Button size="sm" variant="destructive" disabled={pending} onClick={() => void remove(tag)}>{t("tag_confirm_delete")}</Button>
           <Button size="sm" variant="outline" disabled={pending} onClick={() => setDeleting(undefined)}>{t("tag_cancel")}</Button>
         </div> : <div className="flex flex-wrap gap-2 sm:justify-end">
           <Button size="sm" variant="outline" disabled={pending} onClick={() => startEdit(tag)}>{t("tag_edit")}</Button>
           <Button size="sm" variant="destructive" disabled={pending} onClick={() => { clearMessages(); setDeleting(tag.name); }}><Trash2 aria-hidden />{t("tag_delete")}</Button>
-        </div>}
+        </div>)}
       </article>)}
     </div>}
   </section>;

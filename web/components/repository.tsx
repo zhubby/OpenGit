@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已匹配仓库、已核验的所有者类型、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 所有者与仓库短链接、关注和星标、分区导航和 Issue 数，统计按需加载，历史与详情沿用代码分区。
- * [POS]: 仓库页面的客户端导航，访问权限统一由仓库设置进入。
+ * [OUTPUT]: 所有者与仓库短链接、关注和星标、分区导航和 Issue 数，统计与 Git 标签按需加载，历史与详情沿用代码分区。
+ * [POS]: 仓库页面的客户端导航，中等宽度优先显示完整分区名称，访问权限由仓库设置进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -38,7 +38,8 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     { label: t("code_statistics"), href: base + "/stats", icon: "stats", prefetch: false },
     { label: t("issues"), href: base + "/issues", icon: "issue", count },
     { label: t("mrs"), href: base + "/pulls", icon: "merge" },
-    { label: t("releases"), href: base + "/releases", icon: "tag" },
+    { label: t("releases"), href: base + "/releases", icon: "release" },
+    { label: t("tags"), href: base + "/tags", icon: "tag", prefetch: false },
     { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
   ];
   async function toggleStar() {
@@ -88,8 +89,8 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
         const active = path === pathname || (pathname !== base && path.startsWith(pathname + "/"))
           || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
         return <Link key={href} href={href} prefetch={prefetch} aria-current={active ? "page" : undefined}
-          className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary md:text-sm">
-          <span className="hidden md:flex"><PixelIcon name={icon} active={active} /></span>{label}
+          className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-center text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary md:text-sm">
+          <span className="hidden min-[56rem]:flex"><PixelIcon name={icon} active={active} /></span>{label}
           {count !== undefined && <span className="bg-muted px-1.5 text-xs text-[var(--amber)]">{count}</span>}
         </Link>;
       })}

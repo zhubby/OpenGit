@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仅限演示模式的仓库、分支与静态代码树。
- * [OUTPUT]: 含作者账号匹配和无匹配样本的演示提交、路径索引与统一补丁。
- * [POS]: 历史和提交详情的本地数据源，真实请求失败时不使用。
+ * [OUTPUT]: 含作者账号匹配和无匹配样本的演示提交、Git 标签、路径索引与统一补丁。
+ * [POS]: 历史、提交详情和标签页的本地数据源，真实请求失败时不使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { getRepoTree, type TreeDirectory } from "./tree";
@@ -9,6 +9,16 @@ import type { CommitDetails } from "./commits";
 
 type Snapshot = Record<string, string[]>;
 type Fixture = CommitDetails & { paths: string[] };
+
+const demoRoot = "a712e19".padEnd(40, "0");
+const demoTip = "9f3a1c2".padEnd(40, "1");
+
+export function fixtureTags(repo: string) {
+  return repo === "alice/demo" ? [
+    { name: "v1.7.2", ref: "refs/tags/v1.7.2", target: demoTip },
+    { name: "v1.6.1", ref: "refs/tags/v1.6.1", target: demoRoot },
+  ] : [];
+}
 
 function files(tree: TreeDirectory, prefix = "", result: Snapshot = {}): Snapshot {
   for (const [name, node] of Object.entries(tree.entries)) {
@@ -49,8 +59,8 @@ export function fixtureHistory(owner: string, repo: string, ref?: string): Fixtu
   }
   const first = { ...main, "README.md": ["# OpenGit demo", "", "A minimal code host."],
     "crates/core/src/activity.rs": ["pub fn open_repo_stream(events: &[Event]) -> impl Iterator<Item = &Event> {", "    events.iter()", "}"] };
-  const root = sample("a712e19".padEnd(40, "0"), null, "alice", "1797926400", "Initialize repository", {}, first);
-  const tip = sample("9f3a1c2".padEnd(40, "1"), root, "Mika Ito", "1798012800", "Filter events by cursor", first, main,
+  const root = sample(demoRoot, null, "alice", "1797926400", "Initialize repository", {}, first);
+  const tip = sample(demoTip, root, "Mika Ito", "1798012800", "Filter events by cursor", first, main,
     "Skip events already delivered to the client and document the stream API.");
   tip.authorLogin = "mika";
   if (ref === "main") return [tip, root];

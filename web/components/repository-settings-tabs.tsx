@@ -1,20 +1,20 @@
 /**
- * [INPUT]: 服务端按仓库权限提供的常规、访问权限、Webhooks、Tag 面板与当前 URL。
+ * [INPUT]: 服务端按仓库权限提供的常规、访问权限、Webhooks 面板与当前 URL。
  * [OUTPUT]: 响应式设置标签与淡入面板，切换时保留表单草稿与浏览历史。
  * [POS]: 仓库设置页的客户端导航，权限由页面和各写入接口独立校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
-import { ChevronRight, ShieldCheck, SlidersHorizontal, Tag, Webhook } from "lucide-react";
+import { ChevronRight, ShieldCheck, SlidersHorizontal, Webhook } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import styles from "./react-bits/animated-content.module.css";
 
-type SettingsPanels = { general?: ReactNode; access?: ReactNode; tags?: ReactNode; webhooks?: ReactNode };
+type SettingsPanels = { general?: ReactNode; access?: ReactNode; webhooks?: ReactNode };
 
-export function RepositorySettingsTabs({ general, access, tags, webhooks }: SettingsPanels) {
+export function RepositorySettingsTabs({ general, access, webhooks }: SettingsPanels) {
   const t = useTranslations("repository");
   const hooks = useTranslations("webhooks");
   const id = useId();
@@ -23,7 +23,6 @@ export function RepositorySettingsTabs({ general, access, tags, webhooks }: Sett
     ...(general ? [{ key: "general", label: t("settings_general"), Icon: SlidersHorizontal, content: general }] : []),
     ...(access ? [{ key: "access", label: t("access"), Icon: ShieldCheck, content: access }] : []),
     ...(webhooks ? [{ key: "webhooks", label: hooks("title"), Icon: Webhook, content: webhooks }] : []),
-    ...(tags ? [{ key: "tags", label: t("settings_tags"), Icon: Tag, content: tags }] : []),
   ];
   const active = tabs.find(tab => tab.key === params.get("tab")) ?? tabs[0];
   const [vertical, setVertical] = useState(true);

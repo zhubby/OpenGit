@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已认证会话、仓库路径和 refs/tags 管理字段。
  * [OUTPUT]: 仓库标签列表及创建、移动、删除结果。
- * [POS]: 仓库设置的 Tag 管理 BFF，读取复用 ReadCode，写入复用 ChangeRef。
+ * [POS]: 仓库 Git 标签页的 BFF，读取复用 ReadCode，写入复用 ChangeRef。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Buffer } from "node:buffer";
