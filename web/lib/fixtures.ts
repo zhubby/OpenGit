@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 演示仓库、含跳转和摘要的主页活动、工作项和通知。
+ * [INPUT]: 个人公开与私有仓库、组织公开仓库、含跳转和摘要的主页活动、工作项和通知。
  * [OUTPUT]: 带短链接的活动和通知样例，共用展示类型支持远端仓库稳定 ID、可见上游和本人星标。
  * [POS]: Web 展示数据和静态样例，缺失的远端统计不使用样例填充。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ export type Notification = { id: string; text: string; time: string; unread: boo
 
 export const repos: Repo[] = [
   { owner: "alice", name: "demo", description: "A small code host that feels like home.", branch: "main", stars: 12, updated: "2 min ago", language: "Rust", visibility: "PRIVATE" },
-  { owner: "alice", name: "terminal-ui", description: "Pixel interfaces for serious tools.", branch: "trunk", stars: 8, updated: "2 hr ago", language: "TypeScript", visibility: "PRIVATE" },
+  { owner: "alice", name: "terminal-ui", description: "Pixel interfaces for serious tools.", branch: "trunk", stars: 8, updated: "2 hr ago", language: "TypeScript", visibility: "PUBLIC" },
   { owner: "infra", name: "opengit-docs", description: "Operations, policy, and the long way around.", branch: "main", stars: 31, updated: "yesterday", language: "Markdown", visibility: "PUBLIC" },
 ];
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人与组织共享的所有者短路由、组织成员和设置标签与保存通知、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织成员和设置标签与保存通知、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -76,20 +76,66 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); }
   });
 
-  test("uses the personal profile at the owner URL and rejects organization tabs", async ({ browser }) => {
+  test("lists only the profile owner's public repositories regardless of pins or viewer access and rejects organization tabs", async ({ browser }) => {
+    const alice = await actor(browser, "owner");
     const reader = await actor(browser, "reader");
+    const created: { request: APIRequestContext; path: string; version: string }[] = [];
+    const pins = "/api/account/pinned-repositories";
+    let restorePins: { repositories: string[]; version: string } | undefined;
     try {
+      const prefix = unique();
+      const organization = await org(alice.request);
+      // 超过旧置顶上限，并让组织和读者各拥有一个同名公开仓库。
+      const names = Array.from({ length: 7 }, (_, index) => `${prefix}-${index}`);
+      for (const owner of ["alice", organization, "reader"]) {
+        const request = owner === "reader" ? reader.request : alice.request;
+        for (const name of owner === "alice" ? names : [names[0]]) {
+          const response = await mutate(request, "/api/repos", { owner, name, branch: "main", description: "Public profile fixture", public: true, readme: true }, "POST");
+          expect(response.status()).toBe(201);
+          const { version } = (await response.json()).data.repository;
+          created.push({ request, path: `/api/repos/${owner}/${name}`, version });
+        }
+      }
+      const privateRepo = process.env.OPENGIT_TEST_REPO!;
+      const previous = (await (await alice.request.get(pins)).json()).data;
+      const updated = await mutate(alice.request, pins, {
+        repositories: [privateRepo, `${organization}/${names[0]}`, `alice/${names[1]}`], version: previous.version,
+      }, "PUT");
+      expect(updated.status()).toBe(200);
+      restorePins = { repositories: previous.repositories, version: (await updated.json()).data.version };
       const page = await reader.newPage();
-      expect((await page.goto(`/${process.env.OPENGIT_TEST_REPO}`))?.status()).toBe(200);
+      expect((await page.goto(`/${privateRepo}`))?.status()).toBe(200);
       const owner = page.getByRole("heading", { level: 1 }).getByRole("link", { name: "alice", exact: true });
       await expect(owner).toHaveAttribute("href", "/alice");
       await owner.click();
       await expect(page).toHaveURL("/alice");
-      await expect(page.getByRole("heading", { name: "Pinned repositories" })).toBeVisible();
+      const self = await alice.newPage();
+      await self.setViewportSize({ width: 320, height: 700 });
+      await self.goto("/alice");
+      for (const profile of [page, self]) {
+        const list = profile.getByRole("region", { name: "Public repositories", exact: true });
+        await expect(list.getByRole("heading", { name: "Public repositories", exact: true })).toBeVisible();
+        await expect(profile.getByRole("heading", { name: "Pinned repositories" })).toHaveCount(0);
+        await expect(list).not.toContainText("NaN");
+        await expect(profile.locator(`main a[href="/${privateRepo}"]`)).toHaveCount(0);
+        await expect(list.locator(`a[href="/${organization}/${names[0]}"], a[href="/reader/${names[0]}"]`)).toHaveCount(0);
+        for (const name of names) await expect(list.locator(`a[href="/alice/${name}"]`)).toBeVisible();
+        expect(await profile.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await page.getByRole("region", { name: "Public repositories" }).locator(`a[href="/alice/${names[6]}"]`).click();
+      await expect(page).toHaveURL(`/alice/${names[6]}`);
       for (const path of ["/alice?tab=members", "/alice?tab=settings", "/users/alice", "/orgs/alice"]) {
         expect((await reader.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
       }
-    } finally { await reader.close(); }
+    } finally {
+      // 后续权限套件要求未授权用户没有可见仓库。
+      try {
+        if (restorePins) expect.soft((await mutate(alice.request, pins, restorePins, "PUT")).status()).toBe(200);
+        for (const { request, path, version } of created) {
+          expect.soft((await mutate(request, path, { version, public: false })).status()).toBe(200);
+        }
+      } finally { await alice.close(); await reader.close(); }
+    }
   });
 
   test("enforces organization membership for shared repository links and protects the last owner", async ({ browser }) => {

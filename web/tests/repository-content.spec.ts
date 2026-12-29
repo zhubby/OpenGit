@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面、平板与手机宽度的 Chromium。
- * [OUTPUT]: 共享短路由的组织和个人内容隔离、仓库标题导航、独立代码统计与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 共享短路由的组织仓库和个人公开仓库隔离、仓库标题导航、独立代码统计与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -109,7 +109,8 @@ test("personal repository heading opens the personal detail page without organiz
   await expect(page.getByRole("heading", { name: "Alice Chen", level: 1 })).toBeVisible();
   await expect(page.locator('main a[href="/alice?tab=members"], main a[href="/alice?tab=settings"]')).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Organization members" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Pinned repositories" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Public repositories" })).toContainText("alice/terminal-ui");
+  await expect(page.locator('main a[href="/alice/demo"]')).toHaveCount(0);
   await page.goto("/alice/demo");
   await expect(page).toHaveURL("/alice/demo");
   expect((await page.goto("/alice?tab=members"))?.status()).toBe(404);

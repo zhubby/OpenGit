@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 仓库及当前账号的星标状态。
  * [OUTPUT]: 当前语言的仓库列表和仓库概览短链接。
- * [POS]: 个人主页与仓库列表、星标仓库共用的仓库行。
+ * [POS]: 个人主页、个人和组织详情、仓库列表与星标仓库共用，未提供星标偏好时保留服务端计数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -32,7 +32,7 @@ export function RepoRow({ repo }: { repo: Repo }) {
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><i className="size-2" style={{backgroundColor: color}}/>{repo.language === "Unknown" ? t("unknown_language") : repo.language}</span>
         <span className="flex items-center gap-1"><GitBranch size={13} aria-hidden />{repo.branch}</span>
-        <span className="flex items-center gap-1"><Star size={13} className={saved ? "text-[var(--amber)]" : ""} fill={saved ? "currentColor" : "none"} aria-hidden />{repo.stars === null ? "—" : repo.stars + (remote ? Number(saved) - Number(repo.starred) : Number(saved))}</span>
+        <span className="flex items-center gap-1"><Star size={13} className={saved ? "text-[var(--amber)]" : ""} fill={saved ? "currentColor" : "none"} aria-hidden />{repo.stars === null ? "—" : repo.stars + (remote ? Number(saved) - Number(repo.starred ?? false) : Number(saved))}</span>
         <span>{repo.updated ? <DisplayTime value={repo.updated} /> : t("unknown_time")}</span>
       </div>
     </div>

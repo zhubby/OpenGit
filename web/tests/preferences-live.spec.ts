@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、带邮箱的可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 共享顶栏与头像生成、凭证弹窗与设置导航、主题语言下拉、独立安全页改密后重新登录和退出、双设备头像和语言持久化、设置页标题和刷新后单次通知、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 共享顶栏与头像生成、公开资料弹窗保存通知与仓库空状态、凭证弹窗与设置导航、主题语言下拉、独立安全页改密后重新登录和退出、双设备头像和语言持久化、设置页标题和刷新后单次通知、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 在一次性环境区分保存重试与整页读取重试，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -132,6 +132,27 @@ test.describe("real personal language preferences", () => {
     await expect(page.locator("#language, input[type=file], input[type=password]")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Third-party credentials" })).toHaveAttribute("href", "/account/credentials");
     await expect(page.locator("#account-security, #session-heading")).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit public profile", exact: true }).click();
+    const profile = page.getByRole("dialog", { name: "Edit public profile" });
+    await expect(profile).toBeVisible();
+    await expect(profile.getByText("Pinned repositories")).toHaveCount(0);
+    const saveProfile = profile.getByRole("button", { name: "Save profile" });
+    await expect(saveProfile).toBeDisabled();
+    await profile.getByLabel("Bio", { exact: true }).fill("My public profile");
+    await saveProfile.click();
+    const notice = page.locator('[data-notify="success"]');
+    await expect(notice).toHaveText("Public profile saved.");
+    await expect(notice).toBeInViewport();
+    await expect(notice.getByRole("status")).toHaveText("Public profile saved.");
+    await notice.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(profile).toBeVisible();
+    await expect(saveProfile).toBeDisabled();
+    await page.goto(`/${account.login}`);
+    await expect(page.getByText("My public profile", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Public repositories" }).getByRole("status")).toHaveText("No public repositories yet.");
+    await page.getByRole("link", { name: "Edit public profile", exact: true }).click();
+    await expect(page).toHaveURL("/account/preferences");
     await page.getByRole("link", { name: "Interface", exact: true }).click();
     await expect(page).toHaveURL("/account/interface");
     await page.goto("/account/interface?from=account#language");
@@ -143,11 +164,11 @@ test.describe("real personal language preferences", () => {
     expect((await response).status()).toBe(200);
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(page.getByRole("heading", { name: "界面偏好" })).toBeVisible();
-    await expect(page.locator('[data-notify="success"]')).toHaveText("语言设置已保存。");
+    await expect(notice).toHaveText("语言设置已保存。");
     await expect(page).toHaveTitle("界面偏好 · OpenGit");
     await page.reload();
     await expect(page.getByRole("combobox", { name: "语言", exact: true })).toBeEnabled();
-    await expect(page.locator('[data-notify="success"]')).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
     expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe("/account/interface?from=account#language");
     expect((await read(page.request)).language).toBe("zh-CN");
     await page.locator('a[href="/account/security"]').click();

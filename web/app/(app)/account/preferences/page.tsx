@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、实时个人资料、本人账号邮箱、通知邮箱与演示账号。
- * [OUTPUT]: 个人信息、随机头像、登录和提交匹配邮箱编辑与独立通知邮箱入口，邮箱读取失败不影响其他操作。
+ * [OUTPUT]: 个人信息、公开资料编辑、随机头像、登录和提交匹配邮箱编辑与独立通知邮箱入口，邮箱读取失败不影响其他操作。
  * [POS]: 共用应用顶栏的个人设置默认页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,6 @@ import { PublicProfileForm } from "@/components/account/public-profile-form";
 import { AccountEmailForm } from "@/components/account/account-email-form";
 import { projectAccountEmail } from "@/lib/account/email";
 import { readPublicProfile } from "@/lib/account/public-profile";
-import { readRepositories } from "@/lib/opengit/data-source";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata() { return { title: (await getTranslations("account"))("profile") }; }
@@ -30,13 +29,12 @@ export default async function ProfilePage() {
   const session = remote ? await currentSession() : null;
   if (remote && !session) redirect("/login");
 
-  const [account, notifications, publicProfile, repositories, accountEmail] = session ? await Promise.all([
+  const [account, notifications, publicProfile, accountEmail] = session ? await Promise.all([
     readAccount(session),
     openGitClient().getEmailPreferences(session.token).then(projectEmailPreferences).catch(() => null),
     readPublicProfile(session.token, session.login),
-    readRepositories(),
     openGitClient().getAccountEmail(session.token).then(projectAccountEmail).catch(() => null),
-  ]) : [{ login: "alice", display: "Alice", admin: true }, { email: "", verified: false }, { login: "alice", display: "Alice", avatarSeed: "", bio: "", status: "", statusExpires: "0", website: "", organizations: [], pinned: [], version: "1" }, [], null];
+  ]) : [{ login: "alice", display: "Alice", admin: true }, { email: "", verified: false }, { login: "alice", display: "Alice", avatarSeed: "", bio: "", status: "", statusExpires: "0", website: "", organizations: [], pinned: [], version: "1" }, null];
   const email = notifications?.email ?? "";
   const details = [
     { label: t("username"), value: "@" + account.login },
@@ -74,7 +72,7 @@ export default async function ProfilePage() {
       </div>)}
     {session && <section className="panel" aria-labelledby="public-profile-heading">
       <header className="panel-heading"><h2 id="public-profile-heading" className="section-label"><UserRound aria-hidden />{t("publicProfile")}</h2></header>
-      <div className="p-4 sm:p-5"><PublicProfileForm profile={publicProfile} repositories={repositories.flatMap(repo => repo.id ? [{ id: repo.id, owner: repo.owner, name: repo.name, description: repo.description }] : [])} /></div>
+      <div className="p-4 sm:p-5"><PublicProfileForm profile={publicProfile} /></div>
     </section>}
   </SettingsDashboard>;
 }
