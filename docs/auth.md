@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 账号密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
+[INPUT]: 账号邮箱、密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
 [OUTPUT]: 令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全与通知邮箱、保持登录与撤销、注册、改密、个人 SSH 公钥、分类型个人第三方凭证、一次性初始化、个人资料短地址与导航、Admin 导航与真实门禁与安全运维契约。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,17 @@
 
 # 登录与注册
 
-1.7 开发版提供账号密码认证。独立 Web BFF 提供 `/login`、`/register` 和 `/account/security` 界面。原有个人 Token 登录、CLI 激活和邀请继续可用。Git HTTPS 仍使用个人 Token，SSH 仍使用登记公钥。
+在 `/register` 填写用户名、账号邮箱和密码。在 `/login` 的密码登录页可以输入用户名或账号邮箱，两者使用同一密码。个人 Token 登录继续可用。Git HTTPS 使用个人 Token，SSH 使用登记公钥。
+
+## 账号邮箱与 Git 提交
+
+在「个人设置 → 个人资料 → 账号邮箱」查看或更换邮箱，也可以使用 [og](cli.md) 的 `og auth email` 和 `og auth email --set alice@example.com`。运行 `git config user.email` 查看本地仓库当前配置，运行 `git log -1 --format=%ae` 查看最近一次提交的作者邮箱。使用同一邮箱即可关联已有提交，无需改写历史或重新推送。
+
+每个个人账号使用一个全站唯一邮箱。保存时去掉首尾空格并转成小写。地址须为 ASCII，最多 254 字节，本地部分最多 64 字节，域名至少两段。保留 `.invalid` 后缀。加号别名和点号均保留。更换成功后，密码登录和提交关联改用新地址，旧地址解除关联。账号邮箱只向本人提供，独立于[邮件通知](#邮件通知)的收件地址与验证状态。
+
+升级到格式 29 时，每个既有个人账号会获得一个随机的 `@users.invalid` 占位邮箱，自动初始化的管理员也使用占位邮箱。占位地址可配合已有密码登录，不用于匹配 Git 提交或发送邮件。只有 Token 的账号仍用 Token 登录。
+
+提交列表、详情和主页贡献统计读取 Git 作者邮箱，忽略大小写和首尾空格。作者名相同或提交者邮箱相同都不足以建立关联。未匹配或账号停用时只展示 Git 署名。平台生成的提交沿用 `用户名@opengit.invalid` 隐私地址，系统地址 `git@opengit.invalid` 不映射个人。账号邮箱只校验格式和唯一性，未验证邮箱所有权。提交关联用于展示和统计，不能证明作者身份，也不会授予权限。
 
 ## 个人 SSH 密钥
 
@@ -25,7 +35,7 @@
 
 应用首次启动新认证模块时，创建 `opengit` 用户，初始密码为 `opengit`，具有实例 admin 权限。SQLite 和 PostgreSQL 行为相同。实例管理员不会自动取得其他用户私有仓库的读取权限。
 
-初始化标记与密码摘要在事务中一起持久化。重启、改密、禁用、删除和整库恢复都不会重设默认密码或重新创建已删除账号。升级时，若已经存在同名用户或组织，保留其权限和凭据，不提权，也不增加默认密码。离线 `migrate` 只更新结构，初始账号在应用启动时建立。
+初始化标记与密码摘要在事务中一起持久化。重启、改密、禁用、删除和整库恢复都不会重设默认密码或重新创建已删除账号。升级时，若已经存在同名用户或组织，保留其权限和凭据，不提权，也不增加默认密码。离线 `migrate` 更新结构并回填历史账号邮箱，初始账号在应用启动时建立。
 
 **默认密码是公开的弱密码。首次登录后应立即通过账户菜单的 Account security 更换，完成前应限制网络访问。** 当前提供换密提示，未强制首次换密。新建和修改的密码必须为 8 至 256 个 UTF-8 字节，初始密码仅在种子初始化时例外。密码不做截断、去空格或大小写转换。
 
@@ -39,23 +49,26 @@
 | --- | --- | --- |
 | `Health` | `Empty` | 无需 Bearer，返回就绪状态和 `instance_fingerprint` |
 | `GetTokenIdentity` | `Empty` | 已认证令牌可查询自身登录名、服务标志、角色上限、权限列表、仓库范围及实例指纹 |
-| `Register` | `PasswordCredentials { login, password }` | 无需 Bearer，创建普通用户，返回一次性 `Credential` |
-| `PasswordLogin` | `PasswordCredentials { login, password }` | 无需 Bearer，验证密码后签发完整个人 Token |
+| `Activate`、`AcceptInvite` | `Signup { login, secret, email }` | 创建账号时必须提供邮箱，写入失败不会消耗密钥或邀请 |
+| `GetAccountEmail` | `Empty` | 完整个人身份，返回本人的 `AccountEmail { email, placeholder }` |
+| `UpdateAccountEmail` | `AccountEmail { email }` | 完整个人身份，只更新本人账号邮箱，占位标记由服务端管理 |
+| `Register` | `PasswordCredentials { login, password, email }` | 无需 Bearer，创建普通用户，返回一次性 `Credential` |
+| `PasswordLogin` | `PasswordCredentials { login, password }` | 无需 Bearer，`login` 接受用户名或邮箱，验证密码后签发完整个人 Token |
 | `ChangePassword` | `PasswordChange { current_password, password }` | 需当前账号完整个人 Token 和当前密码，返回 `Empty` |
 | `ListKeyUsage` | `Empty` | 完整个人身份，返回本人密钥的 `DeployKeys` 及使用记录 |
 | `AddSshKey` | `NewSshKey { title, public_key }` | 完整个人身份，返回新登记的 `SshKey` |
 | `SetSshKeyExpiry` | `DeployKey { id, expires }` | 完整个人身份，仅修改本人密钥，返回 `DeployKey` |
 | `DeleteSshKey` | `Key { id }` | 完整个人身份，仅删除本人密钥，返回 `Empty` |
 
-用户名使用既有命名规则，长度 1 至 80 个 ASCII 字符，转换为小写。注册不能指定 admin 或角色，重名返回 `ALREADY_EXISTS`，密码不合要求返回 `INVALID_ARGUMENT`。不存在、禁用、未设置密码及错误密码返回相同的 `UNAUTHENTICATED`。
+用户名使用既有命名规则，长度 1 至 80 个 ASCII 字符，转换为小写。注册不能指定 admin 或角色，用户名或邮箱重复返回 `ALREADY_EXISTS`，密码不合要求返回 `INVALID_ARGUMENT`。不存在、禁用、未设置密码及错误密码返回相同的 `UNAUTHENTICATED`。
 
 密码通过现有 ring 的 PBKDF2-HMAC-SHA256 处理，600000 次迭代，每次设置生成独立 16 字节安全随机盐，保存 32 字节摘要及参数，不保存密码明文。不存在与禁用用户也执行密码派生。
 
-每个服务进程按来源限制每分钟 30 次密码登录和 10 次注册，同账号的登录与改密共享每分钟 10 次预算。失败请求也计数，超过返回 `RESOURCE_EXHAUSTED`。这些限制独立于通用 `OPENGIT_RATE_PER_MINUTE`，进程重启清空计数。当前 Web BFF 到后端的请求共享 BFF 来源预算，部署多个入口时仍共享账号预算。
+每个服务进程按来源限制每分钟 30 次密码登录和 10 次注册，同账号的用户名登录、邮箱登录与改密共享每分钟 10 次预算。失败请求也计数，超过返回 `RESOURCE_EXHAUSTED`。这些限制独立于通用 `OPENGIT_RATE_PER_MINUTE`，进程重启清空计数。当前 Web BFF 到后端的请求共享 BFF 来源预算，部署多个入口时仍共享账号预算。
 
 核心改密接口会撤销当前账号的其他全部个人及服务 Token，保留本次调用 Token。通过 Web 改密成功后，Web 还会撤销该账号在此实例上的全部 Web 会话，清除事件游标并取消活动流。当前浏览器也需要用新密码重新登录。SSH 公钥不随改密撤销。调用方应提前安排机器人与 Git 凭据更新。
 
-已有仅凭 Token 创建的用户没有密码，继续使用原有 Token。当前不提供忘记密码、邮件验证、密码重置或 Token 账号转密码账号流程。
+已有仅凭 Token 创建的用户没有密码，继续使用原有 Token。当前不提供邮箱找回密码或 Token 账号转密码账号流程。
 
 ## 实例绑定与能力协商
 
@@ -77,7 +90,8 @@
 | --- | --- | --- |
 | `GET /api/session` | 无 | 200，实时核验本人身份，返回登录名与最晚到期时间 |
 | `POST /api/auth/login` | `login`, `password`，可选布尔值 `remember` | 200，用户与到期时间 |
-| `POST /api/auth/register` | `login`, `password` | 201，普通用户与到期时间 |
+| `POST /api/auth/register` | `login`, `email`, `password` | 201，普通用户与到期时间 |
+| `GET/PATCH /api/account/email` | 读取无参数，更新只传 `email` | 200，返回本人邮箱及 `placeholder` |
 | `POST /api/auth/password` | `currentPassword`, `password` | 204 |
 | `POST /api/auth/session` | `token`，可选布尔值 `remember` | 200，保留既有 Token 登录 |
 | `POST /api/auth/logout` | 无 | 204，删除当前 Web 会话 |
@@ -100,7 +114,7 @@
 
 从右上角账号菜单进入「个人设置」。所有设置页沿用全站顶栏，点击 OpenGit 标志返回首页。
 
-- **个人资料** `/account/preferences` 显示用户名、显示名称、角色、本人通知邮箱及其验证状态，并支持编辑公开简介、状态、网站和最多 6 个置顶仓库。[个人资料页](web-routes.md) `/{login}` 展示当前会话有权看到的资料和置顶仓库。选择「随机生成头像」即可更新头像。像素图案在本地绘制，只有服务器可以随机生成头像种子。界面不支持上传图片或填写外部地址。其他设备在下次加载时可见。私有、内部或撤权仓库由核心服务端过滤。
+- **个人资料** `/account/preferences` 显示用户名、显示名称、角色、可更换的账号邮箱、本人通知邮箱及其验证状态，并支持编辑公开简介、状态、网站和最多 6 个置顶仓库。[个人资料页](web-routes.md) `/{login}` 展示当前会话有权看到的资料和置顶仓库。选择「随机生成头像」即可更新头像。像素图案在本地绘制，只有服务器可以随机生成头像种子。界面不支持上传图片或填写外部地址。其他设备在下次加载时可见。私有、内部或撤权仓库由核心服务端过滤。
 - **界面偏好** `/account/interface` 使用站内下拉菜单。选择语言后立即保存并刷新当前地址，保留查询参数和锚点。保存失败时可重试。语言的选择与回退规则见[个人语言偏好](#个人语言偏好)。
 - **账户安全** `/account/security` 用于修改密码、查看当前会话的最晚到期时间和退出登录。
 
@@ -149,7 +163,7 @@
 
 格式 13 追加 `passwords` 表，便携备份同时保存密码摘要、盐、参数与一次性初始化标记。密码凭据属于敏感数据，应保护整库备份。单仓恢复不回滚身份和密码。整库恢复优先给有效的原有管理员签发恢复 Token，只有初始管理员可用时才选择它。
 
-后端真实进程用例位于源码的 `tests/scenarios/passwords.rs`，双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。`web/tests/ssh-keys-live.spec.ts` 使用临时密钥和回环 SSH 服务，通过真实的 Git 请求验证登记、过期、恢复和删除。测试实例均为临时资源，实际集群部署验收单独记录。
+后端真实进程用例位于源码的 `tests/scenarios/passwords.rs` 与 `tests/scenarios/account_email.rs`，双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。`web/tests/ssh-keys-live.spec.ts` 使用临时密钥和回环 SSH 服务，通过真实的 Git 请求验证登记、过期、恢复和删除。测试实例均为临时资源，实际集群部署验收单独记录。
 
 
 ## 个人语言偏好

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # [INPUT]: PATH 中的 opengit、og、restic、jq，附加 --s3 时需要 rclone
-# [OUTPUT]: 隔离的加密归档、保留边界和整库恢复回归结果
+# [OUTPUT]: 通过账号邮箱激活的隔离实例、加密归档、保留边界和整库恢复回归结果
 # [POS]: 只使用临时 SQLite、本机目录和回环 S3，不继承用户配置或云凭证
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
@@ -79,7 +79,7 @@ def exercise(root, env):
                OPENGIT_BOOTSTRAP=secrets.token_hex(32))
     with service(env, "opengit") as server:
         env["OPENGIT_HOST"] = server.stdout.readline().split()[1]
-        run(env, "og", "auth", "activate", "alice")
+        run(env, "og", "auth", "activate", "alice", "--email", "alice@example.com")
         del env["OPENGIT_BOOTSTRAP"]
         run(env, "og", "repo", "create", "demo", "--add-readme")
         run(env, "og", "-R", "alice/demo", "issue", "create", "-t", "first")

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、托管、代码与符号搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
+[OUTPUT]: 登录、账号邮箱、托管、代码与符号搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -26,12 +26,14 @@ og auth login --host git.example.com:50051 --with-token < /secure/token
 og auth status
 ```
 
-只在初始化新实例时运行 `og auth activate alice --host git.example.com:50051 < /secure/bootstrap`。也可同时设置 OPENGIT_HOST 和 OPENGIT_BOOTSTRAP。首次激活和接受邀请自动登录。管理员创建邀请时指定一个不存在的文件。经安全渠道交付邀请码，由受邀人执行第二条命令。
+只在初始化新实例时运行 `og auth activate alice --email alice@example.com --host git.example.com:50051 < /secure/bootstrap`。也可同时设置 OPENGIT_HOST 和 OPENGIT_BOOTSTRAP。首次激活和接受邀请自动登录。管理员创建邀请时指定一个不存在的文件。经安全渠道交付邀请码，由受邀人执行第二条命令。
 
 ```sh
 og auth invite bob --output /secure/bob.invite
-og auth accept-invite bob --host git.example.com:50051 < /secure/bob.invite
+og auth accept-invite bob --email bob@example.com --host git.example.com:50051 < /secure/bob.invite
 ```
+
+激活或接受邀请时必须指定唯一的 `--email`。使用本人完整令牌执行 `og auth email` 查看当前邮箱，执行 `og auth email --set bob@example.com` 更换。占位邮箱不参与 Git 提交匹配。更换不会启用通知或为只有令牌的账号设置密码。`og commit list --json` 和 `og commit view --json` 的 `author_logins` 按完整 SHA 返回已匹配的作者账号。
 
 - 登录文件默认在 `$XDG_CONFIG_HOME/opengit/session.json`。未设置时使用 `$HOME/.config/opengit/session.json`。可用绝对路径 OPENGIT_CONFIG_DIR 隔离账号。每个目录保存一条登录记录。
 - 令牌以明文写入权限为 0600 的文件。登录成功后原子替换。登录失败保留上次凭证。不要把该文件放入仓库。运行 `og auth logout` 仅删除本地记录。服务端令牌仍有效。

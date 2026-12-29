@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 账号密码或个人令牌、可选保持登录标记、CSRF 证明和上游身份。
+ * [INPUT]: 注册用户名和邮箱、登录标识及密码或个人令牌、可选保持登录标记、CSRF 证明和上游身份。
  * [OUTPUT]: 严格字段校验、加密会话与不包含上游令牌的响应。
  * [POS]: 登录、注册和改密共用的 BFF 认证边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { csrfFailure, readJsonBody, RequestBodyTooLargeError } from "@/lib/api/security";
-import { requestClient, upstreamFailure } from "@/lib/api/opengit";
+import { pathPart, requestClient, upstreamFailure } from "@/lib/api/opengit";
+import { accountEmail } from "@/lib/account/email";
 import { createSession, currentSession, revokeSession, sessionCookieOptions, SESSION_COOKIE } from "./session";
 
 export async function credentialBody(request: Request, fields: string[], allowRemember = false) {
@@ -43,15 +44,20 @@ export async function establishSession(request: Request, token: string, status =
 }
 
 export async function passwordSession(request: Request, register: boolean) {
-  const parsed = await credentialBody(request, ["login", "password"], !register);
+  const parsed = await credentialBody(request, register ? ["login", "email", "password"] : ["login", "password"], !register);
   if (parsed instanceof Response) return parsed;
   const { credentials: body, remember } = parsed;
   const size = Buffer.byteLength(body.password, "utf8");
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(body.login) || body.login.endsWith(".") || body.login.includes("..") || size < (register ? 8 : 1) || size > 256) return jsonFailure(request, 400, "BAD_REQUEST", "Enter a valid username and a password of up to 256 UTF-8 bytes. New passwords require at least 8 bytes.");
+  const login = !register && body.login.includes("@") ? accountEmail(body.login, "login") : pathPart(body.login);
+  const email = register ? accountEmail(body.email) : null;
+  if (!login || (register && !email) || size < (register ? 8 : 1) || size > 256) {
+    return jsonFailure(request, 400, "BAD_REQUEST", "Invalid username, email or password format.");
+  }
   try {
     const client = requestClient(request);
     const requestId = request.headers.get("x-request-id") ?? undefined;
-    const value = await (register ? client.register(body, requestId) : client.passwordLogin(body, requestId));
+    const credentials = { login, password: body.password };
+    const value = await (register ? client.register({ ...credentials, email }, requestId) : client.passwordLogin(credentials, requestId));
     if (typeof value.token !== "string" || !value.token) throw new Error("Invalid credential response");
     return await establishSession(request, value.token, register ? 201 : 200, remember);
   } catch (error) { return upstreamFailure(request, error); }

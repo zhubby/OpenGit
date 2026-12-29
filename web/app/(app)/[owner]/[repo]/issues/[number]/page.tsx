@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库短路径、Issue 编号与配置的 Web 数据源。
- * [OUTPUT]: 真实 Issue 描述、指派、评论与时间线及按权限展示的双语操作。
+ * [OUTPUT]: 清洗后的富文本描述、标签、里程碑、指派、评论与时间线及按权限展示的双语操作。
  * [POS]: Issue 详情路由，与 MR 详情共用编号校验。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -12,10 +12,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Activity, ArrowLeft, FileText, Tags } from "lucide-react";
 import { Avatar } from "@/components/pixels";
+import { IssueDescription } from "@/components/issues/issue-description";
+import { IssueLabels } from "@/components/issues/issue-labels";
+import { issueMetadata, type IssueMetadata } from "@/lib/issues/metadata";
 import { IssueComments } from "@/components/issues/issue-comments";
 import { currentSession } from "@/lib/auth/session";
 import { openGitClient } from "@/lib/opengit/grpc";
-import { IssueForm, IssueStateButton, type EditableIssue } from "@/components/issues/issue-form";
+import { IssueEditPanel, IssueForm, IssueStateButton, type EditableIssue } from "@/components/issues/issue-form";
 import { Button } from "@/components/ui/button";
 import { events } from "@/lib/fixtures";
 import { findIssue, issueDescription } from "@/lib/issues";
@@ -37,7 +40,7 @@ export default async function IssuePage({ params }: { params: Promise<{ owner: s
   let canEdit = false; let canTriage = false;
   let commentsNext = "0"; let commentsMore = false; let timelineIncomplete = false;
   let recentComments: Array<{ id: string; author: string; body: string; created?: string }> = [];
-  let knownLabels: string[] = []; let knownMilestones: string[] = [];
+  let metadata: IssueMetadata = { knownLabels: [], knownMilestones: [] };
   let timeline: Array<{ id: string; actor: string; action: string; created: string }> = [];
   let comments: Array<{ id: string; author: string; body: string; created?: string }> = [];
   if (remote) {
@@ -51,7 +54,7 @@ export default async function IssuePage({ params }: { params: Promise<{ owner: s
         const repository = await openGitClient().getRepository(session.token, { repo: `${owner}/${repo}` });
         canTriage = !repository.archived && BigInt(String(repository.role ?? "0")) >= BigInt(2);
         canEdit = !repository.archived && (canTriage || session.login === item.author);
-        if (canTriage) { const metadata = await openGitClient().listMetadata(session.token, { repo: `${owner}/${repo}` }); knownLabels = Array.isArray(metadata.labels) ? metadata.labels.map(value => String(value.name)) : []; knownMilestones = Array.isArray(metadata.milestones) ? metadata.milestones.map(value => String(value.name)) : []; }
+        if (canTriage || issue.labels.length) metadata = await issueMetadata(session.token, String(repository.id), editable.milestone);
       }
       timeline = detail.timeline;
       comments = detail.comments; commentsNext = detail.commentsNext ?? "0"; commentsMore = detail.commentsMore === true; recentComments = detail.recentComments ?? []; timelineIncomplete = detail.timelineIncomplete === true;
@@ -68,11 +71,38 @@ export default async function IssuePage({ params }: { params: Promise<{ owner: s
   return <>
     <Link href={`${repositoryPath(issue.repo)}/issues`} className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("all_issues")}</Link>
     <div className="my-5"><h1 className="text-xl leading-snug font-semibold sm:text-2xl">{issue.title} <span className="text-muted-foreground">#{number}</span></h1><div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className={isOpen ? "border border-primary px-2 py-1 text-primary" : "border border-border px-2 py-1"}>{t(issue.state)}</span><span>{t("opened_by", {author: issue.author})} · {t("updated")} <DisplayTime value={issue.updated} /></span></div></div>
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px]"><div className="grid gap-5">
-      <article className="panel"><div className="panel-heading"><h2 className="section-label"><FileText size={16} aria-hidden />{t("description")}</h2><span className="text-xs text-muted-foreground">{remote ? "OpenGit" : t("read_only_demo")}</span></div><div className="p-5 text-sm leading-7"><p className="whitespace-pre-wrap">{issue.body}</p></div></article>
-      {remote && editable && canEdit && <section className="panel"><details><summary className="cursor-pointer p-5 text-sm font-semibold">{t("edit_issue")}</summary><IssueForm owner={owner} repo={repo} issue={editable} /></details></section>}
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px]"><div className="grid min-w-0 grid-cols-1 gap-5">
+      <article className="panel"><div className="panel-heading"><h2 className="section-label"><FileText size={16} aria-hidden />{t("description")}</h2><span className="text-xs text-muted-foreground">{remote ? "OpenGit" : t("read_only_demo")}</span></div><IssueDescription body={issue.body ?? ""} /></article>
+      {remote && editable && canEdit && <IssueEditPanel owner={owner} repo={repo} issue={editable} />}
       {remote ? <IssueComments key={`${owner}/${repo}/${number}`} owner={owner} repo={repo} number={number} initial={{ comments, next: commentsNext, more: commentsMore }} recent={recentComments} /> : <section className="panel"><div className="panel-heading"><h2 className="section-label">{t("comments_label")}</h2></div>{comments.map(comment => <div key={comment.id} className="border-b border-border p-5 text-sm last:border-0"><p className="font-semibold">{comment.author}</p><p className="mt-2 whitespace-pre-wrap leading-6">{comment.body}</p></div>)}</section>}
       <section className="panel"><div className="panel-heading"><h2 className="section-label"><Activity size={16} aria-hidden />{t("timeline")}</h2><span className="text-[11px] text-muted-foreground">{remote ? "OpenGit" : t("sse_demo")}</span></div>{timelineIncomplete && <p className="p-4 text-xs text-muted-foreground">{t("timeline_incomplete")}</p>}{timeline.map(event => <div key={event.id} className="flex items-center gap-3 p-5 text-[13px]"><Avatar name={event.actor} /><p>{event.actor} <EventAction action={event.action} number={number} /><span className="mt-1 block text-xs text-muted-foreground"><DisplayTime value={event.created} /></span></p></div>)}{!timeline.length && <p className="p-5 text-sm text-muted-foreground">{t("no_recent_activity_on_this_issue")}</p>}</section>
-    </div><aside className="panel"><div className="panel-heading"><h2 className="section-label"><Tags size={16} aria-hidden />{t("details")}</h2></div><dl className="grid grid-cols-[auto_1fr] gap-4 p-5 text-[13px]"><dt className="text-muted-foreground">{t("assignee")}</dt><dd className="text-right break-all">{issue.assignees?.join(" · ") || t("unassigned")}</dd><dt className="text-muted-foreground">{t("labels")}</dt><dd className="text-right text-primary">{issue.labels.join(" · ") || t("none")}</dd><dt className="text-muted-foreground">{t("comments_label")}</dt><dd className="text-right">{remote ? incompleteComments ? t("comments_partial", { count: loadedComments }) : loadedComments : issue.comments}</dd></dl>{remote && editable && canEdit ? <IssueStateButton owner={owner} repo={repo} issue={editable} /> : !remote && <div className="flex flex-wrap gap-2 border-t border-border p-4"><Button size="sm" variant="outline" disabled>{isOpen ? t("close_issue") : t("reopen_issue")}</Button></div>}{remote && editable && canTriage && <><details className="border-t border-border"><summary className="cursor-pointer p-4 text-sm">{t("edit_metadata")}</summary><IssueForm owner={owner} repo={repo} issue={editable} canTriage knownLabels={knownLabels} knownMilestones={knownMilestones} action="metadata" /></details><details className="border-t border-border"><summary className="cursor-pointer p-4 text-sm">{t("edit_assignees")}</summary><IssueForm owner={owner} repo={repo} issue={editable} canTriage action="assignees" /></details></>}</aside></div>
+    </div>
+    <aside className="panel">
+      <div className="panel-heading"><h2 className="section-label"><Tags size={16} aria-hidden />{t("details")}</h2></div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 p-5 text-[13px]">
+        <dt className="text-muted-foreground">{t("assignees")}</dt>
+        <dd className="text-right break-all">{issue.assignees?.join(" · ") || t("unassigned")}</dd>
+        <dt className="text-muted-foreground">{t("labels")}</dt>
+        <dd className="flex flex-wrap justify-end gap-1.5">
+          {issue.labels.length ? <IssueLabels names={issue.labels} labels={metadata.knownLabels} /> : t("none")}
+        </dd>
+        <dt className="text-muted-foreground">{t("milestone")}</dt>
+        <dd className="text-right [overflow-wrap:anywhere]">{editable?.milestone || t("no_milestone")}</dd>
+        <dt className="text-muted-foreground">{t("comments_label")}</dt>
+        <dd className="text-right">{remote ? incompleteComments ? t("comments_partial", { count: loadedComments }) : loadedComments : issue.comments}</dd>
+      </dl>
+      {remote && editable && canEdit ? <IssueStateButton owner={owner} repo={repo} issue={editable} /> :
+        !remote && <div className="flex flex-wrap gap-2 border-t border-border p-4"><Button size="sm" variant="outline" disabled>{isOpen ? t("close_issue") : t("reopen_issue")}</Button></div>}
+      {remote && editable && canTriage && <>
+        <details className="border-t border-border">
+          <summary className="cursor-pointer p-4 text-sm">{t("edit_metadata")}</summary>
+          <IssueForm owner={owner} repo={repo} issue={editable} canTriage {...metadata} action="metadata" />
+        </details>
+        <details className="border-t border-border">
+          <summary className="cursor-pointer p-4 text-sm">{t("edit_assignees")}</summary>
+          <IssueForm owner={owner} repo={repo} issue={editable} canTriage action="assignees" />
+        </details>
+      </>}
+    </aside></div>
   </>;
 }

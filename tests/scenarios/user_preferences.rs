@@ -1,4 +1,4 @@
-// [INPUT]: 两个真实用户、受限令牌、顺序迁移与独立恢复实例
+// [INPUT]: 使用不同账号邮箱的两个真实用户、受限令牌、顺序迁移与独立恢复实例
 // [OUTPUT]: 只读资料默认值、置顶和布局版本、随机头像、邮箱设置、组织通知、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
 // [POS]: 仅操作测试自建目录与回环 gRPC 服务，不修改常驻集群
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -215,6 +215,7 @@ async fn preferences_survive_restart_and_restore() {
     let bob = c
         .register(PasswordCredentials {
             login: "bob".into(),
+            email: "bob@example.com".into(),
             password: "restorable preference password".into(),
         })
         .await
@@ -322,6 +323,7 @@ async fn preferences_survive_restart_and_restore() {
     let bob = c
         .password_login(PasswordCredentials {
             login: "bob".into(),
+            email: String::new(),
             password: "restorable preference password".into(),
         })
         .await

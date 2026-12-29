@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 账号密码和保持登录选择、注册确认或当前密码和改密确认。
+ * [INPUT]: 用户名或邮箱、密码和保持登录选择、注册邮箱与密码确认或当前密码和改密确认。
  * [OUTPUT]: 仅水合后启用的 CSRF 认证请求、脱敏错误及改密后的重新登录跳转。
  * [POS]: 登录、注册和账户安全页面的客户端表单。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -8,6 +8,7 @@
 
 import { useTranslations } from "next-intl";
 import { FormFailure } from "@/i18n/errors";
+import { accountEmail } from "@/lib/account/email";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
 import { RememberLogin } from "./remember-login";
@@ -20,6 +21,7 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [login, setLogin] = useState("");
+  const [email, setEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -31,7 +33,9 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || !ready || !enabled) return;
     setError("");
+    if (mode === "register" && !accountEmail(email)) { setError(t("invalidEmail")); return; }
     const bytes = new TextEncoder().encode(password).length;
     if (bytes < (creating ? 8 : 1) || bytes > 256) { setError(t("passwordSize")); return; }
     if (creating && password !== confirmation) { setError(t("mismatch")); return; }
@@ -43,11 +47,14 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
       if (!csrf.ok || !proof.data?.token) throw new FormFailure(t("secureError"));
       const response = await fetch(`/api/auth/${mode}`, {
         method: "POST", headers: { "content-type": "application/json", "x-csrf-token": proof.data.token },
-        body: JSON.stringify(changing ? { currentPassword, password } : { login, password, remember }),
+        body: JSON.stringify(changing ? { currentPassword, password } : mode === "register" ? { login, email, password } : { login, password, remember }),
       });
       if (!response.ok) {
-        const message = response.status === 401 ? t("rejected") : response.status === 409 ? t("usernameTaken") : response.status === 429 ? t("tooMany") : t("requestError");
-        throw new FormFailure(message || t("requestError"));
+        if (response.status === 401) throw new FormFailure(t("rejected"));
+        if (response.status === 409) throw new FormFailure(t("identityTaken"));
+        if (response.status === 429) throw new FormFailure(t("tooMany"));
+        if (response.status === 400 && !changing) throw new FormFailure(t(mode === "register" ? "invalidRegistration" : "invalidLogin"));
+        throw new FormFailure(t("requestError"));
       }
       if (changing) window.location.replace("/login?passwordChanged=1");
       else window.location.assign("/");
@@ -56,8 +63,14 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
   }
 
   return <form aria-label={title} method="post" action={`/api/auth/${mode}`} className="space-y-4" onSubmit={submit}>
-    {!changing && <div className="space-y-2"><label htmlFor={`${mode}-login`} className="section-label text-muted-foreground">{t("username")}</label>
-      <input disabled={!ready || !enabled} className={inputClass} id={`${mode}-login`} autoComplete="username" required maxLength={80} value={login} onChange={event => setLogin(event.target.value)} autoCapitalize="none" spellCheck={false} />
+    {!changing && <div className="space-y-2"><label htmlFor={`${mode}-login`} className="section-label text-muted-foreground">{t(mode === "login" ? "usernameOrEmail" : "username")}</label>
+      <input disabled={!ready || !enabled} className={inputClass} id={`${mode}-login`} autoComplete="username" required maxLength={mode === "login" ? 254 : 80} value={login} onChange={event => setLogin(event.target.value)} autoCapitalize="none" spellCheck={false} />
+    </div>}
+    {mode === "register" && <div className="space-y-2">
+      <label htmlFor="register-email" className="section-label text-muted-foreground">{t("email")}</label>
+      <input disabled={!ready || !enabled} className={inputClass} id="register-email" type="email" required maxLength={254} autoComplete="email"
+        autoCapitalize="none" spellCheck={false} aria-describedby="register-email-hint" value={email} onChange={event => setEmail(event.target.value)} />
+      <p id="register-email-hint" className="text-xs leading-5 text-muted-foreground">{t("emailHint")}</p>
     </div>}
     {changing && <div className="space-y-2"><label htmlFor="current-password" className="section-label text-muted-foreground">{t("currentPassword")}</label>
       <input disabled={!ready || !enabled} className={inputClass} id="current-password" autoComplete="current-password" type="password" required maxLength={256} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} />

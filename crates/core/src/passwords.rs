@@ -1,5 +1,5 @@
 // [INPUT]: 账号密码、用户身份、密码派生记录与个人令牌
-// [OUTPUT]: 普通账号注册、密码登录、本人改密及一次性初始管理员
+// [OUTPUT]: 带邮箱注册、用户名或邮箱密码登录、本人改密及一次性初始管理员
 // [POS]: 阻塞事务中复用 ring PBKDF2，失败请求的限流状态独立于事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -91,13 +91,14 @@ pub fn register(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
         )?,
         Status::already_exists("name")
     );
-    let credential = crate::identity::register(c, &login, false)?;
+    let credential = crate::identity::register(c, &login, &x.email, false)?;
     save(c.db, &login, &x.password)?;
     Ok(credential)
 }
 
 pub fn password_login(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
-    let login = name(&x.login).map_err(|_| unauth())?;
+    // 两个登录入口按同一账号计数。找不到邮箱也执行完整密码派生。
+    let login = crate::account_email::login_identifier(c.db, &x.login)?;
     count(c, &login)?;
     verify(c, &login, &x.password)?;
     let credential = crate::identity::issue(
@@ -134,6 +135,7 @@ pub(crate) fn initialize(db: &mut Connection, root: &Path) -> R<()> {
     if tx.execute("INSERT INTO settings(key,value) VALUES('password_admin_initialized','1') ON CONFLICT DO NOTHING", [])? == 1 {
         // 既有同名用户或组织保持原有权限与凭据，不在升级时提权。
         if tx.execute("INSERT INTO principals(name,kind,admin) VALUES('opengit','user',TRUE) ON CONFLICT DO NOTHING", [])? == 1 {
+            crate::account_email::assign_placeholder(&tx, "opengit")?;
             save(&tx, "opengit", "opengit")?;
             tx.execute("INSERT INTO settings(key,value) VALUES('password_seed_admin','opengit') ON CONFLICT DO NOTHING", [])?;
             auth(&tx, root, "")?.event("", "account.initialized", "opengit", 0)?;

@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、工作项、历史导入、索引与时间线
-// [OUTPUT]: Issue 和 MR 共用的防重用编号、评论、筛选、指派和通知
+// [OUTPUT]: Issue 和 MR 共用的防重用编号、评论、筛选、指派和通知，议题指派候选分页和按存在性校验的标签写入
 // [POS]: 评审模块复用此处的版本和关联校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -24,6 +24,15 @@ fn put(c: &Ctx, repo: &str, kind: &str, key: &str, body: String, remove: bool) -
 }
 pub fn put_label(c: &Ctx, mut x: Label) -> R<Label> {
     x.repo = c.repo(&x.repo, 2)?.id;
+    if let Some(expected) = x.expected_exists.take() {
+        let exists: bool = c.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM metadata WHERE repo=? AND kind='label' AND name=?)",
+            params![x.repo, x.name],
+            |row| row.get(0),
+        )?;
+        ensure!(!expected || exists, absent());
+        ensure!(expected || !exists, stale());
+    }
     put(c, &x.repo, "label", &x.name, encode(&x)?, x.remove)?;
     Ok(x)
 }
@@ -45,6 +54,28 @@ pub fn list_metadata(c: &Ctx, x: Repo) -> R<Metadata> {
         milestones: jsons(c.db, sql, [&r.id, &"milestone"])?,
         templates,
     })
+}
+pub fn list_issue_assignees(c: &Ctx, x: IssueAssigneeQuery) -> R<IssueAssignees> {
+    let repo = c.repo(&x.repo, 2)?;
+    let query = x.query.trim().to_ascii_lowercase();
+    ensure!(
+        query.len() <= 80 && !query.contains(char::is_control),
+        bad("query")
+    );
+    let after = if x.after.is_empty() {
+        String::new()
+    } else {
+        name(&x.after)?
+    };
+    let size = limit(x.limit);
+    let mut logins = crate::teams::readers(c, &repo, &query, &after, size + 1)?;
+    let next_after = if logins.len() > size as usize {
+        logins.pop();
+        logins.last().cloned().unwrap_or_default()
+    } else {
+        String::new()
+    };
+    Ok(IssueAssignees { logins, next_after })
 }
 // 旧数据只有 assignee。读取时补齐名单，下一次写入时建立索引。
 fn expand_assignee(item: &mut Item) {

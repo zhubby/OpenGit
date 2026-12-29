@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 隔离 TLS OpenGit、实例管理员和普通身份、两个私有仓库与受限验收控制端。
+ * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
  * [OUTPUT]: Admin 菜单、手册与搜索索引权限、健康刷新、审计导航、分页脱敏及旧会话撤权的非跳过验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -306,7 +306,7 @@ test.describe("real Admin authorization and data", () => {
     const request = page.request;
     const loginName = `admin-denial-${crypto.randomUUID().slice(0, 12)}`;
     const registered = await request.post("/api/auth/register", {
-      headers: await proof(request), data: { login: loginName, password: `${crypto.randomUUID()}-private` },
+      headers: await proof(request), data: { login: loginName, email: `${loginName}@example.test`, password: `${crypto.randomUUID()}-private` },
     });
     expect(registered.status()).toBe(201);
     expect((await registered.json()).data.admin).toBe(false);

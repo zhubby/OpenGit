@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权集群入口、英语浏览器、0600 临时管理员令牌、CLI 与可选升级前会话。
- * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图、管理员导航与审计翻页完成确认及临时普通账号禁用回读。
+ * [OUTPUT]: 脱敏 Admin 集群验收报告、三视口截图、管理员导航与审计翻页完成确认及带账号邮箱的临时普通账号禁用回读。
  * [POS]: 常驻环境的非破坏性验收，不修改既有用户权限、仓库或全局事件状态。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -112,7 +112,7 @@ try {
     const existing = await cliJson(["admin", "users", "--query", login]);
     assert.equal((Array.isArray(existing) ? existing : existing.users).length, 0);
     createdLogin = login;
-    const registered = await member.request.post("/api/auth/register", { headers: await csrf(member), data: { login, password: `${crypto.randomUUID()}-temporary` } });
+    const registered = await member.request.post("/api/auth/register", { headers: await csrf(member), data: { login, email: `${login}@example.test`, password: `${crypto.randomUUID()}-temporary` } });
     assert.equal((await publicJson(registered, 201)).data.admin, false);
     for (const url of ["/api/admin/health", "/api/admin/audit"]) await publicJson(await member.request.get(url), 403);
     for (const url of ["/admin/health", "/account/audit"]) assert.equal((await member.request.get(url)).status(), 404);

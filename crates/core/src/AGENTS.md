@@ -8,32 +8,33 @@
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。
 - database.rs 统一参数绑定、事务、PostgreSQL 的 TLS 连接和按仓锁，平台任务领取使用独立事务锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
-- snapshot.rs 在两种数据库之间传输便携快照，并按仓复制协作记录。
+- snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留账号邮箱并补齐旧快照中的缺失记录，单仓恢复仅复制协作记录。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
 - store.rs 读取环境或文件激活密钥，校验数据库格式，执行 SQLite 写入排队、按仓和全局事务、幂等重放鉴权与审计排序。
 - security.rs 校验操作权限、令牌范围、请求限额与可用磁盘空间，读取含导入任务 ID 的访问审计。
 - webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny 和显式拒绝优先级。platform_tasks.sql、platform_tasks_lease.sql 和 platform_tasks_schedule.sql 追加格式 18 至 20，保存平台任务、租约和退避时间。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
-- passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要、普通注册、密码登录、本人改密与一次性初始管理员，保持已有同名身份。
+- passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要，支持邮箱必填注册、用户名或邮箱登录、本人改密与一次性初始管理员，保持已有同名身份。
+- account_emails.sql 追加格式 29，account_email.rs 负责本人账号邮箱的规范化、唯一性、登录查询与 Git 作者匹配。迁移为既有个人账号分配随机占位邮箱，保留独立的通知设置。
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
 - personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。三个只读接口不写入默认记录。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
-- home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支计算贡献趋势、语言分布和开放工作项，使用可见性版本缓存并显式标记采样或截断。
-- identity.rs 随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
+- home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支的作者邮箱统计个人贡献，聚合语言分布和开放工作项，按可见性版本和账号邮箱缓存并显式标记采样或截断。
+- identity.rs 随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、带邮箱激活和接受邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
 - org.rs 组织详情与像素头像、组织通知设置、组织改名、历史 Git 路径保留与安全删除。
-- teams.rs 管理组织默认角色与团队继承，供仓库、引用和代码所有者授权共用。
+- teams.rs 管理组织默认角色与团队继承，按仓库及上游权限筛选指派候选，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。
 - git.rs 执行引用策略、导入空仓校验、引用发布前取事件锁、隔离包提升与未决写入核对。
 - transport.rs 为三个入口共用嵌入式 Git 会话、流量控制和传输期间的只读撤权复核。
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
-- code.rs 提供可达提交解析、代码读取、流式 Raw 文件与 tar/zip 归档。提交详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
+- code.rs 提供可达提交解析、代码读取、流式 Raw 文件与 tar/zip 归档。提交历史与详情按 Git 作者邮箱返回活跃账号名，详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
 - discovery.rs 提供跨仓代码和统一资源搜索、版本比较、发布说明与来源证明。按仓选择持久索引或 Git，回退共享扫描预算，结构化代码查询使用 Git。逐页复核可见性和路径权限。
 - search_cursor.rs 为代码、统一资源和符号检索签发、验证按 RPC 隔离的 15 分钟进程级签名游标。
 - resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和实时回退，统一输出仓库短链接，按 Web 的系统路径清单转义冲突名称，代码与符号查询共享绑定提交和行号的地址。resource_search_knowledge.rs 适配 Wiki 当前页和仓库共享片段的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
-- discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用 discovery 的权限与路径校验。
+- discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用代码查询的作者邮箱匹配和 discovery 的权限与路径校验。
 - search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，扩展 Wiki 和仓库共享片段文档类型。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
 - search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
 - search_index_api.rs 提供管理员文档与符号索引状态查询和全量重建任务入口，复用 search.index 调度器。
-- issues.rs 管理工作项、多人指派、评论和检索。
+- issues.rs 管理工作项、标签写入前置条件、指派候选分页、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。
 - relations.rs 维护 Issue 子任务、依赖与跨仓关联，按两端权限过滤。
 - review_history.rs 按版本和记录游标分批读取评审与行内回复，另提供无本地版本的有界评审页。

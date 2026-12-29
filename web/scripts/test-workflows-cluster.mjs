@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 短路由下新建普通账号的仓库、Issue、MR、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、MR、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,7 @@ async function createAccount() {
   const login = unique("workflow");
   const users = await cliJson(["admin", "users", "--query", login]); assert.equal((Array.isArray(users) ? users : users.users).length, 0);
   const account = { login, token: "", id: "", primary: null }; accounts.push(account);
-  const credential = await rpc.call("Register", { login, password: `${randomUUID()}-temporary` });
+  const credential = await rpc.call("Register", { login, email: `${login}@example.test`, password: `${randomUUID()}-temporary` });
   account.token = credential.token; account.id = credential.id; assert(account.token && account.id);
   assert.equal((await rpc.call("Profile", {}, account.token)).admin, false);
   account.primary = await context(); assert.equal((await session(account.primary, origin, account.token)).admin, false); return account;
@@ -82,9 +82,15 @@ try {
       await page.goto(`/${repo}/issues/new`); await page.getByLabel("Title", { exact: true }).fill("集群真实 Issue 工作流"); await page.getByLabel("Description", { exact: true }).fill("Temporary deployment acceptance");
       await page.getByRole("button", { name: "Create issue", exact: true }).click(); await expect(page).toHaveURL(/\/issues\/\d+$/); issueNumber = new URL(page.url()).pathname.split("/").at(-1);
       await page.getByText("Edit issue", { exact: true }).click(); const editor = page.getByRole("form", { name: "Edit issue", exact: true }); await editor.getByLabel("Title", { exact: true }).fill("集群真实 Issue 工作流已编辑"); await editor.getByRole("button", { name: "Save changes", exact: true }).click(); await expect(page.locator("h1")).toContainText("已编辑");
-      await page.getByText("Edit assignees", { exact: true }).click(); const assignments = page.getByRole("form", { name: "Edit assignees", exact: true }); await assignments.getByLabel("Assignees, separated by commas", { exact: true }).fill(reviewer.login); await assignments.getByRole("button", { name: "Save changes", exact: true }).click();
+      await page.getByText("Edit assignees", { exact: true }).click();
+      const assignments = page.getByRole("form", { name: "Edit assignees", exact: true });
+      await assignments.getByRole("combobox", { name: "Assignees", exact: true }).click();
+      await assignments.getByLabel("Search Assignees", { exact: true }).fill(reviewer.login);
+      await assignments.getByRole("option", { name: reviewer.login, exact: true }).click();
+      await page.keyboard.press("Escape");
+      await assignments.getByRole("button", { name: "Save changes", exact: true }).click();
       await expect.poll(async () => (await json(await owner.primary.request.get(`/api/repos/${repo}/issues/${issueNumber}`))).data.item.assignees).toEqual([reviewer.login]);
-      await expect(page.getByText(reviewer.login, { exact: true })).toBeVisible();
+      await expect(page.locator("dd").filter({ hasText: reviewer.login })).toBeVisible();
       await page.getByRole("button", { name: "Close issue", exact: true }).click(); await expect(page.getByRole("button", { name: "Reopen issue", exact: true })).toBeVisible(); await page.getByRole("button", { name: "Reopen issue", exact: true }).click(); await expect(page.getByRole("button", { name: "Close issue", exact: true })).toBeVisible();
     } finally { await page.close(); }
   });

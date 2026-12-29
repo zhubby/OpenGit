@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权的 HTTPS 入口、0600 临时管理员令牌、管理员 CLI 和可选升级前会话。
- * [OUTPUT]: 数据格式核对、双语、个人资料与自定义语言下拉与自动保存、账号隔离、真实字体与响应式验收报告，及两个自建账号的禁用回读。
+ * [OUTPUT]: 数据格式核对、双语、个人资料与自定义语言下拉与自动保存、账号隔离、真实字体与响应式验收报告，及两个带账号邮箱的自建账号的禁用回读。
  * [POS]: 常驻集群非破坏性验收，不修改既有账号语言、仓库或全局运行状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -102,7 +102,7 @@ try {
       const account = { login: `i18n-accept-${randomUUID().slice(0, 12)}`, password: `${randomUUID()}-temporary`, sessions: [value], primary: value };
       assert.equal(userList(await cliJson(["admin", "users", "--query", account.login])).length, 0);
       accounts.push(account);
-      const created = (await json(await auth(value, "register", { login: account.login, password: account.password }), 201)).data;
+      const created = (await json(await auth(value, "register", { login: account.login, email: `${account.login}@example.test`, password: account.password }), 201)).data;
       assert.equal(created.admin, false);
       assert.equal((await preferences(value)).language, "auto");
     }
@@ -196,7 +196,7 @@ try {
     await page.route("**/*.woff2", async route => { requests++; await gate; await route.continue(); });
     try {
       await page.goto("/login", { waitUntil: "domcontentloaded" });
-      const username = page.getByLabel("Username", { exact: true });
+      const username = page.getByLabel("Username or email", { exact: true });
       await expect(username).toBeEditable();
       await username.fill("font-download-check");
       await expect(username).toHaveValue("font-download-check");

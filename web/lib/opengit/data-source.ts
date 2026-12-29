@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、可见仓库所有者身份和仓库、Issue 与通知分页元数据。
+ * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库所有者身份和仓库、Issue 与通知分页元数据。
  * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -11,6 +11,7 @@ import { status } from "@grpc/grpc-js";
 import { cache } from "react";
 import { currentSession } from "@/lib/auth/session";
 import { isCommitOid } from "@/lib/commit-links";
+import type { OpenGitCode } from "./contracts";
 import { openGitClient, OpenGitGrpcError } from "./grpc";
 import { projectRepositoryCodeStats } from "@/lib/api/opengit";
 import { repos as fixtureRepos, type Issue, type Repo } from "@/lib/fixtures";
@@ -29,8 +30,8 @@ type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
 export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
 export type MergeRequestSummary = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
-export type RemoteCode = { dataBase64: string; truncated: boolean; oid: string };
-export type RemoteCommit = { oid: string; author: string; created: string; summary: string };
+export type RemoteCode = OpenGitCode;
+export type RemoteCommit = { oid: string; author: string; authorLogin?: string; created: string; summary: string };
 export type HomeSummary = {
   repositories: Repo[];
   recentRepositories: Repo[];
@@ -296,7 +297,7 @@ export function parseCommitLog(code: RemoteCode): RemoteCommit[] {
     if (!isCommitOid(oid) || !/^-?\d+$/.test(created) || !summary.length) {
       throw new WebDataSourceError("Invalid commit log.", 502);
     }
-    return { oid, author, created, summary: summary.join("\t") };
+    return { oid, author, authorLogin: code.authorLogins?.[oid], created, summary: summary.join("\t") };
   });
 }
 export async function readCommitLog(repo: string, revision: string, limit = 200): Promise<RemoteCommit[]> {

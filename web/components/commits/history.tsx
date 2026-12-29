@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库、分支、未编码的可选路径与 Git 顺序的提交摘要。
- * [OUTPUT]: 历史入口、最近提交和按 UTC 日期分组的列表，标题和短 SHA 均可打开差异。
+ * [OUTPUT]: 历史入口、最近提交和按 UTC 日期分组的列表，匹配的作者账号可打开个人资料。
  * [POS]: 仓库概览、代码浏览和提交历史共用的服务端展示。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -9,9 +9,29 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { commitHref, historyHref } from "@/lib/commit-links";
 import type { RemoteCommit } from "@/lib/opengit/data-source";
+import { ownerHref } from "@/lib/resource-routes";
+import { Avatar } from "@/components/pixels";
 import { CopySha } from "./copy-sha";
 
 type Location = { owner: string; repo: string; revision: string; path?: string };
+
+export function CommitAuthor({ commit, detail = false }: { commit: RemoteCommit; detail?: boolean }) {
+  const t = useTranslations("history");
+  const { author, authorLogin } = commit;
+  // Git 原始署名可以与平台上任意用户同名，只有服务端匹配的账号才显示头像和链接。
+  const signature = <bdi title={author} className={detail ? "max-w-full break-all text-sm font-semibold" : "max-w-full truncate text-foreground"}>
+    {author || t("no_author")}
+  </bdi>;
+  if (!authorLogin) return signature;
+  return <>
+    <Link href={ownerHref(authorLogin)} prefetch={false}
+      className={`inline-flex min-w-0 max-w-full items-center gap-1.5 font-semibold text-primary hover:underline [&_svg]:shrink-0 ${detail ? "" : "[&_svg]:size-5"}`}>
+      <Avatar name={authorLogin} />
+      <bdi className="truncate">@{authorLogin}</bdi>
+    </Link>
+    {author && author !== authorLogin && signature}
+  </>;
+}
 
 export function HistoryLink({ owner, repo, revision, path }: Location) {
   const t = useTranslations("history");
@@ -41,7 +61,7 @@ function CommitRow({ owner, repo, revision, path, commit, latest }: Location & {
           <bdi>{commit.summary || t("no_message")}</bdi>
         </Link>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <bdi className="max-w-full truncate text-foreground" title={commit.author}>{commit.author || t("no_author")}</bdi>
+          <CommitAuthor commit={commit} />
           {date ? (
             <time dateTime={date.toISOString()} title={date.toISOString()}>
               {format.dateTime(date, {

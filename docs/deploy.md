@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: 格式 28 升级顺序、Compose 与 Helm 部署、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: 格式 29 账号邮箱升级顺序、Compose 与 Helm 部署、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,9 +9,9 @@
 
 默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
-1.14.11 的本次发布为 Web-only 更新，沿用核心 1.14.5 和格式 28，无需触碰核心 StatefulSet、数据库或导入进程。完整核心升级仍需按兼容顺序更新核心、Web 与导入进程。个人主页依赖新版核心支持的 [最新事件查询](compatibility.md)，旧核心会忽略该参数并返回最早的记录。保留 Web 会话卷、密钥和原访问域名。
+账号邮箱功能需要升级核心到数据库格式 29，并配套更新 Web、og 和创建账号的调用方。旧客户端不提供必填邮箱。升级前先停写并核验数据库、应用卷、Web 会话卷及密钥的配套备份。保留原访问域名。升级后核对 `og health --json`、`og auth email`、用户名和邮箱登录、Git 提交作者关联。回退到格式 28 或更早版本时同步恢复升级前备份。
 
-从 1.11.0 或更早版本升级时，需要迁移到格式 28。旧的 `internal=true` 仓库会变为允许匿名读取的公开仓库。升级前将需要限制访问的仓库设为私有。先停写并校验数据库、应用卷、Web 会话卷及密钥的配套备份，按核心、Web 和导入进程的顺序升级。用 `og search index status` 核对默认分支和符号索引。跨越格式 26 或索引不完整时执行 `og search index rebuild --all --wait`。回退到格式 26 或更早版本时必须同时恢复升级前备份。详见[数据库指南](database.md)和[检索说明](discovery.md)。
+从格式 26 或更早版本升级时，需先核对仓库可见性。旧的 `internal=true` 仓库会变为允许匿名读取的公开仓库。升级前将需要限制访问的仓库设为私有。按核心、Web 和导入进程的顺序升级。用 `og search index status` 核对默认分支和符号索引。跨越格式 26 或索引不完整时执行 `og search index rebuild --all --wait`。详见[数据库指南](database.md)和[检索说明](discovery.md)。
 
 兼容旧核心的 Web-only 更新可使用 `./deploy/cluster.sh --deploy-web`，只更新 Web Helm release 并保留 OpenGit StatefulSet、数据库、PVC 和运行时 Secret。完整核心与 Web 升级使用 `./deploy/cluster.sh --deploy`。Web Chart 的 `version` 表示 Chart 结构版本，`appVersion` 表示兼容的 OpenGit Web 版本。
 
@@ -66,7 +66,7 @@ cd "$(basename "$bundle" .tar.gz)"
 
 ```sh
 docker compose -f deploy/compose.yaml -f deploy/compose.postgres.yaml -f deploy/compose.init.yaml up -d --wait
-og auth activate alice --host "${OPENGIT_TLS_HOST:-localhost}:${OPENGIT_GRPC_PORT:-50051}" \
+og auth activate alice --email alice@example.com --host "${OPENGIT_TLS_HOST:-localhost}:${OPENGIT_GRPC_PORT:-50051}" \
   --ca "${OPENGIT_SECRETS_DIR:-deploy/secrets}/ca.crt" < "${OPENGIT_SECRETS_DIR:-deploy/secrets}/bootstrap"
 docker compose -f deploy/compose.yaml -f deploy/compose.postgres.yaml up -d --wait
 og health --json
@@ -110,7 +110,7 @@ kubectl -n git get statefulset/opengit pvc
 sh deploy/init-local.sh
 docker compose -f deploy/compose.yaml -f deploy/compose.init.yaml up -d --wait
 og health --json --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt
-og auth activate alice --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt < deploy/secrets/bootstrap
+og auth activate alice --email alice@example.com --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt < deploy/secrets/bootstrap
 ```
 
 确认 `database` 为 `sqlite` 并激活成功。使用基础配置重建容器，解除激活文件挂载。回收一次性密钥。此后只使用基础配置。
@@ -224,7 +224,7 @@ kubectl -n git port-forward service/opengit 50051:50051 8443:8443 2222:2222
 在原终端激活并移除一次性 Secret。Pod 替换后重新启动端口转发，运行 `og auth status` 检查账号。
 
 ```sh
-og auth activate alice --host 127.0.0.1:50051 --ca "$secrets/ca.crt" < "$secrets/bootstrap"
+og auth activate alice --email alice@example.com --host 127.0.0.1:50051 --ca "$secrets/ca.crt" < "$secrets/bootstrap"
 helm upgrade opengit deploy/helm/opengit -n git --wait --set-string bootstrap.existingSecret=""
 kubectl -n git rollout status statefulset/opengit
 kubectl -n git delete secret opengit-bootstrap

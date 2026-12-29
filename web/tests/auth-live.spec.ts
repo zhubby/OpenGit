@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员、注册、两种登录方式的会话偏好、改密后全端撤权、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱编辑、改密撤权、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -18,6 +18,8 @@ async function post(request: APIRequestContext, route: string, data: Record<stri
 }
 const user = () => `web-${randomUUID().slice(0, 12)}`;
 const secret = () => `${randomUUID()}-private`;
+const address = (login: string) => `${login}+git@example.test`;
+const emailApi = "/api/account/email";
 
 test.describe("real password authentication", () => {
   test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
@@ -27,13 +29,17 @@ test.describe("real password authentication", () => {
     await page.goto("/login");
     await expect(page.getByText(/initial administrator is opengit/)).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Keep me signed in for 30 days" })).toBeChecked();
-    await page.getByLabel("Username", { exact: true }).fill("opengit");
+    await page.getByLabel("Username or email", { exact: true }).fill("opengit");
     await page.getByLabel("Password", { exact: true }).fill("opengit");
     const beforeLogin = Date.now() / 1000;
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await page.getByLabel("opengit account").click();
     await page.locator('a[href="/account/preferences"]').click();
+    const placeholder = page.getByRole("textbox", { name: "Account email", exact: true });
+    await expect(placeholder).toHaveValue(/^[a-f0-9]{32}@users\.invalid$/);
+    await expect(page.getByText(/This is a placeholder/)).toBeVisible();
+    const assigned = await placeholder.inputValue();
     await page.locator('a[href="/account/security"]').click();
     await expect(page.locator('a[href="/account/credentials"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "Account security" })).toBeVisible();
@@ -42,16 +48,17 @@ test.describe("real password authentication", () => {
     const lifetime = 30 * 24 * 60 * 60;
     expect(session?.expires).toBeGreaterThanOrEqual(Math.floor(beforeLogin) + lifetime - 1);
     expect(session?.expires).toBeLessThanOrEqual(Date.now() / 1000 + lifetime + 1);
-    const response = await post(context.request, "login", { login: "opengit", password: "opengit" });
+    const response = await post(context.request, "login", { login: assigned, password: "opengit" });
     expect(response.status()).toBe(200);
     const payload = await response.json();
+    expect(payload.data.login).toBe("opengit");
     expect(payload.data.admin).toBe(true);
     expect(payload.data).not.toHaveProperty("token");
     expect(await response.text()).not.toMatch(/og_[0-9a-f]{64}/);
     expect((await context.cookies()).find(value => value.name === "__Host-opengit_session")?.value).not.toBe(session?.value);
   });
 
-  test("registers and signs in without a persistent cookie at a compact viewport", async ({ page, context }) => {
+  test("registers with an email and signs in by email without a persistent cookie at a compact viewport", async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const login = user(); const password = secret();
     await page.goto("/login");
@@ -60,6 +67,10 @@ test.describe("real password authentication", () => {
     await expect(page.getByRole("heading", { name: "Create an account", exact: true })).toBeVisible();
     await page.getByLabel("Username", { exact: true }).fill(login);
     await expect(page.getByLabel("Username", { exact: true })).toHaveValue(login);
+    const email = page.getByLabel("Email address", { exact: true });
+    await expect(email).toHaveAttribute("type", "email");
+    await expect(email).toHaveAttribute("required", "");
+    await email.fill(address(login));
     await page.getByLabel("New password", { exact: true }).fill(password);
     await page.getByLabel("Confirm password", { exact: true }).fill("different password");
     await page.getByRole("button", { name: "Create account", exact: true }).click();
@@ -82,34 +93,85 @@ test.describe("real password authentication", () => {
     await expect(remember).not.toBeChecked();
     await page.getByRole("tab", { name: "Password login" }).click();
     await expect(remember).not.toBeChecked();
-    await page.getByLabel("Username", { exact: true }).fill(login.toUpperCase());
+    await page.getByLabel("Username or email", { exact: true }).fill(address(login).toUpperCase());
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("region", { name: "Home summary" })).toContainText(login);
     expect((await context.cookies()).find(value => value.name === "__Host-opengit_session")?.expires).toBe(-1);
   });
 
   test("rejects invalid credentials, duplicate users and role injection", async ({ request }) => {
     const login = user(); const password = secret();
-    const created = await post(request, "register", { login, password });
+    expect((await post(request, "register", { login, password })).status()).toBe(400);
+    for (const email of ["", "@example.test", "bad@users.invalid", "bad@@example.test", "a\nb@example.test", "a".repeat(65) + "@example.test"]) {
+      expect((await post(request, "register", { login, email, password })).status()).toBe(400);
+    }
+    const email = address(login);
+    const created = await post(request, "register", { login, email, password });
     expect(created.status()).toBe(201);
     expect((await created.json()).data.admin).toBe(false);
-    expect((await post(request, "register", { login: login.toUpperCase(), password })).status()).toBe(409);
-    expect((await post(request, "register", { login: user(), password, admin: true })).status()).toBe(400);
-    expect((await post(request, "register", { login: user(), password, remember: true })).status()).toBe(400);
+    expect((await post(request, "register", { login: login.toUpperCase(), email: address(user()), password })).status()).toBe(409);
+    expect((await post(request, "register", { login: user(), email: email.toUpperCase(), password })).status()).toBe(409);
+    expect((await post(request, "register", { login: user(), email, password, admin: true })).status()).toBe(400);
+    expect((await post(request, "register", { login: user(), email, password, remember: true })).status()).toBe(400);
+    expect((await post(request, "login", { login, email, password })).status()).toBe(400);
     expect((await post(request, "login", { login, password, remember: "false" })).status()).toBe(400);
-    for (const data of [{ login, password: "wrong password" }, { login: user(), password: "wrong password" }]) {
+    for (const data of [{ login, password: "wrong password" }, { login: user(), password: "wrong password" },
+      { login: email, password: "wrong password" }, { login: address(user()), password }]) {
       const response = await post(request, "login", data);
       expect(response.status()).toBe(401);
       expect(await response.text()).not.toContain(data.password);
     }
-    expect((await post(request, "register", { login: user(), password: "密".repeat(86) })).status()).toBe(400);
+    expect((await post(request, "register", { login: user(), email, password: "密".repeat(86) })).status()).toBe(400);
     expect((await post(request, "login", { login, password: "x".repeat(9000) })).status()).toBe(413);
+  });
+
+  test("keeps the account email private and updates login without changing notifications", async ({ page }) => {
+    const { request } = page;
+    const login = user(); const password = secret();
+    const email = address(login);
+    const next = address(user());
+    expect((await request.get(emailApi)).status()).toBe(401);
+    expect((await request.patch(emailApi, { data: { email } })).status()).toBe(401);
+    expect((await post(request, "register", { login, email: ` ${email.toUpperCase()} `, password })).status()).toBe(201);
+    const original = await request.get(emailApi);
+    expect(original.headers()["cache-control"]).toContain("no-store");
+    expect((await original.json()).data).toEqual({ email, placeholder: false });
+    const profile = await request.get("/api/users/" + login);
+    expect(profile.status()).toBe(200);
+    expect(await profile.text()).not.toContain(email);
+    const before = (await (await request.get("/api/account/notifications")).json()).data;
+    expect(before.email).toBe("");
+    const headers = await proof(request);
+    expect((await request.get(emailApi + "?login=opengit")).status()).toBe(400);
+    expect((await request.patch(emailApi, { data: { email: next } })).status()).toBe(403);
+    for (const data of [{ email: next, login: "opengit" }, { email: next, placeholder: true }, { email: "" }, { email: "x@users.invalid" }]) {
+      expect((await request.patch(emailApi, { headers, data })).status()).toBe(400);
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/account/preferences");
+    const field = page.getByRole("textbox", { name: "Account email", exact: true });
+    await expect(field).toHaveValue(email);
+    await field.fill(next.toUpperCase());
+    await page.getByRole("button", { name: "Save email" }).click();
+    await expect(page.getByText("Account email saved.")).toBeVisible();
+    await expect(field).toHaveValue(next);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.reload();
+    await expect(field).toHaveValue(next);
+    expect((await (await request.get("/api/account/notifications")).json()).data).toEqual(before);
+    expect((await post(request, "logout", {})).status()).toBe(204);
+    expect((await post(request, "login", { login: email, password })).status()).toBe(401);
+    const current = await post(request, "login", { login: next, password });
+    expect(current.status()).toBe(200);
+    expect((await current.json()).data.login).toBe(login);
+    expect((await post(request, "login", { login: login.toUpperCase(), password })).status()).toBe(200);
   });
 
   test("changing a password revokes both the current and other browser sessions", async ({ page, browser }) => {
     const login = user(); const password = secret(); const replacement = secret();
-    expect((await post(page.request, "register", { login, password })).status()).toBe(201);
+    expect((await post(page.request, "register", { login, email: address(login), password })).status()).toBe(201);
     const other = await browser.newContext({ locale: "en", baseURL: test.info().project.use.baseURL as string, ignoreHTTPSErrors: true });
     try {
       expect((await post(other.request, "login", { login, password })).status()).toBe(200);

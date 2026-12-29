@@ -1,5 +1,5 @@
-// [INPUT]: 显式地址、受信环境变量、标准输入与本地登录记录
-// [OUTPUT]: 经 Profile 验证的客户端、登录状态和私有邀请或令牌文件
+// [INPUT]: 显式地址、账号邮箱、受信环境变量、标准输入与本地登录记录
+// [OUTPUT]: 经 Profile 验证的客户端、登录状态、本人账号邮箱和私有邀请或令牌文件
 // [POS]: 只在登录命令保存令牌。禁止凭证随目标主机变化
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -22,7 +22,7 @@ pub(super) enum Action {
         with_token: bool,
     },
     /// 激活首个管理员。通过标准输入或 OPENGIT_BOOTSTRAP 提供密钥
-    Activate { login: String },
+    Activate(SignupArgs),
     /// 创建一次性邀请，将邀请码写入新文件
     Invite {
         login: String,
@@ -30,11 +30,25 @@ pub(super) enum Action {
         output: PathBuf,
     },
     /// 通过标准输入读取邀请码
-    AcceptInvite { login: String },
+    AcceptInvite(SignupArgs),
+    /// 查看或更新本人的登录和 Git 提交匹配邮箱
+    Email {
+        /// 更换账号邮箱，保留原有通知邮箱
+        #[arg(long, value_name = "EMAIL")]
+        set: Option<String>,
+    },
     /// 检查当前凭证与账号
     Status,
     /// 清除本地登录文件，保留服务端令牌
     Logout,
+}
+
+#[derive(Args)]
+pub(super) struct SignupArgs {
+    login: String,
+    /// 账号邮箱，用于密码登录和 Git 提交匹配
+    #[arg(long)]
+    email: String,
 }
 
 fn stdin_secret() -> Result<String> {
@@ -121,6 +135,26 @@ pub(super) async fn connect(options: Options, anonymous: bool) -> Result<Client>
 }
 
 pub(super) async fn run(options: Options, action: Action) -> Result<()> {
+    if let Action::Email { set } = action {
+        let mut cx = connect(options, false).await?;
+        let account = match set {
+            Some(email) => rpc!(
+                cx,
+                update_account_email,
+                AccountEmail {
+                    email,
+                    ..Default::default()
+                }
+            ),
+            None => rpc!(cx, get_account_email, Empty {}),
+        };
+        let hint = if account.placeholder {
+            "（占位邮箱，可用 og auth email --set EMAIL 更换）"
+        } else {
+            ""
+        };
+        return cx.show(&account, format_args!("{}{hint}", account.email));
+    }
     if let Action::Token(command) = action {
         let mut cx = connect(options, false).await?;
         return super::admin::token(&mut cx, command).await;
@@ -175,23 +209,28 @@ pub(super) async fn run(options: Options, action: Action) -> Result<()> {
                     bound_secret("OPENGIT_TOKEN", &cx.session.server.host)?
                 }
             }
-            Action::Activate { login } => {
+            Action::Activate(SignupArgs { login, email }) => {
                 let secret = if env::var_os("OPENGIT_BOOTSTRAP").is_some() {
                     bound_secret("OPENGIT_BOOTSTRAP", &cx.session.server.host)?
                 } else {
                     stdin_secret()?
                 };
                 cx.api
-                    .activate(Signup { login, secret })
+                    .activate(Signup {
+                        login,
+                        secret,
+                        email,
+                    })
                     .await?
                     .into_inner()
                     .token
             }
-            Action::AcceptInvite { login } => {
+            Action::AcceptInvite(SignupArgs { login, email }) => {
                 cx.api
                     .accept_invite(Signup {
                         login,
                         secret: stdin_secret()?,
+                        email,
                     })
                     .await?
                     .into_inner()
@@ -209,4 +248,26 @@ pub(super) async fn run(options: Options, action: Action) -> Result<()> {
     }
     let server = &cx.session.server;
     cx.show(&json!({"login":user.login,"admin":user.admin,"host":server.host,"plaintext":server.plaintext}),format!("{} · {} · {}",user.login,server.host,if server.plaintext{"回环明文"}else{"TLS"}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_signup_commands_require_email() {
+        for action in ["activate", "accept-invite"] {
+            let args = ["og", "auth", action, "alice"];
+            let error = Cli::try_parse_from(args).err().unwrap();
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::MissingRequiredArgument
+            );
+            assert!(error.to_string().contains("--email"));
+            assert!(
+                Cli::try_parse_from(args.into_iter().chain(["--email", "alice@example.com"]))
+                    .is_ok()
+            );
+        }
+    }
 }

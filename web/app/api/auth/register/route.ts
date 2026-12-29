@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 账号密码及 CSRF 证明。
+ * [INPUT]: 用户名、账号邮箱、密码及 CSRF 证明。
  * [OUTPUT]: 普通用户注册后的 HttpOnly 会话。
  * [POS]: 显式认证 BFF，身份权限由后端决定，不返回上游 Token。
  * [PROTOCOL]: Update this header, then check AGENTS.md

@@ -1,5 +1,5 @@
 // [INPUT]: 可见仓库、查询条件与版本引用
-// [OUTPUT]: 代码和符号搜索、保存查询和版本差异消息
+// [OUTPUT]: 代码和符号搜索、保存查询、版本差异与匹配的提交作者账号
 // [POS]: opengit.v1.OpenGit 的检索协议
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -128,6 +128,7 @@ message VersionCommit {
   string author = 2;
   string summary = 3;
   int64 created = 4;
+  string author_login = 5;
 }
 message VersionFile {
   string path = 1;

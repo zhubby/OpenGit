@@ -1,5 +1,5 @@
-// [INPUT]: 真实服务进程、临时目录、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端本人语言偏好、账号密码与身份、密钥轮换、镜像导出、客户端和服务端 Webhook、代码与符号检索及跨仓基准、Issue 关联、跨仓项目、知识协作、仓库导入授权、TLS 导入进程、历史导入、并发事务、合并队列、在线备份、指标导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
+// [INPUT]: 真实服务进程、隔离旧版数据卷、Git 客户端和生成的 gRPC 客户端
+// [OUTPUT]: 端到端本人语言偏好、账号邮箱、密码与身份、密钥轮换、镜像导出、客户端和服务端 Webhook、代码与符号检索及跨仓基准、Issue 关联、跨仓项目、知识协作、仓库导入授权、TLS 导入进程、历史导入、并发事务、合并队列、在线备份、指标导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -25,6 +25,37 @@ impl Drop for Server {
 async fn start(root: &Path) -> (Server, Client) {
     let (server, client, _) = launch(root, false).await;
     (server, client)
+}
+// 仅在临时服务停机后构造旧版本。外部数据库必须与本次测试卷匹配。
+async fn prepare_legacy_volume(root: &Path, version: u32, revert: &str) {
+    if root.join("postgres.id").exists() {
+        let (db, connection) = tokio_postgres::connect(
+            &env::var("OPENGIT_DATABASE_URL").unwrap(),
+            tokio_postgres::NoTls,
+        )
+        .await
+        .unwrap();
+        tokio::spawn(async move { connection.await.unwrap() });
+        let volume: String = db
+            .query_one("SELECT value FROM settings WHERE key='volume'", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            volume,
+            fs::read_to_string(root.join("postgres.id")).unwrap()
+        );
+        db.batch_execute(&format!(
+            "{revert} UPDATE settings SET value='{version}' WHERE key='version';"
+        ))
+        .await
+        .unwrap();
+    } else {
+        rusqlite::Connection::open(root.join("meta.db"))
+            .unwrap()
+            .execute_batch(&format!("{revert} PRAGMA user_version={version};"))
+            .unwrap();
+    }
 }
 fn restored_database(command: &mut Command) {
     if let Some(url) = env::var_os("OPENGIT_TEST_RESTORE_URL") {
@@ -113,6 +144,7 @@ async fn activate(client: &mut Client) -> String {
     client
         .activate(Signup {
             login: "alice".into(),
+            email: "alice@example.com".into(),
             secret: SECRET.into(),
         })
         .await
@@ -131,6 +163,7 @@ async fn invite(c: &mut Client, a: &str) -> String {
     );
     c.accept_invite(Signup {
         login: v.id,
+        email: "bob@example.com".into(),
         secret: v.token,
     })
     .await
@@ -154,7 +187,7 @@ fn git(dir: &Path, host: &str, token: &str, args: &[&str], success: bool) -> Str
                 env::var("PATH").unwrap()
             ),
         )
-        .args(["-c", "user.name=Test", "-c", "user.email=t@invalid.test"])
+        .args(["-c", "user.name=Test", "-c", "user.email=alice@example.com"])
         .args(args)
         .output()
         .unwrap();
@@ -553,6 +586,8 @@ async fn team_release_restore() {
     assert_eq!(data.message().await.unwrap().unwrap().data, b"demo");
 }
 
+#[path = "scenarios/account_email.rs"]
+mod account_email;
 #[path = "scenarios/backup.rs"]
 mod backup;
 #[cfg(target_os = "linux")]

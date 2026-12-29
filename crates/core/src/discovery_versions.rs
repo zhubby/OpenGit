@@ -1,5 +1,5 @@
 // [INPUT]: 可见仓库、Git 版本引用、发布记录和来源核验请求
-// [OUTPUT]: 版本比较、发布说明和发布来源证明
+// [OUTPUT]: 按作者邮箱关联平台账号的版本比较和发布说明，以及发布来源证明
 // [POS]: 复用 discovery 的路径校验与权限边界，所有提交和文件结果按当前会话复核
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -18,6 +18,7 @@ fn entry(tree: &Tree<'_>, path: &str) -> R<Option<(Oid, i32)>> {
 }
 
 fn commits(
+    db: &Connection,
     bare: &Bare,
     base: Option<Oid>,
     head: Oid,
@@ -31,6 +32,7 @@ fn commits(
         walk.hide(base)?;
     }
     let mut commits = Vec::new();
+    let mut authors = crate::code::CommitAuthors::default();
     for id in walk {
         let commit = bare.find_commit(id?)?;
         if !path.is_empty() {
@@ -52,6 +54,9 @@ fn commits(
         }
         commits.push(VersionCommit {
             oid: commit.id().to_string(),
+            author_login: authors
+                .login(db, commit.author().email().unwrap_or_default())?
+                .unwrap_or_default(),
             author: commit
                 .author()
                 .name()
@@ -94,7 +99,15 @@ pub(crate) fn compare_versions(c: &Ctx, request: VersionComparisonQuery) -> R<Ve
     let head = git::resolve(&dir, &request.head)?;
     let head_id = head.parse()?;
     let max = limit(request.limit) as usize;
-    let (commits, truncated) = commits(&bare, base_id, head_id, &request.path, request.after, max)?;
+    let (commits, truncated) = commits(
+        c.db,
+        &bare,
+        base_id,
+        head_id,
+        &request.path,
+        request.after,
+        max,
+    )?;
     let old = base_id.map(|id| bare.find_commit(id)?.tree()).transpose()?;
     let new = bare.find_commit(head_id)?.tree()?;
     let mut options = DiffOptions::new();
@@ -182,6 +195,7 @@ pub(crate) fn generate_release_notes(c: &Ctx, key: ReleaseKey) -> R<ReleaseNotes
     let previous = candidates.find(|r| !r.draft && r.tag != current.tag);
     let base = previous.as_ref().map(|r| target(&dir, r)).transpose()?;
     let (commits, truncated) = commits(
+        c.db,
         &Bare::open_bare(&dir)?,
         base.as_deref().map(Oid::from_str).transpose()?,
         oid.parse()?,

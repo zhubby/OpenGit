@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 服务、og 客户端、Git 适配器和品牌标志。
-[OUTPUT]: 英文项目简介、本机启动、首次激活与 mdBook 手册入口和构建步骤。
+[OUTPUT]: 英文项目简介、本机启动、首次激活、账号邮箱与 mdBook 手册入口和构建步骤。
 [POS]: 源码仓库与离线包共用的快速入门。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -35,11 +35,11 @@ OPENGIT_BOOTSTRAP_FILE="$PWD/bootstrap" opengit &
 server_pid=$!
 ```
 
-Once the server is listening, create and clone your first repository in the same shell.
+Once the server is listening, create and clone your first repository in the same shell. Replace `alice@example.com` with the author email you use in Git. The current source build requires an email for activation, invitations and registration. If you use an older release, follow the instructions bundled with that release.
 
 ```sh
 export OPENGIT_HOST=127.0.0.1:50051 OPENGIT_PLAINTEXT=1
-og auth activate alice < bootstrap
+og auth activate alice --email alice@example.com < bootstrap
 og repo create demo --add-readme
 og repo clone alice/demo
 ```

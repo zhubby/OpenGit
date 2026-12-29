@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 短路径中的仓库、完整提交 SHA、历史列表上下文与可选的直接父提交。
- * [OUTPUT]: 提交说明、作者、父提交导航及有界的单次提交差异。
+ * [OUTPUT]: 提交说明、原始署名与匹配账号、父提交导航及有界的单次提交差异。
  * [POS]: 仓库代码分区的服务端详情页，分支和路径只用于返回历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,9 +11,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CommitDiff } from "@/components/commits/commit-diff";
 import { CopySha } from "@/components/commits/copy-sha";
-import { HistoryLink } from "@/components/commits/history";
+import { CommitAuthor, HistoryLink } from "@/components/commits/history";
 import { DisplayTime } from "@/components/localized-data";
-import { Avatar } from "@/components/pixels";
 import { commitHref, isCommitOid } from "@/lib/commit-links";
 import { readCommit } from "@/lib/commits";
 import { readRepository } from "@/lib/opengit/data-source";
@@ -42,7 +41,7 @@ export default async function CommitPage({ params, searchParams }: Props) {
   const t = await getTranslations("commit");
   const history = await getTranslations("history");
   const revision = ref || project.branch;
-  const { summary, author, parents, message, created, patch, truncated } = commit;
+  const { summary, parents, message, created, patch, truncated } = commit;
   const body = message.startsWith(summary) ? message.slice(summary.length).trim() : message.trim();
   const base = parent ?? parents[0];
   const Icon = parents.length > 1 ? GitMerge : GitCommit;
@@ -57,8 +56,7 @@ export default async function CommitPage({ params, searchParams }: Props) {
         <h1 className="text-xl font-semibold leading-snug sm:text-2xl"><bdi>{summary || history("no_message")}</bdi></h1>
         {body && <p className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{body}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
-          <Avatar name={author} />
-          <bdi className="max-w-full break-all text-sm font-semibold">{author || history("no_author")}</bdi>
+          <CommitAuthor commit={commit} detail />
           <span className="text-muted-foreground"><DisplayTime value={created} /></span>
         </div>
       </div>

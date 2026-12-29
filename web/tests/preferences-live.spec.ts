@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 一次性 TLS OpenGit、真实 BFF、可丢弃账号和隔离故障控制入口。
+ * [INPUT]: 一次性 TLS OpenGit、真实 BFF、带邮箱的可丢弃账号和隔离故障控制入口。
  * [OUTPUT]: 共享顶栏与头像生成、凭证弹窗与设置导航、主题语言下拉、独立安全页改密后重新登录和退出、双设备头像和语言持久化、设置页标题和单次保存提示、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 在一次性环境区分保存重试与整页读取重试，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,12 +18,13 @@ async function auth(request: APIRequestContext, route: string, data: Record<stri
 }
 async function register(request: APIRequestContext) {
   const account = { login: `lang-${randomUUID().slice(0, 12)}`, password: `${randomUUID()}-private` };
-  let response = await auth(request, "register", account);
+  const registration = { ...account, email: `${account.login}@example.test` };
+  let response = await auth(request, "register", registration);
   if (response.status() === 429) {
     // 完整矩阵共享同一回环 IP。保留真实每分钟十次注册限制，等待窗口后只重试一次。
     test.info().setTimeout(90_000);
     await new Promise(resolve => setTimeout(resolve, 61_000));
-    response = await auth(request, "register", account);
+    response = await auth(request, "register", registration);
   }
   expect(response.status()).toBe(201);
   return account;
@@ -192,7 +193,7 @@ test.describe("real personal language preferences", () => {
     await expect(page.getByRole("status")).toContainText("Sign in again with your new password.");
     expect((await page.request.get("/api/session")).status()).toBe(401);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByLabel("Username", { exact: true }).fill(account.login);
+    await page.getByLabel("Username or email", { exact: true }).fill(account.login);
     await page.getByLabel("Password", { exact: true }).fill(replacement);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL("/");

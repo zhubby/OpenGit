@@ -1,4 +1,4 @@
-// [INPUT]: 登录、邀请、账号认证与令牌请求
+// [INPUT]: 登录、账号邮箱、邀请、账号认证与令牌请求
 // [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证和当前令牌身份
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,8 +7,12 @@ syntax = "proto3";
 package opengit.v1;
 
 message Login { string login = 1; }
-message Signup { string login = 1; string secret = 2; }
-message PasswordCredentials { string login = 1; string password = 2; }
+// Activate 和 AcceptInvite 创建账号时都必须提交唯一邮箱。
+message Signup { string login = 1; string secret = 2; string email = 3; }
+// Register 的 login 为用户名，email 必填。PasswordLogin 只使用 login（用户名或邮箱）和 password。
+message PasswordCredentials { string login = 1; string password = 2; string email = 3; }
+// 仅本人可见。placeholder 由服务端设置，更新时只提交 email。与通知邮箱独立。
+message AccountEmail { string email = 1; bool placeholder = 2; }
 message PasswordChange { string current_password = 1; string password = 2; }
 message Credential {
   string token = 1;

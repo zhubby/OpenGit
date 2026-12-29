@@ -1,5 +1,5 @@
 // [INPUT]: 仓库引用、提交、代码路径和引用规则
-// [OUTPUT]: 代码内容、差异、引用变更、生效保护策略、签名结果与原子文件提交
+// [OUTPUT]: 代码内容、提交作者对应的账号、差异、引用变更、生效保护策略、签名结果与原子文件提交
 // [POS]: 写分支时发送预期提交，避免覆盖并发变更
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -269,6 +269,7 @@ pub(super) enum Code {
     },
 }
 async fn query(cx: &mut Client, request: CodeQuery, output: Option<PathBuf>) -> Result<()> {
+    let log = request.action == "log";
     let data = rpc!(cx, read_code, request);
     if let Some(path) = output {
         ensure!(!data.truncated, "文件超过服务端上限，未保存");
@@ -282,10 +283,11 @@ async fn query(cx: &mut Client, request: CodeQuery, output: Option<PathBuf>) -> 
         eprintln!("og: 结果超出服务端上限，输出已截断");
     }
     let text = String::from_utf8_lossy(&data.data);
-    cx.show(
-        &json!({"oid":data.oid,"data":text,"truncated":data.truncated}),
-        &text,
-    )
+    let mut value = json!({"oid":data.oid,"data":text,"truncated":data.truncated});
+    if log {
+        value["author_logins"] = json!(data.author_logins);
+    }
+    cx.show(&value, &text)
 }
 fn new_file(path: &std::path::Path) -> Result<tempfile::NamedTempFile> {
     ensure!(!path.try_exists()?, "目标文件已存在");

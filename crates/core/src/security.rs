@@ -1,4 +1,4 @@
-// [INPUT]: 评论和评审分页、凭证的显式授权、请求来源和主机可用空间
+// [INPUT]: 议题指派候选、评论和评审分页、凭证的显式授权、请求来源和主机可用空间
 // [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -275,8 +275,15 @@ impl Ctx<'_> {
                 self.require_any(&["reviews:read", "issues:read"])?;
                 return Ok(());
             }
-            "create_issue" | "update_item" | "comment" | "delete_comment" | "put_label"
-            | "put_milestone" | "set_assignees" | "set_relation" => "issues:write",
+            "create_issue"
+            | "update_item"
+            | "comment"
+            | "delete_comment"
+            | "put_label"
+            | "put_milestone"
+            | "list_issue_assignees"
+            | "set_assignees"
+            | "set_relation" => "issues:write",
             "resolve_discussion" => "reviews:write",
             "review"
             | "unapprove"

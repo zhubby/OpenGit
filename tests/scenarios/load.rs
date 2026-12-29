@@ -1,4 +1,4 @@
-// [INPUT]: 回环地址上的真实服务、临时 SQLite 实例和独立 gRPC 连接
+// [INPUT]: 回环地址上的真实服务、临时 SQLite 实例、各自独立的账号邮箱和 gRPC 连接
 // [OUTPUT]: 读写耗时、失败率、空闲 RSS、重启后逐笔核对和未确认写入追查
 // [POS]: 按需运行元数据负载，Linux 的 budget::resource_budget 复用完整规模
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -68,6 +68,7 @@ async fn seed(
         let credential = c
             .accept_invite(Signup {
                 login: invite.id,
+                email: format!("{login}@example.com"),
                 secret: invite.token,
             })
             .await

@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 本人会话、仓库路径和允许的代码读取参数。
- * [OUTPUT]: 鉴权后的代码、日志、提交元数据或父提交补丁，字节以 Base64 传递。
+ * [OUTPUT]: 鉴权后的代码、日志、提交元数据或父提交补丁，字节以 Base64 传递，作者匹配只传账号名。
  * [POS]: ReadCode 的只读 BFF，拒绝重复参数与无效的提交 SHA。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { isSession, repoName, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
 import { isCommitOid } from "@/lib/commit-links";
+import { projectCode } from "@/lib/opengit/contracts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,9 +44,7 @@ export async function GET(request: Request, context: { params: Promise<{ owner: 
       repo, action, revision, base, path: params.get("path") ?? "", limit: params.get("limit") ?? "0",
       query: params.get("query") ?? "", skip: params.get("skip") ?? "0",
     }, request.headers.get("x-request-id") ?? undefined);
-    const dataBase64 = result.data instanceof Uint8Array ? Buffer.from(result.data).toString("base64")
-      : typeof result.data === "string" ? Buffer.from(result.data, "base64").toString("base64") : "";
-    return jsonSuccess(request, { dataBase64, truncated: Boolean(result.truncated), oid: String(result.oid ?? "") });
+    return jsonSuccess(request, projectCode(result));
   } catch (error) {
     return upstreamFailure(request, error);
   }

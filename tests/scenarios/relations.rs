@@ -1,5 +1,5 @@
 // [INPUT]: 真实 OpenGit 和 og 进程、独立测试用户和私有仓库
-// [OUTPUT]: 多人指派、关系图约束、跨仓授权与历史兼容回归
+// [OUTPUT]: 指派候选、标签写入保护、多人指派、关系图约束、跨仓授权与历史兼容回归
 // [POS]: 仅使用回环服务和临时目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -397,4 +397,81 @@ async fn legacy_sqlite_rows_without_assignees() {
     );
     assert!(cleared.assignee.is_empty());
     assert!(call!(c, &a, list_items, filter).items.is_empty());
+}
+
+#[tokio::test]
+async fn issue_picker_visibility_paging_and_label_preconditions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let owner = activate(&mut c).await;
+    let reader = invite(&mut c, &owner).await;
+    let repo = create(&mut c, &owner, "picker", 0).await.id;
+    let mut query = IssueAssigneeQuery {
+        repo: repo.clone(),
+        limit: 1,
+        ..Default::default()
+    };
+    let first = call!(c, &owner, list_issue_assignees, query.clone());
+    assert_eq!(first.logins, ["alice"]);
+    assert!(first.next_after.is_empty());
+    grant(&mut c, &owner, &repo, 1).await;
+    assert_eq!(
+        c.list_issue_assignees(req(&reader, query.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::PermissionDenied
+    );
+    let first = call!(c, &owner, list_issue_assignees, query.clone());
+    assert_eq!(first.next_after, "alice");
+    query.after = first.next_after;
+    let second = call!(c, &owner, list_issue_assignees, query.clone());
+    assert_eq!(second.logins, ["bob"]);
+    assert!(second.next_after.is_empty());
+    query.after.clear();
+    query.query = "OB".into();
+    let matched = call!(c, &owner, list_issue_assignees, query.clone());
+    assert_eq!(matched.logins, ["bob"]);
+    call!(
+        c,
+        &owner,
+        set_disabled,
+        User {
+            login: "bob".into(),
+            disabled: true,
+            ..Default::default()
+        }
+    );
+    let disabled = call!(c, &owner, list_issue_assignees, query);
+    assert!(disabled.logins.is_empty());
+
+    let mut label = Label {
+        repo: repo.clone(),
+        name: "bug, ui".into(),
+        color: "aabbcc".into(),
+        expected_exists: Some(false),
+        ..Default::default()
+    };
+    let initial = call!(c, &owner, put_label, label.clone());
+    assert_eq!(initial.expected_exists, None);
+    label.color = "ddeeff".into();
+    assert_eq!(
+        c.put_label(req(&owner, label.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::Aborted
+    );
+    assert_eq!(
+        call!(c, &owner, list_metadata, Repo { repo }).labels,
+        [initial]
+    );
+    label.expected_exists = Some(true);
+    label.remove = true;
+    call!(c, &owner, put_label, label.clone());
+    label.remove = false;
+    assert_eq!(
+        c.put_label(req(&owner, label)).await.unwrap_err().code(),
+        Code::NotFound
+    );
 }

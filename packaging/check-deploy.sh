@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 OpenGit 镜像、Compose、Helm、jq 和可选的 PostgreSQL 镜像
-# [OUTPUT]: 两种部署的挂载与缺失路径拒绝检查、首次激活、在线备份、巡检、重建及持久化校验
+# [OUTPUT]: 两种部署的挂载与缺失路径拒绝检查、首次激活与账号邮箱回读、在线备份、巡检、重建及持久化校验
 # [POS]: 使用随机命名的临时项目和本地凭据，不访问 Kubernetes 集群
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -82,7 +82,9 @@ check_backup_mount() {
 
 exercise() {
     compose -f deploy/compose.init.yaml up --wait --wait-timeout 90
-    compose exec -T opengit og auth activate alice --host localhost:50051 < "$OPENGIT_SECRETS_DIR/bootstrap"
+    compose exec -T opengit og auth activate alice --email alice@example.com --host localhost:50051 < "$OPENGIT_SECRETS_DIR/bootstrap"
+    compose exec -T opengit og auth email --json > "$tmp/account.json"
+    jq -e '.email == "alice@example.com" and .placeholder == false' "$tmp/account.json"
     compose exec -T opengit og repo create demo --add-readme
     compose exec -T opengit og admin maintenance --json > "$tmp/check.json"
     jq -e '.completed == 1 and .failed == 0 and .skipped == 0' "$tmp/check.json"

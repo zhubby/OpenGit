@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: Go SDK、最新仓库事件查询、令牌身份、仓库与提交绑定、提交历史与父提交差异、账号密码、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: Go SDK、最新仓库事件查询、令牌身份、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,6 +15,7 @@
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。受限令牌的 scope 仍与 role、仓库范围、服务标志和当前主体权限同时生效。
 - `GetTokenIdentity` 返回当前令牌的 `capabilities`、`token_status` 和 `token_expires`。`token_status` 为 `active` 或 `expired`，过期令牌只允许查询自身身份，`capabilities` 为空，其他 RPC 仍返回未认证。撤销令牌或禁用账号直接返回未认证，不保留身份查询入口。
 - `GetCapabilities` 按实例或指定仓库计算 provider-neutral SCM 能力，返回协议版本、实例指纹、实际仓库 ID、有效 role、scope 和能力名。仓库查询使用 `members.*`、`policy.*`，实例查询使用 `organization.members.*`、`organization.policy.*`。客户端应以返回值决定可用入口，不把 GitLab、GitHub 或 OpenGit 的平台名称当作权限判断。
+- `Register`、`Activate` 和 `AcceptInvite` 请求都需要新增字段 `email`。省略邮箱的旧客户端无法创建账号。`PasswordLogin.login` 接受用户名或邮箱。`GetAccountEmail` 和 `UpdateAccountEmail` 仅供本人完整令牌使用，详情见[账号邮箱](auth.md#账号邮箱与-git-提交)。
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
 - `Repository` 的 `stars`、`updated` 和 `language` 是只读仓库摘要。`stars` 统计所有已星标账号，`updated` 为最近一次成功推送的 Unix 秒，空仓库回退建仓事件，`language` 按默认分支文件扩展名推断。旧客户端会忽略这些追加字段，受路径读规则限制的仓库返回 `Unknown`。
@@ -25,6 +26,7 @@
 - 原生 Git 地址的路径使用 owner/name.git。每次 SSH 连接仅解析一次 git-upload-pack 或 git-receive-pack 请求。SSH 不提供终端、文件子系统或端口转发。
 - 可选 gRPC Git 远端示例为 `opengit://host:50051/owner/name`。使用本机 helper 和 Git connect。支持 SHA-1 裸仓库。迁入时向空仓库推送本地分支和标签。不要向服务器传入凭证或本地路径作为远端地址。
 - ReadCode 的 action 见协议注释。文件和差异最多返回 2 MiB，检查 truncated。需要完整文件时使用 ReadRaw 流，首帧返回当前仓库、解析后的提交、文件大小、SHA-256、文件名和内容类型，后续帧按 64 KiB 发送内容。Raw 默认上限为 256 MiB，调用方可以传入更小的 max_bytes，超过上限时在发送内容前失败。Archive 默认返回 tar 字节流，CodeQuery.format 设为 `zip` 时返回无压缩 ZIP 字节流。CommitFile 更新或删除文件时提供当前分支提交号 expected。ChangeRef 使用完整引用名和预期旧值。
+- [议题指派与标签](relations.md)使用 `ListIssueAssignees` 分页查询有仓库读取权限的账号。`PutLabel` 支持可选的 `expected_exists` 存在性检查。议题描述继续使用 Markdown 文本字段 `body`。
 - Issue 与 MR 共用仓库内编号。ListItems 用 kind 区分 issue 和 mr。MR 支持同仓分支和跨 Fork 快照。评论 number 为 0 时须指定提交。评审绑定源提交。解决行内讨论时传入原评论 ID 和 resolve。DeleteComment 按仓库和评论 ID 删除，作者可删除自己的评论，维护者及 owner 可删除仓库内任意评论，传入非零 number 时还会校验评论所属工作项。
 - SetRules 配置默认分支保护。审批、检查与未解决线程要求会自动启用必须经过 MR。外部 CI 使用服务令牌 Subscribe 订阅 push，以 ReportCheck 上报提交结果。检查名称采用 `令牌ID/检查名`。run 递增，旧结果不能覆盖新批次。合并时同时传入 MergeStatus 返回的 head 和 base。squash 可选择压缩合并。
 - Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
@@ -32,6 +34,8 @@
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
 ## 提交历史与差异
+
+`ReadCode` 的 `log` 和 `commit` 在 `CodeData.author_logins` 中按完整提交 SHA 返回匹配的作者账号。未匹配时省略相应键，历史文本和详情 JSON 保留原始署名。版本比较和发布说明的提交条目使用 `VersionCommit.author_login`。这些字段不包含账号邮箱。客户端按返回的登录名生成[个人资料短地址](web-routes.md)，不得根据 Git 姓名猜测账号。
 
 `ReadCode` 的 `log` 操作按 `revision` 读取历史。可选 `path` 按文件或目录筛选相对首父提交的内容或模式变化，再应用 `skip` 和 `limit`。每行按制表符分隔完整提交 SHA、作者、作者时间的 Unix 秒数和提交摘要。只消费以换行符结束的完整记录。
 

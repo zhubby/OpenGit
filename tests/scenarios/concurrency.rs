@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、同一令牌的并发仓库写、SQLite 和 PostgreSQL 的真实锁等待
-// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、最新事件快照与续读、编号、审计、锁超时下的引用一致性与幂等键
+// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、最新事件快照与续读、编号、审计、锁超时下的引用一致性、幂等键与操作回执
 // [POS]: 两种数据库共用写入测试，仅在临时实例内主动阻塞写事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -555,4 +555,61 @@ async fn ordered_audit(
     assert_eq!(events[0].repo, left);
     assert_eq!(events[1].repo, right);
     assert!(events[0].id < events[1].id);
+}
+
+#[tokio::test]
+async fn operation_receipt_round_trip_is_bound_to_token_and_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let a = activate(&mut c).await;
+    let repo = call!(
+        c,
+        &a,
+        create_repository,
+        NewRepo {
+            name: "receipt".into(),
+            ..Default::default()
+        }
+    );
+    let mut request = req(
+        &a,
+        NewItem {
+            repo: repo.id.clone(),
+            title: "once".into(),
+            ..Default::default()
+        },
+    );
+    request
+        .metadata_mut()
+        .insert("idempotency-key", "receipt-1".parse().unwrap());
+    let first = c.create_issue(request).await.unwrap().into_inner();
+    let receipt = call!(
+        c,
+        &a,
+        get_operation_receipt,
+        OperationReceiptQuery {
+            method: "create_issue".into(),
+            key: "receipt-1".into(),
+        }
+    );
+    assert_eq!(receipt.state, "committed");
+    assert_eq!(receipt.repo, repo.id);
+    assert_eq!(receipt.method, "create_issue");
+    assert_eq!(receipt.key, "receipt-1");
+    assert_eq!(receipt.result_type, "opengit.v1.Item");
+    assert_eq!(receipt.result, prost::Message::encode_to_vec(&first));
+    assert_eq!(receipt.fingerprint.len(), 64);
+    assert_eq!(
+        c.get_operation_receipt(req(
+            &a,
+            OperationReceiptQuery {
+                method: "create_issue".into(),
+                key: "missing".into(),
+            },
+        ))
+        .await
+        .unwrap_err()
+        .code(),
+        Code::NotFound
+    );
 }

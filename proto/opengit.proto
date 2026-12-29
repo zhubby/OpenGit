@@ -1,11 +1,12 @@
-// [INPUT]: 本人偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库摘要、最新事件快照、提交历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 syntax = "proto3";
 package opengit.v1;
 
+import public "repository.proto";
 import "discovery.proto";
 import "forum.proto";
 import "wiki.proto";
@@ -49,6 +50,8 @@ service OpenGit {
   rpc UpdateUserPreferences(UserPreferences) returns (UserPreferences);
   rpc RandomizeAvatar(Empty) returns (User);
   rpc GetAvatars(AvatarQuery) returns (AvatarSeeds);
+  rpc GetAccountEmail(Empty) returns (AccountEmail);
+  rpc UpdateAccountEmail(AccountEmail) returns (AccountEmail);
   rpc GetEmailPreferences(Empty) returns (EmailPreferences);
   rpc UpdateEmailPreferences(EmailPreferences) returns (EmailPreferences);
   rpc VerifyEmail(EmailVerification) returns (EmailPreferences);
@@ -160,6 +163,8 @@ service OpenGit {
   rpc PutLabel(Label) returns (Label);
   rpc PutMilestone(Milestone) returns (Milestone);
   rpc ListMetadata(Repo) returns (Metadata);
+  // 仅限可指派议题者。按当前仓库及其上游的读取权限返回可用的个人账号。
+  rpc ListIssueAssignees(IssueAssigneeQuery) returns (IssueAssignees);
   rpc CreateIssue(NewItem) returns (Item);
   rpc GetItem(ItemKey) returns (Item);
   rpc UpdateItem(EditItem) returns (Item);
@@ -337,197 +342,14 @@ message Page {
   string query = 3;
   bool deleted = 4;
 }
-message Repo { string repo = 1; }
-message NewRepo {
-  string owner = 1;
-  string name = 2;
-  string description = 3;
-  // Public repositories are readable without repository grants. False keeps the default private.
-  bool public = 4;
-  string branch = 5;
-  bool readme = 6;
-}
-message Repository {
-  string id = 1;
-  string owner = 2;
-  string name = 3;
-  string description = 4;
-  bool public = 5;
-  string branch = 6;
-  bool archived = 7;
-  int64 deleted = 8;
-  int64 version = 9;
-  int64 role = 10;
-  string transfer_to = 11;
-  Rules rules = 12;
-  int64 quota = 13;
-  repeated string topics = 14;
-  int64 cursor = 15;
-  repeated string sources = 16;
-  // GetRepository 和 ListRepositories 返回的只读摘要。星标总数包含本人。
-  int64 stars = 17;
-  // 最近一次成功推送的 Unix 秒，尚未推送时使用建仓时间。
-  int64 updated = 18;
-  // 默认分支主要语言。空仓、无法判断或无整仓读取权限时为 Unknown。
-  string language = 19;
-  // LFS 对象数量，仅仓库维护者及管理员可见。
-  int64 lfs_objects = 20;
-  // LFS 对象占用字节数，仅仓库维护者及管理员可见。
-  int64 lfs_bytes = 21;
-}
-message Repositories { repeated Repository repositories = 1; }
-message RepositoryLanguageStat {
-  string language = 1;
-  int64 files = 2;
-  int64 lines = 3;
-  int64 bytes = 4;
-}
-message RepositoryCodeTrend {
-  int64 start = 1;
-  int64 end = 2;
-  int64 additions = 3;
-  int64 deletions = 4;
-  int64 commits = 5;
-}
-// 默认分支当前快照及最近 90 天的提交增删趋势。受限路径仓库拒绝聚合读取。
-message RepositoryCodeStats {
-  string repo = 1;
-  string branch = 2;
-  int64 files = 3;
-  int64 text_files = 4;
-  int64 lines = 5;
-  int64 bytes = 6;
-  int64 additions = 7;
-  int64 deletions = 8;
-  repeated RepositoryLanguageStat languages = 9;
-  repeated RepositoryCodeTrend trend = 10;
-  bool sampled = 11;
-  bool truncated = 12;
-}
-message RepoPatch {
-  string repo = 1;
-  int64 version = 2;
-  optional string name = 3;
-  optional string description = 4;
-  optional bool public = 5;
-  optional bool archived = 6;
-  optional string branch = 7;
-  optional int64 quota = 8;
-  Strings topics = 9;
-}
-message Strings { repeated string values = 1; }
-message Transfer { string repo = 1; string owner = 2; bool accept = 3; }
-// role 取 0 删除、1 读取、2 分流、3 写入、4 维护、5 管理。
-message Grant {
-  string repo = 1;
-  string login = 2;
-  string team = 3;
-  int64 role = 4;
-}
-message Grants { repeated Grant grants = 1; }
-// 路径规则按仓库路径匹配。subject 为空或 * 表示所有用户，也可写 login 或 team/name。
-// action 为 read 或 write，effect 为 allow 或 deny。deny 对命中的主体和动作优先。
-message PathRule {
-  string repo = 1;
-  string pattern = 2;
-  string subject = 3;
-  string action = 4;
-  string effect = 5;
-  int64 priority = 6;
-  bool remove = 7;
-}
-message PathRules { repeated PathRule rules = 1; }
-// checks 每项为受信服务令牌 ID 加斜杠和检查名。
-message Rules {
-  string repo = 1;
-  bool require_mr = 2;
-  int64 approvals = 3;
-  repeated string checks = 4;
-  bool resolve_threads = 5;
-  bool protect_tags = 6;
-}
-// 首帧声明仓库和方向，等待 ready 后透传字节。
-message Frame {
-  string repo = 1;
-  bool push = 2;
-  bytes data = 3;
-  bool ready = 4;
-  bool protocol_v2 = 5;
-}
-// action 支持 refs/resolve/log/tree/file/diff/blame/search/security 及下列提交查询。resolve 只返回可达提交及仓库身份。
-// commit 的 revision 须是完整可达 SHA，data 为提交 JSON，包含 oid、parents、author、created（秒数字符串）、summary、message。
-// commit-diff 的 revision 同上。base 仅可指定直接父提交，默认比较首父，首次提交比较空树。补丁需检查 truncated。
-// 其他查询的 revision 可为分支、标签或可达提交。log 可按 path 过滤后应用 skip 和 limit。
-message CodeQuery {
-  string repo = 1;
-  string action = 2;
-  string revision = 3;
-  string path = 4;
-  string base = 5;
-  int64 limit = 6;
-  string query = 7;
-  int64 skip = 8;
-  // Archive 使用 tar（默认）或 zip。其他动作忽略此字段。
-  string format = 9;
-}
-message CodeData {
-  bytes data = 1;
-  bool truncated = 2;
-  string oid = 3;
-  // 与本次代码授权使用同一个仓库快照，允许客户端识别查询间发生的转移。
-  string repository_id = 4;
-  string owner = 5;
-}
-// 独立的流式 Raw 读取。max_bytes 为 0 时使用服务端上限。
-message RawFileQuery {
-  string repo = 1;
-  string revision = 2;
-  string path = 3;
-  int64 max_bytes = 4;
-}
-message RawFileMeta {
-  string repo = 1;
-  string revision = 2;
-  string path = 3;
-  int64 size = 4;
-  string sha256 = 5;
-  string content_type = 6;
-  string filename = 7;
-}
-// 首帧带 meta，后续帧仅带 data。空文件只返回带 meta 的首帧。
-message RawChunk {
-  RawFileMeta meta = 1;
-  bytes data = 2;
-}
-// 从指定提交的 Git LFS pointer 解析并下载实际对象。路径权限按 pointer 文件路径校验。
-message LfsFileQuery {
-  string repo = 1;
-  string revision = 2;
-  string path = 3;
-}
-message FileChange {
-  string repo = 1;
-  string branch = 2;
-  string path = 3;
-  bytes content = 4;
-  string message = 5;
-  string expected = 6;
-  bool delete = 7;
-}
-// name 为 refs/heads/... 或 refs/tags/...。空 target 删除，空 expected 创建。
-message RefChange {
-  string repo = 1;
-  string name = 2;
-  string target = 3;
-  string expected = 4;
-}
-message Commit { string oid = 1; }
 message Label {
   string repo = 1;
   string name = 2;
   string color = 3;
   bool remove = 4;
   string description = 5;
+  // 仅 PutLabel 入参。false 只允许新增，true 要求已存在，省略则沿用按名写入。
+  optional bool expected_exists = 6;
 }
 message Milestone {
   string repo = 1;
@@ -922,3 +744,8 @@ message AdminOrganization {
 message AdminOrganizations { repeated AdminOrganization organizations = 1; string next_after = 2; }
 message AdminProjectQuery { string owner = 1; string query = 2; int64 after = 3; int64 limit = 4; bool include_closed = 5; }
 message AdminProjects { repeated Project projects = 1; int64 next_after = 2; }
+
+// query 按登录名做不区分大小写的子串匹配，after 不包含该登录名。
+// limit 默认 50，最多 200。下一页传回 next_after，空值表示末页。
+message IssueAssigneeQuery { string repo = 1; string query = 2; string after = 3; int64 limit = 4; }
+message IssueAssignees { repeated string logins = 1; string next_after = 2; }

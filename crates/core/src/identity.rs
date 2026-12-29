@@ -1,4 +1,4 @@
-// [INPUT]: 用户、团队、邀请、令牌表和仓库保护规则
+// [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
 // [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -146,11 +146,12 @@ pub(crate) fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential>
     }
     Ok(value)
 }
-pub(crate) fn register(c: &Ctx, login: &str, admin: bool) -> R<Credential> {
+pub(crate) fn register(c: &Ctx, login: &str, email: &str, admin: bool) -> R<Credential> {
     c.db.execute(
         "INSERT INTO principals(name,kind,admin) VALUES(?,'user',?)",
         params![login, admin],
     )?;
+    crate::account_email::create(c.db, login, email)?;
     c.event("", "registered", login, 0)?;
     issue(
         c.db,
@@ -169,7 +170,7 @@ pub fn activate(c: &Ctx, x: Signup) -> R<Credential> {
         )? == 1,
         unauth()
     );
-    register(c, &name(&x.login)?, true)
+    register(c, &name(&x.login)?, &x.email, true)
 }
 pub fn invite(c: &Ctx, x: Login) -> R<Credential> {
     ensure!(c.admin, denied());
@@ -204,7 +205,7 @@ pub fn accept_invite(c: &Ctx, x: Signup) -> R<Credential> {
         )? == 1,
         unauth()
     );
-    register(c, &login, false)
+    register(c, &login, &x.email, false)
 }
 fn user_row(r: &Row) -> R<User> {
     Ok(User {

@@ -1,5 +1,5 @@
 // [INPUT]: 真实 og、Git、适配器和回环服务
-// [OUTPUT]: 可复用的隔离 og 进程调用、登录隔离、子进程数据库与登录密钥隔离、仓库定位、协作与发布回归
+// [OUTPUT]: 可复用的隔离 og 进程调用、账号邮箱设置与提交作者匹配、登录隔离、子进程数据库与登录密钥隔离、仓库定位、协作与发布回归
 // [POS]: 使用私有临时配置目录，不接触用户登录和远端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -79,6 +79,8 @@ async fn cli_workflow() {
             "auth",
             "activate",
             "alice",
+            "--email",
+            "Alice@Example.com",
             "--host",
             &server.1,
             "--plaintext",
@@ -87,6 +89,13 @@ async fn cli_workflow() {
         true,
     );
     assert_eq!(login["login"], "alice");
+    assert!(login.get("email").is_none());
+    let email = run(&["auth", "email"]);
+    assert_eq!(email["email"], "alice@example.com");
+    assert_eq!(email["placeholder"], false);
+    let changed = run(&["auth", "email", "--set", "Alice+git@example.com"]);
+    assert_eq!(changed["email"], "alice+git@example.com");
+    assert_eq!(run(&["auth", "email"]), changed);
     assert_eq!(
         fs::metadata(root.join("config/session.json"))
             .unwrap()
@@ -135,7 +144,7 @@ async fn cli_workflow() {
                 "-c",
                 "user.name=Test",
                 "-c",
-                "user.email=test@example.invalid",
+                "user.email=alice+git@example.com",
             ])
             .args(args)
             .output()
@@ -150,6 +159,15 @@ async fn cli_workflow() {
     fs::write(dir.join("README.md"), "revision\n").unwrap();
     git(&["commit", "-am", "change"]);
     git(&["push", "origin", "doc"]);
+    for args in [
+        &["commit", "view", "doc"][..],
+        &["commit", "list", "--revision", "doc"],
+    ] {
+        let history = project(args);
+        let oid = history["oid"].as_str().unwrap();
+        assert_eq!(history["author_logins"][oid], "alice");
+        assert!(!history.to_string().contains("alice+git@example.com"));
+    }
     let mr = project(&["pr", "create", "-t", "update", "--closes", "1", "--draft"]);
     assert_eq!(mr["number"], 2);
     assert_eq!(mr["head"], "doc");
@@ -165,12 +183,24 @@ async fn cli_workflow() {
             "auth",
             "accept-invite",
             "bob",
+            "--email",
+            "bob@example.com",
             "--host",
             &server.1,
             "--plaintext",
         ],
         invite.trim(),
         true,
+    );
+    call_og(
+        &bob,
+        &["auth", "email", "--set", "ALICE+Git@example.com"],
+        "",
+        false,
+    );
+    assert_eq!(
+        call_og(&bob, &["auth", "email"], "", true)["email"],
+        "bob@example.com"
     );
     let approve = ["mr", "review", "2", "-R", "team/project", "--approve"];
     call_og(&bob, &approve, "", false);

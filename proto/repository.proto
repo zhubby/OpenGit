@@ -1,0 +1,195 @@
+// [INPUT]: 仓库标识、成员授权、路径规则、可达提交查询和文件变更
+// [OUTPUT]: 仓库与代码统计、Git 帧、代码数据、提交作者账号映射和原始文件流
+// [POS]: opengit.v1 仓库及代码消息，由 opengit.proto 公开导入，保留字段编号
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+syntax = "proto3";
+package opengit.v1;
+
+message Repo { string repo = 1; }
+message NewRepo {
+  string owner = 1;
+  string name = 2;
+  string description = 3;
+  // Public repositories are readable without repository grants. False keeps the default private.
+  bool public = 4;
+  string branch = 5;
+  bool readme = 6;
+}
+message Repository {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string description = 4;
+  bool public = 5;
+  string branch = 6;
+  bool archived = 7;
+  int64 deleted = 8;
+  int64 version = 9;
+  int64 role = 10;
+  string transfer_to = 11;
+  Rules rules = 12;
+  int64 quota = 13;
+  repeated string topics = 14;
+  int64 cursor = 15;
+  repeated string sources = 16;
+  // GetRepository 和 ListRepositories 返回的只读摘要。星标总数包含本人。
+  int64 stars = 17;
+  // 最近一次成功推送的 Unix 秒，尚未推送时使用建仓时间。
+  int64 updated = 18;
+  // 默认分支主要语言。空仓、无法判断或无整仓读取权限时为 Unknown。
+  string language = 19;
+  // LFS 对象数量，仅仓库维护者及管理员可见。
+  int64 lfs_objects = 20;
+  // LFS 对象占用字节数，仅仓库维护者及管理员可见。
+  int64 lfs_bytes = 21;
+}
+message Repositories { repeated Repository repositories = 1; }
+message RepositoryLanguageStat {
+  string language = 1;
+  int64 files = 2;
+  int64 lines = 3;
+  int64 bytes = 4;
+}
+message RepositoryCodeTrend {
+  int64 start = 1;
+  int64 end = 2;
+  int64 additions = 3;
+  int64 deletions = 4;
+  int64 commits = 5;
+}
+// 默认分支当前快照及最近 90 天的提交增删趋势。受限路径仓库拒绝聚合读取。
+message RepositoryCodeStats {
+  string repo = 1;
+  string branch = 2;
+  int64 files = 3;
+  int64 text_files = 4;
+  int64 lines = 5;
+  int64 bytes = 6;
+  int64 additions = 7;
+  int64 deletions = 8;
+  repeated RepositoryLanguageStat languages = 9;
+  repeated RepositoryCodeTrend trend = 10;
+  bool sampled = 11;
+  bool truncated = 12;
+}
+message RepoPatch {
+  string repo = 1;
+  int64 version = 2;
+  optional string name = 3;
+  optional string description = 4;
+  optional bool public = 5;
+  optional bool archived = 6;
+  optional string branch = 7;
+  optional int64 quota = 8;
+  Strings topics = 9;
+}
+message Strings { repeated string values = 1; }
+message Transfer { string repo = 1; string owner = 2; bool accept = 3; }
+// role 取 0 删除、1 读取、2 分流、3 写入、4 维护、5 管理。
+message Grant {
+  string repo = 1;
+  string login = 2;
+  string team = 3;
+  int64 role = 4;
+}
+message Grants { repeated Grant grants = 1; }
+// 路径规则按仓库路径匹配。subject 为空或 * 表示所有用户，也可写 login 或 team/name。
+// action 为 read 或 write，effect 为 allow 或 deny。deny 对命中的主体和动作优先。
+message PathRule {
+  string repo = 1;
+  string pattern = 2;
+  string subject = 3;
+  string action = 4;
+  string effect = 5;
+  int64 priority = 6;
+  bool remove = 7;
+}
+message PathRules { repeated PathRule rules = 1; }
+// checks 每项为受信服务令牌 ID 加斜杠和检查名。
+message Rules {
+  string repo = 1;
+  bool require_mr = 2;
+  int64 approvals = 3;
+  repeated string checks = 4;
+  bool resolve_threads = 5;
+  bool protect_tags = 6;
+}
+// 首帧声明仓库和方向，等待 ready 后透传字节。
+message Frame {
+  string repo = 1;
+  bool push = 2;
+  bytes data = 3;
+  bool ready = 4;
+  bool protocol_v2 = 5;
+}
+// action 支持 refs/resolve/log/tree/file/diff/blame/search/security 及下列提交查询。resolve 只返回可达提交及仓库身份。
+// commit 的 revision 须是完整可达 SHA，data 为提交 JSON，包含 oid、parents、author、created（秒数字符串）、summary、message。
+// commit-diff 的 revision 同上。base 仅可指定直接父提交，默认比较首父，首次提交比较空树。补丁需检查 truncated。
+// 其他查询的 revision 可为分支、标签或可达提交。log 可按 path 过滤后应用 skip 和 limit。
+message CodeQuery {
+  string repo = 1;
+  string action = 2;
+  string revision = 3;
+  string path = 4;
+  string base = 5;
+  int64 limit = 6;
+  string query = 7;
+  int64 skip = 8;
+  // Archive 使用 tar（默认）或 zip。其他动作忽略此字段。
+  string format = 9;
+}
+message CodeData {
+  bytes data = 1;
+  bool truncated = 2;
+  string oid = 3;
+  // 与本次代码授权使用同一个仓库快照，允许客户端识别查询间发生的转移。
+  string repository_id = 4;
+  string owner = 5;
+  // log 和 commit 返回当前可见提交的作者账号，键为完整 OID。未匹配的提交省略。
+  map<string, string> author_logins = 6;
+}
+// 独立的流式 Raw 读取。max_bytes 为 0 时使用服务端上限。
+message RawFileQuery {
+  string repo = 1;
+  string revision = 2;
+  string path = 3;
+  int64 max_bytes = 4;
+}
+message RawFileMeta {
+  string repo = 1;
+  string revision = 2;
+  string path = 3;
+  int64 size = 4;
+  string sha256 = 5;
+  string content_type = 6;
+  string filename = 7;
+}
+// 首帧带 meta，后续帧仅带 data。空文件只返回带 meta 的首帧。
+message RawChunk {
+  RawFileMeta meta = 1;
+  bytes data = 2;
+}
+// 从指定提交的 Git LFS pointer 解析并下载实际对象。路径权限按 pointer 文件路径校验。
+message LfsFileQuery {
+  string repo = 1;
+  string revision = 2;
+  string path = 3;
+}
+message FileChange {
+  string repo = 1;
+  string branch = 2;
+  string path = 3;
+  bytes content = 4;
+  string message = 5;
+  string expected = 6;
+  bool delete = 7;
+}
+// name 为 refs/heads/... 或 refs/tags/...。空 target 删除，空 expected 创建。
+message RefChange {
+  string repo = 1;
+  string name = 2;
+  string target = 3;
+  string expected = 4;
+}
+message Commit { string oid = 1; }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 演示账户、OpenGit 账号密码或个人令牌及改密完成标记。
+ * [INPUT]: 演示账户、OpenGit 用户名或邮箱与密码或个人令牌及改密完成标记。
  * [OUTPUT]: 有效会话返回首页，密码与令牌表单共享保持登录选择，改密后显示重新登录提示。
  * [POS]: 读取运行时数据源的动态登录页面，远端模式通过 BFF 建立会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

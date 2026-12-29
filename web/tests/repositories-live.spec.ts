@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交历史和父提交差异、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
+ * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、排序与星标、空仓、仓库设置标签与访问权限、Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -237,7 +237,7 @@ test("creates a repository through the compact Chinese browser form", async ({ b
 test("renders repository and Issue records after the first 200 without invented statistics", async ({ browser }) => {
   test.setTimeout(120_000);
   const client = openGitClient(); const login = `pages-${crypto.randomUUID().slice(0, 8)}`;
-  const credential = await client.register({ login, password: crypto.randomUUID() });
+  const credential = await client.register({ login, email: `${login}@example.test`, password: crypto.randomUUID() });
   const token = String(credential.token);
   // 数据只存在于本 runner 的临时实例，保持既有四种身份的可见列表不变。
   for (let index = 0; index < 201; index++) await client.createRepository(token, { owner: login, name: `page-${String(index).padStart(3, "0")}`, readme: false });
@@ -386,7 +386,7 @@ test("browses paginated private history, filters by file and opens root and ordi
     await run("branch", "original");
     for (let i = 1; i <= 29; i++) await run("commit", "--allow-empty", "-m", `Checkpoint ${i}`);
     await write(file, "new release <b>中文</b>\n");
-    const tip = await commit("Update release notes", "-m", "Details in the second paragraph.");
+    const tip = await commit("Update release notes", "--author=Git Alias <ALICE@EXAMPLE.TEST>", "-m", "Details in the second paragraph.");
     await run("push", remote, `HEAD:refs/heads/${branch}`);
     await run("push", remote, "original:refs/heads/original");
 
@@ -402,11 +402,14 @@ test("browses paginated private history, filters by file and opens root and ordi
     await expect(feed).not.toContainText("Details in the second paragraph.");
     await push.click();
     await expect(heading).toHaveText("Update release notes");
+    await expect(link("@alice")).toHaveAttribute("href", "/alice");
+    await expect(page.getByText("Git Alias", { exact: true })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(`${base}/commit/${tip}`);
     expect(new URL(page.url()).searchParams.get("ref")).toBe(branch);
     await page.goto(base);
     await link("Commit history").click();
     await expect(link("Update release notes")).toBeVisible();
+    await expect(link("@alice")).toHaveAttribute("href", "/alice");
     await expect(link("Checkpoint 1")).toBeVisible();
     await expect(link("Create release notes")).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("ref")).toBe(branch);
@@ -415,6 +418,7 @@ test("browses paginated private history, filters by file and opens root and ordi
     await link("Commit history").click();
     await link("Older").click();
     await expect(link("Create release notes")).toBeVisible();
+    await expect(link("@alice")).toHaveCount(0);
     await expect(link("Checkpoint 1")).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("ref")).toBe(branch);
     expect(new URL(page.url()).searchParams.get("page")).toBe("2");

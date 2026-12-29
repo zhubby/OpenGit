@@ -1,15 +1,43 @@
 /**
  * [INPUT]: 双语演示仓库、默认分支和包含斜杠的分支、三种视口。
- * [OUTPUT]: 提交历史与详情短路由、路径筛选、复制、父提交、文件过滤与两种差异布局的浏览器断言。
+ * [OUTPUT]: 提交作者账号与原始署名、历史和详情短路由、路径筛选、复制、父提交、文件过滤与两种差异布局的浏览器断言。
  * [POS]: 前端交互回归，真实分页与合并在 repositories-live 中验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { captureClipboard } from "./helpers/clipboard";
+import { projectCode } from "../lib/opengit/contracts";
 
 test.skip(Boolean(process.env.OPENGIT_TEST_URL), "Uses the local demo repositories.");
 const base = "/alice/demo";
 const activity = "crates/core/src/activity.rs";
+
+test("projects only valid commit and account pairs", () => {
+  const oid = "a".repeat(40);
+  const data = Buffer.from("unchanged log\n");
+  const projected = projectCode({ data, oid, authorLogins: {
+    [oid]: "search", ["b".repeat(40)]: "bad/path", ["c".repeat(40)]: "user@example.test",
+    ["d".repeat(40)]: { login: "alice" }, bad: "alice",
+  } });
+  expect(projected).toEqual({ dataBase64: data.toString("base64"), truncated: false, oid, authorLogins: { [oid]: "search" } });
+  expect(projectCode({ data, oid })).not.toHaveProperty("authorLogins");
+});
+
+test("links only matched authors and keeps the original Git signature", async ({ page }) => {
+  await page.goto(base + "/tree");
+  const author = page.getByRole("link", { name: "@mika", exact: true });
+  await expect(author).toHaveAttribute("href", "/mika");
+  await page.getByRole("link", { name: "Commit history" }).click();
+  await expect(author).toHaveAttribute("href", "/mika");
+  const root = page.getByRole("listitem").filter({ hasText: "Initialize repository" });
+  await expect(root.getByText("alice", { exact: true })).toBeVisible();
+  await expect(root.locator('a[href="/alice"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Filter events by cursor" }).click();
+  await expect(page.getByText("Mika Ito", { exact: true })).toBeVisible();
+  await author.click();
+  await expect(page).toHaveURL("/mika");
+  await expect(page.getByRole("heading", { name: "Mika Ito", exact: true })).toBeVisible();
+});
 
 test("follows a file across branches, compares it and returns to the same history", async ({ page }) => {
   await page.goto(base + "/tree/" + activity);

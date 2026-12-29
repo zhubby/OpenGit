@@ -1,5 +1,5 @@
 // [INPUT]: 真实 OpenGit 服务、隔离的 og 会话、私有仓库与多语言提交
-// [OUTPUT]: 符号短链接、查询和重建、增量索引、旧提交及格式升级回退、游标及权限回归
+// [OUTPUT]: 符号短链接、查询和重建、增量索引、旧提交及从格式 25 升级到含账号邮箱的格式 29、游标及权限回归
 // [POS]: 通过公开 RPC 和 CLI 验证后台索引与 Git 回退的行为一致性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -438,40 +438,14 @@ async fn upgrade_v25_keeps_documents_and_falls_back_until_rebuild() {
     drop(c);
     drop(server);
     // 模拟格式 25 的已就绪文档索引，保留仓库、提交和已经完成的后台任务。
-    let revert = "DROP TABLE search_symbols;
+    let revert = "DROP TABLE account_emails;
+                  DROP TABLE search_symbols;
                   DROP INDEX search_documents_blob;
                   DROP TABLE organization_profiles;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_partial;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_ready;
                   DELETE FROM schema_migrations WHERE version>=26;";
-    if root.join("postgres.id").exists() {
-        let (db, connection) = tokio_postgres::connect(
-            &env::var("OPENGIT_DATABASE_URL").unwrap(),
-            tokio_postgres::NoTls,
-        )
-        .await
-        .unwrap();
-        tokio::spawn(async move { connection.await.unwrap() });
-        let volume: String = db
-            .query_one("SELECT value FROM settings WHERE key='volume'", &[])
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(
-            volume,
-            fs::read_to_string(root.join("postgres.id")).unwrap()
-        );
-        db.batch_execute(&format!(
-            "{revert} UPDATE settings SET value='25' WHERE key='version';"
-        ))
-        .await
-        .unwrap();
-    } else {
-        rusqlite::Connection::open(root.join("meta.db"))
-            .unwrap()
-            .execute_batch(&format!("{revert} PRAGMA user_version=25;"))
-            .unwrap();
-    }
+    prepare_legacy_volume(root, 25, revert).await;
     let (server, mut c) = start(root).await;
     let status = call!(
         c,

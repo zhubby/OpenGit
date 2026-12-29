@@ -1,9 +1,11 @@
 /**
  * [INPUT]: opengit.v1 protobuf 响应对象。
- * [OUTPUT]: BFF 使用的最小、稳定的服务端领域投影。
+ * [OUTPUT]: BFF 使用的最小服务端领域投影，代码响应仅公开完整提交 ID 与对应的账号名。
  * [POS]: Protobuf 与浏览器 JSON 之间的显式映射，不作为第二份领域契约。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
+import { isCommitOid } from "../commit-links";
+import { pathPart } from "../resource-routes";
 
 export type OpenGitRepository = {
   id: string;
@@ -59,6 +61,7 @@ export type OpenGitCode = {
   dataBase64: string;
   truncated: boolean;
   oid: string;
+  authorLogins?: Record<string, string>;
 };
 
 export type OpenGitSearchHit = {
@@ -189,10 +192,18 @@ export function bytesToBase64(value: unknown): string {
 
 export function projectCode(value: unknown): OpenGitCode {
   const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const raw = item.authorLogins;
+  const authorLogins: Record<string, string> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [oid, login] of Object.entries(raw)) {
+      if (isCommitOid(oid) && typeof login === "string" && pathPart(login) === login) authorLogins[oid] = login;
+    }
+  }
   return {
-    dataBase64: bytesToBase64(item.data),
+    dataBase64: typeof item.data === "string" ? Buffer.from(item.data, "base64").toString("base64") : bytesToBase64(item.data),
     truncated: asBoolean(item.truncated),
     oid: asString(item.oid),
+    ...(Object.keys(authorLogins).length ? { authorLogins } : {}),
   };
 }
 

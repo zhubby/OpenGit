@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人及 reader/outsider 身份与真实 Web BFF。
- * [OUTPUT]: 短路由建单、编辑、实时同步、状态、指派、版本冲突、权限及双语移动端交互验收。
+ * [OUTPUT]: 短路由建单、富文本回读、标签管理与下拉选择、实时同步、版本冲突、权限及双语移动端交互验收。
  * [POS]: 只修改 runner 自有临时实例，缺少完整配置时不伪称真实验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,6 +41,131 @@ test("creates once through the real browser and edits, closes and reopens", asyn
     await page.getByRole("button", { name: "Reopen issue", exact: true }).click(); await expect(page.getByRole("button", { name: "Close issue", exact: true })).toBeVisible();
   } finally { await context.close(); }
 });
+test("round-trips visual formatting and Markdown, renders GFM safely and edits the saved description", async ({ browser }) => {
+  const context = await actor(browser, file!);
+  try {
+    const page = await context.newPage();
+    await page.goto(`/${repo}/issues/new`);
+    const form = page.getByRole("form", { name: "New issue", exact: true });
+    const description = form.getByRole("textbox", { name: "Description", exact: true });
+    await form.getByLabel("Title", { exact: true }).fill(`Formatted issue ${crypto.randomUUID()}`);
+    await expect(description).toHaveAttribute("contenteditable", "true");
+    await description.fill("Reproduction");
+    await description.press("ControlOrMeta+a");
+    await form.getByRole("button", { name: "Bold", exact: true }).click();
+    await expect(description.locator("strong")).toHaveText("Reproduction");
+    await form.getByRole("button", { name: "Markdown", exact: true }).click();
+    const source = form.locator("textarea");
+    await expect(source).toHaveValue(/\*\*Reproduction\*\*/);
+    const markdown = [
+      await source.inputValue(), "## Checklist", "- [x] Confirmed", "| Step | Result |\n| --- | --- |\n| Build | OK |",
+      "[Reference](https://example.test/docs)", "[unsafe](javascript:alert%281%29)", "<script>void 0</script>",
+    ].join("\n\n");
+    await source.fill(markdown);
+    await form.getByRole("button", { name: "Rich text", exact: true }).click();
+    await expect(description.locator("h2")).toHaveText("Checklist");
+    const task = description.locator("li").filter({ hasText: "Confirmed" });
+    await expect(task.getByRole("checkbox")).toBeChecked();
+    await expect(task).toHaveCSS("display", "flex");
+    await form.getByRole("button", { name: "Create issue", exact: true }).click();
+    await expect(page).toHaveURL(/\/issues\/\d+$/);
+    await page.reload();
+    const article = page.getByRole("article");
+    await expect(article.locator("strong")).toHaveText("Reproduction");
+    await expect(article.getByRole("heading", { name: "Checklist", level: 2 })).toBeVisible();
+    await expect(article.getByRole("checkbox")).toBeChecked();
+    await expect(article.getByRole("table")).toContainText("Build");
+    await expect(article.getByRole("link", { name: "Reference" })).toHaveAttribute("href", "https://example.test/docs");
+    await expect(article.locator('a[href^="javascript:" i], script, [onload]')).toHaveCount(0);
+    const path = `${endpoint}/${new URL(page.url()).pathname.split("/").at(-1)}`;
+    expect((await (await context.request.get(path)).json()).data.item.body).toBe(markdown);
+    await page.getByText("Edit issue", { exact: true }).click();
+    const edit = page.getByRole("form", { name: "Edit issue", exact: true });
+    const updated = edit.getByRole("textbox", { name: "Description", exact: true });
+    await expect(updated.locator("strong")).toHaveText("Reproduction");
+    await updated.fill("Verified fix");
+    await updated.press("ControlOrMeta+a");
+    await edit.getByRole("button", { name: "Italic", exact: true }).click();
+    await expect(updated.locator("em")).toHaveText("Verified fix");
+    await edit.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(article.locator("em")).toHaveText("Verified fix");
+  } finally { await context.close(); }
+});
+
+test("manages labels in a dialog and selects multiple labels and assignees without a milestone at 320 pixels", async ({ browser }) => {
+  const context = await actor(browser, file!, "en", 320);
+  try {
+    const page = await context.newPage();
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const labels = [`bug, ui-${suffix}`, `needs-review-${suffix}`];
+    const unused = `unused-${suffix}`;
+    const manage = page.getByRole("button", { name: "Manage labels", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Manage labels", exact: true });
+    const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+    async function add(name: string) {
+      await dialog.getByLabel("Label name", { exact: true }).fill(name);
+      await button("Create label").click();
+      await expect(button(`Edit ${name}`)).toBeVisible();
+    }
+    async function remove(name: string) {
+      await button(`Delete ${name}`).click();
+      await button("Confirm deletion").click();
+    }
+    await page.goto(`/${repo}/issues`);
+    await manage.click();
+    await add(labels[0]);
+    await button(`Edit ${labels[0]}`).click();
+    await dialog.getByLabel("Color", { exact: true }).fill("#22aa44");
+    await dialog.getByLabel("Label description", { exact: true }).fill("UI regression");
+    await button("Save changes").click();
+    await expect(dialog.getByText("UI regression", { exact: true })).toBeVisible();
+    await add(unused);
+    await remove(unused);
+    await expect(button(`Edit ${unused}`)).toHaveCount(0);
+    const saved = (await (await context.request.get(`${endpoint}/labels`)).json()).data.labels;
+    expect(saved).toContainEqual({ name: labels[0], color: "22aa44", description: "UI regression" });
+    expect(saved).not.toContainEqual(expect.objectContaining({ name: unused }));
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await button("Close").click();
+    await page.getByRole("link", { name: "New issue", exact: true }).click();
+    const form = page.getByRole("form", { name: "New issue", exact: true });
+    const title = `Picker workflow ${suffix}`;
+    await form.getByLabel("Title", { exact: true }).fill(title);
+    await form.getByLabel("Description", { exact: true }).fill("Retained draft");
+    await manage.click();
+    await add(labels[1]);
+    await button("Close").click();
+    await expect(form.getByLabel("Title", { exact: true })).toHaveValue(title);
+    await expect(form.getByRole("textbox", { name: "Description" })).toHaveText("Retained draft");
+    await form.getByRole("combobox", { name: "Labels", exact: true }).click();
+    for (const name of labels) await form.getByRole("option", { name, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await form.getByRole("combobox", { name: "Assignees", exact: true }).click();
+    const search = form.getByLabel("Search Assignees", { exact: true });
+    await expect(form.getByRole("option", { name: "reader", exact: true })).toBeVisible();
+    await expect(form.getByRole("option", { name: "outsider", exact: true })).toHaveCount(0);
+    await search.fill("READ");
+    await expect(form.getByRole("option", { name: "writer", exact: true })).toHaveCount(0);
+    await expect(form.getByRole("option", { name: "reader", exact: true })).toBeVisible();
+    await search.press("Enter");
+    await search.fill("writer");
+    await form.getByRole("option", { name: "writer", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(form.getByRole("combobox", { name: "Milestone", exact: true })).toContainText("No milestone");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await form.getByRole("button", { name: "Create issue", exact: true }).click();
+    await expect(page).toHaveURL(/\/issues\/\d+$/);
+    const path = `${endpoint}/${new URL(page.url()).pathname.split("/").at(-1)}`;
+    const issue = (await (await context.request.get(path)).json()).data.item;
+    expect(issue).toMatchObject({ title, body: "Retained draft", labels, milestone: "", assignees: ["reader", "writer"] });
+    await page.getByRole("link", { name: "All issues", exact: true }).click();
+    await manage.click();
+    await remove(labels[0]);
+    await expect(dialog.getByRole("alert")).toContainText("still in use");
+    await expect(button(`Edit ${labels[0]}`)).toBeVisible();
+  } finally { await context.close(); }
+});
+
 test("keeps an edit draft after a real version conflict and allows explicit retry", async ({ browser }) => {
   const context = await actor(browser, file!);
   try {
@@ -61,7 +186,7 @@ test("applies atomic multiple assignees and rejects stale or mixed mutations", a
     const assigned = await context.request.patch(path, { headers, data: { version: issue.version, assignees: ["reader", "writer"] } }); expect(assigned.status(), await assigned.text()).toBe(200); expect((await assigned.json()).data.item.assignees).toEqual(["reader", "writer"]);
     expect((await context.request.patch(path, { headers, data: { version: issue.version, assignees: [] } })).status()).toBe(409);
     expect((await context.request.patch(path, { headers, data: { version: issue.version, title: "mixed", assignees: [] } })).status()).toBe(400);
-    const page = await context.newPage(); await page.goto(`/${repo}/issues/${issue.number}`); await expect(page.getByText("reader · writer", { exact: true })).toBeVisible();
+    const page = await context.newPage(); await page.goto(`/${repo}/issues/${issue.number}`); await expect(page.locator("dd").filter({ hasText: "reader · writer" })).toBeVisible();
   } finally { await context.close(); }
 });
 test("enforces reader authorship, outsider denial, CSRF and idempotent creation", async ({ browser }) => {
@@ -72,6 +197,13 @@ test("enforces reader authorship, outsider denial, CSRF and idempotent creation"
     expect((await reader.request.patch(`${endpoint}/${own.number}`, { headers, data: { version: own.version, state: "closed" } })).status()).toBe(200);
     expect((await reader.request.patch(`${endpoint}/${own.number}`, { headers, data: { version: "2", assignees: ["reader"] } })).status()).toBe(403);
     expect((await outsider.request.get(`${endpoint}/${issue.number}`)).status()).toBe(404);
+    expect((await reader.request.get(`${endpoint}/assignees`)).status()).toBe(403);
+    expect((await outsider.request.get(`${endpoint}/assignees`)).status()).toBe(404);
+    expect((await owner.request.get(`${endpoint}/assignees?query=a&query=b`)).status()).toBe(400);
+    const label = { name: "forbidden", color: "ffaacc" };
+    expect((await reader.request.post(`${endpoint}/labels`, { headers, data: label })).status()).toBe(403);
+    expect((await owner.request.post(`${endpoint}/labels`, { data: label })).status()).toBe(403);
+    expect((await outsider.request.get(`${endpoint}/labels`)).status()).toBe(404);
     expect((await owner.request.patch(`${endpoint}/${issue.number}`, { data: { version: issue.version, title: "No CSRF" } })).status()).toBe(403);
     const idempotency = crypto.randomUUID(); const options = { headers: { ...await csrf(owner.request), "idempotency-key": idempotency }, data: { title: "Single issue", body: "Same request" } };
     const first = await owner.request.post(endpoint, options); const second = await owner.request.post(endpoint, options); expect(first.status()).toBe(201); expect(second.status()).toBe(201); expect((await second.json()).data.item.number).toBe((await first.json()).data.item.number);
@@ -81,7 +213,8 @@ test("creates and reads a Chinese issue at 320 pixels", async ({ browser }) => {
   const context = await actor(browser, readerFile!, "zh-CN", 320);
   try {
     const page = await context.newPage(); await page.goto(`/${repo}/issues/new`);
-    await expect(page.getByLabel("标签，以逗号分隔", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("form").getByRole("combobox", { name: /标签|里程碑|指派人/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "标签管理" })).toHaveCount(0);
     await page.getByLabel("标题", { exact: true }).fill(`中文 Issue ${crypto.randomUUID()}`); await page.getByLabel("描述", { exact: true }).fill("中文交互验收");
     await page.getByRole("button", { name: "创建 Issue", exact: true }).click(); await expect(page).toHaveURL(/\/issues\/\d+$/); await expect(page.getByRole("article").getByText("中文交互验收", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -102,10 +235,22 @@ test("edits real label and milestone metadata through the browser", async ({ bro
     await rpc("PutLabel", { repo, name: label, color: "22aa44" }); await rpc("PutMilestone", { repo, name: milestone });
     const issue = await create(context.request); const page = await context.newPage(); await page.goto(`/${repo}/issues/${issue.number}`);
     await page.getByText("Edit labels and milestone", { exact: true }).click(); const form = page.getByRole("form", { name: "Edit labels and milestone", exact: true });
-    await form.getByLabel("Labels, separated by commas", { exact: true }).fill(label); await form.getByLabel("Milestone", { exact: true }).fill(milestone);
+    await form.getByRole("combobox", { name: "Labels", exact: true }).click();
+    await form.getByRole("option", { name: label, exact: true }).click();
+    await page.keyboard.press("Escape");
+    const milestones = form.getByRole("combobox", { name: "Milestone", exact: true });
+    await milestones.click();
+    await form.getByRole("option", { name: milestone, exact: true }).click();
     await form.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect.poll(async () => { const response = await context.request.get(`${endpoint}/${issue.number}`); return (await response.json()).data.item.labels; }).toEqual([label]);
-    const response = await context.request.get(`${endpoint}/${issue.number}`); expect((await response.json()).data.item.milestone).toBe(milestone);
+    const savedIssue = async () => (await (await context.request.get(`${endpoint}/${issue.number}`)).json()).data.item;
+    await expect.poll(savedIssue).toMatchObject({ labels: [label], milestone });
+    await expect(page.locator("dd").filter({ hasText: milestone })).toBeVisible();
+    await milestones.click();
+    await form.getByRole("option", { name: "No milestone", exact: true }).click();
+    await form.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect.poll(savedIssue).toMatchObject({ labels: [label], milestone: "" });
+    await page.reload();
+    await expect(page.locator("dd").filter({ hasText: "No milestone" })).toBeVisible();
   } finally { client.close(); await context.close(); }
 });
 test("retries an unknown create result with the same idempotency key", async ({ browser }) => {

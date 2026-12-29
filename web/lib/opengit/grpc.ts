@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 私有 OpenGit gRPC 配置、账号密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
+ * [INPUT]: 私有 OpenGit gRPC 配置、账号邮箱、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -167,8 +167,10 @@ export type ReadonlyOpenGitClient = {
   setRefRule(token: string, input: Message, requestId?: string): Promise<Message>;
   getRefPolicy(token: string, input: Message, requestId?: string): Promise<Message>;
   listRefRules(token: string, input: Message, requestId?: string): Promise<Message>;
+  listIssueAssignees(token: string, input: Message, requestId?: string): Promise<Message>;
   setAssignees(token: string, input: Message, requestId?: string): Promise<Message>;
   listMetadata(token: string, input: Message, requestId?: string): Promise<Message>;
+  putLabel(token: string, input: Message, requestId?: string): Promise<Message>;
   createMergeRequest(token: string, input: Message, requestId?: string): Promise<Message>;
   crossMerge(token: string, input: Message, requestId?: string): Promise<Message>;
   refreshCrossMerge(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -206,6 +208,8 @@ export type ReadonlyOpenGitClient = {
   getAvatars(token: string, input: Message, requestId?: string): Promise<Message>;
   getMailSettings(token: string, requestId?: string): Promise<Message>;
   updateMailSettings(token: string, input: Message, requestId?: string): Promise<Message>;
+  getAccountEmail(token: string, requestId?: string): Promise<Message>;
+  updateAccountEmail(token: string, input: Message, requestId?: string): Promise<Message>;
   getEmailPreferences(token: string, requestId?: string): Promise<Message>;
   updateEmailPreferences(token: string, input: Message, requestId?: string): Promise<Message>;
   verifyEmail(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -297,8 +301,10 @@ export function openGitClient(): ReadonlyOpenGitClient {
     setRefRule: (token, input, requestId) => unary(client, "setRefRule", input, token, requestId),
     getRefPolicy: (token, input, requestId) => unary(client, "getRefPolicy", input, token, requestId),
     listRefRules: (token, input, requestId) => unary(client, "listRefRules", input, token, requestId),
+    listIssueAssignees: (token, input, requestId) => unary(client, "listIssueAssignees", input, token, requestId),
     setAssignees: (token, input, requestId) => unary(client, "setAssignees", input, token, requestId),
     listMetadata: (token, input, requestId) => unary(client, "listMetadata", input, token, requestId),
+    putLabel: (token, input, requestId) => unary(client, "putLabel", input, token, requestId),
     createMergeRequest: (token, input, requestId) => unary(client, "createMergeRequest", input, token, requestId),
     crossMerge: (token, input, requestId) => unary(client, "crossMerge", input, token, requestId),
     refreshCrossMerge: (token, input, requestId) => unary(client, "refreshCrossMerge", input, token, requestId),
@@ -344,6 +350,8 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getAvatars: (token, input, requestId) => unary(client, "getAvatars", input, token, requestId),
     getMailSettings: (token, requestId) => unary(client, "getMailSettings", {}, token, requestId),
     updateMailSettings: (token, input, requestId) => unary(client, "updateMailSettings", input, token, requestId),
+    getAccountEmail: (token, requestId) => unary(client, "getAccountEmail", {}, token, requestId),
+    updateAccountEmail: (token, input, requestId) => unary(client, "updateAccountEmail", input, token, requestId),
     getEmailPreferences: (token, requestId) => unary(client, "getEmailPreferences", {}, token, requestId),
     updateEmailPreferences: (token, input, requestId) => unary(client, "updateEmailPreferences", input, token, requestId),
     verifyEmail: (token, input, requestId) => unary(client, "verifyEmail", input, token, requestId),

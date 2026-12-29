@@ -1,5 +1,5 @@
 /**
- * [INPUT]: docs/cli.md 的首次激活和受邀登录示例。
+ * [INPUT]: docs/cli.md 的首次激活和受邀用户填写账号邮箱的示例。
  * [OUTPUT]: 分场景的本地命令说明及账号密码入口，不接收一次性凭据。
  * [POS]: 登录前首次接入指引。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,8 +22,8 @@ export default async function ActivatePage() {
           {t("activateHelp")}
         </p>
         {[
-          [t("invitation"), "og auth accept-invite bob --host git.example.com:50051 < /secure/bob.invite"],
-          [t("initialize"), "og auth activate alice --host git.example.com:50051 < /secure/bootstrap"],
+          [t("invitation"), "og auth accept-invite bob --email bob@example.com --host git.example.com:50051 < /secure/bob.invite"],
+          [t("initialize"), "og auth activate alice --email alice@example.com --host git.example.com:50051 < /secure/bootstrap"],
         ].map(([title, command]) => <div key={command}>
           <h2 className="mb-2 text-sm font-semibold">{title}</h2>
           <code className="block bg-background p-3 text-[13px] leading-6 break-words text-primary">{command}</code>

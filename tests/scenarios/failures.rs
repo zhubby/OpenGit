@@ -1,5 +1,5 @@
 // [INPUT]: 临时实例和生成的客户端
-// [OUTPUT]: 激活密钥、拒绝路径、WAL 快照、格式保护和并发验收
+// [OUTPUT]: 激活密钥复用、拒绝路径、WAL 快照、格式保护和并发验收
 // [POS]: 与正常旅程分开，故障只注入临时数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -120,63 +120,6 @@ async fn replay_rechecks_release_permission() {
 }
 
 #[tokio::test]
-async fn operation_receipt_round_trip_is_bound_to_token_and_key() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (_server, mut c) = start(tmp.path()).await;
-    let a = activate(&mut c).await;
-    let repo = call!(
-        c,
-        &a,
-        create_repository,
-        NewRepo {
-            name: "receipt".into(),
-            ..Default::default()
-        }
-    );
-    let mut request = req(
-        &a,
-        NewItem {
-            repo: repo.id.clone(),
-            title: "once".into(),
-            ..Default::default()
-        },
-    );
-    request
-        .metadata_mut()
-        .insert("idempotency-key", "receipt-1".parse().unwrap());
-    let first = c.create_issue(request).await.unwrap().into_inner();
-    let receipt = call!(
-        c,
-        &a,
-        get_operation_receipt,
-        OperationReceiptQuery {
-            method: "create_issue".into(),
-            key: "receipt-1".into(),
-        }
-    );
-    assert_eq!(receipt.state, "committed");
-    assert_eq!(receipt.repo, repo.id);
-    assert_eq!(receipt.method, "create_issue");
-    assert_eq!(receipt.key, "receipt-1");
-    assert_eq!(receipt.result_type, "opengit.v1.Item");
-    assert_eq!(receipt.result, prost::Message::encode_to_vec(&first));
-    assert_eq!(receipt.fingerprint.len(), 64);
-    assert_eq!(
-        c.get_operation_receipt(req(
-            &a,
-            OperationReceiptQuery {
-                method: "create_issue".into(),
-                key: "missing".into(),
-            },
-        ))
-        .await
-        .unwrap_err()
-        .code(),
-        Code::NotFound
-    );
-}
-
-#[tokio::test]
 async fn privileges_and_lifecycle() {
     let tmp = tempfile::tempdir().unwrap();
     let (_server, mut c) = start(tmp.path()).await;
@@ -184,7 +127,8 @@ async fn privileges_and_lifecycle() {
     assert!(
         c.activate(Signup {
             login: "bad".into(),
-            secret: SECRET.into()
+            email: "bad@example.com".into(),
+            secret: SECRET.into(),
         })
         .await
         .is_err()

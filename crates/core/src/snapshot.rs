@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和含头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号邮箱、头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
 // [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -15,6 +15,7 @@ use std::{fs, path::Path};
 const TABLES: &[(&str, &str)] = &[
     ("settings", "key,value"),
     ("principals", "name,kind,display,admin,disabled"),
+    ("account_emails", "login,email,placeholder"),
     ("user_preferences", "login,language"),
     ("user_avatars", "login,seed"),
     ("organization_profiles", "name,avatar_seed"),
@@ -167,7 +168,7 @@ fn transfer_table(
         let (field, expr) = match key {
             "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
             "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen" | "closed"
-            | "enabled" | "verified" | "active" | "email_enabled" => {
+            | "placeholder" | "enabled" | "verified" | "active" | "email_enabled" => {
                 (key.into(), format!("({value})::boolean"))
             }
             "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
@@ -292,6 +293,7 @@ pub(crate) fn restore(path: &Path) -> Result<()> {
         tx.execute_batch(step)?;
     }
     transfer(&source, &tx)?;
+    crate::account_email::backfill(&tx)?;
     let volume = id();
     tx.execute(
         "INSERT INTO settings VALUES('application','OGIT'),('version',?),('volume',?)",

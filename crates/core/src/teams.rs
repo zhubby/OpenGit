@@ -1,5 +1,5 @@
-// [INPUT]: 组织成员、团队父子关系与组织默认角色
-// [OUTPUT]: 组织策略和仓库、引用规则及 CODEOWNERS 共用的有效团队
+// [INPUT]: 组织成员、团队父子关系、组织默认角色、仓库及上游的可见性与授权
+// [OUTPUT]: 组织策略、启用的仓库可读账号和仓库、引用规则及 CODEOWNERS 共用的有效团队
 // [POS]: 所有继承在授权时按当前成员关系计算，禁止跨组织和循环引用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -108,5 +108,48 @@ pub(crate) fn grants(c: &Ctx, r: &Repository) -> R<Vec<(String, i64)>> {
         WHERE d.org=?1 AND d.role>0 AND m.login=?2 AND m.team=''");
     list(c.db, &sql, params![r.owner, c.user, r.id], |row| {
         Ok((row.get(0)?, row.get(1)?))
+    })
+}
+
+// 按 Ctx::access 的规则反查读者。一次查询展开授权团队的子团队，
+// 只保留在派生链上每个私有仓库都可读的账号，避免逐个账号查询权限。
+pub(crate) fn readers(
+    c: &Ctx,
+    repo: &Repository,
+    query: &str,
+    after: &str,
+    limit: i64,
+) -> R<Vec<String>> {
+    let private = c.db.dialect(
+        "NOT coalesce(json_extract(r.body,'$.public'),0)",
+        "NOT coalesce((r.body::jsonb->>'public')::boolean,false)",
+    );
+    let matches = c.db.dialect("instr(p.name,?3)>0", "strpos(p.name,?3)>0");
+    let sql = format!(
+        "WITH RECURSIVE lineage(repo) AS (
+            SELECT id FROM repos WHERE id=?1
+            UNION SELECT f.upstream FROM lineage l JOIN forks f ON f.repo=l.repo
+        ), restricted(repo,owner) AS (
+            SELECT r.id,r.owner FROM lineage l JOIN repos r ON r.id=l.repo WHERE {private}
+        ), teams(repo,org,team) AS (
+            SELECT g.repo,r.owner,g.team FROM restricted r JOIN grants g ON g.repo=r.repo WHERE g.team<>''
+            UNION SELECT t.repo,t.org,n.child FROM teams t JOIN nested_teams n
+                ON n.org=t.org AND n.parent=t.team
+        ), readers(repo,login) AS (
+            SELECT repo,owner FROM restricted
+            UNION ALL SELECT r.repo,m.login FROM restricted r JOIN members m ON m.org=r.owner AND m.team=''
+                LEFT JOIN org_defaults d ON d.org=m.org WHERE m.role='owner' OR d.role>0
+            UNION ALL SELECT g.repo,g.login FROM restricted r JOIN grants g ON g.repo=r.repo WHERE g.login<>''
+            UNION ALL SELECT t.repo,m.login FROM teams t JOIN members m ON m.org=t.org AND m.team=t.team
+        )
+        SELECT p.name FROM principals p
+        WHERE p.kind='user' AND NOT p.disabled AND p.name>?2 AND {matches}
+          AND (NOT EXISTS(SELECT 1 FROM restricted) OR p.name IN (
+              SELECT login FROM readers GROUP BY login HAVING count(DISTINCT repo)=(SELECT count(*) FROM restricted)
+          ))
+        ORDER BY p.name LIMIT ?4"
+    );
+    list(c.db, &sql, params![repo.id, after, query, limit], |row| {
+        row.get(0)
     })
 }

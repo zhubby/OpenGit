@@ -1,4 +1,4 @@
-// [INPUT]: 回环 TLS 服务、独立导入进程、临时 CA 和仅当前用例有效的凭据
+// [INPUT]: 回环 TLS 服务、独立导入进程、测试账号邮箱、临时 CA 和仅当前用例有效的凭据
 // [OUTPUT]: HTTPS 预检、历史 LFS 下载和补传、受限原子发布、独立克隆、冲突和清理验收
 // [POS]: 以本机 OpenGit 模拟登记的私有 GitLab Git 与 LFS 端点，不连接公网或使用用户凭据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -129,6 +129,7 @@ async fn tls_worker_git_and_lfs() {
     let actor = c
         .activate(Signup {
             login: "oauth2".into(),
+            email: "oauth2@example.com".into(),
             secret: SECRET.into(),
         })
         .await
@@ -176,7 +177,12 @@ async fn tls_worker_git_and_lfs() {
             .env("OPENGIT_HOST", host)
             .env("OPENGIT_CA", root.join("tls/ca.crt"))
             .env("OPENGIT_TOKEN", &actor)
-            .args(["-c", "user.name=Test", "-c", "user.email=test@invalid.test"])
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=oauth2@example.com",
+            ])
             .args(args)
             .output()
             .unwrap();

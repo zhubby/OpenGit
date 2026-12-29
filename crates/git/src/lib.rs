@@ -1,5 +1,5 @@
 // [INPUT]: 授权后的磁盘目录、完整引用名和对象 ID
-// [OUTPUT]: 裸仓库初始化、保留文件模式的提交、合并与引用操作
+// [OUTPUT]: 裸仓库初始化、保留文件模式的提交、合并、引用操作和带作者回调的代码查询
 // [POS]: git2 只生成对象，业务层先写意图日志再更新引用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -7,7 +7,7 @@ mod atomic;
 mod read;
 use anyhow::{Result, ensure};
 use git2::{ErrorCode, ObjectType, Oid, Repository, RepositoryInitOptions, Signature, Tree};
-pub use read::{Query, archive, query, templates};
+pub use read::{Query, archive, query, query_with_authors, templates};
 use std::{collections::BTreeSet, path::Path};
 
 pub fn init(dir: &Path, branch: &str, readme: Option<&str>) -> Result<()> {

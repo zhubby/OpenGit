@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 运行时数据源和新用户的账号密码。
+ * [INPUT]: 运行时数据源和新用户的用户名、账号邮箱和密码。
  * [OUTPUT]: 普通用户注册界面，演示模式提示真实服务配置。
  * [POS]: 登录前公开注册入口，权限由后端固定。
  * [PROTOCOL]: Update this header, then check AGENTS.md

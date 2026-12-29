@@ -1,5 +1,5 @@
 // [INPUT]: 已解析的提交 ID、相对路径和查询参数
-// [OUTPUT]: 有界代码数据、按路径和模式过滤的提交历史、父提交补丁、模板列表和 tar 字节
+// [OUTPUT]: 有界代码数据、按路径和模式过滤的提交历史与完整记录的作者回调、父提交补丁、模板列表和 tar 字节
 // [POS]: 只读取对象库，不检出文件或执行过滤器
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -96,6 +96,15 @@ fn identity(out: &mut Output, key: &str, sig: git2::Signature<'_>) -> Result<()>
     Ok(())
 }
 pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
+    query_with_authors(dir, q, |_, _| {})
+}
+
+/// 仅在完整日志行通过路径、分页和字节限制之后提供作者邮箱，原始日志仍为四列。
+pub fn query_with_authors(
+    dir: &Path,
+    q: Query,
+    mut on_author: impl FnMut(Oid, &str),
+) -> Result<(Vec<u8>, bool)> {
     let repo = Repository::open_bare(dir)?;
     let mut out = Output::default();
     if q.action == "refs" {
@@ -180,14 +189,20 @@ pub fn query(dir: &Path, q: Query) -> Result<(Vec<u8>, bool)> {
                         continue;
                     }
                     limit -= 1;
+                    let author = c.author();
                     writeln!(
                         out,
                         "{}\t{}\t{}\t{}",
                         c.id(),
-                        log_field(c.author().name_bytes()),
-                        c.author().when().seconds(),
+                        log_field(author.name_bytes()),
+                        author.when().seconds(),
                         log_field(c.summary_bytes().unwrap_or_default())
                     )?;
+                    if out.0.len() <= MAX
+                        && let Ok(email) = author.email()
+                    {
+                        on_author(c.id(), email);
+                    }
                 }
             }
             "diff" | "commit-diff" => {
@@ -558,6 +573,36 @@ mod tests {
             query(dir.path(), patch(&root.to_string(), ""))?,
             (vec![], false)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn author_callback_follows_the_visible_history_page() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let old = ("src", &b"one"[..], 0o100644);
+        let new = ("src", &b"two"[..], 0o100644);
+        let initial = commit(&repo, &[], &[old])?;
+        let skipped = commit(&repo, &[initial], &[new])?;
+        let head = commit(&repo, &[skipped], &[new, ("docs", b"doc", 0o100644)])?;
+        let mut authors = Vec::new();
+        let (log, truncated) = query_with_authors(
+            dir.path(),
+            Query {
+                action: "log",
+                path: "src",
+                skip: 1,
+                limit: 1,
+                ..patch(&head.to_string(), "")
+            },
+            |oid, email| authors.push((oid, email.to_owned())),
+        )?;
+        assert!(!truncated);
+        assert_eq!(authors, vec![(initial, "alice@example.test".to_owned())]);
+        let line = String::from_utf8(log)?;
+        assert_eq!(line.lines().count(), 1);
+        assert_eq!(line.split('\t').count(), 4);
+        assert!(!line.contains('@'));
         Ok(())
     }
 

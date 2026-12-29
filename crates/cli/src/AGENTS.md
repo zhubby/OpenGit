@@ -2,7 +2,7 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - lib.rs 解析全局参数，创建会话并统一输出和退出码。
-- auth.rs 校验和保存登录信息，支持首次激活、发出与接受邀请。
+- auth.rs 校验和保存登录信息，发出邀请，首次激活和接受邀请要求提供账号邮箱。通过 `og auth email` 查看或更换本人登录与 Git 提交匹配邮箱。
 - admin.rs 管理个人与服务令牌轮换、部署公钥与轮换、用户、配额、实例审计、监控、在线备份和巡检回收。
 - metrics.rs 导出 Prometheus 文本或向受信端点推送 OTLP 指标。
 - api.rs 从内置描述符发出动态一元请求，拒绝输出凭证。
@@ -13,7 +13,7 @@
 - import_lfs.rs 通过 HTTPS Batch 下载、校验、补传及回读 LFS 对象，自建来源限同源下载，隔离平台和存储凭证。
 - import_worker.rs 通过本地受限套接字处理 Web 导入任务，核对 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的实例与凭证类型，管理临时快照与取消，向本机调度器报告仍在占用执行槽的任务。
 - project.rs 管理跨仓 Projects、看板列、迭代和 Issue/MR 卡片。
-- code.rs 查询代码，维护分支、保护规则和提交，下载归档。
+- code.rs 查询代码，维护分支、保护规则和提交，下载归档。提交列表与详情的 JSON 用 `author_logins` 提供完整提交 ID 对应的平台账号。
 - search.rs 跨仓搜索代码和轻量符号，保存、查看和重跑个人查询，报告分页与扫描状态，并管理管理员持久索引状态和全量重建任务。
 - items.rs 共用 Issue 和 MR 流程。支持多人指派、子任务、依赖、跨仓关联、快照更新、评审历史分段续读、预览、排队、退避查询、重试和多策略合并。
 - delivery.rs 共用通知与指标的 HTTP 投递限制，订阅仓库事件，筛选和重投签名 Webhook 或加密邮件。

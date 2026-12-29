@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、临时数据库和账号密码 gRPC 客户端
-// [OUTPUT]: 当前令牌身份、初始管理员、普通注册、改密撤权、限流、重启和备份恢复回归
+// [OUTPUT]: 当前令牌身份、初始管理员、邮箱注册和登录、改密撤权、限流、重启和备份恢复回归
 // [POS]: 仅使用测试自建数据目录与回环地址，不修改部署环境
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -9,6 +9,14 @@ fn credentials(login: &str, password: &str) -> PasswordCredentials {
     PasswordCredentials {
         login: login.into(),
         password: password.into(),
+        email: String::new(),
+    }
+}
+
+fn registration(login: &str, password: &str) -> PasswordCredentials {
+    PasswordCredentials {
+        email: format!("{login}@example.com"),
+        ..credentials(login, password)
     }
 }
 
@@ -69,7 +77,7 @@ async fn initial_admin_starts_without_bootstrap_and_uses_salted_hashes() {
     let admin = login(&mut c, "opengit", "opengit").await;
     assert!(profile(&mut c, &admin).await.admin);
     for user in ["salt-a", "salt-b"] {
-        c.register(credentials(user, "identical secure password"))
+        c.register(registration(user, "identical secure password"))
             .await
             .unwrap();
     }
@@ -175,7 +183,7 @@ async fn initial_admin_and_public_registration() {
     assert_eq!(user.login, "opengit");
     assert!(user.admin && !user.disabled);
     let registered = c
-        .register(credentials("New-User", "correct horse battery staple"))
+        .register(registration("New-User", "correct horse battery staple"))
         .await
         .unwrap()
         .into_inner();
@@ -196,7 +204,7 @@ async fn initial_admin_and_public_registration() {
         Code::PermissionDenied
     );
     assert_eq!(
-        c.register(credentials("NEW-USER", "different secure password"))
+        c.register(registration("NEW-USER", "different secure password"))
             .await
             .unwrap_err()
             .code(),
@@ -209,7 +217,7 @@ async fn initial_admin_and_public_registration() {
         ("too-many-bytes", "密".repeat(86)),
     ] {
         assert_eq!(
-            c.register(credentials(user, &password))
+            c.register(registration(user, &password))
                 .await
                 .unwrap_err()
                 .code(),
@@ -217,7 +225,7 @@ async fn initial_admin_and_public_registration() {
         );
     }
     for (user, password) in [("min-bytes", "a".repeat(8)), ("max-bytes", "a".repeat(256))] {
-        c.register(credentials(user, &password)).await.unwrap();
+        c.register(registration(user, &password)).await.unwrap();
     }
     let token = login(&mut c, "NEW-USER", "correct horse battery staple").await;
     assert!(!profile(&mut c, &token).await.admin);
@@ -310,7 +318,7 @@ async fn scoped_audit_token_is_limited_to_instance_admins() {
     );
 
     let user = c
-        .register(credentials("reader", "reader secure password"))
+        .register(registration("reader", "reader secure password"))
         .await
         .unwrap()
         .into_inner()
@@ -462,8 +470,8 @@ async fn registration_race_has_one_winner() {
     let (_server, mut c) = start(tmp.path()).await;
     let mut other = c.clone();
     let (left, right) = tokio::join!(
-        c.register(credentials("Race-User", "same secure password")),
-        other.register(credentials("RACE-USER", "same secure password")),
+        c.register(registration("Race-User", "same secure password")),
+        other.register(registration("RACE-USER", "same secure password")),
     );
     assert_eq!(usize::from(left.is_ok()) + usize::from(right.is_ok()), 1);
     let error = if let Err(error) = left {
@@ -515,7 +523,7 @@ async fn password_login_and_registration_are_rate_limited() {
     );
     for _ in 0..10 {
         assert_eq!(
-            c.register(credentials("invalid/name", "valid password"))
+            c.register(registration("invalid/name", "valid password"))
                 .await
                 .unwrap_err()
                 .code(),
@@ -523,7 +531,7 @@ async fn password_login_and_registration_are_rate_limited() {
         );
     }
     assert_eq!(
-        c.register(credentials("new-user", "valid password"))
+        c.register(registration("new-user", "valid password"))
             .await
             .unwrap_err()
             .code(),
@@ -548,7 +556,7 @@ async fn password_accounts_survive_backup_and_restore() {
         change_password,
         change("opengit", "administrator backup password")
     );
-    c.register(credentials("backup-user", "restorable user password"))
+    c.register(registration("backup-user", "restorable user password"))
         .await
         .unwrap();
     drop(c);
@@ -575,8 +583,12 @@ async fn password_accounts_survive_backup_and_restore() {
             .success()
     );
     let (_server, mut c) = start(&dest).await;
-    let token = login(&mut c, "backup-user", "restorable user password").await;
-    assert!(!profile(&mut c, &token).await.admin);
+    for identity in ["backup-user", "backup-user@example.com"] {
+        let token = login(&mut c, identity, "restorable user password").await;
+        let user = profile(&mut c, &token).await;
+        assert_eq!(user.login, "backup-user");
+        assert!(!user.admin);
+    }
     let token = login(&mut c, "opengit", "administrator backup password").await;
     assert!(profile(&mut c, &token).await.admin);
     assert_eq!(

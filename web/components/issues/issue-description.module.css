@@ -1,0 +1,38 @@
+/*
+ * [INPUT]: 富文本编辑器及清洗后的 GFM 节点。
+ * [OUTPUT]: 一致的排版、任务勾选、表格与局部滚动。
+ * [POS]: 仅限议题描述，避免影响仓库 README 和评论。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.content {
+  font-size: 14px;
+  line-height: 1.8;
+  font-synthesis: weight style;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.content > * + * { margin-top: .85em; }
+.content :is(h1,h2,h3,h4,h5,h6) { font-weight: 700; line-height: 1.4; }
+.content h1 { font-size: 1.65em; }
+.content h2 { font-size: 1.4em; }
+.content h3 { font-size: 1.18em; }
+.content :is(ol,ul) { padding-inline-start: 1.6em; }
+.content ol { list-style: decimal; }
+.content ul { list-style: disc; }
+.content li::marker { color: var(--green); }
+.content :is(ul[data-type="taskList"],ul:global(.contains-task-list)) { list-style: none; padding: 0; }
+.content ul[data-type="taskList"] > li { display: flex; gap: .6em; }
+.content ul[data-type="taskList"] > li > div { min-width: 0; flex: 1; }
+.content input[type="checkbox"] { accent-color: var(--green); vertical-align: middle; }
+.content a[href]:not([href=""]) { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+.content img { display: inline-block; max-width: 100%; height: auto; }
+.content blockquote { padding: .25em 1em; border-inline-start: 3px solid var(--green-dim); color: var(--muted); }
+.content hr { margin-block: 1.3em; border-color: var(--line); }
+.content :not(pre) > code { background: var(--panel-2); color: var(--amber); padding: 2px 5px; font-size: .94em; }
+.content pre { white-space: pre; overflow-x: auto; background: var(--ink); border: 1px solid var(--line); padding: 12px; }
+.content table { border-collapse: collapse; width: 100%; }
+.content :is(th,td) { border: 1px solid var(--retro-border-strong); min-width: 5em; padding: 5px 10px; text-align: start; }
+.content th, .content :global(.selectedCell) { background: var(--panel-2); }
+.editable { min-height: 18rem; max-height: 60dvh; overflow: auto; padding: 16px; outline: none; }
+.editable :global(.ProseMirror-selectednode) { outline: 2px solid var(--green); }
+.editable :global(.tableWrapper) { overflow-x: auto; }

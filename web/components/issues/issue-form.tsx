@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 仓库路径、可编辑 Issue 快照与真实仓库权限。
- * [OUTPUT]: 新建、内容编辑和受权限约束的元数据表单，创建后跳转到详情，失败保留草稿。
+ * [INPUT]: 仓库路径、议题快照、已授权的下拉候选和仓库权限。
+ * [OUTPUT]: 富文本新建和编辑、标签管理与可选里程碑和多人指派，创建后跳转到详情，失败保留草稿。
  * [POS]: Issue 写操作客户端，版本冲突由用户刷新确认，创建重试保留幂等键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,11 @@ import { repositoryHref } from "@/lib/resource-routes";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import dynamic from "next/dynamic";
+import type { IssueMetadata } from "@/lib/issues/metadata";
+import type { IssueLabel } from "@/lib/issues/labels";
+import { IssueSelect } from "./issue-select";
+import { LabelManager } from "./label-manager";
 import { Button } from "@/components/ui/button";
 
 export type EditableIssue = { number: string; version: string; title: string; body: string; state: string; labels: string[]; assignees: string[]; milestone: string };
@@ -17,7 +22,10 @@ type Action = "content" | "metadata" | "assignees";
 const failures = new Set(["request_failed", "edit_conflict", "session_ended", "edit_forbidden", "edit_invalid"]);
 const failure = (cause: unknown) => cause instanceof Error && failures.has(cause.message) ? cause.message : "request_failed";
 const fieldClass = "mt-2 w-full border border-border bg-background p-3 text-sm focus:border-primary focus:outline-none";
-const split = (value: string) => [...new Set(value.split(",").map(item => item.trim()).filter(Boolean))];
+const IssueEditor = dynamic(() => import("./issue-editor"), {
+  ssr: false,
+  loading: () => <div className="min-h-80 border border-border bg-background" aria-busy="true" />,
+});
 
 export async function issueMutation(path: string, method: string, body: unknown, idempotencyKey?: string) {
   const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
@@ -32,14 +40,32 @@ export async function issueMutation(path: string, method: string, body: unknown,
   return payload.data;
 }
 
-export function IssueForm({ owner, repo, issue, canTriage = false, action = "content", knownLabels = [], knownMilestones = [] }: { owner: string; repo: string; issue?: EditableIssue; canTriage?: boolean; action?: Action; knownLabels?: string[]; knownMilestones?: string[] }) {
+type FormProps = Partial<IssueMetadata> & {
+  owner: string; repo: string; issue?: EditableIssue; canTriage?: boolean; action?: Action;
+};
+
+// 第一次展开时才加载编辑器，收起后保留正文、选区和撤销记录。
+export function IssueEditPanel(props: FormProps & { issue: EditableIssue }) {
+  const t = useTranslations("issues");
+  const [started, setStarted] = useState(false);
+  return <section className="panel">
+    <details onToggle={event => { if (event.currentTarget.open) setStarted(true); }}>
+      <summary className="cursor-pointer p-5 text-sm font-semibold">{t("edit_issue")}</summary>
+      {started && <IssueForm {...props} />}
+    </details>
+  </section>;
+}
+
+export function IssueForm({ owner, repo, issue, canTriage = false, action = "content", knownLabels, knownMilestones }: FormProps) {
   const t = useTranslations("issues");
   const router = useRouter();
   const [title, setTitle] = useState(issue?.title ?? "");
   const [body, setBody] = useState(issue?.body ?? "");
-  const [labels, setLabels] = useState(issue?.labels.join(", ") ?? "");
-  const [assignees, setAssignees] = useState(issue?.assignees.join(", ") ?? "");
+  const [labels, setLabels] = useState(issue?.labels ?? []);
+  const [assignees, setAssignees] = useState(issue?.assignees ?? []);
   const [milestone, setMilestone] = useState(issue?.milestone ?? "");
+  const [available, setAvailable] = useState<IssueLabel[]>(knownLabels ?? []);
+  useEffect(() => { if (knownLabels) setAvailable(knownLabels); }, [knownLabels]);
   const [version, setVersion] = useState(issue?.version ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -49,13 +75,31 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
   useEffect(() => {
     if (!issue || busy.current || dirty.current) return;
     setVersion(issue.version); setTitle(issue.title); setBody(issue.body);
-    setLabels(issue.labels.join(", ")); setAssignees(issue.assignees.join(", ")); setMilestone(issue.milestone);
+    setLabels(issue.labels); setAssignees(issue.assignees); setMilestone(issue.milestone);
   }, [issue]);
-  const path = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues${issue ? `/${issue.number}` : ""}`;
+  const base = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`;
+  const path = issue ? `${base}/${issue.number}` : base;
+  const content = !issue || action === "content";
+  const metadata = canTriage && (!issue || action === "metadata");
+  const people = canTriage && (!issue || action === "assignees");
+  const tooLong = content && new TextEncoder().encode(body).length > 65536;
+  const invalid = content && (!title.trim() || tooLong);
+
+  function updateLabels(items: IssueLabel[]) {
+    setAvailable(items);
+    const remaining = labels.filter(name => items.some(item => item.name === name));
+    if (remaining.length !== labels.length) { dirty.current = true; setLabels(remaining); }
+    router.refresh();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy.current) return; busy.current = true; setPending(true); setError("");
+    event.preventDefault(); if (busy.current || invalid || pending) return; busy.current = true; setPending(true); setError("");
     try {
-      const input = issue ? action === "assignees" ? { version, assignees: split(assignees) } : action === "metadata" ? { version, labels: split(labels), milestone } : { version, title, body } : { title, body, ...(canTriage ? { labels: split(labels), assignees: split(assignees), milestone } : {}) };
+      const input = !issue
+        ? { title, body, ...(canTriage ? { labels, assignees, ...(milestone ? { milestone } : {}) } : {}) }
+        : action === "assignees" ? { version, assignees }
+        : action === "metadata" ? { version, labels, milestone }
+        : { version, title, body };
       const serialized = JSON.stringify(input);
       if (!attempt.current || attempt.current.body !== serialized) attempt.current = { body: serialized, key: crypto.randomUUID() };
       const data = await issueMutation(path, issue ? "PATCH" : "POST", input, issue ? undefined : attempt.current.key);
@@ -69,13 +113,33 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
     try { const response = await fetch(path, { cache: "no-store" }); const payload = await response.json(); if (!response.ok || !payload.data?.item?.version) throw new Error(); setVersion(payload.data.item.version); setError(""); router.refresh(); }
     catch { setError("request_failed"); } finally { setPending(false); }
   }
-  return <form onSubmit={submit} className="grid gap-4 p-5" aria-label={t(issue ? action === "metadata" ? "edit_metadata" : action === "assignees" ? "edit_assignees" : "edit_issue" : "new_issue")}>
-    {(!issue || action === "content") && <><label className="text-sm">{t("title_field")}<input aria-label={t("title_field")} required maxLength={511} value={title} onChange={event => { dirty.current = true; setTitle(event.target.value); }} className={fieldClass} /></label><label className="text-sm">{t("description")}<textarea aria-label={t("description")} maxLength={65536} rows={6} value={body} onChange={event => { dirty.current = true; setBody(event.target.value); }} className={fieldClass} /></label></>}
-    {canTriage && (!issue || action === "metadata") && <><label className="text-sm">{t("labels_comma")}<input aria-label={t("labels_comma")} list={`labels-${action}`} value={labels} onChange={event => { dirty.current = true; setLabels(event.target.value); }} className={fieldClass} /></label><label className="text-sm">{t("milestone")}<input aria-label={t("milestone")} list={`milestones-${action}`} value={milestone} onChange={event => { dirty.current = true; setMilestone(event.target.value); }} className={fieldClass} /></label></>}
-    {canTriage && (!issue || action === "assignees") && <label className="text-sm">{t("assignees_comma")}<input aria-label={t("assignees_comma")} value={assignees} onChange={event => { dirty.current = true; setAssignees(event.target.value); }} className={fieldClass} /></label>}
-    <datalist id={`labels-${action}`}>{knownLabels.map(label => <option key={label} value={label} />)}</datalist><datalist id={`milestones-${action}`}>{knownMilestones.map(milestone => <option key={milestone} value={milestone} />)}</datalist>
+  return <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-5 p-4 sm:p-5"
+    aria-label={t(issue ? action === "metadata" ? "edit_metadata" : action === "assignees" ? "edit_assignees" : "edit_issue" : "new_issue")}>
+    <div className={content && canTriage && !issue ? "grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]" : "min-w-0"}>
+      {content && <div className="grid min-w-0 grid-cols-1 gap-4">
+        <label className="text-sm"><span className="flex h-7 items-center">{t("title_field")}</span>
+          <input aria-label={t("title_field")} required maxLength={511} value={title} disabled={pending}
+            onChange={event => { dirty.current = true; setTitle(event.target.value); }} className={fieldClass} />
+        </label>
+        <IssueEditor value={body} disabled={pending} onChange={value => { dirty.current = true; setBody(value); }} />
+        {tooLong && <p role="alert" className="text-sm text-destructive">{t("editor_limit")}</p>}
+      </div>}
+      {(metadata || people) && <div className="grid min-w-0 grid-cols-1 gap-5">
+        {metadata && <>
+          <IssueSelect label={t("labels")} placeholder={t("no_labels")} max={64} disabled={pending}
+            options={available.map(({ name, color, description }) => ({ value: name, color, description }))}
+            selected={labels} onChange={values => { dirty.current = true; setLabels(values); }}
+            action={<LabelManager compact owner={owner} repo={repo} labels={available} onChange={updateLabels} />} />
+          <IssueSelect label={t("milestone")} placeholder={t("no_milestone")} max={1} single disabled={pending}
+            action={<span className="text-xs text-muted-foreground">{t("optional")}</span>} options={knownMilestones}
+            selected={milestone ? [milestone] : []} onChange={values => { dirty.current = true; setMilestone(values[0] ?? ""); }} />
+        </>}
+        {people && <IssueSelect label={t("assignees")} placeholder={t("unassigned")} max={32} disabled={pending}
+          peopleUrl={base + "/assignees"} selected={assignees} onChange={values => { dirty.current = true; setAssignees(values); }} />}
+      </div>}
+    </div>
     {error && <div role="alert" className="text-sm text-destructive"><p>{t(error)}</p>{error === "edit_conflict" && <Button className="mt-3" variant="outline" disabled={pending} onClick={reloadVersion}>{t("reload_version")}</Button>}</div>}
-    <div><Button type="submit" disabled={pending || ((!issue || action === "content") && !title.trim())}>{t(pending ? "saving" : issue ? "save_changes" : "create_issue")}</Button></div>
+    <div><Button type="submit" disabled={pending || invalid}>{t(pending ? "saving" : issue ? "save_changes" : "create_issue")}</Button></div>
   </form>;
 }
 

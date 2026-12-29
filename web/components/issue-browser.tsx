@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 按仓库和类型筛选后的 Issue 数据与真实新建入口。
- * [OUTPUT]: 当前语言的状态筛选、计数、空列表与指向 Issue 详情的短链接。
+ * [INPUT]: 按仓库和类型筛选后的 Issue 数据、仓库标签与授权入口。
+ * [OUTPUT]: 当前语言的状态筛选、计数、标签管理弹窗、空列表与指向 Issue 详情的短链接。
  * [POS]: Issue 列表交互边界，演示模式禁用写操作，真实模式链接建单页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,9 +15,16 @@ import { CircleCheck, CircleDot, MessageSquare, Plus } from "lucide-react";
 import type { Issue } from "@/lib/fixtures";
 import { Button } from "./ui/button";
 
+import { LabelManager } from "./issues/label-manager";
+import { IssueLabels } from "./issues/issue-labels";
+import type { IssueLabel } from "@/lib/issues/labels";
+
 const filters = ["Open", "Closed", "All"] as const;
 
-export function IssueBrowser({ issues, newIssueHref }: { issues: Issue[]; newIssueHref?: string }) {
+export function IssueBrowser({ issues, newIssueHref, archived, manager, labels = [] }: {
+  issues: Issue[]; newIssueHref?: string; archived?: boolean;
+  manager?: { owner: string; repo: string }; labels?: IssueLabel[];
+}) {
   const t = useTranslations("issues");
   const [filter, setFilter] = useState<(typeof filters)[number]>("Open");
   const visible = issues.filter(item => filter === "All" || item.state === filter.toUpperCase());
@@ -27,7 +34,7 @@ export function IssueBrowser({ issues, newIssueHref }: { issues: Issue[]; newIss
   return (
     <section className="panel" aria-label={t("repository_issues")}>
       <div className="panel-heading">
-        <div className="flex gap-1" role="group" aria-label={t("filter_issues_by_state")}>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t("filter_issues_by_state")}>
           {filters.map(item => (
             <Button key={item} size="sm" variant={filter === item ? "default" : "ghost"}
               aria-pressed={filter === item} onClick={() => setFilter(item)}>
@@ -35,9 +42,12 @@ export function IssueBrowser({ issues, newIssueHref }: { issues: Issue[]; newIss
             </Button>
           ))}
         </div>
-        <Button className={newIssueHref ? "" : "hidden sm:flex"} size="sm" variant="outline" disabled={!newIssueHref} asChild={Boolean(newIssueHref)} title={newIssueHref ? undefined : t("unavailable_in_the_read_only_demo")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {manager && <LabelManager {...manager} labels={labels} />}
+          {!archived && <Button className={newIssueHref ? "" : "hidden sm:flex"} size="sm" variant="outline" disabled={!newIssueHref} asChild={Boolean(newIssueHref)} title={newIssueHref ? undefined : t("unavailable_in_the_read_only_demo")}>
           {newIssueHref ? <Link href={newIssueHref}><Plus aria-hidden />{t("new_issue")}</Link> : <><Plus aria-hidden />{t("new_issue")}</>}
-        </Button>
+          </Button>}
+        </div>
       </div>
       <p role="status" className={visible.length ? "sr-only" : "p-6 text-sm text-muted-foreground"}>
         {visible.length ? t("results", {count: visible.length}) : t("no_matching_issues")}
@@ -54,7 +64,7 @@ export function IssueBrowser({ issues, newIssueHref }: { issues: Issue[]; newIss
               </span>
               <span className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{issue.author} · <DisplayTime value={issue.updated} /></span>
-                {issue.labels.map(label => <span key={label} className="border border-border px-1.5 py-0.5 text-[var(--green-dim)]">{label}</span>)}
+                <IssueLabels names={issue.labels} labels={labels} />
               </span>
             </span>
             <span className="flex items-center gap-1 pt-1 text-xs text-muted-foreground">

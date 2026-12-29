@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仅限演示模式的仓库、分支与静态代码树。
- * [OUTPUT]: 共享祖先的演示提交、路径索引与统一补丁。
+ * [OUTPUT]: 含作者账号匹配和无匹配样本的演示提交、路径索引与统一补丁。
  * [POS]: 历史和提交详情的本地数据源，真实请求失败时不使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -50,8 +50,9 @@ export function fixtureHistory(owner: string, repo: string, ref?: string): Fixtu
   const first = { ...main, "README.md": ["# OpenGit demo", "", "A minimal code host."],
     "crates/core/src/activity.rs": ["pub fn open_repo_stream(events: &[Event]) -> impl Iterator<Item = &Event> {", "    events.iter()", "}"] };
   const root = sample("a712e19".padEnd(40, "0"), null, "alice", "1797926400", "Initialize repository", {}, first);
-  const tip = sample("9f3a1c2".padEnd(40, "1"), root, "mika", "1798012800", "Filter events by cursor", first, main,
+  const tip = sample("9f3a1c2".padEnd(40, "1"), root, "Mika Ito", "1798012800", "Filter events by cursor", first, main,
     "Skip events already delivered to the client and document the stream API.");
+  tip.authorLogin = "mika";
   if (ref === "main") return [tip, root];
   return [sample("e82a45f".padEnd(40, "2"), tip, "alice", "1798023600", "Resume from confirmed event",
     main, files(tree.roots["fix/stream-retry"])), tip, root];

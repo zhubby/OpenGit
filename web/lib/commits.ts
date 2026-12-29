@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权的仓库、分支、路径、分页参数或完整提交及可选父提交 SHA。
- * [OUTPUT]: 可续页的历史摘要，以及校验身份与父子关系后的提交详情和补丁。
+ * [OUTPUT]: 关联平台账号的可续页历史摘要，以及校验身份与父子关系后的提交详情和补丁。
  * [POS]: 仓库历史的数据层，远端仅读本人会话的 ReadCode。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,7 +45,7 @@ export async function readCommit(owner: string, repo: string, oid: string, paren
       || typeof data.created !== "string" || !/^-?\d+$/.test(data.created) || (parent && !data.parents.includes(parent))) return;
     const diff = await readCode(owner, repo, { action: "commit-diff", revision: oid, base: parent });
     if (diff.oid !== oid) return;
-    return { ...data, patch: Buffer.from(diff.dataBase64, "base64").toString("utf8"), truncated: diff.truncated };
+    return { ...data, authorLogin: metadata.authorLogins?.[oid], patch: Buffer.from(diff.dataBase64, "base64").toString("utf8"), truncated: diff.truncated };
   } catch (error) {
     if (error instanceof WebDataSourceError && [400, 401, 403, 404, 412].includes(error.status)) return;
     throw error;

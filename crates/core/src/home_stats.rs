@@ -1,5 +1,5 @@
-// [INPUT]: 当前账号可见的仓库、默认分支 Git 对象、主页统计查询窗口和语言筛选。
-// [OUTPUT]: 服务端聚合的贡献趋势、语言分布、开放工作项数量和可见性版本。
+// [INPUT]: 当前账号有效邮箱、可见仓库、默认分支 Git 对象、主页统计查询窗口和语言筛选。
+// [OUTPUT]: 按 Git 作者邮箱聚合的贡献趋势、语言分布、开放工作项数量和可见性版本。
 // [POS]: P2-2 个人主页统计 RPC，按同一可见仓库集合聚合并缓存有界结果，不让 Web 跨仓拼接长期历史。
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -14,7 +14,7 @@ const MAX_REPOSITORIES: usize = 100;
 const MAX_COMMITS_PER_REPOSITORY: usize = 20_000;
 const CACHE_TTL: i64 = 30;
 
-fn query_values(x: &HomeStatsQuery) -> R<(i64, i64, String, String)> {
+fn query_values(x: &HomeStatsQuery) -> R<HomeStatsQuery> {
     let window_days = if x.window_days == 0 {
         DEFAULT_WINDOW_DAYS
     } else {
@@ -41,12 +41,12 @@ fn query_values(x: &HomeStatsQuery) -> R<(i64, i64, String, String)> {
     };
     ensure!(x.language.chars().count() <= 64, bad("language"));
     ensure!(!x.language.chars().any(|c| c.is_control()), bad("language"));
-    Ok((
+    Ok(HomeStatsQuery {
         window_days,
         bucket_days,
         timezone,
-        x.language.trim().to_owned(),
-    ))
+        language: x.language.trim().to_owned(),
+    })
 }
 
 fn visible_repositories(c: &Ctx) -> R<Vec<Repository>> {
@@ -108,6 +108,7 @@ fn visibility(c: &Ctx, repositories: Vec<Repository>) -> R<(String, Vec<(Reposit
 
 fn commit_trend(
     c: &Ctx,
+    email: Option<&str>,
     repositories: &[(Repository, bool)],
     start: i64,
     end: i64,
@@ -141,16 +142,13 @@ fn commit_trend(
                 continue;
             }
             let commit = bare.find_commit(oid)?;
-            let timestamp = commit.author().when().seconds();
-            if timestamp < start {
-                break;
-            }
-            if timestamp >= end
-                || !commit
-                    .author()
-                    .name()
-                    .unwrap_or_default()
-                    .eq_ignore_ascii_case(&c.user)
+            let author = commit.author();
+            let timestamp = author.when().seconds();
+            // revwalk 按提交者时间遍历，作者时间可因变基等操作乱序。
+            if !(start..end).contains(&timestamp)
+                || !author
+                    .email()
+                    .is_ok_and(|value| crate::account_email::matches_author(&c.user, email, value))
             {
                 continue;
             }
@@ -165,19 +163,24 @@ fn commit_trend(
 
 fn calculate(
     c: &Ctx,
-    window_days: i64,
-    bucket_days: i64,
-    timezone: String,
-    language_filter: String,
+    email: Option<&str>,
+    query: HomeStatsQuery,
     visibility_version: String,
     scoped: Vec<(Repository, bool)>,
 ) -> R<HomeStats> {
+    let HomeStatsQuery {
+        window_days,
+        bucket_days,
+        timezone,
+        language: language_filter,
+    } = query;
     let to = now();
     let from = to - window_days * 24 * 60 * 60;
     let bucket_seconds = bucket_days * 24 * 60 * 60;
     let bucket_count = ((window_days + bucket_days - 1) / bucket_days) as usize;
     let (commits, mut truncated) = commit_trend(
         c,
+        email,
         &scoped[..scoped.len().min(MAX_REPOSITORIES)],
         from,
         to,
@@ -246,16 +249,18 @@ fn calculate(
 
 pub fn get_home_stats(c: &Ctx, query: HomeStatsQuery) -> R<HomeStats> {
     c.unrestricted()?;
-    let (window_days, bucket_days, timezone, language_filter) = query_values(&query)?;
+    let query = query_values(&query)?;
+    let email = crate::account_email::matching_email(c.db, &c.user)?;
     let (visibility_version, scoped) = visibility(c, visible_repositories(c)?)?;
     let cache_key = hash(format!(
-        "{}:{}:{}:{}:{}:{}",
+        "{}:{}:{}:{}:{}:{}:{}",
         c.root.display(),
         c.user,
+        email.as_deref().unwrap_or_default(),
         visibility_version,
-        window_days,
-        bucket_days,
-        language_filter
+        query.window_days,
+        query.bucket_days,
+        query.language
     ));
     if let Some(app) = c.app {
         let cache = app.home_stats_cache.lock().map_err(|_| full())?;
@@ -265,15 +270,7 @@ pub fn get_home_stats(c: &Ctx, query: HomeStatsQuery) -> R<HomeStats> {
             return Ok(value.clone());
         }
     }
-    let value = calculate(
-        c,
-        window_days,
-        bucket_days,
-        timezone,
-        language_filter,
-        visibility_version,
-        scoped,
-    )?;
+    let value = calculate(c, email.as_deref(), query, visibility_version, scoped)?;
     if let Some(app) = c.app {
         let mut cache = app.home_stats_cache.lock().map_err(|_| full())?;
         if cache.len() >= 64 {
@@ -296,6 +293,52 @@ mod tests {
             app: Some(app),
             ..auth(db, &app.root, "")?
         })
+    }
+
+    #[test]
+    fn author_email_drives_personal_stats_and_cache_invalidation() -> R<()> {
+        let root = tempfile::tempdir()?;
+        let app = App::open(root.path())?;
+        let db = Connection::local(&app.root)?;
+        db.execute(
+            "INSERT INTO principals(name,kind) VALUES('alice','user')",
+            [],
+        )?;
+        crate::account_email::create(&db, "alice", "alice@example.test")?;
+        let alice = context(&app, &db, "alice")?;
+        let repo = repos::create_repository(
+            &alice,
+            NewRepo {
+                name: "authors".into(),
+                ..Default::default()
+            },
+        )?;
+        let bare = Bare::open_bare(crate::git::path(&alice, &repo))?;
+        let tree = bare.find_tree(bare.treebuilder(None)?.write()?)?;
+        let time = git2::Time::new(now() - 60, 0);
+        let committer = git2::Signature::new("alice", "alice@example.test", &time)?;
+        let author = git2::Signature::new("Git Alias", "ALICE@EXAMPLE.TEST", &time)?;
+        let first = bare.commit(Some("HEAD"), &author, &committer, "one", &tree, &[])?;
+        let other = git2::Signature::new("alice", "other@example.test", &time)?;
+        bare.commit(
+            Some("HEAD"),
+            &other,
+            &committer,
+            "two",
+            &tree,
+            &[&bare.find_commit(first)?],
+        )?;
+        let stats = || get_home_stats(&alice, HomeStatsQuery::default());
+        assert_eq!(stats()?.total_contributions, 1);
+        crate::account_email::update_account_email(
+            &alice,
+            AccountEmail {
+                email: "new@example.test".into(),
+                ..Default::default()
+            },
+        )?;
+        assert_eq!(stats()?.total_contributions, 0);
+        Ok(())
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // [INPUT]: 授权仓库、提交和相对路径
-// [OUTPUT]: 可达提交解析、受路径权限保护的提交详情和父提交补丁、代码查询、归档流和文件与引用写入
+// [OUTPUT]: 可达提交解析、通过作者邮箱关联的账号、受路径权限保护的提交详情和父提交补丁、代码查询、归档流和文件与引用写入
 // [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -10,6 +10,7 @@ use crate::{
 };
 use git2::Repository as Bare;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use tokio::sync::mpsc;
@@ -24,7 +25,27 @@ fn valid(s: &str) -> R<()> {
     Ok(())
 }
 
-fn commit_details(dir: &Path, rev: &str) -> R<Vec<u8>> {
+// 每次查询只缓存当前页的匹配和未匹配结果，换邮箱或禁用后下次请求立即生效。
+#[derive(Default)]
+pub(crate) struct CommitAuthors(HashMap<String, Option<String>>);
+
+impl CommitAuthors {
+    pub(crate) fn login(&mut self, db: &Connection, email: &str) -> R<Option<String>> {
+        let email = email.trim();
+        if email.is_empty() || email.len() > 254 || !email.is_ascii() {
+            return Ok(None);
+        }
+        let key = email.to_ascii_lowercase();
+        if let Some(login) = self.0.get(&key) {
+            return Ok(login.clone());
+        }
+        let login = crate::account_email::author_login(db, &key)?;
+        self.0.insert(key, login.clone());
+        Ok(login)
+    }
+}
+
+fn commit_details(db: &Connection, dir: &Path, rev: &str) -> R<(Vec<u8>, Option<String>)> {
     let repo = Bare::open_bare(dir)?;
     let commit = repo.find_commit(rev.parse()?).map_err(|_| absent())?;
     let author = commit.author();
@@ -45,7 +66,8 @@ fn commit_details(dir: &Path, rev: &str) -> R<Vec<u8>> {
         "message": String::from_utf8_lossy(commit.message_bytes()),
     }))?;
     ensure!(data.len() <= MAX, full());
-    Ok(data)
+    let login = crate::account_email::author_login(db, author.email().unwrap_or_default())?;
+    Ok((data, login))
 }
 
 pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
@@ -90,8 +112,10 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
             });
         }
         "commit" => {
+            let (data, login) = commit_details(c.db, &dir, &rev)?;
             return Ok(CodeData {
-                data: commit_details(&dir, &rev)?,
+                data,
+                author_logins: login.into_iter().map(|name| (rev.clone(), name)).collect(),
                 oid: rev,
                 repository_id: r.id,
                 owner: r.owner,
@@ -112,7 +136,8 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
     if matches!(x.action.as_str(), "file" | "blame" | "security") && !x.path.is_empty() {
         crate::path_rules::check(c, &r, &x.path, "read")?;
     }
-    let (mut data, truncated) = opengit_git::query(
+    let mut authors = Vec::new();
+    let (mut data, truncated) = opengit_git::query_with_authors(
         &dir,
         opengit_git::Query {
             action: &x.action,
@@ -122,6 +147,12 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
             skip: x.skip.max(0) as usize,
             limit: limit(x.limit) as usize,
             text: &x.query,
+        },
+        |oid, email| {
+            let email = email.trim();
+            if !email.is_empty() && email.len() <= 254 && email.is_ascii() {
+                authors.push((oid, email.to_owned()));
+            }
         },
     )
     .map_err(|_| absent())?;
@@ -133,9 +164,17 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
         // every path-bearing line before returning it to a path-restricted user.
         data = crate::path_rules::filter_code_output(c, &r, &x.path, x.action.as_str(), data)?;
     }
+    let mut author_logins = HashMap::new();
+    let mut cache = CommitAuthors::default();
+    for (oid, email) in authors {
+        if let Some(login) = cache.login(c.db, &email)? {
+            author_logins.insert(oid.to_string(), login);
+        }
+    }
     Ok(CodeData {
         data,
         truncated,
+        author_logins,
         oid: rev,
         repository_id: r.id,
         owner: r.owner,
