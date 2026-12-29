@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 个人主页与铃铛未读摘要、通知分页、轮询、单条已读持久化、来源短链接跳转和客户端初始化后的可见性刷新验收。
+ * [OUTPUT]: 个人主页与铃铛未读摘要、通知分页、轮询、单条已读持久化、来源短链接跳转和首次刷新失败后恢复验收。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -99,10 +99,16 @@ test.describe("real OpenGit notifications", () => {
     expect((await notices(request, "limit=200&unread=true")).map(notice => notice.event.id)).toEqual(before);
   });
 
-  test("refreshes an unfinished last page on the 30 second timer and when visible", async ({ page }) => {
+  test("recovers from an initial failure and refreshes the last page every 30 seconds and when visible", async ({ page }) => {
     test.setTimeout(55_000);
-    await show(page);
+    await login(page.request);
+    await page.route("**/api/notifications?*unread=false*", route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.goto("/notifications");
     const inbox = page.getByRole("region", { name: "Inbox" });
+    await expect(inbox.getByRole("alert")).toHaveText("Notifications could not be refreshed.");
+    await expect(inbox.getByText("All caught up.")).toHaveCount(0);
+    await visibleRefresh(page);
+    await expect(inbox.getByRole("alert")).toHaveCount(0);
     await expect(inbox.locator("[data-notification-id]")).toHaveCount(50);
     let total = (await allNotices(page.request)).length;
     while (total % 50 === 0 || total % 50 >= 48) { await control(page.request, "comment", { body: `Prepare unfinished page ${crypto.randomUUID()}` }); total++; }

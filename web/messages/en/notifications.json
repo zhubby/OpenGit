@@ -26,11 +26,6 @@
   "pending_tasks": "Tasks in progress",
   "no_pending_tasks": "No tasks in progress.",
   "kicker": "HOME / INBOX",
-  "poll": "POLL 30s",
-  "demo": "DEMO",
-  "instructions": "Open a notification to read its source, or use the checkmark to clear it here.",
-  "live_instructions": "Read status is saved by OpenGit. Visible pages refresh every 30 seconds and when you return.",
-  "demo_instructions": "This demo resets on reload.",
   "session_ended": "Your session has ended. Sign in again.",
   "unable_to_start_a_secure_request": "Unable to start a secure request.",
   "email": {

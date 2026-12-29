@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 含组织设置三页的本地 Web 原型和 Chromium 桌面、手机视口。
+ * [INPUT]: 含单栏全宽收件箱与组织设置三页的本地 Web 原型和 Chromium 桌面、手机视口。
  * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库短路由与标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛和仓库名称、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -497,8 +497,16 @@ test("top-right notification bell opens the inbox and tracks unread state", asyn
   await page.getByRole("dialog", { name: "Notifications" }).getByRole("link", { name: "View inbox" }).click();
   await expect(page).toHaveURL("/notifications");
   await expect(bell).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Unread" }).click();
   const inbox = page.getByRole("region", { name: "Inbox" });
+  const frame = page.locator("main.frame");
+  await expect(frame.getByRole("complementary")).toHaveCount(0);
+  await expect(inbox).toBeVisible();
+  const bounds = await frame.boundingBox();
+  const listBounds = await inbox.boundingBox();
+  expect(listBounds!.x).toBeCloseTo(bounds!.x);
+  expect(listBounds!.width).toBeCloseTo(bounds!.width);
+  await inbox.getByRole("button", { name: "Unread" }).click();
+  await expect(inbox.getByRole("button", { name: /^Mark as read:/ })).toHaveAttribute("title", "Mark as read");
   await expect(inbox.getByRole("link")).toHaveCount(1);
   await expect(inbox.getByRole("link")).toContainText("alice/demo");
   await inbox.getByRole("link", { name: /mika opened Issue #42/ }).click();

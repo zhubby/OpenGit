@@ -26,11 +26,6 @@
   "pending_tasks": "进行中的任务",
   "no_pending_tasks": "当前没有进行中的任务。",
   "kicker": "个人主页 / 收件箱",
-  "poll": "轮询 30秒",
-  "demo": "演示",
-  "instructions": "打开通知查看来源，或使用勾选按钮将其标为已读。",
-  "live_instructions": "已读状态由 OpenGit 保存。可见页面每 30 秒及返回页面时刷新。",
-  "demo_instructions": "本演示在重新加载后重置。",
   "session_ended": "会话已结束，请重新登录。",
   "unable_to_start_a_secure_request": "无法发起安全请求。",
   "email": {

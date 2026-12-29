@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
- * [OUTPUT]: 当前语言的待处理通知或收件箱列表，支持有界展示、真实轮询、单条已读，按真实仓库名核对 Issue 后跳转到短地址。
+ * [OUTPUT]: 当前语言的待处理通知或收件箱列表，区分加载、刷新失败和空列表，支持有界展示、轮询、单条已读与来源短地址跳转。
  * [POS]: 首页与收件箱共用，按页起点和过滤条件替换数据并忽略迟到响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,7 +33,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
   const [onlyUnread, setOnlyUnread] = useState(compact);
   const [after, setAfter] = useState("0");
   const [previous, setPrevious] = useState<string[]>([]);
-  const [page, setPage] = useState<{ items: NotificationRecord[]; nextAfter?: string }>({ items: [] });
+  const [page, setPage] = useState<{ items: NotificationRecord[]; nextAfter?: string } | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const sequence = useRef(0);
@@ -54,7 +54,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
         if (!disposed && ticket === sequence.current && !controller.signal.aborted) setError(t(cause instanceof NotificationFailure ? cause.kind : "notifications_could_not_be_refreshed"));
       }
     }
-    setPage({ items: [] });
+    setPage(null);
     void refresh();
     const timer = setInterval(() => void refresh(), 30_000);
     const visible = () => void refresh();
@@ -62,8 +62,9 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     return () => { disposed = true; sequence.current += 1; controller?.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
   }, [remote, compact, after, onlyUnread, revision, t]);
 
-  const sourceItems = remote && !compact ? page.items : items === fixtureNotifications ? notifications : items;
-  const visibleItems = sourceItems.filter(item => !onlyUnread || (remote ? item.unread : unread.includes(item.id)));
+  const sourceItems = remote && !compact ? page?.items : items === fixtureNotifications ? notifications : items;
+  const visibleItems = sourceItems?.filter(item => !onlyUnread || (remote ? item.unread : unread.includes(item.id))) ?? [];
+  const nextAfter = page && page.items.length >= 50 ? page.nextAfter : undefined;
 
   async function read(item: NotificationRecord) {
     setError("");
@@ -81,7 +82,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
       const lookup = await fetch(`/api/repository-lookup/${encodeURIComponent(item.repositoryId ?? "")}`, { cache: "no-store" });
       if ([403, 404].includes(lookup.status)) {
         removeNotification(item.id);
-        setPage(current => ({ ...current, items: current.items.filter(candidate => candidate.id !== item.id) }));
+        setPage(current => current && ({ ...current, items: current.items.filter(candidate => candidate.id !== item.id) }));
         await refreshNotifications();
         return;
       }
@@ -101,7 +102,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
   }
 
   const displayItems = maxItems === undefined ? visibleItems : visibleItems.slice(0, maxItems);
-  return <section className="panel" aria-label={compact ? t(compactTitle === "pending" ? "pending_items" : "unread_notifications") : t("inbox")}>
+  return <section className="panel" aria-busy={!sourceItems && !error} aria-label={compact ? t(compactTitle === "pending" ? "pending_items" : "unread_notifications") : t("inbox")}>
     <div className="panel-heading">
       <h2 className="section-label">
         <PixelIcon name="inbox" />{compact ? t(compactTitle === "pending" ? "pending_items" : "unread") : t("inbox")}
@@ -116,7 +117,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
         </div>}
     </div>
     {error && <p role="alert" className="p-4 text-sm text-destructive">{error}</p>}
-    {!visibleItems.length && <p role="status" className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><CheckCheck size={16} aria-hidden />{t("all_caught_up")}</p>}
+    {sourceItems && !error && !visibleItems.length && <p role="status" className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><CheckCheck size={16} aria-hidden />{t("all_caught_up")}</p>}
     {displayItems.map(item => {
       const isUnread = remote ? item.unread : unread.includes(item.id);
       return <div key={item.id} data-notification-id={item.id} className="flex items-center gap-2 border-b border-border px-4 last:border-b-0 hover:bg-muted sm:px-5">
@@ -135,7 +136,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     })}
     {remote && !compact && <nav aria-label={t("notification_pages")} className="flex justify-between gap-3 p-4">
       <Button variant="ghost" disabled={!previous.length} onClick={() => { setAfter(previous[previous.length - 1]); setPrevious(values => values.slice(0, -1)); }}>{t("previous_notifications")}</Button>
-      <Button variant="ghost" disabled={page.items.length < 50 || !page.nextAfter} onClick={() => { if (page.nextAfter) { setPrevious(values => [...values, after]); setAfter(page.nextAfter); } }}>{t("next_notifications")}</Button>
+      <Button variant="ghost" disabled={!nextAfter} onClick={() => { if (nextAfter) { setPrevious(values => [...values, after]); setAfter(nextAfter); } }}>{t("next_notifications")}</Button>
     </nav>}
   </section>;
 }
