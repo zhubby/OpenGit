@@ -1,10 +1,10 @@
-# [INPUT]: v1.14.11 a71a56b 的核心服务和格式 29，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: v1.14.11 b90dde4 的核心服务和格式 29，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.14.11-a71a56b@sha256:2e574b4a759c540cccec39e57c06fd28fcce69ffad91ddde921f6ca3fddd322c"
+  tag: "1.14.11-b90dde4@sha256:83f93e326b1d5447670900e309dbb74293c9f3399f5789498e1708e69a6aedf1"
 database:
   mode: postgres
   existingSecret: opengit-postgres
