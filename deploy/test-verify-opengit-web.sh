@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本机 Helm 与 Web Chart，测试用 kubectl/curl 替身。
-# [OUTPUT]: 固定 NodePort、Git 克隆入口、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
+# [OUTPUT]: 固定 NodePort、Git 克隆入口、自建 GitLab HTTP 实例清单、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
 # [POS]: 集群验收脚本的安全回归，不连接 Kubernetes，也不替代真实集群验收。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 set -eu
@@ -78,6 +78,25 @@ if grep -Eq 'name: OPENGIT_GIT_(HTTP|SSH)_ORIGIN' "$work/web-nodeport.yaml"; the
 "$REAL_HELM" template clone deploy/helm/opengit-web -f deploy/cluster-web.yaml > "$work/web-clone.yaml"
 grep -A1 'name: OPENGIT_GIT_HTTP_ORIGIN' "$work/web-clone.yaml" | grep -Fq '"https://macbook-pro.civet-beta.ts.net:30443"'
 grep -A1 'name: OPENGIT_GIT_SSH_ORIGIN' "$work/web-clone.yaml" | grep -Fq '"ssh://macbook-pro.civet-beta.ts.net:30222"'
+render_imports() {
+  "$REAL_HELM" template imports deploy/helm/opengit-web -f "$work/values.yaml" \
+    --set imports.enabled=true --set imports.lfsOrigin=https://git.example.test "$@"
+}
+render_imports > "$work/imports-default.yaml"
+if grep -q 'name: WEB_IMPORT_GITLAB_HTTP_INSTANCES' "$work/imports-default.yaml"; then echo 'HTTP imports enabled by default' >&2; exit 1; fi
+render_imports --set 'imports.gitlabHttpInstances[0]=http://gitlab.example.test:8080/team' \
+  --set 'imports.gitlabHttpInstances[1]=http://gitlab2.example.test' > "$work/imports.yaml"
+awk '
+  /^        - name:/ { container = $3 }
+  /name: WEB_IMPORT_GITLAB_HTTP_INSTANCES/ {
+    getline
+    if ($2 != "\"http://gitlab.example.test:8080/team,http://gitlab2.example.test\"") exit 1
+    seen[container]++
+  }
+  END { if (seen["web"] != 1 || seen["importer"] != 1) exit 1 }
+' "$work/imports.yaml"
+if render_imports --set 'imports.gitlabHttpInstances[0]=http://user@gitlab.example.test' >/dev/null 2>&1; then echo 'GitLab instance with embedded credentials accepted' >&2; exit 1; fi
+if render_imports --set imports.lfsOrigin=http://git.example.test >/dev/null 2>&1; then echo 'HTTP OpenGit LFS origin accepted' >&2; exit 1; fi
 "$REAL_HELM" template ports deploy/helm/opengit-web --set web.origin=https://git.example.test \
   --set service.nodePort=30821 > "$work/web-clusterip.yaml"
 if grep -q 'nodePort:' "$work/web-clusterip.yaml"; then echo 'ClusterIP rendered a nodePort' >&2; exit 1; fi

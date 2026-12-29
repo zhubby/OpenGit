@@ -1,20 +1,19 @@
 /**
  * [INPUT]: 本人有效会话、同源 CSRF、来源平台与实例、只写 Token。
  * [OUTPUT]: 无令牌明文或密文的凭证列表、创建与删除结果。
- * [POS]: 独立个人凭证管理入口，仅支持第三方托管 Token。
+ * [POS]: 独立个人凭证管理入口，复用表单校验并检查 HTTP 实例授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { upstreamFailure } from "@/lib/api/opengit";
 import { objectBody } from "@/lib/api/validation";
 import { actor } from "@/lib/imports/access";
-import { instances, normalizeInstance } from "@/lib/imports/instances";
-import { providers, type Provider } from "@/lib/imports/source";
+import { instanceAllowed, instances } from "@/lib/imports/instances";
+import { credentialErrors, instanceRoot, providers, type Provider } from "@/lib/imports/source";
 import { credentials, isId, randomId, removeCredential, saveCredential } from "@/lib/imports/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const tokenValue = (value: unknown): value is string => typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value);
 async function handler(request: Request) {
   try {
     const viewer = await actor(request);
@@ -28,14 +27,15 @@ async function handler(request: Request) {
       const data = await objectBody(request, ["provider", "instance", "label", "token"]);
       if (data instanceof Response) return data;
       const { provider, instance, label, token } = data;
-      if (!providers.includes(provider as Provider) || typeof instance !== "string") return invalid();
-      let normalized: string;
-      try { normalized = normalizeInstance(instance, provider as Provider); }
-      catch { return invalid(); }
+      if (!providers.includes(provider as Provider) || typeof instance !== "string" ||
+          typeof label !== "string" || typeof token !== "string") return invalid();
+      const normalized = instanceRoot(instance, provider as Provider);
+      if (!normalized) return invalid();
       const site = { provider: provider as Provider, instance: normalized };
-      if (existing.some(row => row.instance === normalized && row.provider !== site.provider)) return invalid();
-      if (!site || typeof label !== "string" || label !== label.trim() ||
-        !label || label.length > 64 || /[\x00-\x1f\x7f]/.test(label) || !tokenValue(token) || token === label) return invalid();
+      if (!instanceAllowed(site)) return jsonFailure(request, 400, "IMPORT_HTTP_DISABLED", "HTTP instance not enabled.");
+      const errors = credentialErrors({ ...site, label, token }, existing);
+      if (errors.instance || errors.token || errors.label === "label_invalid") return invalid();
+      if (errors.label || existing.length >= 64) return conflict();
       if (!saveCredential(user, { id: randomId(), ...site, label, version: 0 }, token)) return conflict();
     } else if (request.method === "PATCH") {
       const data = await objectBody(request, ["id", "version", "token", "remove"]);

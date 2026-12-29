@@ -1,4 +1,4 @@
-// [INPUT]: 受限的本机套接字、请求携带的 GitHub/GitLab 来源实例、临时 Git 授权和可选只读来源令牌
+// [INPUT]: 本机套接字、GitHub/GitLab 来源实例、管理员登记的 HTTP 自建 GitLab 地址、临时 Git 授权和来源令牌
 // [OUTPUT]: 仅本机调度器可见的占用任务 ID、预检清单和核验结果，错误响应仅包含固定原因
 // [POS]: 独立导入进程。任务和凭证管理归 Web，临时目录只存放仓库快照
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -61,9 +61,10 @@ fn public(addr: IpAddr) -> bool {
         }
     }
 }
-fn https(value: &str) -> Result<reqwest::Url> {
+fn web_url(value: &str) -> Result<reqwest::Url> {
     ensure!(
-        value.starts_with("https://")
+        (value.starts_with("https://") || value.starts_with("http://"))
+            && !value.contains(":///")
             && value.len() <= 1024
             && !value.contains(['@', '?', '#', '%', '\\'])
             && !value.chars().any(|c| c.is_whitespace() || c.is_control())
@@ -72,10 +73,43 @@ fn https(value: &str) -> Result<reqwest::Url> {
     );
     let url = reqwest::Url::parse(value).context("SOURCE_URL")?;
     ensure!(
-        url.username().is_empty() && url.password().is_none() && url.host_str().is_some(),
+        url.username().is_empty()
+            && url.password().is_none()
+            && url.host_str().is_some()
+            && url.port() != Some(0)
+            && !url.path().contains('%'),
         "SOURCE_URL"
     );
     Ok(url)
+}
+
+fn self_managed_instance(value: &str) -> Result<String> {
+    let url = web_url(value)?;
+    ensure!(
+        !matches!(
+            url.domain().map(|d| d.trim_end_matches('.')),
+            Some("github.com" | "gitlab.com")
+        ),
+        "SOURCE_URL"
+    );
+    let base = url.as_str().trim_end_matches('/');
+    let lower = base.to_ascii_lowercase();
+    ensure!(
+        !["/api/v3", "/api/v4", ".git"]
+            .iter()
+            .any(|suffix| lower.ends_with(suffix)),
+        "SOURCE_URL"
+    );
+    Ok(base.to_owned())
+}
+
+fn http_instances(list: &str) -> HashMap<String, Provider> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|s| s.starts_with("http://"))
+        .filter_map(|s| self_managed_instance(s).ok())
+        .map(|base| (base, Provider::GitLabSelfManaged))
+        .collect()
 }
 
 fn project(
@@ -83,25 +117,14 @@ fn project(
     registered: &HashMap<String, Provider>,
 ) -> Result<(reqwest::Url, Provider)> {
     let value = req.source.as_str();
-    let url = https(value)?;
+    let url = web_url(value)?;
     ensure!(url.as_str() == value, "SOURCE_URL");
     let (base, provider) = if let Some(provider) = req.provider {
         let base = match provider {
             Provider::GitHub => "https://github.com".to_owned(),
             Provider::GitLab => "https://gitlab.com".to_owned(),
             Provider::GitLabSelfManaged | Provider::Ghes => {
-                let base = req.instance.as_deref().context("SOURCE_URL")?;
-                let normalized = https(base)?.as_str().trim_end_matches('/').to_owned();
-                ensure!(
-                    !matches!(
-                        https(&normalized)?
-                            .domain()
-                            .map(|d| d.trim_end_matches('.')),
-                        Some("github.com" | "gitlab.com")
-                    ),
-                    "SOURCE_URL"
-                );
-                normalized
+                self_managed_instance(req.instance.as_deref().context("SOURCE_URL")?)?
             }
         };
         (base, provider)
@@ -120,7 +143,9 @@ fn project(
             .context("SOURCE_URL")?
     };
     ensure!(
-        req.provider.is_none_or(|expected| expected == provider),
+        url.scheme() == "https"
+            || (req.provider == Some(Provider::GitLabSelfManaged)
+                && registered.get(&base) == Some(&Provider::GitLabSelfManaged)),
         "SOURCE_URL"
     );
     let path = value
@@ -158,15 +183,8 @@ fn instances(gitlab: &str, ghes: &str) -> Result<HashMap<String, Provider>> {
         (ghes, Provider::Ghes),
     ] {
         for input in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-            let url = https(input)?;
-            ensure!(
-                !matches!(
-                    url.domain().map(|d| d.trim_end_matches('.')),
-                    Some("github.com" | "gitlab.com")
-                ),
-                "SOURCE_URL"
-            );
-            let base = url.as_str().trim_end_matches('/').to_owned();
+            ensure!(input.starts_with("https://"), "SOURCE_URL");
+            let base = self_managed_instance(input)?;
             ensure!(
                 registered
                     .insert(base, provider)
@@ -179,7 +197,9 @@ fn instances(gitlab: &str, ghes: &str) -> Result<HashMap<String, Provider>> {
 }
 
 async fn source(req: &Request) -> Result<Source> {
-    let (u, provider) = project(req, &HashMap::new())?;
+    let registered =
+        http_instances(&env::var("WEB_IMPORT_GITLAB_HTTP_INSTANCES").unwrap_or_default());
+    let (u, provider) = project(req, &registered)?;
     let cloud = matches!(provider, Provider::GitHub | Provider::GitLab);
     let host = u.host_str().context("SOURCE_URL")?.trim_matches(['[', ']']);
     let mut ips = lookup_host((host, u.port_or_known_default().context("SOURCE_URL")?))
@@ -199,7 +219,7 @@ async fn source(req: &Request) -> Result<Source> {
         Provider::Ghes => env::var_os("WEB_IMPORT_GHES_CA"),
         Provider::GitHub | Provider::GitLab => None,
     }
-    .filter(|path| !path.is_empty())
+    .filter(|path| u.scheme() == "https" && !path.is_empty())
     .map(PathBuf::from);
     Ok(Source {
         url: req.source.clone(),
@@ -470,6 +490,64 @@ mod tests {
             ..drifted
         };
         assert!(project(&req, &HashMap::new()).is_err());
+    }
+
+    #[test]
+    fn http_requires_exact_self_managed_gitlab_registration() {
+        let registered = http_instances(
+            " http://Git.Example.org:8080/git/, http://example.org:80/, https://other.example.org ",
+        );
+        let preview_from = |base: &str| Request {
+            source: format!("{base}/org/group/project.git"),
+            instance: Some(base.to_owned()),
+            provider: Some(Provider::GitLabSelfManaged),
+            ..Default::default()
+        };
+        for base in ["http://git.example.org:8080/git", "http://example.org"] {
+            let mut req = preview_from(base);
+            assert!(project(&req, &HashMap::new()).is_err());
+            assert!(project(&req, &registered).is_ok());
+            for provider in [
+                None,
+                Some(Provider::Ghes),
+                Some(Provider::GitLab),
+                Some(Provider::GitHub),
+            ] {
+                req.provider = provider;
+                assert!(project(&req, &registered).is_err());
+            }
+        }
+        for base in [
+            "http://git.example.org:8080",
+            "http://git.example.org:8080/git2",
+            "http://git.example.org:8080/git/org",
+            "http://git.example.org/git",
+            "http://git.example.org.evil.org:8080/git",
+            "http://other.example.org",
+        ] {
+            assert!(project(&preview_from(base), &registered).is_err(), "{base}");
+        }
+        let mut req = preview_from("http://git.example.org:8080/git");
+        req.source = "http://git.example.org:8080/git2/org/project.git".into();
+        assert!(project(&req, &registered).is_err());
+        req.source = "http://git.example.org:8080/git/org/project.git".into();
+        req.instance = None;
+        assert!(project(&req, &registered).is_err());
+        for input in [
+            "http://github.com",
+            "http://GITLAB.com./git",
+            "http://user@example.org",
+            "http:///example.org",
+            "http://example.org/../git",
+            "http://example.org?x",
+            "http://example.org:0",
+            "http://example.org/git/API/v4/",
+            "http://example.org/api/v3",
+            "http://example.org/group/project.git/",
+            "http://example.org/%2e%2e",
+        ] {
+            assert!(http_instances(input).is_empty(), "{input}");
+        }
     }
 
     #[test]

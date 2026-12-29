@@ -1,4 +1,4 @@
-# [INPUT]: Web 镜像、Git 克隆入口、可选导入进程、自建 GitLab 与 GHES 地址及 CA、OpenGit gRPC 地址、TLS CA、既有 Secret/PVC 与可选 Ingress。
+# [INPUT]: Web 镜像、Git 克隆入口、可选导入进程、自建 GitLab HTTP 实例清单及 GitLab 与 GHES 的 CA、OpenGit gRPC 地址、TLS CA、既有 Secret/PVC 与可选 Ingress。
 # [OUTPUT]: 单副本 Web BFF、可选固定 NodePort 与默认关闭的 Ingress 配置。
 # [POS]: 部署方显式提供凭据和存储，Chart 只引用现有 Secret。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -66,6 +66,8 @@ imports:
   enabled: false
   image: opengit-import:1.14.11
   lfsOrigin: ""
+  # HTTP 会明文传输令牌。仅登记受信网络内的完整实例根地址，可含端口和路径前缀。
+  gitlabHttpInstances: []
   gitlabCaSecret: ""
   ghesCaSecret: ""
   credentialSecret: ""

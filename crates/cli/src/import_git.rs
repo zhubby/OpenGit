@@ -1,4 +1,4 @@
-// [INPUT]: 受信客户端的 Git 来源、已核准的平台类型与 Token、隔离空目录和临时目标授权
+// [INPUT]: 受信客户端的 Git 来源、导入进程核准的 HTTPS 或自建 GitLab HTTP 来源、隔离空目录和临时目标授权
 // [OUTPUT]: 完整引用与 LFS 清单、预检统计、受保护的原子推送和按引用核验
 // [POS]: 导入进程与 og 共用，不检出仓库、不执行钩子、不递归访问子模块
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -53,6 +53,24 @@ pub struct Source {
     pub ca: Option<PathBuf>,
     pub addr: SocketAddr,
 }
+
+impl Source {
+    pub(crate) fn checked_url(&self) -> Result<reqwest::Url> {
+        let url = reqwest::Url::parse(&self.url).context("SOURCE_URL")?;
+        ensure!(
+            (url.scheme() == "https"
+                || (url.scheme() == "http" && self.provider == Provider::GitLabSelfManaged))
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+                && url.port_or_known_default() == Some(self.addr.port()),
+            "SOURCE_URL"
+        );
+        Ok(url)
+    }
+}
+
 pub struct Target {
     pub host: String,
     pub token: String,
@@ -269,17 +287,8 @@ fn isolated(protocol: &str) -> Result<Command> {
 }
 
 fn upstream(source: &Source) -> Result<Command> {
-    let mut cmd = isolated("https")?;
-    let url = reqwest::Url::parse(&source.url)?;
-    ensure!(
-        url.scheme() == "https"
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none()
-            && url.port_or_known_default() == Some(source.addr.port()),
-        "SOURCE_URL"
-    );
+    let url = source.checked_url()?;
+    let mut cmd = isolated(url.scheme())?;
     let server = url.host_str().context("SOURCE_URL")?;
     let ip = match source.addr.ip() {
         std::net::IpAddr::V4(addr) => addr.to_string(),
@@ -309,7 +318,7 @@ fn destination(target: &Target) -> Result<Command> {
     Ok(cmd)
 }
 
-// 取消、超时或超出输出预算时，一并结束仍在传输的 HTTPS 和 gRPC 子进程。
+// 取消、超时或超出输出预算时，一并结束仍在传输的 HTTP(S) 和 gRPC 子进程。
 struct GitGroup(tokio::process::Child);
 impl Drop for GitGroup {
     fn drop(&mut self) {

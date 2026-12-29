@@ -1,4 +1,4 @@
-# [INPUT]: Web 与可选导入镜像、Git 克隆入口、自建 GitLab 与 GHES 地址及 CA、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
+# [INPUT]: Web 与可选导入镜像、Git 克隆入口、自建 GitLab HTTP 实例清单及 GitLab 与 GHES 的 CA、OpenGit TLS 与兼容版本、会话 Secret 及 PVC。
 # [OUTPUT]: 单副本非 root Web Deployment，启动/存活和就绪探针相互独立。
 # [POS]: 私有 OpenGit 的浏览器入口，只通过 readiness 判断上游可用性。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -7,6 +7,15 @@
 {{- end }}
 {{- if and .Values.imports.enabled (or (not .Values.opengit.tls) (not (hasPrefix "https://" .Values.imports.lfsOrigin))) }}
 {{- fail "Repository imports require TLS and an HTTPS imports.lfsOrigin" }}
+{{- end }}
+{{- $gitlabHttpInstances := .Values.imports.gitlabHttpInstances }}
+{{- if not (kindIs "slice" $gitlabHttpInstances) }}
+{{- fail "imports.gitlabHttpInstances must be a list of HTTP instance URLs" }}
+{{- end }}
+{{- range $gitlabHttpInstances }}
+{{- if or (not (kindIs "string" .)) (not (regexMatch "^http://[^,?#@[:space:]]+$" .)) }}
+{{- fail "Each imports.gitlabHttpInstances entry must be one HTTP instance URL without credentials, commas, query or fragment" }}
+{{- end }}
 {{- end }}
 {{- $sources := list
     (dict "name" "gitlab" "ca" .Values.imports.gitlabCaSecret)
@@ -105,6 +114,10 @@ spec:
             {{- if .Values.imports.enabled }}
             - name: WEB_IMPORT_SOCKET
               value: /run/import/worker.sock
+            {{- with $gitlabHttpInstances }}
+            - name: WEB_IMPORT_GITLAB_HTTP_INSTANCES
+              value: {{ . | join "," | quote }}
+            {{- end }}
             {{- range $sources }}
             {{- if .ca }}
             - name: WEB_IMPORT_{{ .name | upper }}_CA
@@ -181,6 +194,10 @@ spec:
           env:
             - name: WEB_IMPORT_SOCKET
               value: /run/import/worker.sock
+            {{- with $gitlabHttpInstances }}
+            - name: WEB_IMPORT_GITLAB_HTTP_INSTANCES
+              value: {{ . | join "," | quote }}
+            {{- end }}
             {{- range $sources }}
             {{- if .ca }}
             - name: WEB_IMPORT_{{ .name | upper }}_CA

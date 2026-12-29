@@ -29,7 +29,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [合并请求](web/README.md#合并请求)与[发布](web/README.md#发布)使用独立创建页，与议题共用[富文本编辑器](web/components/rich-text/editor.tsx)。合并请求可选择当前仓库或直接 Fork 的源分支及目标仓库分支。[评审历史](docs/reviews.md)说明跨仓版本、批准决定和行内回复。创建发布时可选择分支并按标题生成标签名，或沿用已有 Git 标签。
 - [Git 标签页](web/app/(app)/%5Bowner%5D/%5Brepo%5D/tags/page.tsx)位于仓库导航的「发布」与「仓库设置」之间。有仓库读取权限的用户可查看标签，未归档仓库的维护者和仓库管理员还可[管理标签](web/components/repository-tags.tsx)。
 - [仓库设置](web/README.md#仓库设置)说明常规、访问权限和 Webhooks 的分栏导航与角色边界。仓库详情通过「仓库设置 → 访问权限」查看授权和保护规则，正式地址见[路由规范](docs/web-routes.md)。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
-- [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、实例登记、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
+- [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、自建 GitLab HTTP 实例授权与撤销、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、符号检索、签名游标、保存查询和持久索引管理。P0 至 P4、四仓基准与隔离集群验收见[搜索重构实施计划](docs/plans/2026-12-24-007-feat-search-refactor-plan.md)。
 - [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。

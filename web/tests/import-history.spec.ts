@@ -1,11 +1,12 @@
 /**
  * [INPUT]: Octokit、GitBeaker、受控 HTTPS 响应与临时只读凭证。
- * [OUTPUT]: 公有及私有实例的 API、分页、重试、父项匹配、评审和项目身份校验。
+ * [OUTPUT]: 公有及私有实例的 API 路径与重定向限制、分页、重试、父项匹配、评审和项目身份校验。
  * [POS]: 只替换网络传输，真实调用 SDK，不使用外部账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test, expect } from "@playwright/test";
 import { MockAgent } from "undici";
+import { transport } from "../lib/imports/transport";
 import { collect } from "../lib/imports/history";
 import type { Instance } from "../lib/imports/source";
 
@@ -122,6 +123,22 @@ test("stops if a GitHub path resolves to another repository between pages", asyn
   try {
     const first = await collect({ source },agent);
     await expect(collect({ source, cursor:first.next },agent)).rejects.toThrow("HISTORY_PROJECT");
+    agent.assertNoPendingInterceptors();
+  } finally { await agent.close(); }
+});
+
+test("GitLab API transport rejects redirects, downgrades and paths outside the instance", async () => {
+  const agent = new MockAgent();
+  agent.disableNetConnect();
+  const base = new URL(gitlab + "/api/v4/");
+  const get = transport(base, agent);
+  try {
+    agent.get(privateOrigin).intercept({ path: base.pathname + "projects" })
+      .reply(302, "", { headers: { location: "https://another.example.test/api/v4/projects" } });
+    await expect(get(base.href + "projects", {})).rejects.toThrow("HISTORY_ACCESS");
+    for (const url of [base.href.replace("https:", "http:"), privateOrigin + "/api/v4/", base.href + "../projects"]) {
+      await expect(get(url, {})).rejects.toThrow("HISTORY_ORIGIN");
+    }
     agent.assertNoPendingInterceptors();
   } finally { await agent.close(); }
 });

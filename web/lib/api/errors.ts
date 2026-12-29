@@ -1,7 +1,7 @@
 /**
- * [INPUT]: Route Handler request context and normalized API failures.
- * [OUTPUT]: Stable JSON envelopes with a request identifier.
- * [POS]: Shared BFF response boundary. It never exposes upstream details.
+ * [INPUT]: 路由请求上下文和规范化的 API 错误码。
+ * [OUTPUT]: 包含请求标识与可本地化错误码的稳定 JSON 响应。
+ * [POS]: BFF 统一响应边界，不暴露上游错误详情。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -13,6 +13,12 @@ export type ApiErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN"
   | "BAD_REQUEST"
+  | "IMPORT_HTTP_DISABLED"
+  | "IMPORT_SOURCE_INVALID"
+  | "IMPORT_CREDENTIAL_MISMATCH"
+  | "IMPORT_OWNER_INVALID"
+  | "IMPORT_NAME_INVALID"
+  | "IMPORT_BRANCH_INVALID"
   | "NOT_FOUND"
   | "CONFLICT"
   | "PRECONDITION_FAILED"

@@ -1,21 +1,16 @@
 /**
- * [INPUT]: 公有平台和本人已保存的第三方托管配置。
+ * [INPUT]: 本人已保存的第三方托管配置和管理员登记的自建 GitLab HTTP 根地址。
  * [OUTPUT]: 去重后的来源实例，拒绝跨平台重复登记。
- * [POS]: 自建地址随本人凭证配置保存，不依赖部署环境白名单。
+ * [POS]: 服务端精确匹配 HTTP 实例。撤销授权不影响查看和删除已保存凭证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { httpsUrl, type Instance, type Provider } from "./source";
+import { instanceRoot, type Instance, type Provider } from "./source";
 
-export function normalizeInstance(raw: string, provider: Provider) {
-  if (provider === "github" || provider === "gitlab") {
-    const expected = provider === "github" ? "https://github.com" : "https://gitlab.com";
-    const url = httpsUrl(raw.trim());
-    if (!url || url.origin + url.pathname.replace(/\/+$/, "") !== expected) throw new Error("Invalid import instance");
-    return expected;
-  }
-  const url = httpsUrl(raw.trim());
-  if (!url || ["github.com", "gitlab.com"].includes(url.hostname.replace(/\.+$/, ""))) throw new Error("Invalid import instance");
-  return url.origin + url.pathname.replace(/\/+$/, "");
+export function instanceAllowed({ instance, provider }: Instance) {
+  if (instanceRoot(instance, provider) !== instance) return false;
+  if (instance.startsWith("https://")) return true;
+  return (process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES ?? "").split(",")
+    .some(raw => instanceRoot(raw, "gitlab-self-managed") === instance);
 }
 
 export function instances(configured: Array<Pick<Instance, "instance" | "provider">> | string = [], legacyGhes = ""): Instance[] {
@@ -28,7 +23,11 @@ export function instances(configured: Array<Pick<Instance, "instance" | "provide
     : configured;
   for (const row of rows) {
     if (!row || !row.instance || !row.provider) continue;
-    const instance = normalizeInstance(row.instance, row.provider);
+    const instance = instanceRoot(row.instance, row.provider);
+    if (!instance || !instanceAllowed({ instance, provider: row.provider })) {
+      if (typeof configured === "string") throw new Error("Invalid import instance");
+      continue;
+    }
     if (sites.has(instance) && sites.get(instance) !== row.provider) throw new Error("Conflicting import providers");
     sites.set(instance, row.provider);
   }

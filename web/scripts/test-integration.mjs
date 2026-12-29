@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持停机期间注入会话过期的临时 Web 和多用户验收套件。
+ * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期及撤销 GitLab HTTP 授权的临时 Web 和多用户验收套件。
  * [OUTPUT]: 第三方凭证配置、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
@@ -315,10 +315,10 @@ try {
   await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
   report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
   let webRestarts = 0;
-  const restartWeb = async whileStopped => {
+  const restartWeb = async (whileStopped, { revokeGitlabHttp = false } = {}) => {
     await stopDaemon(next);
     await whileStopped?.();
-    next = startWeb(webEnv);
+    next = startWeb(revokeGitlabHttp ? { ...webEnv, WEB_IMPORT_GITLAB_HTTP_INSTANCES: "" } : webEnv);
     logs.push([`web-restart-${++webRestarts}.log`, next]);
     await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Restarted Web BFF");
   };

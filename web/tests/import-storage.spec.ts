@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时新旧 SQLite 凭证记录、随机测试令牌和人工快照。
- * [OUTPUT]: 四类平台与实例校验、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约与取消恢复回归。
+ * [OUTPUT]: 四类平台、HTTP 精确授权与凭证字段校验、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约与取消恢复回归。
  * [POS]: 无网络访问，测试进程使用独立的临时目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { actionJob, admit, createJob, failQueued, jobById, queuedJobs, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
 import { credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
-import { parseSource, sameInstance } from "../lib/imports/source";
-import { instances } from "../lib/imports/instances";
+import { credentialErrors, instanceRoot, parseSource, sameInstance } from "../lib/imports/source";
+import { instanceAllowed, instances } from "../lib/imports/instances";
 import { availableJobs, importTaskPool } from "../lib/imports/scheduler";
 import { stop } from "../lib/imports/runner";
 import type { Access } from "../lib/imports/access";
@@ -334,4 +334,45 @@ test("an interrupted queued retry preserves an unverified repository", () => {
   expect(failQueued("alice", retry, "interrupted")).toBe(true);
   expect(jobById("alice", job.id)).toMatchObject({ state: "unknown", error: "interrupted", repoId: job.repoId });
   expect(queuedJobs()).toHaveLength(0);
+});
+
+test("HTTP requires an exact self-managed GitLab root and a current grant", () => {
+  const previous = process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES;
+  const site = { ...selfManaged, instance: "http://git.test:8080/base" };
+  const source = site.instance + "/69520/sigmaos.git";
+  const row = { ...site, id: randomId(), label: "gitlab", version: 0 };
+  try {
+    delete process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES;
+    expect(instanceAllowed(site)).toBe(false);
+    expect(parseSource(source, instances([site]))).toBeNull();
+    process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES = " http://Git.test:8080/base/,http://another.test:80/ ";
+    expect(instanceAllowed(site)).toBe(true);
+    expect(parseSource(source, instances([site]))).toEqual({ ...site, source, name: "sigmaos" });
+    expect(instanceAllowed({ ...site, provider: "ghes" })).toBe(false);
+    for (const invalid of ["http://git.test", "http://git.test:8080", "http://git.test/base", site.instance + "2", site.instance + "/sub"]) {
+      expect(instanceAllowed({ ...site, instance: invalid })).toBe(false);
+    }
+    expect(saveCredential("http-user", row, originalToken)).toBe(true);
+    expect(sourceToken("http-user", row.id, site)).toBe(originalToken);
+    delete process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES;
+    expect(() => sourceToken("http-user", row.id, site)).toThrow();
+    expect(instances(credentials("http-user"))).toEqual(instances());
+    expect(removeCredential("http-user", row.id, 1)).toBe(true);
+  } finally {
+    if (previous === undefined) delete process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES;
+    else process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES = previous;
+  }
+});
+
+test("credential validation returns all bad fields and normalizes duplicate names per instance", () => {
+  const input = { ...selfManaged, label: "reader", token: originalToken };
+  expect(credentialErrors({ ...input, label: "  ", token: "not valid", instance: "git.test" }, []))
+    .toEqual({ label: "label_invalid", token: "token_invalid", instance: "instance_invalid" });
+  expect(credentialErrors({ ...input, instance: privateUrl + "/" }, [input])).toEqual({ label: "label_duplicate" });
+  expect(credentialErrors({ ...input, token: "reader" }, [])).toEqual({ token: "token_matches_label" });
+  expect(credentialErrors({ ...input, instance: "http://git.test" }, [input])).toEqual({});
+  for (const url of ["http://gitlab.com.", "http://github.com", "http:///git.test", "http://git.test:0",
+    "http://user@git.test", "http://git.test?test", "http://git.test/a#b", privateUrl + "/api/v4/", privateUrl + "/repo.git"]) {
+    expect(instanceRoot(url, selfManaged.provider)).toBeNull();
+  }
 });

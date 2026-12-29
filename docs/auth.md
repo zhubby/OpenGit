@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号邮箱、密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、分类型个人第三方凭证、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
+[OUTPUT]: 令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例授权、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,7 +29,7 @@
 
 ## 第三方代码托管凭证
 
-从「个人设置 → 第三方凭证管理」进入 `/account/credentials`。以完整个人身份登录后，可添加或删除本人的来源 Token。添加时先选择 GitHub.com、GitLab.com、自建 GitLab 或 GitHub Enterprise Server（GHES）。自建平台同时填写配置名称和 HTTPS 根地址。Web 仓库导入只引用与来源类型和实例匹配的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限和密钥备份见[导入指南](imports.md#准备来源凭证)。
+从「个人设置 → 第三方凭证管理」进入 `/account/credentials`。以完整个人身份登录后，可添加或删除本人的来源 Token。先填写凭证名称，再选择 GitHub.com、GitLab.com、自建 GitLab 或 GitHub Enterprise Server（GHES）。自建平台需填写实例根地址，最后填写访问令牌。仅管理员登记的自建 GitLab 可使用 HTTP，令牌会以明文传输。Web 仓库导入只引用与来源类型和实例匹配的凭证 ID。令牌加密保存，不能回显，删除本地凭证不会撤销来源平台上的令牌。权限和密钥备份见[导入指南](imports.md#准备来源凭证)。
 
 ## 初始管理员
 

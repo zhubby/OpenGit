@@ -1,4 +1,4 @@
-// [INPUT]: 已核准的平台与 HTTPS 来源、用户凭证、LFS 指针清单与限时目标授权
+// [INPUT]: 已核准的 HTTPS 或自建 GitLab HTTP 来源、用户凭证、LFS 指针清单与限时 HTTPS 目标授权
 // [OUTPUT]: 逐对象校验的下载缓存、补传和远程回读
 // [POS]: Git 引用发布前完成 LFS Basic 传输。忽略仓库提供的替代服务器，不转发跨站凭证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -68,7 +68,7 @@ fn client(ca: Option<&Path>, resolve: Option<(&str, SocketAddr)>) -> Result<Clie
     }
     Ok(builder.build()?)
 }
-fn parse(url: &str) -> Result<Url> {
+fn target_url(url: &str) -> Result<Url> {
     let u = Url::parse(url).context("LFS_ENDPOINT")?;
     ensure!(
         u.scheme() == "https"
@@ -84,12 +84,9 @@ fn parse(url: &str) -> Result<Url> {
 
 impl<'a> Endpoint<'a> {
     fn source(source: &'a Source) -> Result<Self> {
-        let url = parse(&source.url)?;
+        let url = source.checked_url().context("LFS_ENDPOINT")?;
         let domain = url.host_str().context("LFS_ENDPOINT")?;
-        ensure!(
-            url.port_or_known_default() == Some(source.addr.port()),
-            "LFS_ENDPOINT"
-        );
+        ensure!(url.path().ends_with(".git"), "LFS_ENDPOINT");
         Ok(Self {
             url: url.clone(),
             client: client(source.ca.as_deref(), Some((domain, source.addr)))?,
@@ -100,7 +97,7 @@ impl<'a> Endpoint<'a> {
     }
     fn target(target: &'a Target) -> Result<Self> {
         Ok(Self {
-            url: parse(&target.lfs_url)?,
+            url: target_url(&target.lfs_url)?,
             client: client(target.ca.as_deref(), None)?,
             user: &target.login,
             token: &target.token,
@@ -163,14 +160,15 @@ impl<'a> Endpoint<'a> {
     async fn action(&self, item: &Record, op: &str) -> Result<reqwest::RequestBuilder> {
         let action = item.actions.get(op).context("LFS_MISSING")?;
         let url = Url::parse(&action.href).context("LFS_ACTION")?;
+        let same = url.origin() == self.url.origin();
         ensure!(
-            url.scheme() == "https"
+            (url.scheme() == "https"
+                || (same && op == "download" && self.source == Some(Provider::GitLabSelfManaged)))
                 && url.username().is_empty()
                 && url.password().is_none()
                 && url.fragment().is_none(),
             "LFS_ACTION"
         );
-        let same = url.origin() == self.url.origin();
         let project_object = same
             && (url.path() == format!("{}/info/lfs/objects/{}", self.url.path(), item.oid)
                 || (self.source.is_some_and(|provider| !provider.is_github())
@@ -437,6 +435,45 @@ mod tests {
         assert!(!request.headers().contains_key(AUTHORIZATION));
         let other = item(format!("https://objects.githubusercontent.com/{OID}"));
         assert!(endpoint.action(&other, "download").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn http_downloads_stay_on_self_managed_gitlab_and_targets_require_tls() {
+        let mut source = Source {
+            url: "http://git.example.org:8080/git/group/project.git".into(),
+            provider: Provider::GitLabSelfManaged,
+            addr: "127.0.0.1:8080".parse().unwrap(),
+            token: "test-only".into(),
+            ca: None,
+        };
+        assert!(target_url(&source.url).is_err());
+        let endpoint = Endpoint::source(&source).unwrap();
+        let url = format!("{}/gitlab-lfs/objects/{OID}", source.url);
+        let request = endpoint
+            .action(&item(url.clone()), "download")
+            .await
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(
+            request.headers()[AUTHORIZATION],
+            format!("Basic {}", STANDARD.encode("oauth2:test-only"))
+        );
+        for other in [
+            url.replace("8080", "8081"),
+            url.replace("git.example.org", "other.example.org"),
+            url.replace("http:", "https:"),
+        ] {
+            assert!(endpoint.action(&item(other), "download").await.is_err());
+        }
+        for provider in [Provider::GitHub, Provider::GitLab, Provider::Ghes] {
+            source.provider = provider;
+            assert!(Endpoint::source(&source).is_err());
+        }
+        source.provider = Provider::GitLabSelfManaged;
+        source.url = source.url.replace("http:", "https:");
+        let tls = Endpoint::source(&source).unwrap();
+        assert!(tls.action(&item(url), "download").await.is_err());
     }
 
     #[tokio::test]

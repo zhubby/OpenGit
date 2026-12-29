@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、Firefox、WebKit。
-[OUTPUT]: GitHub 风格短路由、字体缓存、个人主页固定双栏与近期活动、顶栏分组搜索、多仓保存查询和刷新续读、代码与符号搜索、星标仓库、仓库标题导航、合并请求与发布独立创建页、独立 Git 标签页、仓库概览与 README 渲染、独立代码统计标签页、源码高亮、提交历史与差异、克隆地址与分支归档、组织概览与像素建筑图标、组织设置分栏、独立通知页与成员管理弹窗、顶部即时通知、导航反馈与 React Bits 动效、个人资料与公开仓库列表、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号邮箱、密码与会话期限、设置读取重试与健康刷新、仓库设置分栏、访问权限与 Webhook、分类型代码托管凭证与导入、管理员手册与健康审计、议题富文本与标签管理、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: GitHub 风格短路由、字体缓存、个人主页固定双栏与近期活动、顶栏分组搜索、多仓保存查询和刷新续读、代码与符号搜索、星标仓库、仓库标题导航、合并请求与发布独立创建页、独立 Git 标签页、仓库概览与 README 渲染、独立代码统计标签页、源码高亮、提交历史与差异、克隆地址与分支归档、组织概览与像素建筑图标、组织设置分栏、独立通知页与成员管理弹窗、顶部即时通知、导航反馈与 React Bits 动效、个人资料与公开仓库列表、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号邮箱、密码与会话期限、设置读取重试与健康刷新、仓库设置分栏、访问权限与 Webhook、分类型代码托管凭证、自建 GitLab HTTP 授权与导入、管理员手册与健康审计、议题富文本与标签管理、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -243,7 +243,11 @@ OPENGIT_TEST_URL=http://127.0.0.1:3010 npm test -- --workers=2
 
 ## 真实 OpenGit BFF 集成验收
 
-在远端模式从 `/new` 的导入入口进入 `/new/import`。凭证管理和导入向导使用统一的自定义下拉菜单。粘贴仓库地址后，向导按平台类型和实例筛选本人的凭证。自建 GitLab 和 GHES 的地址、配置名称与 Token 在个人凭证管理的添加弹窗中保存，部署环境只提供导入进程和可选 CA 信任材料。平台 API 使用 Octokit 与 GitBeaker，外部 Git 和 LFS 由独立进程处理。部署、恢复和访问边界见[仓库导入](../docs/imports.md)。运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离 TLS 源、浏览器、LFS 和协作历史续传，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
+在远端模式下，先到 `/account/credentials` 添加凭证。依次填写凭证名称、托管平台、自建实例地址和访问令牌。公有平台无需填写实例。进入 `/new/import`，选择凭证和来源仓库，核对目标所有者、仓库名及来源默认分支，再启动预检。GitLab 列表按凭证保存的根地址拼接项目路径，避免反向代理返回的克隆地址改变协议、端口或前缀。
+
+自建 GitLab 优先使用 HTTPS。HTTP 会明文传输令牌和仓库数据，仅在可信网络内由管理员通过 `WEB_IMPORT_GITLAB_HTTP_INSTANCES` 授权，多个完整根地址用逗号分隔。Web 和独立导入进程共用清单，Helm 对应 `imports.gitlabHttpInstances`，默认关闭。部署、撤销和恢复见[仓库导入](../docs/imports.md)。
+
+运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离的 HTTPS 和 HTTP 来源、浏览器表单、LFS、协作历史续传和授权撤销，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
 默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十四套，共 118 项，覆盖多仓保存与符号检索、账号、个人 SSH 密钥、提交历史与差异、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 

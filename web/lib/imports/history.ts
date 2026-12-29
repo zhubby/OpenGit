@@ -1,18 +1,13 @@
 /**
  * [INPUT]: GitHub.com、GHES、GitLab.com 或自建 GitLab 实例、只读 Token 和服务端分页位置。
  * [OUTPUT]: Octokit / GitBeaker 采集的有界 HistoryRecord 批次与排除数量。
- * [POS]: 按平台选用 API 与私有 CA，限制请求和父项链接的实例路径，按来源隔离历史映射。
+ * [POS]: 复用仓库列表的受控传输，限制请求和父项链接的实例路径，按来源隔离历史映射。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Octokit } from "@octokit/rest";
-import { Gitlab } from "@gitbeaker/rest";
-import { createRequesterFn, type RequestOptions } from "@gitbeaker/requester-utils";
-import { Agent, request, type Dispatcher } from "undici";
-import { lookup } from "node:dns";
-import { BlockList } from "node:net";
+import type { Dispatcher } from "undici";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
+import { gitlabClient, sourceAgent, transport, withinApi } from "./transport";
 import { instances } from "./instances";
 import { parseSource, type Instance } from "./source";
 
@@ -49,10 +44,6 @@ function advance(c: Cursor, hub: boolean, more: boolean, parents: number[]) {
   if (more) return cursor({ ...c, page: c.page + 1 });
   const stage = hub && c.stage === "pulls" ? "comments" : nextStage[c.stage];
   return cursor(stage && { id: c.id, stage, page: 1, parents: [] });
-}
-
-function withinApi(url: URL, base: URL) {
-  return url.origin === base.origin && url.pathname.startsWith(base.pathname) && !url.username && !url.password;
 }
 
 function mapRecord(v: Row, c: Cursor, hub: boolean, path: string, base: URL): Row | undefined {
@@ -98,40 +89,6 @@ function mapRecord(v: Row, c: Cursor, hub: boolean, path: string, base: URL): Ro
     labels: Array.isArray(v.labels) ? v.labels.map(l => typeof l === "string" ? l : text(row(l).name)) : [],
     ...(isMR ? { head: text(hub ? row(v.head).ref : v.source_branch), base: text(hub ? row(v.base).ref : v.target_branch),
       draft: v.draft === true, oid: state === "merged" ? text(v.merge_commit_sha) : "" } : {}) };
-}
-
-// SDK 负责认证、路径编码和参数。传输只接受已配置实例的只读请求，绝不跟随任意 Link 地址。
-function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
-  return async (input: string | URL, headers: Record<string, string>) => {
-    const url = new URL(input);
-    if (!withinApi(url, base)) throw new Error("HISTORY_ORIGIN");
-    for (let attempt = 0; ; attempt++) {
-      signal?.throwIfAborted();
-      const result = await request(url, { dispatcher: agent, method: "GET", headers, signal,
-        headersTimeout: 15000, bodyTimeout: 20000 });
-      const status = result.statusCode;
-      if (status !== 200) {
-        result.body.on("error", () => {}).destroy();
-        const after = Number(result.headers["retry-after"] ?? 1);
-        if (attempt < 2 && (status === 429 || status === 502 || status === 403 && result.headers["retry-after"]) && after >= 0 && after <= 15) {
-          await delay(1000 * after, undefined, { signal });
-          continue;
-        }
-        throw new Error(status === 429 ? "HISTORY_RATE" : "HISTORY_ACCESS");
-      }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of result.body) {
-        size += chunk.length;
-        if (size > 8 * 1024 * 1024) throw new Error("HISTORY_LIMIT");
-        chunks.push(chunk);
-      }
-      const data = Buffer.concat(chunks).toString("utf8");
-      const out: Record<string, string> = {};
-      for (const [key,value] of Object.entries(result.headers)) if (typeof value === "string") out[key] = value;
-      return { status, headers: out, data };
-    }
-  };
 }
 
 function historySource(source: string, configured: Instance[] = []) {
@@ -181,14 +138,7 @@ async function collectPage(input: Input, agent: Dispatcher, parsed: ReturnType<t
     data.push(...result.data);
     more = /rel="next"/.test(result.headers.link || "");
   } else {
-    const requesterFn = createRequesterFn(async (_, options) => options, async (endpoint, options) => {
-      const params = options as RequestOptions;
-      const url = new URL(endpoint, String(params.prefixUrl).replace(/\/?$/, "/"));
-      url.search = params.searchParams || "";
-      const result = await get(url, params.headers ?? {});
-      return { status: result.status, headers: result.headers, body: JSON.parse(result.data) };
-    });
-    const api = new Gitlab({ host: instance, requesterFn, ...(input.token ? { token: input.token } : {}) });
+    const api = gitlabClient(instance, get, input.token);
     if (first) {
       const project = await api.Projects.show(path);
       if (project.path_with_namespace.toLowerCase() !== path.toLowerCase()) throw new Error("HISTORY_PROJECT");
@@ -228,32 +178,9 @@ async function collectPage(input: Input, agent: Dispatcher, parsed: ReturnType<t
   return { source, projectId: c.id, records, next: advance(c, hub, more, parents), skipped: data.length - records.length };
 }
 
-// 公共 API 仅解析公网地址。连接使用同次解析筛选出的地址，禁止后续重解析。
-const excluded = new BlockList();
-for (const [ip, bits] of [
-  ["0.0.0.0",8], ["10.0.0.0",8], ["100.64.0.0",10], ["127.0.0.0",8],
-  ["169.254.0.0",16], ["172.16.0.0",12], ["192.0.0.0",24], ["192.0.2.0",24],
-  ["192.168.0.0",16], ["198.18.0.0",15], ["198.51.100.0",24], ["203.0.113.0",24],
-  ["224.0.0.0",3],
-] as const) excluded.addSubnet(ip, bits);
-
 export async function historyPage(input: Input) {
   const parsed = historySource(input.source, input.instances);
-  const { provider } = parsed;
-  const ca = provider === "ghes" ? process.env.WEB_IMPORT_GHES_CA : process.env.WEB_IMPORT_GITLAB_CA;
-  const custom = provider === "ghes" || provider === "gitlab-self-managed";
-  const agent = new Agent({ connect: custom ? { timeout: 12000, ...(ca ? { ca: await readFile(ca) } : {}) } : {
-    timeout: 12000,
-    lookup(host, options, callback) {
-      lookup(host, { all: true }, (error, addresses) => {
-        const usable = addresses?.filter(({ address, family }) => family === 4
-          ? !excluded.check(address) : /^[23][0-9a-f]{3}:/i.test(address) && !/^(2002:|2001:db8:)/i.test(address));
-        if (error || !usable?.length) return callback(error || new Error("HISTORY_ADDRESS"), "", 0);
-        if (options.all) return callback(null, usable);
-        callback(null, usable[0].address, usable[0].family);
-      });
-    },
-  } });
+  const agent = await sourceAgent(parsed);
   try { return await collectPage(input, agent, parsed); }
   catch { throw new Error("HISTORY_UNAVAILABLE"); }
   finally { await agent.destroy(); }

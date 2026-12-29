@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 1.13 Web 分类型个人凭证、GitHub 与 GitLab 的公有或自建项目地址、导入进程和 OpenGit 目标权限。
+[INPUT]: Web 个人来源凭证、GitHub 与 GitLab 项目、可选的自建 GitLab HTTP 实例清单、导入进程和目标权限。
 [OUTPUT]: Web 导入入口、单仓预检、平台排队与容量限制、Git 与 LFS 核验、可选协作历史、故障恢复、导入镜像权限检查和部署指南。
 [POS]: 面向仓库所有者与管理员。命令行离线操作、LFS 日常使用和协议另见各自指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,24 +11,24 @@
 
 | 入口 | 来源与凭证 | 迁入内容 |
 | --- | --- | --- |
-| Web `/new/import` | GitHub.com、GitLab.com，以及用户在个人凭证管理中保存的自建 GitLab 和 GitHub Enterprise Server（GHES）配置。公开项目可匿名访问，私有项目从个人凭证管理选择 Token | 分支、标签、Git notes、历史 LFS 对象，可选协作历史 |
+| Web `/new/import` | 选择本人保存的 GitHub.com、GitLab.com、自建 GitLab 或 GitHub Enterprise Server（GHES）凭证，再从列表选择项目 | 分支、标签、Git notes、历史 LFS 对象，可选协作历史 |
 | [og repo import](cli.md#批量导入导出和镜像) | 受信客户端的 HTTPS、SSH 或本机绝对路径，沿用本机 Git 认证 | Git 对象与引用。支持 `--dry-run` 和 `--state`，LFS 数据须[单独迁移](lfs.md) |
 | [og repo import-history](history.md) | 本地 GitHub JSON 或通用 JSON Lines | 向已有仓库分批写入协作记录，按来源查询编号映射 |
 
 ## 准备来源凭证
 
-用完整的 OpenGit 个人身份登录。受限令牌和服务令牌不能管理个人来源凭证。**Web 只允许在个人「第三方凭证管理」中填写来源 Token**，可从个人设置进入 `/account/credentials`，也可在导入页展开同一管理表单。导入请求只引用凭证 ID。不要将 Token 写进仓库地址、凭证名称、任务参数或部署配置。
+用完整的 OpenGit 个人身份登录。受限令牌和服务令牌不能管理个人来源凭证。**在个人设置的「第三方凭证管理」中添加来源 Token**，入口为 `/account/credentials`。导入请求只引用凭证 ID。不要将 Token 写进仓库地址、凭证名称、任务参数或部署配置。
 
 1. 在来源平台创建仅可读取该项目的 Token。需要读取 Git 仓库和所用的 LFS 对象。勾选协作历史时还要能读取相应的项目、Issue、PR 或 MR、评论及评审 API。无需授予写入权限。
-2. 选择 GitHub.com、GitLab.com、自建 GitLab 或 GHES。公有平台使用固定地址。自建平台填写 HTTPS 根地址、配置名称和 Token。每个配置保存后不能修改，只能删除并重新添加。同一账号在同一实例下的配置名称需唯一，每个账号最多 64 条。保存只登记凭证，实际读取能力在访问来源时检查。
-3. 列表只显示配置名称、平台和实例地址。令牌保存后不能回显。删除后同名新配置使用新的 ID。删除本地记录不会撤销平台签发的令牌，停用时还应在来源平台撤销。
+2. 点击「添加凭证」，先填写凭证名称，再选择托管平台。公有平台使用固定地址。自建平台填写实例根地址，最后输入访问令牌。名称最多 64 个字符，同一账号在同一实例下不能重名，每个账号最多保存 64 条凭证。字段校验失败时可直接修正，切换平台会清空实例和令牌。
+3. 保存后，列表只显示凭证名称、平台和实例地址。保存只登记凭证，实际读取权限在访问来源时检查。要修改凭证，需删除后重新添加。新凭证会使用新的 ID。删除本地记录不会撤销来源平台签发的令牌，停用时还应在来源平台撤销。
 
-Web 目前只支持 Token 作为第三方凭证。公开项目可选择「匿名访问公开仓库」，API 仍可能要求登录或触发限流。来源 Token 与登录 OpenGit 的凭据分开管理。导入页按仓库地址识别平台和实例，只列出本人在对应类型和实例下的凭证。
+Web 导入向导使用个人保存的来源 Token 列出项目。来源 Token 与登录 OpenGit 的凭据分开管理。自建 GitLab 优先使用 HTTPS，只有管理员明确登记的实例可使用 [HTTP](#自建实例配置)。
 
 ## 预检与确认
 
-1. 打开 `/new/import`，粘贴 HTTPS 项目地址。可带 `.git` 后缀。GitHub.com 和 GHES 只接受 `所有者/仓库` 两段路径，例如 `https://github.com/example/lib`。GitLab.com 和自建 GitLab 支持嵌套群组，例如 `https://gitlab.com/group/subgroup/project`。自建实例使用凭证配置中保存的端口和路径前缀。请去掉分支页面、查询参数和片段。
-2. 选择来源凭证、目标所有者和新仓库名。组织目标要求本人是组织所有者。默认分支留空时读取来源符号 HEAD，无法识别时指定已存在的分支。按需勾选「同时导入可读取的协作历史」。
+1. 打开 `/new/import`，选择来源凭证，再从仓库列表选择项目。GitHub.com 和 GHES 使用 `所有者/仓库`，GitLab 支持嵌套群组。GitLab 来源地址由凭证保存的协议、主机、端口、路径前缀与项目路径组成。即使反向代理返回 HTTP 克隆地址，使用 HTTPS 凭证的任务仍通过 HTTPS 读取。
+2. 选择目标所有者，核对自动填写的新仓库名和来源默认分支。可以修改新仓库名。组织目标要求本人是组织所有者。按需勾选「同时导入可读取的协作历史」。
 3. 点击「开始预检」。导入进程抓取临时裸仓，比较来源公告和实际引用，扫描可达历史，下载并校验所需的 LFS 对象。预检会占用网络和临时空间。空来源、缺失默认分支或无法核对对象时停止。
 4. 核对快照时间、默认分支、分支和标签数量、notes、对象数、预估字节、LFS 对象数与总字节。组织仓库还应核对成员默认权限，私有仓库可能已对组织成员开放。引用清单的 SHA-256 摘要按完整引用名排序，使用原始对象 ID，包括附注标签本身的 ID。
 5. 在预检成功后 30 分钟内点击「确认导入」。系统创建不带初始提交的私有仓库，记录仓库 ID 和版本，补传并回读 LFS 对象，再原子推送预检时的引用，核对目标默认分支、完整引用清单和 LFS 内容。来源在预检后的新提交不会自动追加。
@@ -36,7 +36,7 @@ Web 目前只支持 Token 作为第三方凭证。公开项目可选择「匿名
 
 ### 引用与大文件范围
 
-只包含 `refs/heads/*`、`refs/tags/*` 和 `refs/notes/*` 的可达历史。保留子模块指针，不递归访问子模块。Git LFS 使用 HTTPS Basic 批量协议，按 SHA-256 和长度校验，覆盖历史中已删除的文件。忽略仓库指定的替代 LFS 地址。来源返回的跨站下载仅支持允许的云端存储域名，平台 Token 不会转发给存储主机。自建 GitLab 和 GHES 须提供可直接访问的同源 LFS 下载地址。
+只包含 `refs/heads/*`、`refs/tags/*` 和 `refs/notes/*` 的可达历史。保留子模块指针，不递归访问子模块。Git LFS 批量请求使用 Basic 认证。已登记的自建 GitLab HTTP 来源限同源下载，其他来源和 OpenGit 目标端要求 HTTPS。LFS 对象按 SHA-256 和长度校验，覆盖历史中已删除的文件。忽略仓库指定的替代 LFS 地址。来源返回的跨站下载仅支持允许的云端存储域名，平台 Token 不会转发给存储主机。自建 GitLab 和 GHES 须提供可直接访问的同源 LFS 下载地址。
 
 ## 协作历史与编号
 
@@ -87,7 +87,11 @@ docker run --rm --network none --entrypoint /bin/sh "$OPENGIT_IMPORT_IMAGE" -ec 
 
 ### 自建实例配置
 
-GitHub.com 和 GitLab.com 已内置。自建实例由用户在第三方凭证添加弹窗中填写 HTTPS 根地址，可包含端口和路径前缀。地址中省略项目路径和 API 后缀。每个账号可以保存多个 GitLab 或 GHES 实例配置，同一个地址不能同时作为两种平台类型保存。路径前缀重叠时按最长的完整路径前缀匹配。
+GitHub.com 和 GitLab.com 已内置。自建实例填写根地址，可包含端口和路径前缀。地址中省略项目路径和 API 后缀。每个账号可以保存多个 GitLab 或 GHES 实例配置，同一个地址不能同时作为两种平台类型保存。路径前缀重叠时按最长的完整路径前缀匹配。公有平台和 GHES 始终要求 HTTPS。
+
+**自建 GitLab 的 HTTP 默认关闭。** HTTP 会明文传输令牌、代码、LFS 对象和协作数据，仅在可信网络内启用。管理员须为 Web 和独立导入进程配置相同的 `WEB_IMPORT_GITLAB_HTTP_INSTANCES`，多个地址用逗号分隔。实例根地址按规范化后的协议、主机、端口和路径前缀精确匹配。例如登记 `http://gitlab.internal:8080/team` 不会授权其他端口、站点根目录或相邻路径。
+
+更新清单后重新启动两个进程。撤销授权后，已有凭证仍可查看和删除，导入向导不再列出该凭证，读取仓库、发起预检、确认和重试均会被拒绝。仍可取消任务。撤销实例授权不会撤销 GitLab 令牌。
 
 升级前保存的凭证和任务沿用原平台。除两个公有站点外，旧版自建实例都按 GitLab 处理。如果同一地址改为 GHES，请删除旧配置并新增 GHES 配置，再创建新的导入任务。
 
@@ -116,7 +120,7 @@ imports:
   workSize: 24Gi
 ```
 
-不再在 Helm values 或 Compose 环境中登记 GitLab/GHES 地址。用户在个人第三方凭证管理中为每个实例填写配置名称、平台类型、HTTPS 根地址和 Token，保存后只能删除该配置。使用私有 CA 时，仍可将对应的 `gitlabCaSecret` 或 `ghesCaSecret` 指向含 `ca.crt` 的现有 Secret，供导入进程建立 TLS 信任。`credentialSecret` 提供 `credential.key`，仅 Web 使用。工作卷为临时 `emptyDir`，Pod 重建会丢失临时快照，持久任务记录用于恢复。
+如需允许特定 HTTP 来源，在上面的 `imports` 下增加 `gitlabHttpInstances: ["http://gitlab.internal:8080/team"]`。默认值为 `[]`。Chart 将同一份清单传给两个容器。HTTPS 实例无需登记。私有 CA 可通过 `gitlabCaSecret` 或 `ghesCaSecret` 引用含 `ca.crt` 的 Secret。`credentialSecret` 提供 `credential.key`，仅 Web 使用。工作卷为临时 `emptyDir`，Pod 重建会丢失临时快照，持久任务记录用于恢复。
 
 ### Docker Compose
 
@@ -124,7 +128,7 @@ imports:
 
 在私有目录 `WEB_IMPORT_ROOT` 下预建 `socket`、`work` 和 `sessions` 三个子目录，供 UID 1001 读写。Web 和导入进程只共享套接字目录。Web 默认在宿主机 `127.0.0.1:3000` 提供服务，需要 HTTPS 反向代理。独立凭证密钥通过 Web 容器的 `WEB_CREDENTIAL_KEY` 注入。
 
-Compose 只将可选 CA 信任文件路径传给两个容器。使用私有 CA 时，CA 变量填写容器内路径，并为两个容器只读挂载对应文件。实例地址由用户凭证配置提供。
+Compose 将可选的 `WEB_IMPORT_GITLAB_HTTP_INSTANCES` 和 CA 文件路径传给两个容器。使用私有 CA 时，CA 变量填写容器内路径，并为两个容器只读挂载对应文件。HTTP 不读取 CA 文件。
 
 ```yaml
 services:
