@@ -1,10 +1,10 @@
-# [INPUT]: v1.14.11 的 Web 镜像 649726f、核心镜像 b90dde4、导入镜像 c2b51f2，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
+# [INPUT]: v1.14.11 的 Web 镜像 7f5f2ae、核心镜像 b90dde4、导入镜像 7f5f2ae，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.14.11-649726f@sha256:f62da6b7fc940b28bb216415c4becb97ed6f1ccc28cbd1943cb81132fca781c3"
+  tag: "1.14.11-7f5f2ae@sha256:3ffa29f60b447c20e665baccfdccad117fdeb9cc6c4e0c8f0ef3f555233c7eab"
 service:
   type: NodePort
   nodePort: 30821
@@ -25,6 +25,6 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:1.14.11-c2b51f2-clean-amd64@sha256:ed388292389994a98a1821d5cc4dfd693c6db2f654d428bfc690385194200e2b"
+  image: "10.169.1.237:32345/opengit/opengit-import:1.14.11-7f5f2ae-amd64@sha256:87e3999fdbd7adf2ab307cc72fabce61c361d33d4ba7ed1e2747bf295e490048"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"
   platformTaskTokenSecret: opengit-web-import-worker
