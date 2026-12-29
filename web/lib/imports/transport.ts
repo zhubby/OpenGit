@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已核准的来源实例、只读 API 请求、可选私有 CA 和取消信号。
+ * [INPUT]: 凭证绑定的来源实例、只读 API 请求、可选私有 CA 和取消信号。
  * [OUTPUT]: 限制来源及路径的 GET 传输、GitLab 客户端和仅本次操作使用的连接池。
  * [POS]: 仓库列表与协作历史共用，拒绝重定向，限制响应大小与重试次数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,8 +11,7 @@ import { lookup } from "node:dns";
 import { BlockList } from "node:net";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Instance } from "./source";
-import { instanceAllowed } from "./instances";
+import { isCanonicalInstance, type Instance } from "./source";
 
 export function withinApi(url: URL, base: URL) {
   return url.origin === base.origin && url.pathname.startsWith(base.pathname) && !url.username && !url.password;
@@ -73,7 +72,7 @@ for (const [ip, bits] of [
 ] as const) excluded.addSubnet(ip, bits);
 
 export async function sourceAgent({ provider, instance }: Instance) {
-  if (!instanceAllowed({ provider, instance })) throw new Error("SOURCE_DISABLED");
+  if (!isCanonicalInstance({ provider, instance })) throw new Error("SOURCE_INVALID");
   const ca = provider === "ghes" ? process.env.WEB_IMPORT_GHES_CA : process.env.WEB_IMPORT_GITLAB_CA;
   const custom = provider === "ghes" || provider === "gitlab-self-managed";
   return new Agent({ connect: custom ? { timeout: 12000, ...(ca && instance.startsWith("https://") ? { ca: await readFile(ca) } : {}) } : {

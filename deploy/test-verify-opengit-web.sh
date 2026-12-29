@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本机 Helm 与 Web Chart，测试用 kubectl/curl 替身。
-# [OUTPUT]: 固定 NodePort、Git 克隆入口、自建 GitLab HTTP 实例清单、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
+# [OUTPUT]: 固定 NodePort、Git 克隆入口、导入进程与私有 CA、默认不访问集群、显式上下文、现有 PVC 与转发清理的回归结果。
 # [POS]: 集群验收脚本的安全回归，不连接 Kubernetes，也不替代真实集群验收。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 set -eu
@@ -83,19 +83,12 @@ render_imports() {
     --set imports.enabled=true --set imports.lfsOrigin=https://git.example.test "$@"
 }
 render_imports > "$work/imports-default.yaml"
-if grep -q 'name: WEB_IMPORT_GITLAB_HTTP_INSTANCES' "$work/imports-default.yaml"; then echo 'HTTP imports enabled by default' >&2; exit 1; fi
-render_imports --set 'imports.gitlabHttpInstances[0]=http://gitlab.example.test:8080/team' \
-  --set 'imports.gitlabHttpInstances[1]=http://gitlab2.example.test' > "$work/imports.yaml"
-awk '
-  /^        - name:/ { container = $3 }
-  /name: WEB_IMPORT_GITLAB_HTTP_INSTANCES/ {
-    getline
-    if ($2 != "\"http://gitlab.example.test:8080/team,http://gitlab2.example.test\"") exit 1
-    seen[container]++
-  }
-  END { if (seen["web"] != 1 || seen["importer"] != 1) exit 1 }
-' "$work/imports.yaml"
-if render_imports --set 'imports.gitlabHttpInstances[0]=http://user@gitlab.example.test' >/dev/null 2>&1; then echo 'GitLab instance with embedded credentials accepted' >&2; exit 1; fi
+grep -q '^        - name: importer$' "$work/imports-default.yaml"
+if grep -q 'name: WEB_IMPORT_GITLAB_' "$work/imports-default.yaml"; then echo 'Unexpected GitLab settings in default import configuration' >&2; exit 1; fi
+render_imports --set imports.gitlabCaSecret=gitlab-ca --set imports.ghesCaSecret=ghes-ca > "$work/imports.yaml"
+for provider in GITLAB GHES; do
+  [ "$(grep -c "name: WEB_IMPORT_${provider}_CA$" "$work/imports.yaml")" = 2 ] || { echo "Expected $provider CA for both containers" >&2; exit 1; }
+done
 if render_imports --set imports.lfsOrigin=http://git.example.test >/dev/null 2>&1; then echo 'HTTP OpenGit LFS origin accepted' >&2; exit 1; fi
 "$REAL_HELM" template ports deploy/helm/opengit-web --set web.origin=https://git.example.test \
   --set service.nodePort=30821 > "$work/web-clusterip.yaml"

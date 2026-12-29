@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本人可用的第三方凭证、来源仓库列表和目标所有者。
+ * [INPUT]: 本人可用的第三方凭证（含自建 GitLab HTTP 实例）、来源仓库列表和目标所有者。
  * [OUTPUT]: 凭证优先的仓库导入表单，隔离切换凭证前的响应并按字段提示预检错误。
  * [POS]: 导入页面主交互，凭证由 BFF 保管，浏览器只接收仓库摘要。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,7 +20,6 @@ type SourceRepository = { id: string; owner: string; name: string; fullName: str
 const field = "block w-full min-w-0 border border-border bg-background p-3 text-sm";
 
 const validationMessages = new Map([
-  ["IMPORT_HTTP_DISABLED", "http_disabled"],
   ["IMPORT_CREDENTIAL_MISMATCH", "credential_mismatch"],
   ["IMPORT_SOURCE_INVALID", "source_invalid"],
   ["IMPORT_NAME_INVALID", "name_invalid"],
@@ -60,10 +59,10 @@ export function ImportPanel({ initial }: { initial: Initial }) {
     repositoryRequest.current = controller;
     try {
       const response = await fetch(`/api/imports/repositories?credentialId=${encodeURIComponent(id)}`, { cache: "no-store", signal: controller.signal });
-      const result = await response.json() as { data?: { repositories?: SourceRepository[] }; error?: { code?: string } };
+      const result = await response.json() as { data?: { repositories?: SourceRepository[] } };
       if (controller.signal.aborted) return;
       if (!response.ok || !Array.isArray(result.data?.repositories)) {
-        setError(result.error?.code === "IMPORT_HTTP_DISABLED" ? "http_disabled" : "repositories_unavailable");
+        setError("repositories_unavailable");
         return;
       }
       setRepositories(result.data.repositories);

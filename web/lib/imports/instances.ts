@@ -1,17 +1,10 @@
 /**
- * [INPUT]: 本人已保存的第三方托管配置和管理员登记的自建 GitLab HTTP 根地址。
+ * [INPUT]: 本人已保存的第三方托管配置。
  * [OUTPUT]: 去重后的来源实例，拒绝跨平台重复登记。
- * [POS]: 服务端精确匹配 HTTP 实例。撤销授权不影响查看和删除已保存凭证。
+ * [POS]: 按平台规范化实例根地址，自建 GitLab 可直接使用 HTTP 或 HTTPS。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { instanceRoot, type Instance, type Provider } from "./source";
-
-export function instanceAllowed({ instance, provider }: Instance) {
-  if (instanceRoot(instance, provider) !== instance) return false;
-  if (instance.startsWith("https://")) return true;
-  return (process.env.WEB_IMPORT_GITLAB_HTTP_INSTANCES ?? "").split(",")
-    .some(raw => instanceRoot(raw, "gitlab-self-managed") === instance);
-}
 
 export function instances(configured: Array<Pick<Instance, "instance" | "provider">> | string = [], legacyGhes = ""): Instance[] {
   const sites = new Map<string, Provider>([["https://github.com", "github"], ["https://gitlab.com", "gitlab"]]);
@@ -24,7 +17,7 @@ export function instances(configured: Array<Pick<Instance, "instance" | "provide
   for (const row of rows) {
     if (!row || !row.instance || !row.provider) continue;
     const instance = instanceRoot(row.instance, row.provider);
-    if (!instance || !instanceAllowed({ instance, provider: row.provider })) {
+    if (!instance) {
       if (typeof configured === "string") throw new Error("Invalid import instance");
       continue;
     }

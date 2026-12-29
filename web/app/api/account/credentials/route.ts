@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 本人有效会话、同源 CSRF、来源平台与实例、只写 Token。
  * [OUTPUT]: 无令牌明文或密文的凭证列表、创建与删除结果。
- * [POS]: 独立个人凭证管理入口，复用表单校验并检查 HTTP 实例授权。
+ * [POS]: 独立个人凭证管理入口，按平台校验实例协议并复用表单校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { upstreamFailure } from "@/lib/api/opengit";
 import { objectBody } from "@/lib/api/validation";
 import { actor } from "@/lib/imports/access";
-import { instanceAllowed, instances } from "@/lib/imports/instances";
+import { instances } from "@/lib/imports/instances";
 import { credentialErrors, instanceRoot, providers, type Provider } from "@/lib/imports/source";
 import { credentials, isId, randomId, removeCredential, saveCredential } from "@/lib/imports/storage";
 
@@ -32,7 +32,6 @@ async function handler(request: Request) {
       const normalized = instanceRoot(instance, provider as Provider);
       if (!normalized) return invalid();
       const site = { provider: provider as Provider, instance: normalized };
-      if (!instanceAllowed(site)) return jsonFailure(request, 400, "IMPORT_HTTP_DISABLED", "HTTP instance not enabled.");
       const errors = credentialErrors({ ...site, label, token }, existing);
       if (errors.instance || errors.token || errors.label === "label_invalid") return invalid();
       if (errors.label || existing.length >= 64) return conflict();

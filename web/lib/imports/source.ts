@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人凭证配置的平台与实例、来源仓库地址与待校验的凭证字段。
- * [OUTPUT]: 规范仓库地址和由平台类型、实例地址共同确定的凭证作用域。
+ * [OUTPUT]: 规范化仓库地址，凭证作用域包含平台、协议、主机、端口和路径前缀。
  * [POS]: 浏览器与 BFF 共享路径解析，网络出口由独立导入进程再次检查。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,7 +28,7 @@ function webUrl(raw: string) {
   } catch { return null; }
 }
 
-// 此处只校验格式。HTTP 实例的授权在服务端和独立导入进程分别检查。
+// 仅自建 GitLab 支持 HTTP，保留用户指定的协议。
 export function instanceRoot(raw: string, provider: Provider) {
   const url = webUrl(raw.trim());
   if (!url || (url.protocol === "http:" && provider !== "gitlab-self-managed")) return null;
@@ -39,6 +39,10 @@ export function instanceRoot(raw: string, provider: Provider) {
   if (["github.com", "gitlab.com"].includes(url.hostname.replace(/\.+$/, "")) ||
       /(?:\/api\/v[34]|\.git)$/i.test(root)) return null;
   return root;
+}
+
+export function isCanonicalInstance({ instance, provider }: Instance) {
+  return instanceRoot(instance, provider) === instance;
 }
 
 export type CredentialErrors = Partial<Record<"label" | "instance" | "token", string>>;

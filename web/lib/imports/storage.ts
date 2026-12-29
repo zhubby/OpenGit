@@ -1,15 +1,14 @@
 /**
  * [INPUT]: 独立 Web 数据目录、当前上游实例和个人账号。
  * [OUTPUT]: 本地导入任务、全局排队与租约索引和加密第三方令牌的持久存储。
- * [POS]: 读取前核对实例授权。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
+ * [POS]: 读取前核对平台和规范化实例地址。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { instanceAllowed } from "./instances";
-import { legacyProvider, type Instance } from "./source";
+import { isCanonicalInstance, legacyProvider, type Instance } from "./source";
 
 export type Credential = Instance & { id: string; label: string; version: number };
 export const randomId = () => randomBytes(16).toString("hex");
@@ -113,7 +112,7 @@ export function removeCredential(user: string, id: string, version: number) {
 
 export function sourceToken(user: string, id: string, { instance, provider }: Instance) {
   if (!id) return "";
-  if (!instanceAllowed({ instance, provider })) throw new Error("Source disabled");
+  if (!isCanonicalInstance({ instance, provider })) throw new Error("Invalid source instance");
   const row = database().prepare("SELECT id,instance,provider,label,version,secret FROM source_tokens WHERE account=? AND id=? AND instance=?")
     .get(user, id, instance) as (Omit<Credential, "provider"> & { provider: Credential["provider"] | null; secret: Uint8Array }) | undefined;
   if (!row || (row.provider ?? legacyProvider(instance)) !== provider) throw new Error("Missing source credential");

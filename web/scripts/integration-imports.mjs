@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 一次性 TLS、临时平台任务库、临时账号及本地 Git、导入进程、HTTP 实例配置和生产 Web。
- * [OUTPUT]: 四类凭证、表单顺序与校验、HTTP 实例授权与撤销、重启后跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
+ * [INPUT]: 一次性 TLS、临时平台任务库、临时账号、本地 Git、导入进程和生产 Web。
+ * [OUTPUT]: 四类凭证、表单顺序与校验、自建 GitLab HTTP 直接导入与重启后选仓、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
  * [POS]: 回环 HTTP 与 HTTPS 来源和协议不一致的克隆地址，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,7 +31,7 @@ export async function checkCustomCredentialDialog(origin, token) {
     const add = page.getByRole("button", { name: "添加凭证", exact: true });
     const entries = [
       ["自建 GitLab", "https://gitlab-one.example.invalid", "custom-gitlab-one"],
-      ["自建 GitLab", "https://gitlab-two.example.invalid", "custom-gitlab-two"],
+      ["自建 GitLab", "http://gitlab-two.example.invalid", "custom-gitlab-two"],
       ["GitHub Enterprise Server (GHES)", "https://ghes.example.invalid", "custom-ghes"],
     ];
     for (const [platform, address, label] of entries) {
@@ -186,7 +186,6 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   const httpBase = "http://127.0.0.1:" + httpUpstream.address().port + "/gitlab";
   const ghes = new URL("/ghes", base).href;
   const config = { WEB_IMPORT_SOCKET: path.join(socketDir,"worker.sock"),
-    WEB_IMPORT_GITLAB_HTTP_INSTANCES: httpBase,
     WEB_IMPORT_GITLAB_CA: path.join(tls,"ca.crt"), WEB_IMPORT_GHES_CA: path.join(tls,"ca.crt") };
   const worker = daemon(binary("opengit-import"), [], { PATH: env.PATH, ...config, OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_CA_FILE: config.WEB_IMPORT_GITLAB_CA,
     WEB_IMPORT_LFS_ORIGIN: "https://" + git, WEB_IMPORT_DIR: path.join(temporary,"worker") });
@@ -307,19 +306,13 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     await dialog().locator("input[name=instance][aria-invalid=true]").waitFor();
     assert(await secret.inputValue() === httpToken, "Client validation cleared the access token");
     assert.equal(writes, 0, "An invalid credential reached the server");
-    await instance.fill(httpBase + "-other");
-    await submit.click();
-    await dialog().locator("input[name=instance][aria-invalid=true]").waitFor();
-    await dialog().getByRole("alert").filter({ hasText: /administrator/i }).waitFor();
-    assert.equal(writes, 1, "The server should enforce the HTTP instance list");
-    assert(await secret.inputValue() === httpToken, "A rejected instance cleared the access token");
     await instance.fill(httpBase + "/");
     await dialog().getByRole("status").filter({ hasText: /HTTP/ }).waitFor();
     assert(await noOverflow(), "Credential form exceeds 320px");
     await submit.click();
     await page.getByText("http-gitlab", { exact: true }).waitFor();
     page.off("request", countWrites);
-    assert.equal(writes, 2, "Expected one blocked and one successful HTTP credential submission");
+    assert.equal(writes, 1, "Expected the first valid HTTP credential submission to succeed");
     const saved = (await api(credentials)).credentials;
     const enterprise = saved.find(c => c.label === "enterprise");
     const httpCredential = saved.find(c => c.label === "http-gitlab");
@@ -329,8 +322,9 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     assert(await noOverflow(), "Credential list exceeds 320px");
     for (const site of [{ provider: "ghes", instance: base }, { provider: "gitlab-self-managed", instance: ghes },
       { provider: "ghes", instance: httpBase }, { provider: "gitlab", instance: "http://gitlab.com" },
-      { provider: "gitlab-self-managed", instance: httpBase + "-other" },
-      { provider: "gitlab-self-managed", instance: new URL(httpBase).origin },
+      { provider: "github", instance: "http://github.com" },
+      { provider: "gitlab-self-managed", instance: "http://gitlab.com" },
+      { provider: "gitlab-self-managed", instance: httpBase + "/api/v4" },
       { provider: "github", instance: "https://gitlab.com" }, { instance: base }]) {
       await api(credentials, { ...site, label: "invalid", token: randomUUID() }, 400);
     }
@@ -432,6 +426,8 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     for (const [changes, code] of [
       [{ credentialId: id }, "IMPORT_CREDENTIAL_MISMATCH"],
       [{ source }, "IMPORT_CREDENTIAL_MISMATCH"],
+      [{ source: httpBase + "-other/group/sub/repo" }, "IMPORT_CREDENTIAL_MISMATCH"],
+      [{ source: httpRepository.source.replace(/^http:/, "https:") }, "IMPORT_CREDENTIAL_MISMATCH"],
       [{ owner: "" }, "IMPORT_OWNER_INVALID"],
       [{ name: "" }, "IMPORT_NAME_INVALID"],
       [{ branch: "/bad" }, "IMPORT_BRANCH_INVALID"],
@@ -485,7 +481,7 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
           const update = sessions.prepare("UPDATE web_sessions SET idle_expires_at=0 WHERE id_hash=? AND login='alice'");
           assert.equal(update.run(expiring.sessionHash).changes, 1);
         } finally { sessions.close(); }
-      }, { revokeGitlabHttp: true });
+      });
       assert.equal(platform.prepare("DELETE FROM platform_tasks WHERE id IN (?,?)").run(...blockers).changes, 2);
       // 仅通过 SQLite 观察状态，防止读取导入 API 意外唤醒队列。
       for (const [task, expected] of [[queued, "ready"], [expired, "failed"], [peer, "ready"], [legacy, "failed"]]) {
@@ -506,14 +502,15 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
         }
       }
     } finally { platform.close(); db.close(); }
-    const before = seen.filter(step => step.startsWith("http")).length;
-    const afterRevoke = await api(credentials);
-    assert(afterRevoke.credentials.some(row => row.id === httpCredential.id));
-    assert(!afterRevoke.instances.some(row => row.instance === httpBase));
-    assert(!(await api(imports)).credentials.some(row => row.id === httpCredential.id));
-    assert.equal((await api(imports + "/repositories?credentialId=" + httpCredential.id, undefined, 400)).code, "IMPORT_HTTP_DISABLED");
-    assert.equal((await api(imports, { ...httpOptions, name: "disabled-preview" }, 400)).code, "IMPORT_HTTP_DISABLED");
-    assert.equal(seen.filter(step => step.startsWith("http")).length, before, "Revoked HTTP source received a request");
+    assert((await api(imports)).credentials.some(row => row.id === httpCredential.id && row.instance === httpBase));
+    await page.goto("/new/import");
+    await credential.tap();
+    await option("http-gitlab · Self-managed GitLab").tap();
+    await page.locator("form").getByRole("status").filter({ hasText: /HTTP/ }).waitFor();
+    await sourceRepository.tap();
+    await option("group/sub/repo · trunk").tap();
+    assert.equal(await destination.inputValue(), "repo");
+    assert.equal(await page.locator("input[name=branch]").inputValue(), "trunk");
     const queuedUrl = imports + "/" + queued.id;
     const expiredUrl = imports + "/" + expired.id;
     await other(queuedUrl, undefined, 404);
@@ -554,6 +551,6 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
       queuedAfterRestart: true, unattendedRecovery: true, expiredSessionRejected: true,
       crossAccountRecovery: true, legacyRetry: true,
       credentialTypes: 4, credentialValidation: true, ghesMappings: completed.mappings, customMenus: true,
-      gitlabProxyAndPagination: true, httpGitlabMappings: httpDone.mappings, httpGitlabLfsBytes: Number(httpReady.snapshot.lfsBytes), httpGitlabRevoked: true };
+      gitlabProxyAndPagination: true, httpGitlabMappings: httpDone.mappings, httpGitlabLfsBytes: Number(httpReady.snapshot.lfsBytes), httpGitlabAfterRestart: true };
   } finally { await browser.close(); }
 }

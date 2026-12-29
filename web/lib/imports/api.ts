@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 固定任务操作、同源会话、请求键和预检摘要。
  * [OUTPUT]: 仅本人可见的导入报告、候选主体与凭证描述，写入后唤醒平台调度器。
- * [POS]: 导入 API 核对凭证与实例授权，按字段报告校验错误，拒绝在导入请求中夹带令牌、选项或任意 RPC。
+ * [POS]: 导入 API 核对凭证与来源实例是否匹配，按字段报告校验错误，拒绝在导入请求中夹带令牌、选项或任意 RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
@@ -10,15 +10,15 @@ import { branchName, objectBody } from "@/lib/api/validation";
 import { actor, type Access } from "./access";
 import { credentials, isId } from "./storage";
 import { actionJob, activeReports, createJob, digestOf, failQueued, jobById, JobError, report } from "./jobs";
-import { instanceAllowed, instances } from "./instances";
+import { instances } from "./instances";
 import { owners, policy, supported } from "./policy";
-import { parseSource, sameInstance } from "./source";
+import { isCanonicalInstance, parseSource, sameInstance } from "./source";
 import { stop } from "./runner";
 import { importTaskPool, wakeImports } from "./scheduler";
 
 export async function dashboard(access: Access) {
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
-  const vault = credentials(access.user).filter(instanceAllowed);
+  const vault = credentials(access.user).filter(isCanonicalInstance);
   return { jobs: activeReports(access.user), owners: eligible, credentials: vault, enabled };
 }
 
@@ -54,8 +54,7 @@ export async function imports(request: Request, id?: string, operation?: string)
       if (body instanceof Response) return body;
       if (typeof body.version !== "number" || !Number.isSafeInteger(body.version) || body.version < 1 ||
           operation === "confirm" && (typeof body.digest !== "string" || !/^[a-f0-9]{64}$/.test(body.digest))) return invalid();
-      const job = jobById(user, id);
-      if (operation !== "cancel" && !instanceAllowed(job)) return jsonFailure(request, 400, "IMPORT_HTTP_DISABLED", "HTTP instance not enabled.");
+      if (operation !== "cancel" && !isCanonicalInstance(jobById(user, id))) return invalid();
       if (operation !== "cancel" && !await supported(access)) throw new JobError("unavailable", 503);
       result = actionJob(user, id, operation, body.version, String(body.digest || ""), key, access.session);
     } else {
@@ -67,7 +66,6 @@ export async function imports(request: Request, id?: string, operation?: string)
       const { branch = "", history = false, credentialId = "" } = body;
       if (typeof history !== "boolean" || !isId(credentialId) && credentialId !== "") return invalid();
       const credential = vault.find(row => row.id === credentialId);
-      if (credential && !instanceAllowed(credential)) return jsonFailure(request, 400, "IMPORT_HTTP_DISABLED", "HTTP instance not enabled.");
       const parsed = typeof body.source === "string" ? parseSource(body.source, instances(vault)) : null;
       if (credentialId && (!credential || !sameInstance(credential, parsed))) {
         return jsonFailure(request, 400, "IMPORT_CREDENTIAL_MISMATCH", "Source and credential do not match.");

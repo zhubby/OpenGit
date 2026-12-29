@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人凭证公开描述，以及公有平台和自建平台的凭证字段。
- * [OUTPUT]: 凭证列表、名称优先的添加弹窗、逐字段校验与 HTTP 风险提示。令牌仅由添加表单短暂持有。
+ * [OUTPUT]: 凭证列表、名称优先的添加弹窗、逐字段校验与自建 GitLab HTTP 明文传输提示。令牌仅由添加表单短暂持有。
  * [POS]: 个人凭证管理和导入向导共用，不提供凭证修改或轮换。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -74,11 +74,7 @@ export function CredentialManager({ initial, onChange }: { initial: Vault; onCha
       setRemove("");
       if (method === "POST") closeDialog();
     } catch (cause) {
-      if (cause instanceof WriteFailure && cause.code === "IMPORT_HTTP_DISABLED") {
-        setErrors({ instance: "http_disabled" });
-      } else {
-        setError(cause instanceof WriteFailure ? "credential_" + cause.kind : "unavailable");
-      }
+      setError(cause instanceof WriteFailure ? "credential_" + cause.kind : "unavailable");
     } finally { setPending(false); lock.current = false; }
   }
 
@@ -95,9 +91,7 @@ export function CredentialManager({ initial, onChange }: { initial: Vault; onCha
   function recheck(event: FormEvent<HTMLFormElement>) {
     setError("");
     if (!Object.keys(errors).length) return;
-    const next = credentialErrors(readFields(event.currentTarget), rows);
-    if (errors.instance === "http_disabled" && (event.target as HTMLInputElement).name !== "instance") next.instance = errors.instance;
-    setErrors(next);
+    setErrors(credentialErrors(readFields(event.currentTarget), rows));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
