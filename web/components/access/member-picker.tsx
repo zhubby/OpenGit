@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 组织名称、已选用户名与用户输入的检索片段。
- * [OUTPUT]: 带头像、键盘导航和失败重试的用户名候选框，只有明确选中才向表单提交账号。
+ * [OUTPUT]: 带头像、键盘导航和失败重试的用户名候选框，点击外部控件后再收起，只有明确选中才向表单提交账号。
  * [POS]: 添加组织成员弹窗的检索字段，取消过期请求，编辑文本时清除原选择。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,7 +8,7 @@
 
 import { Check, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Avatar } from "@/components/pixels";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +24,8 @@ export function MemberPicker({ org, selected, onSelect }: {
   const t = useTranslations("directory");
   const common = useTranslations("common");
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const mouseDown = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(selected);
   const [open, setOpen] = useState(false);
@@ -58,11 +60,32 @@ export function MemberPicker({ org, selected, onSelect }: {
     if (expanded && active >= 0) document.getElementById(id + "-" + active)?.scrollIntoView({ block: "nearest" });
   }, [id, active, expanded]);
 
-  function dismiss() {
+  const dismiss = useCallback(() => {
     setOpen(false);
     setActive(-1);
     setResults(null);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!searching) return;
+    // 按下角色按钮时输入框先失焦。等点击命中后再收起候选，避免按钮在按下与松开之间移位。
+    // 触摸点击合成的 mousedown 在 pointerup 之后，仍会触发失焦。
+    const press = () => { mouseDown.current = true; };
+    const release = () => { mouseDown.current = false; };
+    function outside(event: MouseEvent) {
+      if (!root.current?.contains(event.target as Node)) dismiss();
+    }
+    document.addEventListener("mousedown", press, true);
+    document.addEventListener("mouseup", release, true);
+    document.addEventListener("click", outside, true);
+    return () => {
+      release();
+      document.removeEventListener("mousedown", press, true);
+      document.removeEventListener("mouseup", release, true);
+      document.removeEventListener("click", outside, true);
+    };
+  }, [searching, dismiss]);
+
   function choose(login: string) {
     setText(login);
     onSelect(login);
@@ -84,8 +107,8 @@ export function MemberPicker({ org, selected, onSelect }: {
     }
   }
 
-  return <div className="grid min-w-0 grid-cols-1 gap-2"
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(); }}>
+  return <div ref={root} className="grid min-w-0 grid-cols-1 gap-2"
+    onBlur={event => { if (!mouseDown.current && !event.currentTarget.contains(event.relatedTarget)) dismiss(); }}>
     <label htmlFor={id}>{t("login")}</label>
     <div className="flex min-h-11 items-center gap-3 border border-border bg-background px-3 focus-within:border-primary">
       {selected ? <Check size={16} aria-hidden className="shrink-0 text-primary" /> : <Search size={16} aria-hidden className="shrink-0 text-muted-foreground" />}

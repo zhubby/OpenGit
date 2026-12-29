@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索和权限弹窗、独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -18,8 +18,8 @@ async function csrf(request: APIRequestContext) {
   return { "x-csrf-token": (await response.json()).data.token as string, origin: new URL(response.url()).origin };
 }
 async function mutate(request: APIRequestContext, path: string, input: unknown, method: "POST" | "PATCH" | "PUT" = "PATCH") { return request.fetch(path, { method, headers: await csrf(request), data: input }); }
-async function actor(browser: Browser, who: Actor): Promise<BrowserContext> {
-  const context = await browser.newContext({ baseURL, locale: "en", ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
+async function actor(browser: Browser, who: Actor, { hasTouch = false } = {}): Promise<BrowserContext> {
+  const context = await browser.newContext({ baseURL, locale: "en", hasTouch, ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   const response = await mutate(context.request, "/api/auth/session", { token: tokens[who] }, "POST"); expect(response.status()).toBe(200); return context;
 }
 async function org(request: APIRequestContext) {
@@ -38,7 +38,7 @@ test.describe("real OpenGit organization and access management", () => {
   test.beforeEach(() => test.skip(test.info().project.name !== "desktop", "Permission mutations run once in the desktop project."));
 
   test("creates an organization, opens members only through settings and persists its real member list", async ({ browser }) => {
-    const owner = await actor(browser, "owner");
+    const owner = await actor(browser, "owner", { hasTouch: true });
     try {
       const name = unique();
       const page = await owner.newPage();
@@ -77,17 +77,33 @@ test.describe("real OpenGit organization and access management", () => {
       await directory.getByRole("button", { name: "Add member" }).click();
       const add = page.getByRole("dialog", { name: "Add member" });
       const username = add.getByRole("combobox", { name: "Username" });
+      const role = add.getByRole("combobox", { name: "Role", exact: true });
       const save = add.getByRole("button", { name: "Save changes" });
       await expect(username).toBeFocused();
       await expect(add.locator("select")).toHaveCount(0);
       await expect(save).toBeDisabled();
       await username.fill("alice");
       await expect(add.getByRole("status")).toHaveText("No matching users.");
+      await role.click();
+      await expect(add.getByRole("option")).toHaveText(["member", "owner"]);
+      await expect(add.getByRole("status")).toHaveCount(0);
+      await role.press("Escape");
+      await expect(save).toBeDisabled();
       await page.route("**/members/candidates?*", route => route.fulfill({ status: 503 }), { times: 1 });
       await username.fill("@REA");
       await expect(add.getByRole("alert")).toBeVisible();
       await add.getByRole("button", { name: "Try again" }).click();
       const reader = add.getByRole("option", { name: "@reader" });
+      await expect(reader).toBeVisible();
+      await role.tap();
+      await expect(add.getByRole("option")).toHaveText(["member", "owner"]);
+      await role.press("Escape");
+      await username.focus();
+      await expect(reader).toBeVisible();
+      await username.press("Tab");
+      await expect(role).toBeFocused();
+      await expect(reader).toHaveCount(0);
+      await username.focus();
       await expect(reader).toBeVisible();
       await expect(save).toBeDisabled();
       await username.press("ArrowDown");
@@ -97,7 +113,6 @@ test.describe("real OpenGit organization and access management", () => {
       await username.fill("rea");
       await expect(save).toBeDisabled();
       await reader.click();
-      const role = add.getByRole("combobox", { name: "Role", exact: true });
       await role.click();
       await expect(add.getByRole("option")).toHaveText(["member", "owner"]);
       await role.press("Escape");
