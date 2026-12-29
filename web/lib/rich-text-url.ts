@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 描述中输入或从 Markdown 解析的链接和图片地址。
  * [OUTPUT]: 允许显示的链接与无凭据 HTTPS 图片地址。
- * [POS]: 富文本编辑器与议题详情共用的 URL 边界。
+ * [POS]: 议题、合并请求与发布的富文本编辑和显示共用的 URL 边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function descriptionUrl(value: string, image = false) {

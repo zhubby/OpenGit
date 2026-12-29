@@ -1,6 +1,6 @@
 /**
  * [INPUT]: opengit.v1 protobuf 响应对象。
- * [OUTPUT]: BFF 使用的最小服务端领域投影，代码响应仅公开完整提交 ID 与对应的账号名。
+ * [OUTPUT]: BFF 使用的仓库及可见 Fork 上游等领域投影，代码响应仅公开完整提交 ID 与对应的账号名。
  * [POS]: Protobuf 与浏览器 JSON 之间的显式映射，不作为第二份领域契约。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import { pathPart } from "../resource-routes";
 
 export type OpenGitRepository = {
   id: string;
+  upstreamId: string;
   owner: string;
   name: string;
   description: string;
@@ -106,6 +107,7 @@ export function projectRepository(value: unknown): OpenGitRepository {
   const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   return {
     id: asString(item.id),
+    upstreamId: asString(item.upstreamId ?? item.upstream_id),
     owner: asString(item.owner),
     name: asString(item.name),
     description: asString(item.description),

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一个只读 MR、其版本快照、评审意见和检查项。
- * [OUTPUT]: 版本切换、diff、评审时间线、合并预览和 MR 列表短链接。
+ * [OUTPUT]: 富文本描述、版本切换、diff、评审时间线、合并预览和 MR 列表短链接。
  * [POS]: P1-A MR 详情原型，不执行合并或评论写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ import { useState } from "react";
 import type { CheckState, MergeRequest, MergeVersion } from "@/lib/reviews";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/pixels";
+import { RichText } from "@/components/rich-text/content";
 
 function CheckDetail({ value }: { value: string }) {
   const t = useTranslations("reviews");
@@ -62,7 +63,7 @@ export function MergeRequestDetail({ item }: { item: MergeRequest }) {
       <div className="grid min-w-0 gap-5">
         <article className="panel">
           <div className="panel-heading"><h2 className="section-label"><GitMerge size={16} aria-hidden />{t("summary")}</h2><span className="text-xs text-muted-foreground">{t("p1_read_only_demo")}</span></div>
-          <p className="p-5 text-sm leading-7">{item.description}</p>
+          <RichText body={item.description} />
           <div className="flex flex-wrap gap-3 border-t border-border px-5 py-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-2"><GitBranch size={14} aria-hidden />{item.source} → {item.target}</span>
             <span className="flex items-center gap-2"><GitCommit size={14} aria-hidden />{version.source}</span>

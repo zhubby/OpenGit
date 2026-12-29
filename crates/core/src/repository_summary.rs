@@ -1,5 +1,5 @@
-// [INPUT]: 当前账号可见的一页仓库、星标偏好、推送和建仓事件、默认分支
-// [OUTPUT]: 星标总数、最近推送时间、按提交缓存的主要语言及 LFS 用量
+// [INPUT]: 当前账号可见的一页仓库、派生关系、星标偏好、推送和建仓事件、默认分支
+// [OUTPUT]: 授权范围内的直接上游 ID、星标总数、最近推送时间、按提交缓存的主要语言及 LFS 用量
 // [POS]: 仅在仓库详情和列表查询返回前补齐摘要，不改变仓库版本和分页游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -35,10 +35,11 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
                       ORDER BY id DESC LIMIT 1),0),
             (SELECT count(*) FROM lfs_objects WHERE repo=repo_id),
             {lfs_bytes},
-            EXISTS(SELECT 1 FROM path_rules WHERE repo=repo_id AND action='read')
+            EXISTS(SELECT 1 FROM path_rules WHERE repo=repo_id AND action='read'),
+            coalesce((SELECT upstream FROM forks WHERE repo=repo_id),'')
          FROM page"
     );
-    let summaries = list(c.db, &sql, params![encode(&ids)?], |row| {
+    let mut summaries = list(c.db, &sql, params![encode(&ids)?], |row| {
         Ok((
             row.get::<_, String>(0)?,
             (
@@ -47,6 +48,7 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
                 row.get::<_, bool>(5)?,
+                row.get::<_, String>(6)?,
             ),
         ))
     })?
@@ -54,8 +56,14 @@ pub(crate) fn populate(c: &Ctx, repositories: &mut [Repository]) -> R<()> {
     .collect::<HashMap<_, _>>();
     let can_read_code = c.require("code:read").is_ok();
     for repo in repositories {
-        let &(stars, updated, lfs_objects, lfs_bytes, has_rules) =
-            summaries.get(&repo.id).ok_or_else(absent)?;
+        let (stars, updated, lfs_objects, lfs_bytes, has_rules, upstream) =
+            summaries.remove(&repo.id).ok_or_else(absent)?;
+        // Ctx::access 已复核账号对上游的读取权限。限制到单仓的令牌不能读取上游。
+        repo.upstream_id = if c.scope.is_empty() {
+            upstream
+        } else {
+            String::new()
+        };
         repo.stars = stars;
         repo.updated = updated;
         // LFS 用量属于仓库运营信息，仅仓库维护者及管理员可见，避免把私有对象

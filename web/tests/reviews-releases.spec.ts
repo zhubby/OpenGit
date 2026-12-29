@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 OpenGit Web 原型和桌面、手机视口。
- * [OUTPUT]: P1 MR/Release 只读页面路径、筛选、版本切换与可读标签短路由回归断言。
+ * [OUTPUT]: MR/Release 只读页面路径、主题下拉筛选、版本切换与可读标签短路由回归断言。
  * [POS]: 静态原型验收，不覆盖真实评审、发布或二进制下载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,10 +16,16 @@ test("merge request list keeps MR data separate from issues", async ({ page }) =
   await expect(panel.getByRole("link")).toHaveCount(1);
   await expect(panel.getByRole("link").first()).toContainText("!43");
   await expect(panel).toContainText("fix/stream-retry");
-  await panel.getByRole("button", { name: "Merged 0" }).click();
+  const filter = panel.getByRole("combobox", { name: "Filter merge requests" });
+  await expect(panel.locator("select")).toHaveCount(0);
+  await filter.click();
+  await panel.getByRole("option", { name: "Merged 0" }).click();
   await expect(panel.getByRole("link")).toHaveCount(0);
   await expect(panel).toContainText("No matching merge requests.");
-  await panel.getByRole("button", { name: "Open 1" }).click();
+  await filter.press("ArrowUp");
+  await filter.press("ArrowUp");
+  await filter.press("Enter");
+  await expect(filter).toHaveText("Open 1");
   await panel.getByRole("link").click();
   await expect(page).toHaveURL(`${repo}/pulls/43`);
 });
@@ -37,7 +43,7 @@ test("merge request versions switch diff and reviews without enabling writes", a
 
 test("release list filters stable versions and links directly to readable tags", async ({ page }) => {
   await page.goto(`${repo}/releases`);
-  await expect(page.getByRole("button", { name: "Create release" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Create release" })).toHaveCount(0);
   const panel = page.getByRole("region", { name: "Releases" });
   await expect(panel.getByRole("link")).toHaveCount(2);
   await panel.getByRole("button", { name: "Stable 2" }).click();

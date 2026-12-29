@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库所有者身份和仓库、Issue 与通知分页元数据。
+ * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库及直接上游所有者身份和仓库、Issue 与通知分页元数据。
  * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -24,7 +24,7 @@ import { organizations as readRemoteOrganizations } from "@/lib/access/data";
 import { organizations as fixtureOrganizations } from "@/lib/directory";
 
 export type WebDataMode = "fixtures" | "remote";
-export type RemoteRepository = { id: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; public?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string; lfsObjects?: string; lfsBytes?: string; quota?: string };
+export type RemoteRepository = { id: string; upstreamId?: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; public?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string; lfsObjects?: string; lfsBytes?: string; quota?: string };
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
@@ -106,7 +106,7 @@ async function readAll<T>(path: string, field: string, pageSize = 200): Promise<
 function mapRepository(repository: RemoteRepository): Repo {
   const updated = repository.updated && /^\d+$/.test(repository.updated) ? new Date(Number(repository.updated) * 1000).toISOString() : "";
   const stars = repository.stars && /^\d+$/.test(repository.stars) ? Number(repository.stars) : 0;
-  return { id: repository.id, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars, updated, language: repository.language || "Unknown", visibility: repository.public ? "PUBLIC" : "PRIVATE", lfsObjects: String(repository.lfsObjects ?? "0"), lfsBytes: String(repository.lfsBytes ?? "0"), quota: String(repository.quota ?? "0") };
+  return { id: repository.id, upstreamId: repository.upstreamId, owner: repository.owner, name: repository.name, description: repository.description ?? "", branch: repository.branch ?? "main", role: repository.role, version: repository.version, archived: repository.archived, stars, updated, language: repository.language || "Unknown", visibility: repository.public ? "PUBLIC" : "PRIVATE", lfsObjects: String(repository.lfsObjects ?? "0"), lfsBytes: String(repository.lfsBytes ?? "0"), quota: String(repository.quota ?? "0") };
 }
 
 function mapIssue(item: RemoteIssue): Issue {

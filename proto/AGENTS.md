@@ -5,7 +5,7 @@
 
 - opengit.proto 定义 opengit.v1 的用户名或邮箱登录、带邮箱注册、本人账号邮箱读写、本人改密、受限令牌身份查询、实例指纹、可达提交解析、历史与指定父提交差异、流式 Raw 文件、tar/zip 归档、个人头像、通知邮箱、系统发信配置与语言偏好、仓库 Webhook、事件游标续读与最新一页快照、管理接口、Admin 全量组织与项目只读目录、组织权限和组织邮件通知、Issue 标签存在性检查、指派候选分页、指派与关联、跨仓项目、看板与迭代、代码检索与个人查询、一次性仓库导入与 LFS 清单授权、导入保护能力、发布来源、生效引用策略、跨仓快照更新、评审历史、合并预览、队列分页与重试、CI 服务令牌轮换、SSH 密钥轮换和可选 Git 双向流。
 
-- repository.proto 定义仓库、路径权限、原生 Git 流、文件变更和代码查询消息。CodeData.author_logins 按完整提交 ID 返回匹配账号。opengit.proto 公开导入该模块。
+- repository.proto 定义仓库、路径权限、原生 Git 流、文件变更和代码查询消息。Repository.upstream_id 提供 Fork 可见的直接上游仓库 ID，CodeData.author_logins 按完整提交 ID 返回匹配账号。opengit.proto 公开导入该模块。
 - identity.proto 定义账号、注册邮箱与本人账号邮箱、随机头像、偏好、系统邮箱、密码、令牌签发、本人身份和主页统计/布局的输入和输出。
 - webhooks.proto 定义仓库订阅输入、并发版本、只写签名密钥与最近投递结果。
 - discovery.proto 定义代码检索、统一资源搜索、P3 轻量符号搜索、个人保存查询和版本比较消息，VersionCommit.author_login 提供匹配的作者账号。

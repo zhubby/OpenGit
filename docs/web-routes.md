@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 的个人、组织和仓库名称空间，Web 页面、系统路径与搜索结果。
-[OUTPUT]: GitHub 风格短路由的唯一正式地址、Git 标签与仓库设置入口、冲突处理、权限、编码和回归规则。
+[OUTPUT]: GitHub 风格短路由的唯一正式地址、合并请求与发布创建页、Git 标签与仓库设置入口、冲突处理、权限、编码和回归规则。
 [POS]: 页面、导航、Web BFF 与 Rust 核心搜索链接共用的契约。
 [PROTOCOL]: 修改路径时同步更新地址生成、解析、页面清单、目录地图和回归测试。
 -->
@@ -39,11 +39,13 @@ OpenGit Web 的个人、组织和仓库页面只使用 GitHub 风格短地址。
 | 提交历史、提交详情 | `/alice/demo/commits`、`/alice/demo/commit/{oid}` |
 | 代码统计 | `/alice/demo/stats` |
 | Issue 列表、新建、详情 | `/alice/demo/issues?state=closed`、`/alice/demo/issues/new`、`/alice/demo/issues/42` |
-| MR 列表、详情 | `/alice/demo/pulls`、`/alice/demo/pulls/43` |
-| Release 列表、详情 | `/alice/demo/releases`、`/alice/demo/releases/v1.7.2` |
+| MR 列表、新建、详情 | `/alice/demo/pulls`、`/alice/demo/pulls/new`、`/alice/demo/pulls/43` |
+| Release 列表、新建、详情 | `/alice/demo/releases`、`/alice/demo/releases/new`、`/alice/demo/releases/v1.7.2` |
 | Git 标签 | `/alice/demo/tags` |
 | 仓库设置、访问权限 | `/alice/demo/settings`、`/alice/demo/settings?tab=access` |
 | Webhooks | `/alice/demo/settings?tab=webhooks` |
+
+合并请求和发布从各自列表进入独立创建页。两个创建页仅在 remote 模式下开放，演示模式和已归档仓库均返回 404。新建合并请求的地址始终使用目标仓库。用户须能写入该仓库或其未归档的直接 Fork。创建发布仅对仓库维护者和仓库管理员开放。
 
 仓库一级导航中的「标签」位于「发布」与「仓库设置」之间。拥有仓库读取权限的用户可在 `/{owner}/{repo}/tags` 查看 Git 标签。未归档仓库的维护者和仓库管理员还可在该页创建、移动和删除标签。旧地址 `/{owner}/{repo}/settings?tab=tags` 直接返回 404。
 
@@ -51,11 +53,13 @@ OpenGit Web 的个人、组织和仓库页面只使用 GitHub 风格短地址。
 
 ## 系统路径与同名资源
 
-系统页面、接口、手册与静态文件优先。仅当正常地址会冲突时，给所有者段加一个 `~`。这个字符不属于 OpenGit 名称。资源只有一种有效写法，多余的 `~` 返回 404。仓库所有子页面沿用仓库根路径的写法。
+系统页面、接口、手册与静态文件优先。所有者或仓库路径与系统入口冲突时，给所有者段加一个 `~`。这个字符不属于 OpenGit 名称。仓库所有子页面沿用仓库根路径的写法。资源只有一种有效写法，多余的 `~` 返回 404。
 
 - `api`、`docs`、`users`、`orgs`、`repos` 保留整棵路径树。例如名为 `repos` 的所有者使用 `/~repos`，其仓库使用 `/~repos/demo`。
 - 单段页面保留 `login`、`register`、`activate`、`search`、`notifications`、`stars`、`explore`、`new`、`organizations`、`favicon.ico`、`ridge.svg`。例如搜索页为 `/search`，同名用户为 `/~search`，该用户的普通仓库为 `/search/demo`。
 - 两段路径保留 `/new/import`、`/organizations/new`、已登记的账号和 Admin 页面，以及占用两段路径的品牌和许可文件。比如 `/admin` 仍是账号主页，`/admin/github-opengit` 仍是仓库，`/admin/health` 属于后台，仓库 `admin/health` 使用 `/~admin/health`。完整清单见[路径生成与解析](../web/lib/resource-routes.ts)。
+
+发布标签单独处理。`/alice/demo/releases/new` 保留给创建页，Git 标签恰为 `new` 的发布详情使用 `/alice/demo/releases/~new`。带斜线的标签 `new/test` 仍使用 `/alice/demo/releases/new/test`。转义只影响页面地址，Git 标签本身保持原值。
 
 ## 参数与协议边界
 
@@ -69,4 +73,4 @@ OpenGit Web 的个人、组织和仓库页面只使用 GitHub 风格短地址。
 1. 在 App Router 注册正式页面，检查与所有者、仓库及静态资源的冲突。同步更新 Web 路径生成与解析及 [Rust 搜索链接](../crates/core/src/resource_search.rs)。
 2. 在[双语路由清单](../web/tests/helpers/i18n-routes.ts)登记代表性地址，更新本规范、Web 使用说明和目录地图。
 3. 用[路径测试](../web/tests/resource-routes.spec.ts)验证名称往返、冲突和编码，用[页面测试](../web/tests/canonical-routes.spec.ts)验证短地址直接返回 200、旧页面无跳转返回 404，检查导航、标题、语言和窄屏布局。
-4. 在隔离的真实实例验证个人与组织身份、同名仓库、外部协作者、撤权、创建后的跳转、搜索、通知及带斜线的发布标签和附件。
+4. 在隔离的真实实例验证个人与组织身份、同名仓库、外部协作者、撤权、创建后的跳转、搜索、通知、发布标签 `new` 和 `new/test` 的详情与附件。

@@ -1,5 +1,5 @@
 // [INPUT]: ../../proto 下的协议模块与 protoc
-// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无 latest 的事件查询、无摘要的旧仓库和无 assignees 的旧工作项
+// [OUTPUT]: Rust 客户端、服务端和协议描述，兼容无 latest 的事件查询、无摘要或上游 ID 的旧仓库和无 assignees 的旧工作项
 // [POS]: 构建时生成协议，保持单一来源
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -21,6 +21,10 @@ fn main() {
         .field_attribute(".opengit.v1.Repository.language", "#[serde(default)]")
         .field_attribute(".opengit.v1.Repository.lfs_objects", "#[serde(default)]")
         .field_attribute(".opengit.v1.Repository.lfs_bytes", "#[serde(default)]")
+        .field_attribute(
+            ".opengit.v1.Repository.upstream_id",
+            r#"#[serde(default, skip_serializing_if = "String::is_empty")]"#,
+        )
         .compile_protos(&["../../proto/opengit.proto"], &["../../proto"])
         .expect("生成 gRPC 契约");
 }

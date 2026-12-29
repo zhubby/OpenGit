@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 MR 详情、快照、分段评审历史与当前权限。
- * [OUTPUT]: 版本差异、评审、讨论、编辑和受保护合并的交互及 MR 列表导航。
+ * [OUTPUT]: 富文本描述及编辑、版本差异、评审、讨论和受保护合并的交互及 MR 列表导航。
  * [POS]: 真实评审页面，操作绑定用户已看到的版本与两端提交。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,8 @@ import { DisplayTime } from "@/components/localized-data";
 import { failureKey, mergeFetch } from "@/lib/reviews-live/browser";
 import type { LiveHistory, LiveMergeDetail } from "@/lib/reviews-live/projection";
 import { LiveMergeDiscussions } from "./live-merge-discussions";
+import { RichText } from "@/components/rich-text/content";
+import { MergeDescription, mergeContentError } from "./merge-description";
 const field = "w-full border border-border bg-background p-2 text-sm";
 export function LiveMergeDetailView({ repo, initial }: { repo: string; initial: LiveMergeDetail }) {
   const t = useTranslations("reviews"); const [data, setData] = useState(initial); const [selected, setSelected] = useState(initial.snapshots[0]?.version ?? ""); const [diff, setDiff] = useState<{ diff: string; truncated: boolean } | null>(null); const [diffError, setDiffError] = useState(""); const [history, setHistory] = useState(initial.history); const [pending, setPending] = useState(false); const [error, setError] = useState(""); const lock = useRef(false); const [editing, setEditing] = useState(false); const [title, setTitle] = useState(initial.item.title); const [body, setBody] = useState(initial.item.body); const [reviewBody, setReviewBody] = useState(""); const [verdict, setVerdict] = useState("comment"); const [method, setMethod] = useState("merge"); const [confirmed, setConfirmed] = useState(false); const [sourceHead, setSourceHead] = useState(""); const [preview, setPreview] = useState<{ oid: string; checks: LiveMergeDetail["checks"] } | null>(null);
@@ -29,7 +31,11 @@ export function LiveMergeDetailView({ repo, initial }: { repo: string; initial: 
     if (lock.current) return; lock.current = true; setPending(true); setError("");
     try { setPreview(await mergeFetch(`${api}/preview`, "POST", { head: data.status.head, base: data.status.base })); } catch (cause) { setError(t(failureKey(cause))); } finally { lock.current = false; setPending(false); }
   }
-  async function save(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await action("", "PATCH", { version: item.version, title, body }, () => setEditing(false)); }
+  const invalidEdit = editing && (!title.trim() || !!mergeContentError(title, body));
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!invalidEdit) await action("", "PATCH", { version: item.version, title, body }, () => setEditing(false));
+  }
   async function review(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await action("/reviews", "POST", { head: activeHead, verdict, body: reviewBody }, () => setReviewBody("")); }
   async function moreHistory() {
     if (lock.current) return; lock.current = true; setPending(true); setError("");
@@ -38,7 +44,16 @@ export function LiveMergeDetailView({ repo, initial }: { repo: string; initial: 
   return <><Link href={`${repositoryPath(repo)}/pulls`} className="terminal-link">{t("all_merge_requests")}</Link><h1 className="my-5 break-words text-xl font-semibold">{item.title} <span className="text-muted-foreground">!{item.number}</span></h1><p className="mb-5 break-all text-xs text-muted-foreground">{item.author} · {item.head} → {item.base} · {t(["open", "merged", "closed"].includes(item.state) ? item.state.toUpperCase() : "OPEN")} {item.draft && t("draft")}</p>
     {error && <p role="alert" className="mb-4 border border-destructive p-4 text-sm text-destructive">{error}</p>}
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px]"><div className="grid min-w-0 gap-5">
-      <section className="panel"><div className="panel-heading"><h2 className="section-label">{t("summary")}</h2>{canEdit && <Button size="sm" onClick={() => setEditing(value => !value)}>{t("edit")}</Button>}</div>{editing ? <form className="grid gap-3 p-4" onSubmit={save}><label className="grid gap-1 text-xs">{t("field_title")}<input className={field} required value={title} onChange={event => setTitle(event.target.value)} maxLength={500} /></label><label className="grid gap-1 text-xs">{t("field_body")}<textarea className={field} value={body} onChange={event => setBody(event.target.value)} rows={4} maxLength={6000} /></label><p className="text-xs text-muted-foreground">{t("edit_version", { version: item.version })}</p><Button type="submit" disabled={pending}>{t("save")}</Button></form> : <p className="whitespace-pre-wrap break-words p-5 text-sm">{item.body || t("empty_description")}</p>}
+      <section className="panel" aria-label={t("summary")}>
+        <div className="panel-heading">
+          <h2 className="section-label">{t("summary")}</h2>
+          {canEdit && <Button size="sm" disabled={pending} onClick={() => setEditing(value => !value)}>{t("edit")}</Button>}
+        </div>
+        {editing && canEdit ? <form className="grid grid-cols-1 gap-3 p-4" onSubmit={save}>
+          <MergeDescription title={title} body={body} pending={pending} onTitle={setTitle} onBody={setBody} />
+          <p className="text-xs text-muted-foreground">{t("edit_version", { version: item.version })}</p>
+          <Button type="submit" disabled={pending || invalidEdit}>{t("save")}</Button>
+        </form> : item.body ? <RichText body={item.body} /> : <p className="p-5 text-sm">{t("empty_description")}</p>}
         {canEdit && <div className="flex flex-wrap gap-2 border-t border-border p-4"><Button size="sm" variant="outline" disabled={pending || (item.state === "closed" && role < 3)} onClick={() => void action("", "PATCH", { version: item.version, state: item.state === "open" ? "closed" : "open" })}>{item.state === "open" ? t("close_mr") : t("reopen_mr")}</Button>{role >= 3 && <Button size="sm" variant="outline" disabled={pending} onClick={() => void action("", "PATCH", { version: item.version, draft: !item.draft })}>{item.draft ? t("mark_ready") : t("mark_draft")}</Button>}</div>}
       </section>
       <section className="panel"><div className="panel-heading"><h2 className="section-label">{t("versions")}</h2><select aria-label={t("select_merge_request_version")} className="min-w-0 max-w-full border border-border bg-background p-2 text-xs" value={selected} onChange={event => { setSelected(event.target.value); setConfirmed(false); }}>{data.snapshots.map(snapshot => <option key={snapshot.version} value={snapshot.version}>v{snapshot.version} · {snapshot.head.slice(0, 12)}</option>)}</select></div>{version && <p className="break-all p-4 font-mono text-xs">{version.head} → {version.base}<br />{t("ancestor")} {version.ancestor}</p>}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS OpenGit、真实 gRPC 发布与上传接口及 Web BFF。
- * [OUTPUT]: 双语弹窗创建、详情页发布、概览草稿可见性、带斜杠的可读标签短路由与附件上传下载验收。
+ * [OUTPUT]: 双语独立发布表单、分支与已有标签选择、富文本回读、草稿权限、保留字与斜杠标签短路由及附件上传下载验收。
  * [POS]: 自有临时仓库发布读取回归，不修改已有集群数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -88,28 +88,47 @@ test("downloads exact bytes with a safe filename and full digest", async ({ brow
     expect((await context.request.get(`${path}/assets/${key("missing")}`)).status()).toBe(404);
   } finally { await context.close(); }
 });
-test("supports the create dialog and real downloads at compact Chinese viewport", async ({ browser }) => {
+test("chooses an existing Git tag on the Chinese creation page and downloads at 320px", async ({ browser }) => {
   const owner = await actor(browser, tokenFile!, "zh-CN", 320);
+  const releases = `/${repository}/releases`;
   try {
+    await call("ChangeRef", { repo: repository, name: "refs/tags/new", target: "main", expected: "" });
     const page = await owner.newPage();
     await page.setViewportSize({ width: 320, height: 560 });
-    await page.goto(`/${repository}/releases`);
-    const create = page.getByRole("button", { name: "创建发布", exact: true });
-    const dialog = page.getByRole("dialog", { name: "创建发布" });
+    await page.goto(releases);
+    const create = page.getByRole("link", { name: "创建发布", exact: true });
+    await expect(create).toHaveAttribute("href", `${releases}/new`);
     await create.click();
-    await expect(dialog).toBeInViewport({ ratio: 1 });
-    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await dialog.getByRole("button", { name: "取消" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(create).toBeFocused();
-    await create.click();
-    await dialog.getByRole("button", { name: "关闭" }).click();
-    await expect(create).toBeFocused();
+    await expect(page).toHaveURL(`${releases}/new`);
+    const form = page.getByRole("form", { name: "创建发布" });
+    await expect(form.getByRole("textbox", { name: "发布说明" })).toHaveAttribute("contenteditable", "true");
+    await expect(form.getByLabel("标签", { exact: true })).toHaveCount(0);
+    const target = form.getByRole("combobox", { name: "目标", exact: true });
+    await expect(target).toContainText("main");
+    await target.click();
+    await expect(form.getByRole("listbox")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await form.getByRole("option", { name: /new/ }).click();
+    await expect(target).toContainText("new");
+    await form.getByLabel("标题", { exact: true }).fill("使用现有引用");
+    await form.getByRole("checkbox", { name: "草稿" }).uncheck();
+    await form.getByRole("button", { name: "创建发布", exact: true }).click();
+    await expect(page).toHaveURL(`${releases}/~new`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("使用现有引用");
+    expect(await call("GetRelease", { repo: repository, tag: "new" })).toMatchObject({ draft: false, name: "使用现有引用" });
   } finally { await owner.close(); }
 
   const context = await actor(browser, readerFile!, "zh-CN", 320);
   try {
-    const page = await context.newPage(); await page.goto(`/${repository}/releases/${published}`);
+    const page = await context.newPage();
+    await page.goto(releases);
+    await expect(page.getByRole("link", { name: "创建发布" })).toHaveCount(0);
+    expect((await context.request.get(`${releases}/new`, { maxRedirects: 0 })).status()).toBe(404);
+    await page.getByRole("link").filter({ hasText: "使用现有引用" }).click();
+    await expect(page).toHaveURL(`${releases}/~new`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("使用现有引用");
+    await expect(page.getByRole("form", { name: "编辑发布" })).toHaveCount(0);
+    await page.goto(`${releases}/${published}`);
     await expect(page.locator("h1")).toContainText(`Real ${published}`); await expect(page.getByText(digest, { exact: false })).toBeVisible();
     const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "下载", exact: true }).click(); const download = await downloadEvent;
     expect(download.suggestedFilename()).toBe(filename); expect(await download.failure()).toBeNull(); expect(readFileSync((await download.path())!)).toEqual(bytes);
@@ -124,9 +143,9 @@ test("rejects anonymous and outsider release reads without leaking assets", asyn
   } finally { await context.close(); }
 });
 
-test("creates, uploads and publishes a release through the browser BFF", async ({ browser }) => {
+test("creates a rich-text draft from a branch, uploads and publishes through the browser BFF", async ({ browser }) => {
   const context = await actor(browser, tokenFile!, "en", 1440);
-  const createdTag = `browser/${randomUUID().slice(0, 8)}`;
+  const createdTag = "Browser-draft";
   const createdBytes = Buffer.from("browser release upload\n".repeat(200));
   const createdDigest = createHash("sha256").update(createdBytes).digest("hex");
   try {
@@ -135,31 +154,49 @@ test("creates, uploads and publishes a release through the browser BFF", async (
     const api = `/api/repos/${repository}/releases`;
     const detailPath = `${api}/${key(createdTag)}`;
     const browserFilename = "浏览器 artifact.txt";
-    await page.goto(`/${repository}/releases`);
-    const create = page.getByRole("button", { name: "Create release", exact: true });
-    const dialog = page.getByRole("dialog", { name: "Create release" });
-    const tag = dialog.getByRole("textbox", { name: "Tag", exact: true });
-    const title = dialog.getByRole("textbox", { name: "Title", exact: true });
-    const submit = dialog.getByRole("button", { name: "Create release", exact: true });
-    await expect(page.getByRole("form", { name: "Create release" })).toHaveCount(0);
+    const releases = `/${repository}/releases`;
+    await page.goto(releases);
+    const create = page.getByRole("link", { name: "Create release", exact: true });
+    const form = page.getByRole("form", { name: "Create release", exact: true });
+    const title = form.getByRole("textbox", { name: "Title", exact: true });
+    const submit = form.getByRole("button", { name: "Create release", exact: true });
+    await expect(form).toHaveCount(0);
     await create.click();
-    await expect(tag).toBeFocused();
-    await tag.fill("discard");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(create).toBeFocused();
+    await expect(page).toHaveURL(`${releases}/new`);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await title.fill("discard");
+    await form.getByRole("link", { name: "Cancel", exact: true }).click();
+    await expect(page).toHaveURL(releases);
+    await expect(form).toHaveCount(0);
 
     await create.click();
-    await expect(tag).toHaveValue("");
-    await tag.fill(createdTag);
+    await expect(title).toHaveValue("");
+    await expect(form.getByLabel("Tag", { exact: true })).toHaveCount(0);
+    await expect(form.locator("select")).toHaveCount(0);
+    const target = form.getByRole("combobox", { name: "Target", exact: true });
+    await expect(target).toContainText("main");
+    await target.press("ArrowDown");
+    await expect(form.getByRole("option", { name: /main/ })).toHaveAttribute("aria-selected", "true");
+    await target.press("Escape");
+    await expect(target).toHaveAttribute("aria-expanded", "false");
     await title.fill("版".repeat(81)); // 243 个 UTF-8 字节，超过 BFF 的 240 字节标题上限。
-    await dialog.getByRole("textbox", { name: "Release notes" }).fill("Created in the browser");
-    await expect(dialog.getByRole("checkbox", { name: "DRAFT" })).toBeChecked();
+    const notes = form.getByRole("textbox", { name: "Release notes", exact: true });
+    await expect(notes).toHaveAttribute("contenteditable", "true");
+    await notes.fill("Created in the browser");
+    await notes.press("ControlOrMeta+a");
+    await form.getByRole("button", { name: "Bold", exact: true }).click();
+    await expect(notes.locator("strong")).toHaveText("Created in the browser");
+    await form.getByRole("button", { name: "Markdown", exact: true }).click();
+    await expect(notes).toHaveValue(/\*\*Created in the browser\*\*/);
+    const markdown = await notes.inputValue();
+    await form.getByRole("button", { name: "Rich text", exact: true }).click();
+    await expect(form.getByRole("checkbox", { name: "DRAFT" })).toBeChecked();
     await submit.click();
-    await expect(dialog.getByRole("alert")).toContainText("Check the release fields");
-    await expect(tag).toHaveValue(createdTag);
+    await expect(form.getByRole("alert")).toContainText("Check the release fields");
+    await expect(title).toHaveValue("版".repeat(81));
+    await expect(notes.locator("strong")).toHaveText("Created in the browser");
     await title.fill("Browser draft");
-    await dialog.getByLabel("Asset upload").setInputFiles({ name: browserFilename, mimeType: "text/plain", buffer: createdBytes });
+    await form.getByLabel("Asset upload").setInputFiles({ name: browserFilename, mimeType: "text/plain", buffer: createdBytes });
     const [creation, upload] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith(api) && response.request().method() === "POST"),
       page.waitForResponse(response => response.url().endsWith(`${detailPath}/assets`) && response.request().method() === "POST"),
@@ -168,16 +205,17 @@ test("creates, uploads and publishes a release through the browser BFF", async (
     expect(creation.status()).toBe(201);
     expect(upload.status()).toBe(201);
     await expect(page).toHaveURL(`/${repository}/releases/${createdTag}`);
-    await expect(dialog).toHaveCount(0);
+    await expect(form).toHaveCount(0);
     const expected = {
-      tag: createdTag, title: "Browser draft", body: "Created in the browser",
+      tag: createdTag, title: "Browser draft", body: markdown,
       assets: [{ name: browserFilename, size: String(createdBytes.length), sha256: createdDigest }],
     };
     const created = await context.request.get(detailPath);
     expect(created.status()).toBe(200);
     expect((await created.json()).data.release).toMatchObject({ ...expected, draft: true });
     const editor = page.getByRole("form", { name: "Edit release" });
-    await expect(editor.getByRole("textbox", { name: "Tag", exact: true })).toBeDisabled();
+    await expect(editor.getByLabel("Tag", { exact: true })).toHaveCount(0);
+    await expect(editor.getByRole("textbox", { name: "Release notes" }).locator("strong")).toHaveText("Created in the browser");
     const draft = editor.getByRole("checkbox", { name: "DRAFT" });
     await draft.uncheck();
     await expect(draft).not.toBeChecked();
@@ -190,5 +228,7 @@ test("creates, uploads and publishes a release through the browser BFF", async (
     const detail = await context.request.get(detailPath);
     expect(detail.status()).toBe(200);
     expect((await detail.json()).data.release).toMatchObject({ ...expected, draft: false });
+    await page.reload();
+    await expect(page.getByRole("article").locator("strong")).toHaveText("Created in the browser");
   } finally { await context.close(); }
 });

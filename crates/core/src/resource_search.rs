@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话可见仓库、统一资源查询条件和持久搜索文档
-// [OUTPUT]: 含正式短链接及系统路径冲突转义的跨仓结果、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
+// [OUTPUT]: 含系统路径与发布创建页冲突转义的跨仓短链接、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
 // [POS]: 每仓核对默认分支与实时权限，按相同的字段、摘要和排序规则投影索引或回退结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -230,6 +230,8 @@ pub(crate) fn resource_from_index(
     let url = match kind {
         "issue" => format!("{base}/issues/{number}"),
         "merge_request" => format!("{base}/pulls/{number}"),
+        // Git 引用不允许 ~，用它区分名为 new 的版本和发布创建页。
+        "release" if oid == "new" => format!("{base}/releases/~new"),
         "release" => format!("{base}/releases/{}", url_path(oid)),
         "wiki" => format!("{base}/wiki/{}", url_path(path)),
         "snippet" => format!("{base}/snippets/{oid}"),

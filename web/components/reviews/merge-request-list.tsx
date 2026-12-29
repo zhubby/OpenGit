@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前仓库的只读 Merge Request fixture 列表。
- * [OUTPUT]: 当前语言的状态筛选、计数和带详情短链接的 MR 行。
+ * [OUTPUT]: 当前语言的主题状态下拉、计数和带详情短链接的 MR 行。
  * [POS]: P1-A MR 列表原型，不提交写操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,35 +13,20 @@ import { DisplayTime } from "@/components/localized-data";
 import Link from "next/link";
 import { GitMerge, MessageSquare, Plus } from "lucide-react";
 import { useState } from "react";
-import type { MergeRequest, MergeState } from "@/lib/reviews";
+import type { MergeRequest } from "@/lib/reviews";
 import { Button } from "@/components/ui/button";
-
-const filters: Array<"ALL" | MergeState> = ["ALL", "OPEN", "MERGED", "CLOSED"];
-
-const stateLabel: Record<"ALL" | MergeState, string> = {
-  ALL: "All",
-  OPEN: "Open",
-  MERGED: "Merged",
-  CLOSED: "Closed",
-};
+import { MergeFilter, type MergeFilterState } from "./merge-filter";
 
 export function MergeRequestList({ items }: { items: MergeRequest[] }) {
   const t = useTranslations("reviews");
-  const [filter, setFilter] = useState<"ALL" | MergeState>("OPEN");
-  const visible = items.filter((item) => filter === "ALL" || item.state === filter);
+  const [filter, setFilter] = useState<MergeFilterState>("open");
+  const matching = (state: MergeFilterState) => state ? items.filter(item => item.state === state.toUpperCase()) : items;
+  const visible = matching(filter);
 
   return (
     <section className="panel" aria-label={t("merge_requests")}>
       <div className="panel-heading">
-        <div className="flex flex-wrap gap-1" role="group" aria-label={t("filter_merge_requests")}>
-          {filters.map((item) => {
-            const count = item === "ALL" ? items.length : items.filter((entry) => entry.state === item).length;
-            return <Button key={item} size="sm" variant={filter === item ? "default" : "ghost"}
-              aria-pressed={filter === item} onClick={() => setFilter(item)}>
-              {t(stateLabel[item])} {count}
-            </Button>;
-          })}
-        </div>
+        <MergeFilter value={filter} onChange={setFilter} count={state => matching(state).length} />
         <Button className="hidden sm:flex" size="sm" variant="outline" disabled title={t("unavailable_in_the_read_only_demo")}>
           <Plus aria-hidden /> {t("new_mr")}
         </Button>

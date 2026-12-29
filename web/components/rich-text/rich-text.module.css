@@ -1,7 +1,7 @@
 /*
  * [INPUT]: 富文本编辑器及清洗后的 GFM 节点。
  * [OUTPUT]: 一致的排版、任务勾选、表格与局部滚动。
- * [POS]: 仅限议题描述，避免影响仓库 README 和评论。
+ * [POS]: 仅限议题、合并请求与发布的正文，避免影响仓库 README 和评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .content {

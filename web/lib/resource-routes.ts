@@ -1,6 +1,6 @@
 /**
  * [INPUT]: OpenGit 所有者名、仓库名、发布标签及已解码的页面路径段。
- * [OUTPUT]: 唯一短地址和严格的反向解析，系统路径冲突仅转义所有者。
+ * [OUTPUT]: 唯一短地址和严格的反向解析，按冲突位置转义所有者或发布名称。
  * [POS]: 页面、客户端导航和搜索结果共用，不改变 API 与 Git 地址。
  * [PROTOCOL]: 新增系统路径时同步检查 Rust 搜索链接、路由规范及回归。
  */
@@ -45,8 +45,15 @@ export function repositoryPath(fullName: string) {
 
 export function releaseHref(fullName: string, tag: string) {
   const segments = tag.split("/");
-  if (!isSafeTreePath(segments)) throw new Error("Invalid release tag");
-  return repositoryPath(fullName) + "/releases/" + segments.map(encodeURIComponent).join("/");
+  if (!isSafeTreePath(segments) || tag.includes("~")) throw new Error("Invalid release tag");
+  return repositoryPath(fullName) + "/releases/" + (tag === "new" ? "~new" : segments.map(encodeURIComponent).join("/"));
+}
+
+export function parseReleaseTag(segments: string[]) {
+  if (!isSafeTreePath(segments)) return null;
+  const tag = segments.join("/");
+  if (tag === "~new") return "new";
+  return !tag || tag === "new" || tag.includes("~") ? null : tag;
 }
 
 export function pathPart(value: string): string | null {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、MR、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织权限、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -100,7 +100,13 @@ try {
     await rpc.call("CommitFile", { repo, branch: "acceptance/workflow", path: "acceptance.txt", content: Buffer.from("Cluster real merge acceptance\n"), message: "Owned deployment acceptance", expected: main }, owner.token);
     const page = await owner.primary.newPage(); const reviewPage = await reviewer.primary.newPage();
     try {
-      await page.goto(`/${repo}/pulls`); await page.getByRole("button", { name: "New MR", exact: true }).click(); await page.getByLabel("Title", { exact: true }).fill("Cluster real merge request"); await page.getByLabel("Source branch", { exact: true }).fill("acceptance/workflow"); await page.getByLabel("Description", { exact: true }).fill("Temporary review workflow"); await page.getByRole("button", { name: "Create merge request", exact: true }).click(); await expect(page).toHaveURL(/\/pulls\/\d+$/); mrNumber = new URL(page.url()).pathname.split("/").at(-1);
+      await page.goto(`/${repo}/pulls`); await page.getByRole("link", { name: "New MR", exact: true }).click();
+      await expect(page).toHaveURL(`/${repo}/pulls/new`);
+      await page.getByLabel("Title", { exact: true }).fill("Cluster real merge request");
+      await page.getByRole("combobox", { name: "Source branch", exact: true }).click();
+      await page.getByRole("option", { name: "acceptance/workflow", exact: true }).click();
+      await page.getByRole("textbox", { name: "Description", exact: true }).fill("Temporary review workflow");
+      await page.getByRole("button", { name: "Create merge request", exact: true }).click(); await expect(page).toHaveURL(/\/pulls\/\d+$/); mrNumber = new URL(page.url()).pathname.split("/").at(-1);
       await expect(page.getByRole("region", { name: "Diff for version 1", exact: true })).toContainText("Cluster real merge acceptance");
       await reviewPage.goto(`/${repo}/pulls/${mrNumber}`); await reviewPage.getByRole("combobox", { name: "Review decision", exact: true }).selectOption("approve"); await reviewPage.getByLabel("Review comment", { exact: true }).fill("Reviewed on deployment"); await reviewPage.getByRole("button", { name: "Submit review", exact: true }).click();
       await expect.poll(async () => (await json(await owner.primary.request.get(`/api/repos/${repo}/pulls/${mrNumber}`))).data.status.approvals).toBe("1");
@@ -135,6 +141,8 @@ try {
     try {
       for (const [name, route] of [
         ["issue", `/${repo}/issues/${issueNumber}`],
+        ["new-review", `/${repo}/pulls/new`],
+        ["new-release", `/${repo}/releases/new`],
         ["review", `/${repo}/pulls/${mrNumber}`],
         ["access", `/${repo}/settings?tab=access`],
         ["organization", `/${organizations[0].name}?tab=members`],

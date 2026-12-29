@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 所有者与仓库名称、系统路径冲突、原始标签和非法路径段。
- * [OUTPUT]: 短链接生成和反向解析的唯一性与编码回归。
+ * [OUTPUT]: 短链接生成和反向解析、发布创建页冲突与编码回归。
  * [POS]: Web 页面、搜索和导航共用路由规则的纯函数测试。
  * [PROTOCOL]: 新增系统路径时同步更新路由规范和 Rust 搜索回归。
  */
 import { expect, test } from "@playwright/test";
-import { ownerHref, parseOwnerSegment, releaseHref, repositoryHref, repositoryPath } from "../lib/resource-routes";
+import { ownerHref, parseOwnerSegment, parseReleaseTag, releaseHref, repositoryHref, repositoryPath } from "../lib/resource-routes";
 
 test("only actual system route collisions escape the owner", () => {
   for (const name of ["api", "docs", "users", "orgs", "repos"]) {
@@ -62,6 +62,11 @@ test("only canonical names can be parsed or inserted into paths", () => {
 });
 
 test("release links preserve slash-separated tags and encode each part once", () => {
+  expect(releaseHref("alice/demo", "new")).toBe("/alice/demo/releases/~new");
+  expect(releaseHref("alice/demo", "new/test")).toBe("/alice/demo/releases/new/test");
+  expect(parseReleaseTag(["~new"])).toBe("new");
+  expect(parseReleaseTag(["new", "test"])).toBe("new/test");
+  for (const parts of [["new"], ["~new", "test"], ["~other"], ["new/test"], []]) expect(parseReleaseTag(parts)).toBeNull();
   expect(releaseHref("alice/demo", "v1.7.2")).toBe("/alice/demo/releases/v1.7.2");
   expect(releaseHref("admin/health", "发布/v1#%")).toBe("/~admin/health/releases/%E5%8F%91%E5%B8%83/v1%23%25");
   expect(releaseHref("alice/demo", "v1%2Fx")).toBe("/alice/demo/releases/v1%252Fx");

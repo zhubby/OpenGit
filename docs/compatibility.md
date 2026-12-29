@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: Go SDK、最新仓库事件查询、令牌身份、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: Go SDK、最新仓库事件查询、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,6 +19,7 @@
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
 - `Repository` 的 `stars`、`updated` 和 `language` 是只读仓库摘要。`stars` 统计所有已星标账号，`updated` 为最近一次成功推送的 Unix 秒，空仓库回退建仓事件，`language` 按默认分支文件扩展名推断。旧客户端会忽略这些追加字段，受路径读规则限制的仓库返回 `Unknown`。
+- `GetRepository` 和 `ListRepositories` 在 [`Repository.upstream_id`](../proto/repository.proto)（字段 22）中返回当前身份可见的直接上游仓库稳定 ID。如果当前仓库并非 Fork，或令牌只能访问该 Fork，字段为空字符串。Web 将此只读字段与目标仓库的 `id` 比较，筛选可写的直接 Fork。创建合并请求时核心仍会校验权限和派生关系。旧版核心不返回该字段，升级时先更新核心，再更新 Web 及其协议文件。
 - CreateRepository、CreateIssue、CreateMergeRequest、CreateRelease、Merge、Comment、DeleteComment、CommitFile、ChangeRef 支持请求元数据 `idempotency-key`。同令牌和方法下同键重放须保持请求一致。令牌变更后先查状态再重试。
 - [Web 仓库导入](imports.md)依赖 Health 的 `repository_import` 和 `import_empty_guard`。完整个人身份可调用 `AuthorizeRepositoryImport` 和 `RevokeRepositoryImport`。授权仅驻内存，最长 900 秒，不能用于普通管理 RPC。写入须对指定私有空仓原子推送已确认的引用清单，并携带 `opengit.import-empty=<version>`。只读核验可查引用和清单内的 LFS 对象。字段与摘要格式见 [imports.proto](../proto/imports.proto)。
 - Git Smart HTTP 使用 Basic，用户名为账号名，密码为访问令牌。令牌范围和角色上限仍生效。仅本机回环允许明文。HTTP 端口提供 Git 原生协议和 [LFS](lfs.md)。
@@ -27,9 +28,9 @@
 - 可选 gRPC Git 远端示例为 `opengit://host:50051/owner/name`。使用本机 helper 和 Git connect。支持 SHA-1 裸仓库。迁入时向空仓库推送本地分支和标签。不要向服务器传入凭证或本地路径作为远端地址。
 - ReadCode 的 action 见协议注释。文件和差异最多返回 2 MiB，检查 truncated。需要完整文件时使用 ReadRaw 流，首帧返回当前仓库、解析后的提交、文件大小、SHA-256、文件名和内容类型，后续帧按 64 KiB 发送内容。Raw 默认上限为 256 MiB，调用方可以传入更小的 max_bytes，超过上限时在发送内容前失败。Archive 默认返回 tar 字节流，CodeQuery.format 设为 `zip` 时返回无压缩 ZIP 字节流。CommitFile 更新或删除文件时提供当前分支提交号 expected。ChangeRef 使用完整引用名和预期旧值。
 - [议题指派与标签](relations.md)使用 `ListIssueAssignees` 分页查询有仓库读取权限的账号。`PutLabel` 支持可选的 `expected_exists` 存在性检查。议题描述继续使用 Markdown 文本字段 `body`。
-- Issue 与 MR 共用仓库内编号。ListItems 用 kind 区分 issue 和 mr。MR 支持同仓分支和跨 Fork 快照。评论 number 为 0 时须指定提交。评审绑定源提交。解决行内讨论时传入原评论 ID 和 resolve。DeleteComment 按仓库和评论 ID 删除，作者可删除自己的评论，维护者及 owner 可删除仓库内任意评论，传入非零 number 时还会校验评论所属工作项。
+- Issue 与 MR 共用仓库内编号。ListItems 用 kind 区分 issue 和 mr。MR 支持同仓分支和跨 Fork 快照。Web 的 MR 描述通过现有 `body` 字段传递 Markdown。评论 number 为 0 时须指定提交。评审绑定源提交。解决行内讨论时传入原评论 ID 和 resolve。DeleteComment 按仓库和评论 ID 删除，作者可删除自己的评论，维护者及 owner 可删除仓库内任意评论，传入非零 number 时还会校验评论所属工作项。
 - SetRules 配置默认分支保护。审批、检查与未解决线程要求会自动启用必须经过 MR。外部 CI 使用服务令牌 Subscribe 订阅 push，以 ReportCheck 上报提交结果。检查名称采用 `令牌ID/检查名`。run 递增，旧结果不能覆盖新批次。合并时同时传入 MergeStatus 返回的 head 和 base。squash 可选择压缩合并。
-- Release 先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
+- Web 创建发布时由目标标签或标题确定 `Release.tag`，发布说明以 Markdown 写入 `Release.body`。使用 `CreateRelease` 时仍需传入标签名。带附件的发布先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - `ListEvents` 默认按事件 ID 升序翻页。首次查询可设 `latest=true`、`after=0` 并留空 `epoch`，读取当前可见仓库的最新 `limit` 条，页内仍按 ID 升序返回。继续读取时关闭 `latest`，传入末条 ID 和本页的 `epoch`。`Subscribe`、`Audit` 和带游标的查询均不接受 `latest=true`。旧核心会忽略新字段并返回最早一页，使用新版个人主页前应先升级核心。
 - 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前会话、仓库路径、MR 查询或创建参数。
+ * [INPUT]: 当前会话、仓库路径、MR 查询或含 Markdown 正文的创建参数。
  * [OUTPUT]: 真实 MR 游标页或普通及跨 Fork MR 创建结果。
  * [POS]: ListItems/CreateMergeRequest/CrossMerge 的固定 BFF。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,8 @@
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { isSession, repoName, requireSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
 import { csrfFailure } from "@/lib/api/security";
-import { bodyObject, queryFields, stringList } from "@/lib/reviews-live/api";
+import { objectBody, stringField } from "@/lib/api/validation";
+import { queryFields, stringList } from "@/lib/reviews-live/api";
 import { mergeItem } from "@/lib/reviews-live/projection";
 export const runtime = "nodejs"; export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ owner: string; name: string }> };
@@ -24,7 +25,7 @@ export async function POST(request: Request, context: Context) {
   const session = await requireSession(request); if (!isSession(session)) return session;
   if (request.headers.has("idempotency-key")) return jsonFailure(request, 400, "BAD_REQUEST", "Idempotency keys are unsupported for this operation.");
   const { owner, name } = await context.params; const repo = repoName(owner, name);
-  const value = await bodyObject(request, ["title", "body", "head", "base", "draft", "reviewers", "source"]); if (value instanceof Response) return value;
-  if (!repo || typeof value.title !== "string" || !value.title.trim() || typeof value.body !== "string" || typeof value.head !== "string" || !value.head || value.head.length > 255 || typeof value.base !== "string" || !value.base || value.base.length > 255 || (value.draft !== undefined && typeof value.draft !== "boolean") || (value.reviewers !== undefined && !stringList(value.reviewers)) || (value.source !== undefined && (typeof value.source !== "string" || value.source.split("/").length !== 2 || !repoName(...value.source.split("/") as [string, string])))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge request.");
+  const value = await objectBody(request, ["title", "body", "head", "base", "draft", "reviewers", "source"], 73728); if (value instanceof Response) return value;
+  if (!repo || !stringField(value.title, 511) || !value.title.trim() || !stringField(value.body, 65536) || typeof value.head !== "string" || !value.head || value.head.length > 255 || typeof value.base !== "string" || !value.base || value.base.length > 255 || (value.draft !== undefined && typeof value.draft !== "boolean") || (value.reviewers !== undefined && !stringList(value.reviewers)) || (value.source !== undefined && (typeof value.source !== "string" || value.source.split("/").length !== 2 || !repoName(...value.source.split("/") as [string, string])))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge request.");
   try { const client = requestClient(request); const id = request.headers.get("x-request-id") ?? undefined; const input = { repo, title: value.title, body: value.body, head: value.head, base: value.base, draft: value.draft ?? false, reviewers: value.reviewers ?? [] }; const item = value.source ? await client.crossMerge(session.token, { source: value.source, item: input }, id) : await client.createMergeRequest(session.token, input, id); return jsonSuccess(request, { item: mergeItem(item) }, 201); } catch (error) { return upstreamFailure(request, error); }
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS runner 的四种身份、真实 BFF 与一次性独立仓库。
- * [OUTPUT]: MR 短路由、编号边界、创建、快照、评审、保护合并、讨论和跨 Fork 的非跳过验收。
+ * [OUTPUT]: MR 短路由、编号边界、富文本新建和编辑、分支及 Fork 选择、快照、评审、保护合并和讨论验收。
  * [POS]: 只修改 runner 自建临时数据，不接受常驻实例的默认写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,10 +56,20 @@ test.describe("real merge request and review", () => {
   });
 
   test("creates and paginates MR separately from Issue with safe projections", async ({ request }) => {
-    const f = await fixture(); await login(request); const one = await create(request, f); const two = await create(request, f, { title: "Second real MR" });
+    const f = await fixture(); await login(request);
+    const body = "## 变更清单\n\n" + "文".repeat(3000);
+    const one = await create(request, f, { body }); const two = await create(request, f, { title: "Second real MR" });
     const first = await request.get(`${f.path}?limit=1`); expect(first.status()).toBe(200); const a = await first.json(); expect(a.data.items.map((item: Value) => item.number)).toEqual([one.number]);
     const next = await detail(request, `${f.path}?limit=1&after=${a.meta.nextAfter}`); expect(next.items[0].number).toBe(two.number);
     for (const item of a.data.items) { expect(typeof item.number).toBe("string"); expect(item).not.toHaveProperty("repo"); }
+    expect(a.data.items[0].body).toBe(body);
+    const path = `${f.path}/${one.number}`;
+    const tooLong = "文".repeat(21846);
+    expect((await write(request, f.path, { title: "Oversize", body: tooLong, head: "feature/mr", base: "main" })).status()).toBe(400);
+    expect((await write(request, path, { version: one.version, body: tooLong }, "PATCH")).status()).toBe(400);
+    const edited = body + "\n\n**完成**";
+    expect((await write(request, path, { version: one.version, body: edited }, "PATCH")).status()).toBe(200);
+    expect((await detail(request, path)).item.body).toBe(edited);
     expect((await request.get(`${f.path}?limit=0`)).status()).toBe(400); expect((await request.get(`${f.path}?after=0&after=1`)).status()).toBe(400);
   });
 
@@ -72,13 +82,47 @@ test.describe("real merge request and review", () => {
     const outsider = await playwright.request.newContext({ baseURL: process.env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true });
     try { await login(outsider, "outsider"); expect((await outsider.get(path)).status()).toBe(404); expect((await write(outsider, f.path, { title: "x", body: "", head: "feature/mr", base: "main" })).status()).toBe(404); } finally { await outsider.dispose(); }
     await login(request, "reader"); expect((await write(request, f.path, { title: "x", body: "", head: "feature/mr", base: "main" })).status()).toBe(403);
+    expect((await request.get(f.page + "/new", { maxRedirects: 0 })).status()).toBe(404);
     expect(original.status.head).toBe(f.head);
   });
 
   test("renders a browser create, diff, discussion and confirmed merge workflow", async ({ page }) => {
-    const f = await fixture(); await login(page.request); await page.goto(f.page); await page.getByRole("button", { name: "New MR", exact: true }).click();
-    await page.getByLabel("Title", { exact: true }).fill("Browser MR acceptance"); await page.getByLabel("Source branch", { exact: true }).fill("feature/mr"); await page.getByLabel("Description", { exact: true }).fill("Browser description"); await page.getByRole("button", { name: "Create merge request", exact: true }).click();
+    const f = await fixture(); await login(page.request); await page.goto(f.page);
+    const filter = page.getByRole("combobox", { name: "Filter merge requests" });
+    await expect(page.locator("main select")).toHaveCount(0);
+    await filter.click();
+    await page.getByRole("option", { name: "Open", exact: true }).click();
+    await expect(filter).toHaveText("Open");
+    await page.getByRole("link", { name: "New MR", exact: true }).click();
+    await expect(page).toHaveURL(f.page + "/new");
+    const form = page.getByRole("form", { name: "New MR", exact: true });
+    await expect(form.locator("select")).toHaveCount(0);
+    await expect(form.getByRole("combobox", { name: "Fork source repository" })).toHaveText(f.repo);
+    await expect(form.getByRole("combobox", { name: "Target branch" })).toHaveText("main");
+    await form.getByLabel("Title", { exact: true }).fill("Browser MR acceptance");
+    const head = form.getByRole("combobox", { name: "Source branch", exact: true });
+    await head.click();
+    await page.getByRole("option", { name: "main", exact: true }).click();
+    const submit = form.getByRole("button", { name: "Create merge request", exact: true });
+    await expect(submit).toBeDisabled();
+    await head.click();
+    await page.getByRole("option", { name: "feature/mr", exact: true }).click();
+    const description = form.getByRole("textbox", { name: "Description", exact: true });
+    await description.fill("Browser description");
+    await description.press("ControlOrMeta+a");
+    await form.getByRole("button", { name: "Bold", exact: true }).click();
+    await expect(description.locator("strong")).toHaveText("Browser description");
+    await submit.click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Browser MR acceptance"); await expect(page.getByRole("region", { name: "Diff for version 1", exact: true })).toContainText("MR source content");
+    const summary = page.getByRole("region", { name: "Summary", exact: true });
+    await expect(summary.locator("strong")).toHaveText("Browser description");
+    await summary.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(summary.getByRole("textbox", { name: "Description" }).locator("strong")).toHaveText("Browser description");
+    await summary.getByRole("button", { name: "Markdown", exact: true }).click();
+    await summary.locator("textarea").fill("## Review checklist\n\n- [x] Checked");
+    await summary.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(summary.getByRole("heading", { name: "Review checklist" })).toBeVisible();
+    await expect(summary.getByRole("checkbox")).toBeChecked();
     await page.getByLabel("Comment on merge request", { exact: true }).fill("Browser discussion kept after reload"); const commentResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/comments")); await page.getByRole("button", { name: "Post comment", exact: true }).click(); expect((await commentResponse).status()).toBe(201); await expect(page.getByLabel("Comment on merge request", { exact: true })).toHaveValue(""); await expect(page.getByRole("region", { name: "Discussion", exact: true }).getByText("Browser discussion kept after reload", { exact: true })).toBeVisible(); const confirmedComment = await detail(page.request, `${f.path}/${page.url().split("/").at(-1)}`); expect(confirmedComment.comments.some((comment: Value) => comment.body === "Browser discussion kept after reload")).toBe(true); await page.reload(); await expect(page.getByText("Browser discussion kept after reload", { exact: true })).toBeVisible();
     const merge = page.getByRole("button", { name: "Merge request", exact: true }); await expect(merge).toBeDisabled(); await page.getByLabel("I confirm merging the displayed source and target commits.", { exact: true }).check(); await expect(merge).toBeEnabled();
     const mergedResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/merge")); await merge.click(); expect((await mergedResponse).status()).toBe(200);
@@ -150,12 +194,31 @@ test.describe("real merge request and review", () => {
     await rpc("RevokeToken", { id: service.id });
   });
 
-  test("creates private fork MR and allows only its author to publish updates", async ({ request }) => {
+  test("creates private fork MR and allows only its author to publish updates", async ({ request, page }) => {
     const f = await fixture(); const forkName = `fork-${randomUUID().slice(0, 10)}`; const fork = `writer/${forkName}`;
     await rpc("ForkRepository", { repo: f.repo, name: forkName }, tokens.writer);
     const branch = await rpc("ReadCode", { repo: fork, action: "refs" }, tokens.writer); const refs = Buffer.from(branch.data as Uint8Array).toString(); const main = refs.split("\n").find(line => line.startsWith("refs/heads/main "))!.split(/\s+/)[1];
     const commit = await rpc("CommitFile", { repo: fork, branch: "main", path: "private.txt", content: Buffer.from("Private fork content\n"), message: "Private contribution", expected: main }, tokens.writer);
-    await login(request, "writer"); const mr = await create(request, f, { source: fork, head: "main", title: "Private fork contribution" }); const path = `${f.path}/${mr.number}`;
+    await login(page.request, "writer");
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(f.page + "/new");
+    const source = page.getByRole("combobox", { name: "Fork source repository" });
+    const head = page.getByRole("combobox", { name: "Source branch", exact: true });
+    await head.click();
+    await page.getByRole("option", { name: "feature/mr", exact: true }).click();
+    await source.click();
+    await expect(page.getByRole("option")).toHaveText([f.repo, fork]);
+    await page.getByRole("option", { name: fork, exact: true }).click();
+    await expect(head).toHaveText("Select a branch");
+    await head.click();
+    await page.getByRole("option", { name: "main", exact: true }).click();
+    await page.getByLabel("Title", { exact: true }).fill("Private fork contribution");
+    await page.getByRole("textbox", { name: "Description", exact: true }).fill("Private changes");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Create merge request" }).click();
+    await expect(page).toHaveURL(/\/pulls\/\d+$/);
+    const path = `${f.path}/${page.url().split("/").at(-1)}`;
+    await expect(page.getByRole("region", { name: "Diff for version 1" })).toContainText("Private fork content");
     const next = await rpc("CommitFile", { repo: fork, branch: "main", path: "private.txt", content: Buffer.from("Updated fork content\n"), message: "Advance private fork", expected: commit.oid }, tokens.writer);
     await login(request); const old = await detail(request, path); expect(old.status.head).toBe(commit.oid);
     expect((await write(request, `${path}/refresh`, { version: old.snapshots[0].version, head: next.oid })).status()).toBe(403);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 路由请求、已验证的路径与查询及真实 gRPC 响应。
- * [OUTPUT]: 复用资源名称校验，提供共享会话、版本与权限投影及脱敏上游错误。
+ * [OUTPUT]: 复用资源名称校验，提供共享会话、可见 Fork 上游、版本与权限投影及脱敏上游错误。
  * [POS]: 显式 BFF 边界，不暴露任意 RPC 或上游明细。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -90,6 +90,7 @@ export function requestClient(request: Request) {
 export function projectRepository(repository: RpcValue) {
   return {
     id: String(repository.id ?? ""), owner: String(repository.owner ?? ""), name: String(repository.name ?? ""),
+    upstreamId: String(repository.upstreamId ?? repository.upstream_id ?? ""),
     description: String(repository.description ?? ""), branch: String(repository.branch ?? ""),
     role: String(repository.role ?? "0"), archived: Boolean(repository.archived), public: Boolean(repository.public),
     version: String(repository.version ?? "0"),

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 议题原始 Markdown、只读状态与用户的选区和操作。
+ * [INPUT]: 正文标签、原始 Markdown、只读状态与用户的选区和操作。
  * [OUTPUT]: 可视化编辑和 Markdown 源码切换，仅在正文变更时同步草稿。
- * [POS]: 仅编辑时加载 Tiptap，新建和详情编辑共享，存储沿用 Issue.body。
+ * [POS]: 议题、合并请求与发布共用的 Tiptap 编辑器，按需加载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -19,8 +19,8 @@ import {
   List, ListChecks, ListOrdered, Minus, Quote, Redo2, RemoveFormatting, SquareCode, Strikethrough,
   Table2, Undo2, Unlink, X, type LucideIcon,
 } from "lucide-react";
-import { descriptionUrl } from "@/lib/issues/description";
-import styles from "./issue-description.module.css";
+import { descriptionUrl } from "@/lib/rich-text-url";
+import styles from "./rich-text.module.css";
 
 const extensions = [
   StarterKit.configure({
@@ -37,10 +37,10 @@ const extensions = [
   Markdown,
 ];
 
-type Props = { value: string; disabled: boolean; onChange: (value: string) => void };
+type Props = { label: string; value: string; disabled: boolean; onChange: (value: string) => void };
 
-export default function IssueEditor({ value, onChange, disabled }: Props) {
-  const t = useTranslations("issues");
+export default function VisualEditor({ label, value, onChange, disabled }: Props) {
+  const t = useTranslations("richText");
   const [source, setSource] = useState(false);
   const [parseFailed, setParseFailed] = useState(false);
   const lastValue = useRef("");
@@ -49,7 +49,7 @@ export default function IssueEditor({ value, onChange, disabled }: Props) {
     editorProps: {
       attributes: {
         class: styles.content + " " + styles.editable,
-        role: "textbox", "aria-multiline": "true", "aria-label": t("description"),
+        role: "textbox", "aria-multiline": "true", "aria-label": label,
       },
     },
     onUpdate: ({ editor }) => {
@@ -72,7 +72,7 @@ export default function IssueEditor({ value, onChange, disabled }: Props) {
 
   return <div className="min-w-0">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span>{t("description")}</span>
+      <span>{label}</span>
       <div className="flex border border-border bg-background text-xs" role="group" aria-label={t("editor_mode")}>
         {[false, true].map(mode => <button key={String(mode)} type="button" aria-pressed={mode === source}
           disabled={disabled} onClick={() => { setParseFailed(false); setSource(mode); }}
@@ -82,7 +82,7 @@ export default function IssueEditor({ value, onChange, disabled }: Props) {
       </div>
     </div>
     <div className="border border-border bg-background focus-within:border-primary">
-      {source ? <textarea aria-label={t("description")} value={value} disabled={disabled}
+      {source ? <textarea aria-label={label} value={value} disabled={disabled}
         onChange={event => onChange(event.target.value)} spellCheck={false}
         className="block min-h-80 w-full resize-y bg-transparent p-4 font-mono text-sm leading-6 focus:outline-none" /> :
         <>
@@ -95,7 +95,7 @@ export default function IssueEditor({ value, onChange, disabled }: Props) {
 }
 
 function Toolbar({ editor, disabled }: { editor: Editor; disabled: boolean }) {
-  const t = useTranslations("issues");
+  const t = useTranslations("richText");
   const [address, setAddress] = useState<{ image: boolean; text: string }>();
   const active = useEditorState({ editor, selector: ({ editor }) => ({
     h1: editor.isActive("heading", { level: 1 }), h2: editor.isActive("heading", { level: 2 }),

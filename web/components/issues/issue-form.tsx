@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库路径、议题快照、已授权的下拉候选和仓库权限。
- * [OUTPUT]: 富文本新建和编辑、标签管理与可选里程碑和多人指派，创建后跳转到详情，失败保留草稿。
+ * [OUTPUT]: 共享富文本编辑器的新建和编辑表单、标签管理与可选里程碑和多人指派，创建后跳转到详情，失败保留草稿。
  * [POS]: Issue 写操作客户端，版本冲突由用户刷新确认，创建重试保留幂等键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import { repositoryHref } from "@/lib/resource-routes";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import dynamic from "next/dynamic";
+import { RichTextEditor } from "@/components/rich-text/editor";
 import type { IssueMetadata } from "@/lib/issues/metadata";
 import type { IssueLabel } from "@/lib/issues/labels";
 import { IssueSelect } from "./issue-select";
@@ -22,10 +22,6 @@ type Action = "content" | "metadata" | "assignees";
 const failures = new Set(["request_failed", "edit_conflict", "session_ended", "edit_forbidden", "edit_invalid"]);
 const failure = (cause: unknown) => cause instanceof Error && failures.has(cause.message) ? cause.message : "request_failed";
 const fieldClass = "mt-2 w-full border border-border bg-background p-3 text-sm focus:border-primary focus:outline-none";
-const IssueEditor = dynamic(() => import("./issue-editor"), {
-  ssr: false,
-  loading: () => <div className="min-h-80 border border-border bg-background" aria-busy="true" />,
-});
 
 export async function issueMutation(path: string, method: string, body: unknown, idempotencyKey?: string) {
   const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
@@ -121,7 +117,7 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
           <input aria-label={t("title_field")} required maxLength={511} value={title} disabled={pending}
             onChange={event => { dirty.current = true; setTitle(event.target.value); }} className={fieldClass} />
         </label>
-        <IssueEditor value={body} disabled={pending} onChange={value => { dirty.current = true; setBody(value); }} />
+        <RichTextEditor label={t("description")} value={body} disabled={pending} onChange={value => { dirty.current = true; setBody(value); }} />
         {tooLong && <p role="alert" className="text-sm text-destructive">{t("editor_limit")}</p>}
       </div>}
       {(metadata || people) && <div className="grid min-w-0 grid-cols-1 gap-5">

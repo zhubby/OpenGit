@@ -1,5 +1,5 @@
 // [INPUT]: 仓库标识、成员授权、路径规则、可达提交查询和文件变更
-// [OUTPUT]: 仓库与代码统计、Git 帧、代码数据、提交作者账号映射和原始文件流
+// [OUTPUT]: 仓库与可见 Fork 上游、代码统计、Git 帧、代码数据、提交作者账号映射和原始文件流
 // [POS]: opengit.v1 仓库及代码消息，由 opengit.proto 公开导入，保留字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -43,6 +43,9 @@ message Repository {
   int64 lfs_objects = 20;
   // LFS 对象占用字节数，仅仓库维护者及管理员可见。
   int64 lfs_bytes = 21;
+  // GetRepository 和 ListRepositories 只读摘要。仅返回当前身份可见的直接上游仓库 ID。
+  // 非 Fork 或仅授权访问 Fork 本身的令牌返回空字符串。
+  string upstream_id = 22;
 }
 message Repositories { repeated Repository repositories = 1; }
 message RepositoryLanguageStat {

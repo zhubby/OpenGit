@@ -1,16 +1,16 @@
 /**
- * [INPUT]: 议题 Markdown 正文。
+ * [INPUT]: 议题、合并请求或发布的 Markdown 正文。
  * [OUTPUT]: 清洗后的标题、列表、任务、表格、引用、代码和安全链接。
- * [POS]: 详情页只读服务端渲染，不执行用户输入的 HTML。
+ * [POS]: 详情页只读渲染，不执行用户输入的 HTML。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
-import { descriptionUrl } from "@/lib/issues/description";
-import styles from "./issue-description.module.css";
+import { descriptionUrl } from "@/lib/rich-text-url";
+import styles from "./rich-text.module.css";
 
-export function IssueDescription({ body }: { body: string }) {
+export function RichText({ body }: { body: string }) {
   return <div className={styles.content + " p-5"}>
     <Markdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]}
       urlTransform={(url, key) => descriptionUrl(url, key === "src")}

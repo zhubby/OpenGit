@@ -1,10 +1,10 @@
 // [INPUT]: 隔离的 OpenGit 实例、真实 Git 文件提交、账号与路径权限
-// [OUTPUT]: 仓库列表分页、星标去重、时间、语言缓存和旧数据兼容回归
+// [OUTPUT]: 仓库列表分页、Fork 上游权限、星标去重、时间、语言缓存和旧数据兼容回归
 // [POS]: 通过仓库查询入口验证只读摘要及跨账号隔离
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
-use crate::{activity, code, repos};
+use crate::{activity, code, collaboration, repos};
 
 fn account<'a>(app: &'a App, db: &'a Connection, user: &str) -> R<Ctx<'a>> {
     Ok(Ctx {
@@ -62,7 +62,7 @@ fn old_repository_bodies_stars_and_visible_pages() -> R<()> {
     let hidden = create(&alice, "hidden", false, false)?;
     let last = create(&alice, "last", true, true)?;
     let mut old = serde_json::to_value(&first)?;
-    for key in ["stars", "updated", "language"] {
+    for key in ["stars", "updated", "language", "upstream_id"] {
         old.as_object_mut().unwrap().remove(key);
     }
     db.execute(
@@ -70,6 +70,7 @@ fn old_repository_bodies_stars_and_visible_pages() -> R<()> {
         params![encode(&old)?, first.id],
     )?;
     let empty = get(&bob, &first)?;
+    assert!(empty.upstream_id.is_empty());
     assert_eq!(empty.stars, 0);
     assert_eq!(empty.language, UNKNOWN);
     assert!(empty.updated > 0);
@@ -107,6 +108,67 @@ fn old_repository_bodies_stars_and_visible_pages() -> R<()> {
     );
     star(&alice, &first, false)?;
     assert_eq!(get(&bob, &first)?.stars, 1);
+    Ok(())
+}
+
+#[test]
+fn fork_upstream_is_read_only_and_bound_to_repository_visibility() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let app = App::open(root.path())?;
+    let db = connect(&app.root)?;
+    db.execute_batch("INSERT INTO principals(name,kind) VALUES('alice','user'),('bob','user')")?;
+    let alice = account(&app, &db, "alice")?;
+    let bob = account(&app, &db, "bob")?;
+    let parent = create(&alice, "private", false, true)?;
+    let grant = |role| {
+        repos::set_collaborator(
+            &alice,
+            Grant {
+                repo: parent.id.clone(),
+                login: "bob".into(),
+                role,
+                ..Default::default()
+            },
+        )
+    };
+    grant(1)?;
+    let fork = collaboration::fork_repository(
+        &bob,
+        ForkSpec {
+            repo: parent.id.clone(),
+            name: "fork".into(),
+            ..Default::default()
+        },
+    )?;
+    let list_forks = |c: &Ctx| -> R<Vec<Repository>> {
+        Ok(repos::list_repositories(
+            c,
+            Page {
+                query: "bob/fork".into(),
+                ..Default::default()
+            },
+        )?
+        .repositories)
+    };
+    let visible = get(&bob, &fork)?;
+    assert_eq!(visible.upstream_id, parent.id);
+    assert_eq!(list_forks(&bob)?, [visible]);
+    assert!(bob.lookup(&fork.id)?.upstream_id.is_empty());
+    assert!(get(&alice, &fork).is_err());
+
+    let scoped = Ctx {
+        scope: fork.id.clone(),
+        ..account(&app, &db, "bob")?
+    };
+    assert!(get(&scoped, &parent).is_err());
+    let local = get(&scoped, &fork)?;
+    assert!(local.upstream_id.is_empty());
+    assert_eq!(list_forks(&scoped)?, [local]);
+
+    grant(0)?;
+    assert!(get(&bob, &fork).is_err());
+    assert!(list_forks(&bob)?.is_empty());
+    assert!(list_forks(&scoped)?.is_empty());
     Ok(())
 }
 

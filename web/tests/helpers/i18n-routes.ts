@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 所有 App Router 页面与代表性短地址，个人和组织共用所有者页，Git 标签独立，仓库设置使用只读访问权限标签。
+ * [INPUT]: 所有 App Router 页面的代表性短地址，议题、合并请求和发布有独立的新建页。
  * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -53,4 +53,6 @@ export const liveOnlyRoutes = [
   ["(app)/account/credentials/page.tsx", "/account/credentials"],
   ["(app)/new/page.tsx", "/new"],
   ["(app)/[owner]/[repo]/issues/new/page.tsx", "/alice/demo/issues/new"],
+  ["(app)/[owner]/[repo]/(p1)/pulls/new/page.tsx", "/alice/demo/pulls/new"],
+  ["(app)/[owner]/[repo]/(p1)/releases/new/page.tsx", "/alice/demo/releases/new"],
 ] as const;
