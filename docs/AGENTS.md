@@ -15,9 +15,9 @@
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、邮件投递、授权、存储归属与恢复约束。
 - [compatibility.md](compatibility.md) 说明 Go SDK、最新仓库事件查询、Fork 直接上游 ID、提交历史、作者邮箱关联和父提交差异、协议语义、兼容范围与限制。
-- [web-routes.md](web-routes.md) 规定个人、组织与仓库统一使用 GitHub 风格短地址，列出系统路径重名处理、个人公开仓库的展示范围、权限边界、合并请求与发布创建页、独立 Git 标签页、发布标签编码及旧地址 404 回归要求。
+- [web-routes.md](web-routes.md) 规定个人、组织与仓库统一使用 GitHub 风格短地址，列出系统路径重名处理、个人公开仓库的展示范围、组织设置与成员导航、权限边界、合并请求与发布创建页、独立 Git 标签页、发布标签编码及旧地址 404 回归要求。
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
-- [org.md](org.md) 说明组织设置、通知开关、成员管理、组织改名、历史 Git 地址和安全删除。
+- [org.md](org.md) 说明组织概览、组织设置中的成员管理入口、保存反馈、通知开关、组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、1.14.1 Git LFS 网页下载与用量验收、个人主页与近期活动验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，搜索格式 24 到 26 的隔离集群演练，另记仓库导入上线核对和公网限制。
 - [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web 手册打包、live/ready 探针、Ingress SSE 与隔离集群回读流程。

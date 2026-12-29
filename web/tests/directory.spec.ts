@@ -1,24 +1,34 @@
 /**
  * [INPUT]: 组织短路由与管理标签、仓库设置的访问权限标签和管理员目录页面的本地样例。
- * [OUTPUT]: P1 目录筛选、权限继承、角色门禁和审计分页的回归断言。
+ * [OUTPUT]: 组织概览布局与经设置进入成员目录的导航、筛选、权限继承、角色门禁和审计分页回归。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { expect, test } from "@playwright/test";
 
-test("organization directory opens details and members filters by name and team", async ({ page }) => {
+test("organization overview opens members only through settings and supports filters", async ({ page }) => {
   await page.goto("/organizations");
   const directory = page.getByRole("region", { name: "Organization directory" });
   await expect(directory.getByRole("link")).toHaveCount(2);
   await directory.getByRole("link", { name: /infra/ }).click();
   await expect(page).toHaveURL("/infra");
-  await expect(page.locator("main h1", { hasText: "infra" }).first()).toBeVisible();
+  const details = page.getByRole("region", { name: "Organization details" });
+  await expect(details.getByRole("heading", { level: 1, name: "infra" })).toBeVisible();
+  await expect(details).toContainText("Operations, policy, and the long way around.");
+  await expect(page.locator('a[href="/infra?tab=members"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/infra?tab=settings"]')).toHaveCount(1);
+  const settings = details.getByRole("link", { name: "Settings", exact: true });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(page.getByRole("region", { name: "Organization repositories" })).toContainText("infra/opengit-docs");
   const overviewMembers = page.getByRole("region", { name: "Organization members" });
   await expect(overviewMembers).toContainText("Alice Chen");
   await expect(overviewMembers).toContainText("Bob Reyes");
-  await page.getByRole("region", { name: "Organization details" }).locator('a[href="/infra?tab=members"]').first().click();
+  await settings.click();
+  await expect(page).toHaveURL("/infra?tab=settings");
+  const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
+  await navigation.getByRole("link", { name: "Members", exact: true }).click();
   await expect(page).toHaveURL("/infra?tab=members");
 
   const members = page.getByRole("region", { name: "Organization members" });

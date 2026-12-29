@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织成员和设置标签与保存通知、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织设置中的成员入口与保存通知、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -37,12 +37,28 @@ test.describe("real OpenGit organization and access management", () => {
   test.skip(!configured, "Requires the disposable real upstream and four identities.");
   test.beforeEach(() => test.skip(test.info().project.name !== "desktop", "Permission mutations run once in the desktop project."));
 
-  test("creates an organization through the API and persists its real member list", async ({ browser }) => {
+  test("creates an organization, opens members only through settings and persists its real member list", async ({ browser }) => {
     const owner = await actor(browser, "owner");
     try {
-      const name = await org(owner.request);
-      const page = await owner.newPage(); await page.goto(`/${name}?tab=members`); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
-      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(page.locator('[data-notify="success"]')).toContainText("Changes saved");
+      const name = unique();
+      const page = await owner.newPage();
+      await page.goto("/organizations/new");
+      const create = page.getByRole("form", { name: "Create organization" });
+      await create.getByLabel("Organization name").fill(name);
+      await create.getByRole("button", { name: "Create organization" }).click();
+      await expect(page).toHaveURL(`/${name}`);
+      await expect(page.locator(`a[href="/${name}?tab=members"]`)).toHaveCount(0);
+      const details = page.getByRole("region", { name: "Organization details" });
+      await expect(details.getByText("No organization description.")).toHaveCount(0);
+      await details.getByRole("link", { name: "Settings", exact: true }).click();
+      await expect(page).toHaveURL(`/${name}?tab=settings`);
+      await page.getByRole("navigation", { name: "Organization settings navigation" })
+        .getByRole("link", { name: "Members", exact: true }).click();
+      await expect(page).toHaveURL(`/${name}?tab=members`);
+      await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
+      const receipt = page.locator('[data-notify="success"]');
+      await expect(receipt).toHaveCount(0);
+      const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(receipt).toHaveText("Changes saved.");
       await page.reload(); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("reader");
       const response = await owner.request.get(`/api/orgs/${name}`); expect((await response.json()).data.members).toEqual(expect.arrayContaining([expect.objectContaining({ login: "reader", role: "member", team: "" })]));
     } finally { await owner.close(); }

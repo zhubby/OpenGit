@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 当前账号可见的组织列表投影。
- * [OUTPUT]: 双语组织目录和概览链接，新建成功后进入成员标签。
- * [POS]: 组织权限入口，详情页继续承担成员和策略管理。
+ * [OUTPUT]: 双语组织目录，已有组织与新建成功的组织均进入概览。
+ * [POS]: 组织目录与创建表单，成员管理从组织设置进入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
@@ -35,7 +35,7 @@ export function OrganizationForm({ readOnly = false }: { readOnly?: boolean }) {
     event.preventDefault();
     void mutation.mutate("/api/orgs", "POST", { name, description }, data => {
       const organization = data.organization as Organization | undefined;
-      if (organization) router.push(ownerHref(organization.name, "members"));
+      if (organization) router.push(ownerHref(organization.name));
     });
   }
   return <form className="panel min-w-0 overflow-hidden" aria-label={t("create_organization")} onSubmit={readOnly ? undefined : submit}>

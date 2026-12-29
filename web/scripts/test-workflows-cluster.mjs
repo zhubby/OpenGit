@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织权限与保存通知、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织设置中的成员管理与保存通知、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -117,7 +117,11 @@ try {
   await check("browser organization members teams and owner permission boundaries", async () => {
     const name = unique("workflow-org"); const entry = { account: owner, name, created: false }; organizations.push(entry); const page = await owner.primary.newPage();
     try {
-      await page.goto("/organizations/new"); const create = page.getByRole("form", { name: "Create organization" }); await create.getByLabel("Organization name").fill(name); await create.getByLabel("Description").fill("Owned temporary organization without retained repositories"); await create.getByRole("button", { name: "Create organization" }).click(); await expect(page).toHaveURL(`/${name}?tab=members`); entry.created = true;
+      await page.goto("/organizations/new"); const create = page.getByRole("form", { name: "Create organization" }); await create.getByLabel("Organization name").fill(name); await create.getByLabel("Description").fill("Owned temporary organization without retained repositories"); await create.getByRole("button", { name: "Create organization" }).click(); await expect(page).toHaveURL(`/${name}`); entry.created = true;
+      await expect(page.locator(`a[href="/${name}?tab=members"]`)).toHaveCount(0);
+      await page.getByRole("region", { name: "Organization details" }).getByRole("link", { name: "Settings", exact: true }).click();
+      await page.getByRole("navigation", { name: "Organization settings navigation" }).getByRole("link", { name: "Members", exact: true }).click();
+      await expect(page).toHaveURL(`/${name}?tab=members`);
       const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill(reviewer.login); await members.getByRole("button", { name: "Save changes" }).click(); await expect(page.locator('[data-notify="success"]')).toHaveText("Changes saved.");
       await expect(page.getByRole("region", { name: "Organization members" })).toContainText(reviewer.login);
       const team = page.getByRole("form", { name: "Manage team members", exact: true });
