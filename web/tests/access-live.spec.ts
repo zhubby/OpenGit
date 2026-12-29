@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成与建仓选择、组织设置的成员与独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织设置的成员与独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -274,12 +274,23 @@ test.describe("real OpenGit organization and access management", () => {
         expect(await details.locator(icon).innerHTML()).toBe(generated);
         await page.goto("/new");
         const chooser = page.getByRole("combobox", { name: "Owner", exact: true });
+        const expectAlignedFields = async () => {
+          const ownerBox = await chooser.boundingBox();
+          const nameBox = await page.getByRole("textbox", { name: "Repository name" }).boundingBox();
+          expect(nameBox).toMatchObject({ y: ownerBox!.y, height: ownerBox!.height });
+        };
+        await page.evaluate(() => document.fonts.ready);
+        await expectAlignedFields();
+        const branch = await page.getByRole("textbox", { name: "Default branch" }).boundingBox();
+        const branchIcon = await page.locator("form svg.lucide-git-branch").boundingBox();
+        expect(branchIcon!.y + branchIcon!.height / 2).toBeCloseTo(branch!.y + branch!.height / 2, 0);
         await expect(chooser.locator(icon)).toHaveCount(0);
         await chooser.click();
         const option = page.getByRole("option", { name: name + " · organization", exact: true });
         expect(await option.locator(icon).innerHTML()).toBe(generated);
         await option.click();
         expect(await chooser.locator(icon).innerHTML()).toBe(generated);
+        await expectAlignedFields();
         expect((await (await owner.request.get(`/api/orgs/${name}/notifications`)).json()).data.emailEnabled).toBe(true);
       } finally { await page.close(); }
     } finally { await owner.close(); await reader.close(); await outsider.close(); }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、可选真实仓库与用户输入。
- * [OUTPUT]: 区分个人头像与组织图标的双语建仓和常规设置表单，建仓成功后进入仓库短地址，保存设置后顶部通知，失败保留输入且不自动重试。
+ * [OUTPUT]: 双语建仓和常规设置表单，所有者与仓库名并排等高，分支图标垂直居中。建仓成功后进入仓库短地址，保存设置后顶部通知，失败保留输入且不自动重试。
  * [POS]: 仓库日常操作入口，权限最终由真实服务执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,7 +55,7 @@ export function RepositoryForm({ login, repository, owners }: { login: string; r
       setVersion((await response.json()).data.repository.version); setError("");
     } catch { setError(t("write_unavailable")); } finally { setPending(false); }
   }
-  const inputStyle = "mt-2 w-full border border-border bg-background px-3 py-3 text-sm transition-colors focus:border-primary focus:outline-none";
+  const inputStyle = "block w-full border border-border bg-background px-3 py-3 text-sm transition-colors focus:border-primary focus:outline-none";
   const ownerOptions = (owners?.length ? owners : [{ name: login, kind: "user" as const }]).map(item => ({
     value: item.name,
     label: item.kind === "organization" ? `${item.name} · ${t("organization_owner")}` : `${item.name} · ${t("personal_owner")}`,
@@ -73,15 +73,26 @@ export function RepositoryForm({ login, repository, owners }: { login: string; r
     <div className="grid min-w-0 gap-6 p-5 sm:p-6">
       {!repository && <section className="grid min-w-0 gap-4" aria-labelledby="repository-identity-heading">
         <div><h2 id="repository-identity-heading" className="text-sm font-semibold">{t("repository_identity")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_identity_hint")}</p></div>
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <div className="min-w-0 text-xs text-muted-foreground"><Select name="owner" label={t("owner")} options={ownerOptions} value={owner} onChange={setOwner} /><span className="mt-1 block text-[11px] leading-5">{t("owner_hint")}</span></div>
-          <label className="min-w-0 text-xs text-muted-foreground">{t("repository_name")}<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} className={inputStyle} /></label>
+        <div className="grid min-w-0 gap-x-4 text-xs text-muted-foreground sm:grid-cols-2">
+          <Select name="owner" label={t("owner")} options={ownerOptions} value={owner} onChange={setOwner} describedBy="repository-owner-hint" />
+          <span id="repository-owner-hint" className="mt-1 text-[11px] leading-5 sm:row-start-2">{t("owner_hint")}</span>
+          <label className="mt-4 flex min-w-0 flex-col gap-2 sm:col-start-2 sm:row-start-1 sm:mt-0">
+            {t("repository_name")}
+            <input required maxLength={80} value={name} onChange={event => setName(event.target.value)} className={`${inputStyle} grow`} />
+          </label>
         </div>
       </section>}
       <section className="grid min-w-0 gap-4" aria-labelledby="repository-config-heading">
         {!repository && <div><h2 id="repository-config-heading" className="text-sm font-semibold">{t("repository_configuration")}</h2><p className="mt-1 text-xs text-muted-foreground">{t("repository_configuration_hint")}</p></div>}
-        <label className="min-w-0 text-xs text-muted-foreground" htmlFor="repository-description">{t("description")}<textarea id="repository-description" rows={3} maxLength={2048} value={description} onChange={event => setDescription(event.target.value)} className={inputStyle} /></label>
-        <label className="min-w-0 text-xs text-muted-foreground">{t("default_branch")}<span className="relative block"><GitBranch aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-primary" /><input required maxLength={240} disabled={Boolean(repository && Number(repository.role) < 5)} value={branch} onChange={event => setBranch(event.target.value)} className={`${inputStyle} pl-10`} /></span>{repository && <span className="mt-1 block text-[11px] leading-5">{t("branch_exists_hint")}</span>}</label>
+        <label className="min-w-0 text-xs text-muted-foreground" htmlFor="repository-description">{t("description")}<textarea id="repository-description" rows={3} maxLength={2048} value={description} onChange={event => setDescription(event.target.value)} className={`${inputStyle} mt-2`} /></label>
+        <label className="min-w-0 text-xs text-muted-foreground">
+          {t("default_branch")}
+          <span className="relative mt-2 flex items-center">
+            <GitBranch aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-primary" />
+            <input required maxLength={240} disabled={Boolean(repository && Number(repository.role) < 5)} value={branch} onChange={event => setBranch(event.target.value)} className={`${inputStyle} pl-10`} />
+          </span>
+          {repository && <span className="mt-1 block text-[11px] leading-5">{t("branch_exists_hint")}</span>}
+        </label>
         <div className="grid gap-3 border-t border-border pt-4 text-sm">
           <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" disabled={Boolean(repository && Number(repository.role) < 5)} checked={publicRepository} onChange={event => setPublicRepository(event.target.checked)} /><span><span className="block text-foreground">{t("public_repository")}</span></span></label>
           {!repository && <label className="flex items-start gap-3"><input className="mt-0.5" type="checkbox" checked={readme} onChange={event => setReadme(event.target.checked)} /><span><span className="block text-foreground">{t("initialize_readme")}</span><span className="mt-1 block text-xs text-muted-foreground">{t("initialize_readme_hint")}</span></span></label>}
