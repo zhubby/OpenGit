@@ -1,10 +1,10 @@
-# [INPUT]: v1.14.11 b90dde4 的核心服务和格式 29，沿用 PostgreSQL、TLS 和应用卷。
+# [INPUT]: v1.14.11 4627189 加导入心跳补丁 f9ba1d703b42，格式 29，沿用 PostgreSQL、TLS 和应用卷。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.14.11-b90dde4@sha256:83f93e326b1d5447670900e309dbb74293c9f3399f5789498e1708e69a6aedf1"
+  tag: "1.14.11-4627189-lease-f9ba1d703b42@sha256:a395efd7333b8eb16e4ab3267390f8e5066627eaef99994d8448d804f0d713f6"
 database:
   mode: postgres
   existingSecret: opengit-postgres
