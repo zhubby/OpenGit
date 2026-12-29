@@ -1,10 +1,10 @@
-# [INPUT]: v1.14.11 的 Web 镜像 d15c5e3、核心镜像 b90dde4、导入镜像 c2b51f2，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
+# [INPUT]: v1.14.11 的 Web 镜像 649726f、核心镜像 b90dde4、导入镜像 c2b51f2，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "1.14.11-d15c5e3@sha256:90843e0de9a52f789ec9ead3f6dc0b082771004a5561e132f18a8ebb0b70c024"
+  tag: "1.14.11-649726f@sha256:f62da6b7fc940b28bb216415c4becb97ed6f1ccc28cbd1943cb81132fca781c3"
 service:
   type: NodePort
   nodePort: 30821
