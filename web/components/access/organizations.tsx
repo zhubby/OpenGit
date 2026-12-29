@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的组织列表投影。
- * [OUTPUT]: 双语组织目录，已有组织与新建成功的组织均进入概览。
+ * [OUTPUT]: 带像素建筑图标的双语组织目录，已有组织与新建成功的组织均进入概览。
  * [POS]: 组织目录与创建表单，成员管理从组织设置进入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ArrowUpRight, Building2, FolderGit2, UsersRound } from "lucide-react";
-import { Avatar } from "@/components/pixels";
+import { OrganizationIcon } from "@/components/organization-icon";
 import type { Organization } from "@/lib/access/contracts";
 import { Field, SaveButton, fieldClass, useAccessMutation } from "./forms";
 
@@ -68,7 +68,7 @@ export function OrganizationDirectory({ organizations }: { organizations: Organi
     {organizations.length ? <div className="divide-y divide-border">
       {organizations.map((organization, index) => <Link key={organization.name} href={ownerHref(organization.name)} className="group grid gap-4 px-4 py-5 transition-colors hover:bg-muted sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-5">
         <span className="relative grid size-12 shrink-0 place-items-center border border-primary/45 bg-background text-primary transition-colors group-hover:border-primary" aria-hidden>
-          {organization.avatarSeed ? <span className="[&_svg]:size-9"><Avatar name={organization.name} seed={organization.avatarSeed} resolve={false} /></span> : <Building2 size={21} />}
+          <span className="[&_svg]:size-9"><OrganizationIcon name={organization.name} seed={organization.avatarSeed} /></span>
           <span className="absolute -bottom-px -right-px bg-primary px-1 font-mono text-[9px] leading-4 text-primary-foreground">{String(index + 1).padStart(2, "0")}</span>
         </span>
         <span className="min-w-0">

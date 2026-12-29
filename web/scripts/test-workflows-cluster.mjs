@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权集群 HTTPS、0600 临时管理员令牌、管理员 CLI、TLS gRPC 及可选升级前会话。
- * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织设置中的成员管理与保存通知、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
+ * [OUTPUT]: 短路由下带邮箱注册、仓库、Issue 富文本建单与下拉指派、独立 MR 与发布表单、仓库设置中的访问权限、组织设置的独立通知页、成员管理与保存反馈、Release 双语验收及可回读清理报告，连续写入先确认页面更新。
  * [POS]: 常驻集群受控业务验收，只操作本脚本独有资源，不改变既有账号或全局故障状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -120,8 +120,20 @@ try {
       await page.goto("/organizations/new"); const create = page.getByRole("form", { name: "Create organization" }); await create.getByLabel("Organization name").fill(name); await create.getByLabel("Description").fill("Owned temporary organization without retained repositories"); await create.getByRole("button", { name: "Create organization" }).click(); await expect(page).toHaveURL(`/${name}`); entry.created = true;
       await expect(page.locator(`a[href="/${name}?tab=members"]`)).toHaveCount(0);
       await page.getByRole("region", { name: "Organization details" }).getByRole("link", { name: "Settings", exact: true }).click();
-      await page.getByRole("navigation", { name: "Organization settings navigation" }).getByRole("link", { name: "Members", exact: true }).click();
+      const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
+      const email = page.getByRole("checkbox", { name: /Email notifications for organization activity/ });
+      await expect(navigation.getByRole("link", { name: "Organization details", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(email).toHaveCount(0);
+      const notifications = navigation.getByRole("link", { name: "Notifications", exact: true });
+      await notifications.click();
+      await expect(page).toHaveURL(`/${name}?tab=notifications`);
+      await expect(notifications).toHaveAttribute("aria-current", "page");
+      await expect(email).toBeEnabled();
+      const membersLink = navigation.getByRole("link", { name: "Members", exact: true });
+      await membersLink.click();
       await expect(page).toHaveURL(`/${name}?tab=members`);
+      await expect(membersLink).toHaveAttribute("aria-current", "page");
+      await expect(email).toHaveCount(0);
       const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill(reviewer.login); await members.getByRole("button", { name: "Save changes" }).click(); await expect(page.locator('[data-notify="success"]')).toHaveText("Changes saved.");
       await expect(page.getByRole("region", { name: "Organization members" })).toContainText(reviewer.login);
       const team = page.getByRole("form", { name: "Manage team members", exact: true });
@@ -150,6 +162,7 @@ try {
         ["new-release", `/${repo}/releases/new`],
         ["review", `/${repo}/pulls/${mrNumber}`],
         ["access", `/${repo}/settings?tab=access`],
+        ["organization-notifications", `/${organizations[0].name}?tab=notifications`],
         ["organization", `/${organizations[0].name}?tab=members`],
         ["release", `/${repo}/releases/${tag}`],
       ]) {

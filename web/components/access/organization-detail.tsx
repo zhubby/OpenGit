@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 真实组织成员、默认角色、团队继承及当前管理权限。
- * [OUTPUT]: 可筛选的双语成员目录、团队侧栏和所有者的成员、团队、继承及默认权限操作。
+ * [OUTPUT]: 组织设置中的双语成员目录、团队侧栏和所有者的成员、团队、继承及默认权限操作。
  * [POS]: 组织权限完整交互，失权时拒绝写入并保留表单草稿。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
+import { roleNames } from "@/lib/directory";
 import type { OrgDetail } from "@/lib/access/contracts";
 import { Field, Roles, SaveButton, ConfirmRemoval, fieldClass, useAccessMutation } from "./forms";
 function MemberForm({ org, teamMode = false }: { org: string; teamMode?: boolean }) {
@@ -27,12 +28,67 @@ function DefaultForm({ org, initialRole }: { org: string; initialRole: string })
   const t = useTranslations("directory"); const mutation = useAccessMutation(); const [role, setRole] = useState(initialRole);
   return <form className="panel grid gap-4 p-5" aria-label={t("manage_default_role")} onSubmit={event => { event.preventDefault(); void mutation.mutate(`/api/orgs/${encodeURIComponent(org)}/policy`, "PATCH", { role }); }}><h2 className="section-label">{t("manage_default_role")}</h2><p className="text-xs leading-5 text-muted-foreground">{t("default_role_help")}</p><Field label={t("role")}><Roles value={role} onChange={setRole} /></Field>{mutation.feedback}<SaveButton pending={mutation.pending} /></form>;
 }
+
 export function LiveOrganization({ detail }: { detail: OrgDetail }) {
-  const t = useTranslations("directory"); const [query, setQuery] = useState("");
+  const t = useTranslations("directory");
+  const [query, setQuery] = useState("");
+  const org = detail.organization.name;
   const members = detail.members.filter(member => !member.team && member.login.includes(query.trim().toLowerCase()));
-  const teamNames = [...new Set([...detail.members.map(member => member.team), ...detail.parents.flatMap(edge => [edge.parent, edge.child])])].filter(Boolean).sort();
-  return <div className="org-members-content"><section className="org-members-grid"><section className="panel org-members-main" aria-label={t("organization_members")}><header className="org-members-panel-heading"><h2 className="section-label">{t("members")} <span className="org-members-count">{members.length}</span></h2><span className="org-members-panel-meta">{t("read_only")}</span></header><div className="org-members-toolbar"><label className="org-members-search"><span className="sr-only">{t("filter_members")}</span><input aria-label={t("filter_members")} className="w-full" value={query} onChange={event => setQuery(event.target.value)} placeholder={t("filter_login_name_or_team")} /></label></div>{members.map(member => <article key={member.login} className="org-member-row"><span></span><div className="org-member-person"><div className="org-member-person-fallback">{member.login.slice(0, 2).toUpperCase()}</div><div><h3>{member.login}</h3><p>@{member.login}</p></div></div><div className="org-member-role"><span>{t("role_" + member.role)}</span></div><div className="org-member-teams">{detail.members.filter(row => row.login === member.login && row.team).map(row => <span key={row.team}>{row.team}</span>)}{!detail.members.some(row => row.login === member.login && row.team) && <span className="is-empty">{t("no_team")}</span>}</div><span className="org-member-status"><i aria-hidden></i>{t("status_active")}</span><span></span></article>)}{!members.length && <p role="status" className="org-members-empty">{t("no_members_match_this_filter")}</p>}</section>
-    <section className="panel org-members-side" aria-label={t("organization_teams")}><section className="org-members-side-block"><header className="org-members-side-heading"><h2>{t("teams_and_inheritance")}</h2><span>{t("inheritance")}</span></header>{teamNames.map(team => <article key={team} className="org-team"><div className="teamtop"><strong>{team}</strong><small>{t("member_count", { count: detail.members.filter(member => member.team === team).length })}</small></div><p>{t("members")} · {detail.members.filter(member => member.team === team).map(member => member.login).join(" · ") || t("none")}</p><p className="org-team-grants">{t("inherits_from")} · {detail.parents.filter(edge => edge.child === team).map(edge => edge.parent).join(" · ") || t("none")}</p></article>)}{!teamNames.length && <p className="org-members-empty">{t("no_teams")}</p>}</section></section></section>
-    {detail.canManage ? <div className="grid items-start gap-5 md:grid-cols-2"><MemberForm org={detail.organization.name} /><MemberForm org={detail.organization.name} teamMode /><InheritanceForm org={detail.organization.name} /><DefaultForm key={detail.role} org={detail.organization.name} initialRole={detail.role} /></div> : <p className="text-sm text-muted-foreground">{t("organization_owner_required")}</p>}
+  const teamNames = [...new Set([
+    ...detail.members.map(member => member.team),
+    ...detail.parents.flatMap(edge => [edge.parent, edge.child]),
+  ].filter(Boolean))].sort();
+
+  return <div className="org-members-content">
+    <section className="org-members-grid">
+      <section className="panel org-members-main" aria-label={t("organization_members")}>
+        <header className="org-members-panel-heading">
+          <h2 className="section-label">{t("organization_members")} <span className="org-members-count">{members.length}</span></h2>
+          <span className="org-members-panel-meta">{t("default_role_label")} · {t("role_" + (roleNames[Number(detail.role)] ?? "none"))}</span>
+        </header>
+        <div className="org-members-toolbar">
+          <label className="org-members-search">
+            <span className="sr-only">{t("filter_members")}</span>
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("filter_login_name_or_team")} />
+          </label>
+        </div>
+        {members.map(member => {
+          const teams = detail.members.filter(row => row.login === member.login && row.team);
+          return <article key={member.login} className="org-member-row">
+            <div className="org-member-person">
+              <div className="org-member-person-fallback" aria-hidden>{member.login.slice(0, 2).toUpperCase()}</div>
+              <div><h3>{member.login}</h3><p>@{member.login}</p></div>
+            </div>
+            <div className="org-member-role"><span>{t("role_" + member.role)}</span></div>
+            <div className="org-member-teams">
+              {teams.length ? teams.map(row => <span key={row.team}>{row.team}</span>) : <span className="is-empty">{t("no_team")}</span>}
+            </div>
+            <span className="org-member-status"><i aria-hidden></i>{t("status_active")}</span>
+          </article>;
+        })}
+        {!members.length && <p role="status" className="org-members-empty">{t("no_members_match_this_filter")}</p>}
+      </section>
+      <section className="panel org-members-side" aria-label={t("organization_teams")}>
+        <div className="org-members-side-block">
+          <header className="org-members-side-heading"><h2>{t("teams_and_inheritance")}</h2><span>{teamNames.length}</span></header>
+          {teamNames.map(team => {
+            const logins = detail.members.filter(member => member.team === team).map(member => member.login);
+            const parents = detail.parents.filter(edge => edge.child === team).map(edge => edge.parent);
+            return <article key={team} className="org-team">
+              <div className="teamtop"><strong>{team}</strong><small>{t("member_count", { count: logins.length })}</small></div>
+              <p>{t("members")} · {logins.join(" · ") || t("none")}</p>
+              <p className="org-team-grants">{t("inherits_from")} · {parents.join(" · ") || t("none")}</p>
+            </article>;
+          })}
+          {!teamNames.length && <p className="org-members-empty">{t("no_teams")}</p>}
+        </div>
+      </section>
+    </section>
+    {detail.canManage ? <div className="org-members-forms">
+      <MemberForm org={org} />
+      <MemberForm org={org} teamMode />
+      <InheritanceForm org={org} />
+      <DefaultForm key={detail.role} org={org} initialRole={detail.role} />
+    </div> : <p className="text-sm text-muted-foreground">{t("organization_owner_required")}</p>}
   </div>;
 }

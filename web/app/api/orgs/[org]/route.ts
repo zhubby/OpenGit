@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 当前完整个人会话与组织路径。
- * [OUTPUT]: 当前组织成员、团队继承与默认角色。
+ * [INPUT]: 当前完整个人会话、组织路径与组织资料更新请求。
+ * [OUTPUT]: 当前组织成员、团队继承与默认角色，更新简介时空种子沿用现有组织图标。
  * [POS]: 组织页面聚合读取，非成员由上游拒绝。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -27,7 +27,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ org: 
   try { value = await readJsonBody(request, 8192); }
   catch (error) { return jsonFailure(request, error instanceof RequestBodyTooLargeError ? 413 : 400, "BAD_REQUEST", "Invalid JSON body."); }
   const body = object(value, ["description", "avatarSeed"]);
-  if (!body || typeof body.description !== "string" || body.description.length > 4096 || typeof body.avatarSeed !== "string" || !/^[a-f0-9]{32}$/.test(body.avatarSeed)) {
+  // UpdateOrganization 约定空串保留原图标，旧组织可以只保存简介。
+  if (!body || typeof body.description !== "string" || body.description.length > 4096 ||
+      typeof body.avatarSeed !== "string" || (body.avatarSeed !== "" && !/^[a-f0-9]{32}$/.test(body.avatarSeed))) {
     return jsonFailure(request, 400, "BAD_REQUEST", "Invalid organization details.");
   }
   try {

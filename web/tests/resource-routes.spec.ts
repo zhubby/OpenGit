@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者与仓库名称、系统路径冲突、原始标签和非法路径段。
- * [OUTPUT]: 短链接生成和反向解析、发布创建页冲突与编码回归。
+ * [OUTPUT]: 短链接生成和反向解析、组织设置与同名仓库隔离、发布创建页冲突与编码回归。
  * [POS]: Web 页面、搜索和导航共用路由规则的纯函数测试。
  * [PROTOCOL]: 新增系统路径时同步更新路由规范和 Rust 搜索回归。
  */
@@ -10,6 +10,7 @@ import { ownerHref, parseOwnerSegment, parseReleaseTag, releaseHref, repositoryH
 test("only actual system route collisions escape the owner", () => {
   for (const name of ["api", "docs", "users", "orgs", "repos"]) {
     expect(ownerHref(name, "members")).toBe(`/~${name}?tab=members`);
+    expect(ownerHref(name, "notifications")).toBe(`/~${name}?tab=notifications`);
     expect(repositoryHref(name, "demo")).toBe(`/~${name}/demo`);
     expect(parseOwnerSegment(`~${name}`)).toBe(name);
     expect(parseOwnerSegment(`~${name}`, "demo")).toBe(name);
@@ -25,7 +26,8 @@ test("only actual system route collisions escape the owner", () => {
     expect(parseOwnerSegment(owner, repo)).toBeNull();
     expect(repositoryHref(owner, "demo")).toBe(`/${owner}/demo`);
   }
-  for (const repo of ["members", "settings"]) {
+  for (const repo of ["members", "settings", "notifications"] as const) {
+    expect(ownerHref("infra", repo)).toBe(`/infra?tab=${repo}`);
     expect(repositoryHref("infra", repo)).toBe(`/infra/${repo}`);
     expect(parseOwnerSegment("infra", repo)).toBe("infra");
   }

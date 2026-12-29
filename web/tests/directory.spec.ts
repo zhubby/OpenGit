@@ -1,22 +1,30 @@
 /**
  * [INPUT]: 组织短路由与管理标签、仓库设置的访问权限标签和管理员目录页面的本地样例。
- * [OUTPUT]: 组织概览布局与经设置进入成员目录的导航、筛选、权限继承、角色门禁和审计分页回归。
+ * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知和成员页的共享设置导航、筛选、权限继承、角色门禁和审计分页回归。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { expect, test } from "@playwright/test";
 
-test("organization overview opens members only through settings and supports filters", async ({ page }) => {
+test("organization settings share navigation across details, notifications and member filters", async ({ page }) => {
+  const icon = 'svg[data-icon="organization"]';
+  await page.goto("/");
+  const home = page.getByRole("region", { name: "My organizations" });
+  const building = await home.locator('a[href="/infra"]').locator(icon).innerHTML();
+  expect(await home.locator('a[href="/studio"]').locator(icon).innerHTML()).not.toBe(building);
   await page.goto("/organizations");
   const directory = page.getByRole("region", { name: "Organization directory" });
   await expect(directory.getByRole("link")).toHaveCount(2);
+  expect(await directory.getByRole("link", { name: /infra/ }).locator(icon).innerHTML()).toBe(building);
   await directory.getByRole("link", { name: /infra/ }).click();
   await expect(page).toHaveURL("/infra");
   const details = page.getByRole("region", { name: "Organization details" });
+  expect(await details.locator(icon).innerHTML()).toBe(building);
   await expect(details.getByRole("heading", { level: 1, name: "infra" })).toBeVisible();
   await expect(details).toContainText("Operations, policy, and the long way around.");
   await expect(page.locator('a[href="/infra?tab=members"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/infra?tab=notifications"]')).toHaveCount(0);
   await expect(page.locator('a[href="/infra?tab=settings"]')).toHaveCount(1);
   const settings = details.getByRole("link", { name: "Settings", exact: true });
   await expect(settings).toBeInViewport({ ratio: 1 });
@@ -25,15 +33,42 @@ test("organization overview opens members only through settings and supports fil
   const overviewMembers = page.getByRole("region", { name: "Organization members" });
   await expect(overviewMembers).toContainText("Alice Chen");
   await expect(overviewMembers).toContainText("Bob Reyes");
-  await settings.click();
-  await expect(page).toHaveURL("/infra?tab=settings");
+  await expect(overviewMembers.locator(icon)).toHaveCount(0);
+  await expect(overviewMembers.locator(".org-person-row > svg").first()).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
+  const email = page.getByRole("checkbox", { name: /Email notifications for organization activity/ });
+  async function checkSection(tab: string, label: string) {
+    const href = "/infra?tab=" + tab;
+    await expect(page).toHaveURL(href);
+    await expect(navigation.getByRole("link")).toHaveCount(3);
+    await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
+    const active = navigation.getByRole("link", { name: label, exact: true });
+    await expect(active).toHaveAttribute("href", href);
+    await expect(active).toHaveAttribute("aria-current", "page");
+    expect(await page.locator("aside").locator(icon).innerHTML()).toBe(building);
+  }
+  await settings.click();
+  await checkSection("settings", "Organization details");
+  expect(await page.getByRole("img", { name: "Organization icon" }).locator(icon).innerHTML()).toBe(building);
+  await expect(email).toHaveCount(0);
+  await navigation.getByRole("link", { name: "Notifications", exact: true }).click();
+  await checkSection("notifications", "Notifications");
+  await expect(details).toHaveCount(0);
+  await expect(overviewMembers).toHaveCount(0);
+  await expect(email).toBeVisible();
+  await page.reload();
+  await checkSection("notifications", "Notifications");
+  await expect(email).toBeDisabled();
   await navigation.getByRole("link", { name: "Members", exact: true }).click();
-  await expect(page).toHaveURL("/infra?tab=members");
+  await checkSection("members", "Members");
+  await expect(details).toHaveCount(0);
+  await expect(email).toHaveCount(0);
 
   const members = page.getByRole("region", { name: "Organization members" });
   await expect(members).toContainText("Alice Chen");
   await expect(members).toContainText("4/4");
+  expect(await members.locator(".org-member-row").evaluateAll(rows =>
+    rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
   const filter = page.getByLabel("Filter members");
   await filter.fill("bob");
   await expect(members).toContainText("Bob Reyes");
@@ -47,6 +82,10 @@ test("organization overview opens members only through settings and supports fil
   await expect(members).toContainText("Bob Reyes");
   await expect(members).toContainText("Mika Ito");
   await expect(members).not.toContainText("Alice Chen");
+  await navigation.getByRole("link", { name: "Organization details", exact: true }).click();
+  await checkSection("settings", "Organization details");
+  await expect(details).toBeVisible();
+  await expect(members).toHaveCount(0);
 });
 
 test("create menu and organization directory link to the organization form", async ({ page }) => {
@@ -130,6 +169,7 @@ test("audit log filters categories and paginates results", async ({ page }) => {
 test("unknown directory resources return 404", async ({ request }) => {
   for (const path of [
     "/ghost?tab=members",
+    "/ghost?tab=notifications",
     "/ghost/missing/settings?tab=access",
     "/alice/missing/settings?tab=access",
     "/alice/demo/settings",

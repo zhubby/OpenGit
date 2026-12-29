@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织设置中的成员入口与保存通知、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成与建仓选择、组织设置的成员与独立通知页、同名系统路径与仓库导航、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -52,14 +52,19 @@ test.describe("real OpenGit organization and access management", () => {
       await expect(details.getByText("No organization description.")).toHaveCount(0);
       await details.getByRole("link", { name: "Settings", exact: true }).click();
       await expect(page).toHaveURL(`/${name}?tab=settings`);
-      await page.getByRole("navigation", { name: "Organization settings navigation" })
-        .getByRole("link", { name: "Members", exact: true }).click();
+      const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
+      const membersLink = navigation.getByRole("link", { name: "Members", exact: true });
+      await membersLink.click();
       await expect(page).toHaveURL(`/${name}?tab=members`);
+      await expect(membersLink).toHaveAttribute("aria-current", "page");
+      await expect(details).toHaveCount(0);
+      await expect(page.getByRole("checkbox", { name: /Email notifications for organization activity/ })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Organization members" })).toContainText("alice");
       const receipt = page.locator('[data-notify="success"]');
       await expect(receipt).toHaveCount(0);
       const members = page.getByRole("form", { name: "Manage organization members", exact: true }); await members.getByLabel("Username").fill("reader"); await members.getByRole("button", { name: "Save changes" }).click(); await expect(receipt).toHaveText("Changes saved.");
       await page.reload(); await expect(page.getByRole("region", { name: "Organization members" })).toContainText("reader");
+      await expect(membersLink).toHaveAttribute("aria-current", "page");
       const response = await owner.request.get(`/api/orgs/${name}`); expect((await response.json()).data.members).toEqual(expect.arrayContaining([expect.objectContaining({ login: "reader", role: "member", team: "" })]));
     } finally { await owner.close(); }
   });
@@ -140,7 +145,7 @@ test.describe("real OpenGit organization and access management", () => {
       }
       await page.getByRole("region", { name: "Public repositories" }).locator(`a[href="/alice/${names[6]}"]`).click();
       await expect(page).toHaveURL(`/alice/${names[6]}`);
-      for (const path of ["/alice?tab=members", "/alice?tab=settings", "/users/alice", "/orgs/alice"]) {
+      for (const path of ["/alice?tab=members", "/alice?tab=settings", "/alice?tab=notifications", "/users/alice", "/orgs/alice"]) {
         expect((await reader.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
       }
     } finally {
@@ -168,6 +173,7 @@ test.describe("real OpenGit organization and access management", () => {
       // 即使仓库与组织管理标签同名，授权也只允许访问该仓库。
       const repo = await repository(owner.request, name, "members");
       const privateRepo = await repository(owner.request, name, "settings");
+      const notificationsRepo = await repository(owner.request, name, "notifications");
       expect((await mutate(owner.request, `/api/repos/${repo}/access/collaborators`, { login: "outsider", role: "1" })).status()).toBe(204);
       try {
         const page = await owner.newPage();
@@ -176,8 +182,11 @@ test.describe("real OpenGit organization and access management", () => {
         await expect(page).toHaveURL(`/${name}`);
         const repositories = page.getByRole("region", { name: "Organization repositories" });
         await expect(repositories).toContainText(repo);
+        await expect(repositories.locator(`a[href="/${notificationsRepo}"]`)).toBeVisible();
         await repositories.locator(`a[href="/${privateRepo}"]`).first().click();
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(privateRepo);
+        await page.goto(`/${notificationsRepo}`);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(notificationsRepo);
         await shared.goto(`/${repo}`);
         await expect(shared.getByRole("heading", { level: 1 }).getByRole("link", { name, exact: true }))
           .toHaveAttribute("href", `/${name}`);
@@ -186,8 +195,8 @@ test.describe("real OpenGit organization and access management", () => {
         await expect(shared.getByRole("region", { name: "Repositories" })).toContainText(repo);
         await expect(shared.getByRole("region", { name: "Repositories" })).not.toContainText(privateRepo);
         await expect(shared.getByRole("region", { name: "Organization members" })).toHaveCount(0);
-        await expect(shared.locator(`a[href="/${name}?tab=members"], a[href="/${name}?tab=settings"]`)).toHaveCount(0);
-        for (const path of [`/${name}?tab=members`, `/${name}?tab=settings`, `/users/${name}`, `/orgs/${name}`]) {
+        await expect(shared.locator(`a[href^="/${name}?tab="]`)).toHaveCount(0);
+        for (const path of [`/${name}?tab=members`, `/${name}?tab=settings`, `/${name}?tab=notifications`, `/users/${name}`, `/orgs/${name}`]) {
           expect((await outsider.request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
         }
       } finally {
@@ -198,7 +207,7 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); await outsider.close(); }
   });
 
-  test("reads and updates organization email notifications with owner-only writes", async ({ browser }) => {
+  test("keeps the icon on description edits, saves new icons and restricts notification changes to owners", async ({ browser }) => {
     const owner = await actor(browser, "owner"); const reader = await actor(browser, "reader"); const outsider = await actor(browser, "outsider");
     try {
       const name = await org(owner.request); await member(owner.request, name, "reader");
@@ -214,18 +223,63 @@ test.describe("real OpenGit organization and access management", () => {
         await page.goto(`/${name}?tab=settings`);
         const details = page.getByRole("region", { name: "Organization details" });
         const notice = page.locator('[data-notify="success"]');
+        const icon = 'svg[data-icon="organization"]';
+        const preview = details.getByRole("img", { name: "Organization icon" }).locator(icon);
+        const initial = await preview.innerHTML();
+        const orgPath = `/api/orgs/${name}`;
+        expect((await mutate(owner.request, orgPath, { description: "Invalid icon", avatarSeed: "bad" })).status()).toBe(400);
+        await details.getByLabel("Description").fill("Description only");
+        const saved = page.waitForResponse(response =>
+          new URL(response.url()).pathname === orgPath && response.request().method() === "PATCH");
+        await details.getByRole("button", { name: "Save changes" }).click();
+        const response = await saved;
+        expect(response.status()).toBe(200);
+        expect(response.request().postDataJSON()).toEqual({ description: "Description only", avatarSeed: "" });
+        await expect(notice).toHaveText("Organization details saved.");
+        await page.reload();
+        await expect(details.getByLabel("Description")).toHaveValue("Description only");
+        expect(await preview.innerHTML()).toBe(initial);
+        await details.getByRole("button", { name: "Generate random icon" }).click();
+        await expect.poll(() => preview.innerHTML()).not.toBe(initial);
+        const generated = await preview.innerHTML();
+        expect(await page.locator("aside").locator(icon).innerHTML()).toBe(generated);
         await details.getByLabel("Description").fill("Updated organization profile");
         await details.getByRole("button", { name: "Save changes" }).click();
         await expect(notice).toHaveText("Organization details saved.");
         await expect(details.getByText("Organization details saved.")).toHaveCount(0);
         const checkbox = page.getByRole("checkbox", { name: /Email notifications for organization activity/i });
+        await expect(checkbox).toHaveCount(0);
+        const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
+        const notifications = navigation.getByRole("link", { name: "Notifications", exact: true });
+        await notifications.click();
+        await expect(page).toHaveURL(`/${name}?tab=notifications`);
+        await expect(notifications).toHaveAttribute("aria-current", "page");
+        await expect(details).toHaveCount(0);
+        await expect(page.getByRole("form", { name: "Manage organization members" })).toHaveCount(0);
         await expect(checkbox).not.toBeChecked(); await checkbox.check();
         await expect(notice).toHaveText("Organization notification settings saved.");
         await expect(page.locator("[data-notify]")).toHaveCount(1);
         await notice.getByRole("button", { name: "Dismiss notification" }).click();
         await expect(notice).toHaveCount(0);
+        await page.reload();
+        await expect(checkbox).toBeChecked();
+        await expect(notifications).toHaveAttribute("aria-current", "page");
+        const memberPage = await reader.newPage();
+        await memberPage.goto(`/${name}?tab=notifications`);
+        const readOnly = memberPage.getByRole("checkbox", { name: /Email notifications for organization activity/i });
+        await expect(readOnly).toBeChecked();
+        await expect(readOnly).toBeDisabled();
         await page.getByRole("link", { name: "Organization overview" }).click();
         await expect(page.getByRole("region", { name: "Organization details" })).toContainText("Updated organization profile");
+        expect(await details.locator(icon).innerHTML()).toBe(generated);
+        await page.goto("/new");
+        const chooser = page.getByRole("combobox", { name: "Owner", exact: true });
+        await expect(chooser.locator(icon)).toHaveCount(0);
+        await chooser.click();
+        const option = page.getByRole("option", { name: name + " · organization", exact: true });
+        expect(await option.locator(icon).innerHTML()).toBe(generated);
+        await option.click();
+        expect(await chooser.locator(icon).innerHTML()).toBe(generated);
         expect((await (await owner.request.get(`/api/orgs/${name}/notifications`)).json()).data.emailEnabled).toBe(true);
       } finally { await page.close(); }
     } finally { await owner.close(); await reader.close(); await outsider.close(); }
@@ -380,9 +434,18 @@ test.describe("real OpenGit organization and access management", () => {
         expect((await mutate(owner.request, "/api/account/preferences", { language })).status()).toBe(200);
         for (const width of [1440, 390, 320]) {
           await page.setViewportSize({ width, height: 900 });
-          await page.goto(`/${name}?tab=members`);
-          await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          for (const [tab, heading] of [["members", language === "en" ? "Members" : "成员"], ["notifications", language === "en" ? "Notifications" : "通知"]]) {
+            await page.goto(`/${name}?tab=${tab}`);
+            await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+            const navigation = page.getByRole("navigation", { name: language === "en" ? "Organization settings navigation" : "组织设置导航" });
+            await expect(navigation.getByRole("link", { name: heading, exact: true })).toHaveAttribute("aria-current", "page");
+            if (tab === "members") {
+              const rows = page.locator(".org-member-row");
+              await expect(rows.first()).toBeVisible();
+              expect(await rows.evaluateAll(items => items.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
+            }
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          }
           await page.goto(`/${repo}/settings?tab=access`);
           const selected = page.getByRole("tab", { name: language === "en" ? "Access" : "访问权限", exact: true });
           await expect(selected).toHaveAttribute("aria-selected", "true");

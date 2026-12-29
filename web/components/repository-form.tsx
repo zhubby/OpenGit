@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、可选真实仓库与用户输入。
- * [OUTPUT]: 双语建仓和常规设置表单，建仓成功后进入仓库短地址，保存设置后顶部通知，失败保留输入且不自动重试。
+ * [OUTPUT]: 区分个人头像与组织图标的双语建仓和常规设置表单，建仓成功后进入仓库短地址，保存设置后顶部通知，失败保留输入且不自动重试。
  * [POS]: 仓库日常操作入口，权限最终由真实服务执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ import { Button } from "./ui/button";
 import { notify } from "./ui/notify";
 import { Select } from "./ui/select";
 import { Avatar } from "./pixels";
+import { OrganizationIcon } from "./organization-icon";
 
 type OwnerOption = { name: string; kind: "user" | "organization"; description?: string; avatarSeed?: string };
 
@@ -58,7 +59,9 @@ export function RepositoryForm({ login, repository, owners }: { login: string; r
   const ownerOptions = (owners?.length ? owners : [{ name: login, kind: "user" as const }]).map(item => ({
     value: item.name,
     label: item.kind === "organization" ? `${item.name} · ${t("organization_owner")}` : `${item.name} · ${t("personal_owner")}`,
-    icon: <span className="grid size-6 shrink-0 place-items-center border border-border bg-card text-primary"><Avatar name={item.name} seed={item.avatarSeed} resolve={item.kind === "user"} /></span>,
+    icon: <span className="grid size-6 shrink-0 place-items-center border border-border bg-card [&_svg]:size-5">
+      {item.kind === "organization" ? <OrganizationIcon name={item.name} seed={item.avatarSeed} /> : <Avatar name={item.name} />}
+    </span>,
   }));
   return <form onSubmit={submit} className="panel min-w-0 overflow-hidden">
     {repository ? <header className="panel-heading min-h-16">

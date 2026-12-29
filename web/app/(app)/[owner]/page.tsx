@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者短路径、可选组织标签、当前会话和可见仓库。
- * [OUTPUT]: 个人资料与其名下公开仓库、组织概览、成员或设置页面，以及对应的双语标题。
+ * [OUTPUT]: 个人资料与其名下公开仓库、组织概览、组织详情设置、通知或成员页面，以及对应的双语标题。
  * [POS]: 个人和组织共用的唯一详情入口，组织管理标签独立鉴权。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -15,8 +15,8 @@ import { readPublicProfile } from "@/lib/account/public-profile";
 import { getMembers, getOrganization } from "@/lib/directory";
 import { readRepositories, readRepositoryOwnerKind, webDataMode } from "@/lib/opengit/data-source";
 import { OpenGitGrpcError } from "@/lib/opengit/grpc";
-import { parseOwnerSegment } from "@/lib/resource-routes";
-import { OrganizationMembers, OrganizationPreferences } from "./organization-tabs";
+import { isOrganizationTab, parseOwnerSegment } from "@/lib/resource-routes";
+import { OrganizationPreferences } from "./organization-tabs";
 import { fixtureProfile, PublicProfileView } from "./public-profile";
 
 type Props = {
@@ -27,8 +27,8 @@ type Props = {
 async function ownerRoute({ params, searchParams }: Props) {
   const [{ owner }, { tab }] = await Promise.all([params, searchParams]);
   const name = parseOwnerSegment(owner);
-  if (!name || (tab !== undefined && tab !== "members" && tab !== "settings")) notFound();
-  return { name, tab };
+  if (!name || (tab !== undefined && !isOrganizationTab(tab))) notFound();
+  return { name, tab } as const;
 }
 
 async function readIdentity(owner: string) {
@@ -74,14 +74,14 @@ export async function generateMetadata(props: Props) {
     return { title: `${t("publicProfile")} · ${name}` };
   }
   const t = await getTranslations("directory");
-  const key = tab === "members" ? "members_title" : tab === "settings" ? "organization_settings_title" : "organization_page_title";
+  const titles = { settings: "organization_settings_title", notifications: "organization_notifications_title", members: "members_title" } as const;
+  const key = tab ? titles[tab] : "organization_page_title";
   return { title: t(key, { org: name }) };
 }
 
 export default async function OwnerPage(props: Props) {
   const { name, tab } = await ownerRoute(props);
-  if (tab === "members") return <OrganizationMembers org={name} />;
-  if (tab === "settings") return <OrganizationPreferences org={name} />;
+  if (tab) return <OrganizationPreferences org={name} tab={tab} />;
 
   const owner = await readOverview(name);
   if (owner.kind === "user") return <PublicProfileView profile={owner.profile} repositories={owner.repositories} />;

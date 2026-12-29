@@ -1,6 +1,6 @@
 /**
  * [INPUT]: OpenGit 所有者名、仓库名、发布标签及已解码的页面路径段。
- * [OUTPUT]: 唯一短地址和严格的反向解析，按冲突位置转义所有者或发布名称。
+ * [OUTPUT]: 含组织详情设置、通知和成员的唯一短地址和严格的反向解析，按冲突位置转义所有者或发布名称。
  * [POS]: 页面、客户端导航和搜索结果共用，不改变 API 与 Git 地址。
  * [PROTOCOL]: 新增系统路径时同步检查 Rust 搜索链接、路由规范及回归。
  */
@@ -26,7 +26,14 @@ function ownerSegment(owner: string, repo?: string) {
   return escape ? "~" + owner : owner;
 }
 
-export function ownerHref(name: string, tab?: "members" | "settings") {
+export const organizationTabs = ["settings", "notifications", "members"] as const;
+export type OrganizationTab = typeof organizationTabs[number];
+
+export function isOrganizationTab(value: unknown): value is OrganizationTab {
+  return organizationTabs.some(tab => tab === value);
+}
+
+export function ownerHref(name: string, tab?: OrganizationTab) {
   if (pathPart(name) !== name) throw new Error("Invalid owner name");
   const path = "/" + ownerSegment(name);
   return tab ? path + "?tab=" + tab : path;

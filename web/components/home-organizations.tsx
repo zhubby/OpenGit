@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的组织摘要。
- * [OUTPUT]: 首页“我的组织”卡片与组织概览短链接。
+ * [OUTPUT]: 首页“我的组织”卡片、像素建筑图标与组织概览短链接。
  * [POS]: 个人主页右栏，位于我的仓库和个人活动统计之间。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import { ownerHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ArrowRight, Building2 } from "lucide-react";
-import { Avatar } from "@/components/pixels";
+import { OrganizationIcon } from "@/components/organization-icon";
 import type { HomeOrganization } from "@/lib/opengit/data-source";
 
 export function HomeOrganizations({ organizations }: { organizations: HomeOrganization[] }) {
@@ -23,7 +23,7 @@ export function HomeOrganizations({ organizations }: { organizations: HomeOrgani
     {organizations.length ? <div className="divide-y divide-border">
       {organizations.map(organization => <Link key={organization.name} href={ownerHref(organization.name)} className="group flex min-w-0 items-start gap-3 px-4 py-3.5 hover:bg-muted sm:px-5">
         <span className="grid size-9 shrink-0 place-items-center border border-primary/45 bg-background text-primary group-hover:border-primary" aria-hidden>
-          {organization.avatarSeed ? <Avatar name={organization.name} seed={organization.avatarSeed} resolve={false} /> : <Building2 size={17} />}
+          <OrganizationIcon name={organization.name} seed={organization.avatarSeed} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block break-all text-[13px] font-semibold group-hover:text-primary">{organization.name}</span>

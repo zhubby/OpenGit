@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签与组织和仓库设置。
+ * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
  * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,7 +24,9 @@ const routeHeadings: Record<string, [string, string]> = {
   "/alice/demo/issues": ["issues", "issues"], "/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/alice/demo/releases": ["releases", "releases"], "/alice/demo/settings?tab=access": ["repository", "settings"],
   "/notifications": ["notifications", "title"], "/organizations": ["directory", "organizations"], "/organizations/new": ["directory", "create_organization"],
-  "/infra?tab=members": ["directory", "members"], "/infra?tab=settings": ["directory", "settings"], "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
+  "/infra?tab=members": ["directory", "members"], "/infra?tab=settings": ["directory", "settings"],
+  "/infra?tab=notifications": ["directory", "organization_notifications"],
+  "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
   "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
@@ -52,6 +54,7 @@ function expectedTitle(locale: string, route: string): string {
     "/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/infra?tab=members": ["directory", "members_title", { org: "infra" }],
     "/infra?tab=settings": ["directory", "organization_settings_title", { org: "infra" }],
+    "/infra?tab=notifications": ["directory", "organization_notifications_title", { org: "infra" }],
     "/admin/health": ["admin", "health"], "/admin/mail": ["admin", "mailTitle"], "/account/audit": ["common", "audit"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
@@ -241,7 +244,11 @@ test.describe("demo language settings", () => {
   test("keeps organization settings read-only in fixture mode", async ({ page }) => {
     await page.goto("/infra?tab=settings");
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", "/infra?tab=members");
+    await expect(page.getByRole("button", { name: "Generate random icon" })).toBeDisabled();
+    const navigation = page.getByRole("navigation", { name: "Organization settings navigation" });
+    await expect(navigation.getByRole("link", { name: "Members", exact: true })).toHaveAttribute("href", "/infra?tab=members");
+    await navigation.getByRole("link", { name: "Notifications", exact: true }).click();
+    await expect(page).toHaveURL("/infra?tab=notifications");
     await expect(page.getByRole("checkbox", { name: "Email notifications for organization activity" })).toBeDisabled();
     await expect(page.getByText("FULL SESSION · READ ONLY DEMO")).toBeVisible();
   });

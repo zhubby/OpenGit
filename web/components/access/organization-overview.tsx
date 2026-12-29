@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者、当前账号可见仓库和可选的组织成员信息。
- * [OUTPUT]: 紧凑组织头部、单一设置入口、仓库列表和只读成员摘要。
+ * [OUTPUT]: 带像素建筑图标的组织头部、单一设置入口、仓库列表和只读成员摘要。
  * [POS]: 组织概览复用全局仓库行，成员管理入口只放在组织设置中。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -14,6 +14,7 @@ import type { Repo } from "@/lib/fixtures";
 import { RepoRow } from "@/components/app-shell";
 import type { Organization } from "@/lib/access/contracts";
 import { Avatar } from "@/components/pixels";
+import { OrganizationIcon } from "@/components/organization-icon";
 import { Button } from "@/components/ui/button";
 
 type OrganizationMember = {
@@ -46,7 +47,7 @@ export function OrganizationOverview({ organization, repositories, members }: { 
   const people = members.filter(member => !member.team);
   return <div className="org-overview">
     <section className="panel org-overview-hero" aria-label={t("organization_details")}>
-      <span className="org-overview-avatar" aria-hidden><Avatar name={organization.name} seed={organization.avatarSeed} resolve={false} /></span>
+      <span className="org-overview-avatar" aria-hidden><OrganizationIcon name={organization.name} seed={organization.avatarSeed} /></span>
       <div className="org-overview-identity">
         <h1 className="org-overview-title">{organization.name}</h1>
         {organization.description.trim() && <p className="org-overview-description">{organization.description}</p>}

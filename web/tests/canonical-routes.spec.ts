@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Web 个人、组织、仓库和各级详情的 GitHub 风格短路由。
+ * [INPUT]: Web 个人、组织设置三页、仓库和各级详情的 GitHub 风格短路由。
  * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页、设置中的 Git 标签及旧发布编码无跳转返回 404。
  * [POS]: 路由规范回归，防止恢复兼容入口。
  * [PROTOCOL]: 新增正式页面时同步更新 docs/web-routes.md 和显式路由清单。
@@ -16,6 +16,7 @@ const canonicalRoutes = [
   "/infra",
   "/infra?tab=members",
   "/infra?tab=settings",
+  "/infra?tab=notifications",
   "/infra/opengit-docs",
   "/alice/demo",
   "/alice/demo/stats",
@@ -84,7 +85,8 @@ test("retired routes return 404 without redirecting", async ({ request }) => {
 test("noncanonical spellings and invalid owner tabs return 404", async ({ request }) => {
   for (const path of [
     "/~alice", "/~alice/demo", "/Alice", "/alice/Demo",
-    "/alice?tab=settings", "/infra?tab=unknown", "/infra?tab=members&tab=settings",
+    "/alice?tab=settings", "/alice?tab=notifications", "/infra?tab=unknown",
+    "/infra?tab=members&tab=settings", "/infra?tab=notifications&tab=notifications",
   ]) {
     expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
   }

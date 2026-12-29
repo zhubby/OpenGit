@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库、代码行、Issue、MR、版本和页面索引、搜索短语和键盘操作。
- * [OUTPUT]: 按权限分组的资源短链接、源码行和访问权限入口，回车进入全局搜索。
+ * [OUTPUT]: 按权限分组的资源短链接和区分组织与个人的图标、源码行和访问权限入口，回车进入全局搜索。
  * [POS]: 顶部搜索框，真实模式仅搜索当前账号可见仓库和授权入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,7 +12,7 @@ import { PixelKbd } from "./pxlkit";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, Users, ShieldCheck, UserRound, Building2 } from "lucide-react";
+import { Archive, BookMarked, CircleDot, Code2, GitMerge, Search, X, ShieldCheck, UserRound, Building2 } from "lucide-react";
 import { repos, type Repo } from "@/lib/fixtures";
 import { repositorySettingsHref } from "@/lib/repository-settings";
 import { getMembers, organizations as fixtureOrganizations } from "@/lib/directory";
@@ -57,7 +57,7 @@ export function CommandBar({ releases, remoteRepos, admin = true }: { releases: 
   const results = [
     ...entries,
     ...releases.map(item => ({ ...item, group: "release", icon: Archive, tags: "release" })),
-    { href: "/organizations", label: t("organizations"), detail: t("directory"), icon: Users, tags: "teams members" },
+    { href: "/organizations", label: t("organizations"), detail: t("directory"), icon: Building2, tags: "teams members" },
     ...(remoteRepos ? [] : fixtureOrganizations).map(organization => ({ href: ownerHref(organization.name), group: "organization", label: organization.name, detail: organization.description, icon: Building2, tags: "organization team members" })),
     ...Array.from(new Map((remoteRepos ? [] : fixtureOrganizations).flatMap(organization => (getMembers(organization.name) ?? []).map(member => [member.login, member] as const))).values()).map(member => ({ href: ownerHref(member.login), group: "user", label: `${member.display} (@${member.login})`, detail: member.teams.join(" · ") || "OpenGit user", icon: UserRound, tags: "user profile member" })),
     ...(admin ? [{ href: "/admin/health", label: t("admin_health"), detail: t("instance"), icon: ShieldCheck, tags: "streams latency" },
