@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { PixelIcon, type Glyph } from "./pixel-icons";
-import { Bell, BookMarked, Star } from "lucide-react";
+import { Bell, BellOff, BookMarked, Star } from "lucide-react";
 import { issuesForRepo } from "@/lib/issues";
 import type { Repo } from "@/lib/fixtures";
 import { repositorySettingsHref } from "@/lib/repository-settings";
@@ -25,12 +25,14 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
   const t = useTranslations("repository");
   const path = usePathname();
   const live = useRepositoryEvents();
-  const { isStarred, setStar, watched, toggleWatch } = useDemo();
+  const { isStarred, setStar, isWatched, setWatch, isMuted, setMute } = useDemo();
   const [starStatus, setStarStatus] = useState<"idle" | "saving" | "added" | "failed">("idle");
+  const [preferenceStatus, setPreferenceStatus] = useState<"idle" | "saving" | "failed">("idle");
   const name = repo.owner + "/" + repo.name;
   const base = repositoryHref(repo.owner, repo.name);
   const saved = isStarred(repo);
-  const watching = watched.includes(name);
+  const watching = isWatched(repo);
+  const muted = isMuted(repo);
   const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
   const links: { label: string; href: string; icon: Glyph; count?: number; prefetch?: false }[] = [
     { label: t("overview"), href: base, icon: "repo" },
@@ -54,6 +56,18 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     const animate = !saved && window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches;
     setStarStatus(animate ? "added" : "idle");
   }
+  async function toggleWatch() {
+    if (preferenceStatus === "saving") return;
+    setPreferenceStatus("saving");
+    try { await setWatch(repo, !watching); setPreferenceStatus("idle"); }
+    catch { setPreferenceStatus("failed"); }
+  }
+  async function toggleMute() {
+    if (preferenceStatus === "saving") return;
+    setPreferenceStatus("saving");
+    try { await setMute(repo, !muted); setPreferenceStatus("idle"); }
+    catch { setPreferenceStatus("failed"); }
+  }
   const Heading = path === base || path.startsWith(base + "/tree") ? "h1" : "div";
   return <>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
@@ -67,9 +81,13 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
         </span>
       </Heading>
       <div className="repo-actions flex flex-wrap items-center gap-2 max-sm:[&_button]:px-2">
-        <Button variant="outline" aria-pressed={watching} onClick={() => toggleWatch(name)}>
+        <Button variant="outline" aria-pressed={watching} disabled={preferenceStatus === "saving"} onClick={() => void toggleWatch()}>
           <Bell className={watching ? "text-primary" : ""} aria-hidden />
           {watching ? t("watching") : t("watch")}
+        </Button>
+        <Button variant="outline" aria-pressed={muted} aria-label={muted ? t("muted") : t("mute")} disabled={preferenceStatus === "saving"} onClick={() => void toggleMute()}>
+          {muted ? <BellOff className="text-primary" aria-hidden /> : <BellOff aria-hidden />}
+          {muted ? t("muted") : t("mute")}
         </Button>
         <Button variant="outline" aria-label={saved ? t("starred") : t("star")} aria-pressed={saved} disabled={starStatus === "saving"} onClick={toggleStar}>
           <span className="relative inline-flex shrink-0 text-[var(--amber)]" aria-hidden>
@@ -81,6 +99,7 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
       </div>
     </div>
     {starStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("star_failed")}</p>}
+    {preferenceStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("preference_failed")}</p>}
     <nav aria-label={t("repository_navigation")} data-stream-status={live?.status}
       data-event-ids={live?.events.map(event => event.id).join(" ")}
       className="mb-6 grid grid-cols-[repeat(4,auto)] gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">

@@ -176,6 +176,7 @@ export type ReadonlyOpenGitClient = {
   crossMerge(token: string, input: Message, requestId?: string): Promise<Message>;
   refreshCrossMerge(token: string, input: Message, requestId?: string): Promise<Message>;
   review(token: string, input: Message, requestId?: string): Promise<Message>;
+  unapprove(token: string, input: Message, requestId?: string): Promise<Message>;
   listReviews(token: string, input: Message, requestId?: string): Promise<Message>;
   listReviewHistory(token: string, input: Message, requestId?: string): Promise<Message>;
   listMergeVersions(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -243,6 +244,11 @@ export type ReadonlyOpenGitClient = {
   createIssue(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
   updateItem(token: string, input: Message, requestId?: string): Promise<Message>;
   comment(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
+  resolveDiscussion(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteComment(token: string, input: Message, requestId?: string): Promise<Message>;
+  setRelation(token: string, input: Message, requestId?: string): Promise<Message>;
+  listRelations(token: string, input: Message, requestId?: string): Promise<Message>;
+  putMilestone(token: string, input: Message, requestId?: string): Promise<Message>;
   getItem(token: string, input: Message, requestId?: string): Promise<Message>;
   listCommentPage(token: string, input: Message, requestId?: string): Promise<Message>;
   listComments(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -311,6 +317,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     crossMerge: (token, input, requestId) => unary(client, "crossMerge", input, token, requestId),
     refreshCrossMerge: (token, input, requestId) => unary(client, "refreshCrossMerge", input, token, requestId),
     review: (token, input, requestId) => unary(client, "review", input, token, requestId),
+    unapprove: (token, input, requestId) => unary(client, "unapprove", input, token, requestId),
     listReviews: (token, input, requestId) => unary(client, "listReviews", input, token, requestId),
     listReviewHistory: (token, input, requestId) => unary(client, "listReviewHistory", input, token, requestId),
     listMergeVersions: (token, input, requestId) => unary(client, "listMergeVersions", input, token, requestId),
@@ -390,6 +397,11 @@ export function openGitClient(): ReadonlyOpenGitClient {
     createIssue: (token, input, requestId, idempotencyKey) => unary(client, "createIssue", input, token, requestId, idempotencyKey),
     updateItem: (token, input, requestId) => unary(client, "updateItem", input, token, requestId),
     comment: (token, input, requestId, idempotencyKey) => unary(client, "comment", input, token, requestId, idempotencyKey),
+    resolveDiscussion: (token, input, requestId) => unary(client, "resolveDiscussion", input, token, requestId),
+    deleteComment: (token, input, requestId) => unary(client, "deleteComment", input, token, requestId),
+    setRelation: (token, input, requestId) => unary(client, "setRelation", input, token, requestId),
+    listRelations: (token, input, requestId) => unary(client, "listRelations", input, token, requestId),
+    putMilestone: (token, input, requestId) => unary(client, "putMilestone", input, token, requestId),
     getItem: (token, input, requestId) => unary(client, "getItem", input, token, requestId),
     listCommentPage: (token, input, requestId) => unary(client, "listCommentPage", input, token, requestId),
     listComments: (token, input, requestId) => unary(client, "listComments", input, token, requestId),

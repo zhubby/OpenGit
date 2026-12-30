@@ -4,7 +4,7 @@
  * [POS]: 固定 Issue RPC 聚合边界，指派与内容更新各自原子执行。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { projectIssueCommentPage } from "@/lib/issues/comments";
+import { projectIssueCommentPage, projectIssueRelations } from "@/lib/issues/comments";
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { csrfFailure, readJsonBody, RequestBodyTooLargeError } from "@/lib/api/security";
 import { isSession, positiveInt, projectEvent, projectItem, repoName, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
@@ -17,11 +17,23 @@ export async function GET(request: Request, context: { params: Promise<{ owner: 
     const client = requestClient(request); const id = request.headers.get("x-request-id") ?? undefined; const key = { repo, number: itemNumber };
     const item = await client.getItem(session.token, key, id);
     if (String(item.kind ?? "") !== "issue") return jsonFailure(request, 404, "NOT_FOUND", "Issue not found.");
-    const [result, timeline] = await Promise.all([client.listCommentPage(session.token, { ...key, after: "0", limit: "50" }, id), client.timeline(session.token, key, id)]);
+    const [result, timeline, relations, repository] = await Promise.all([
+      client.listCommentPage(session.token, { ...key, after: "0", limit: "50" }, id),
+      client.timeline(session.token, key, id),
+      client.listRelations(session.token, key, id),
+      client.getRepository(session.token, { repo }, id),
+    ]);
     const page = projectIssueCommentPage(result);
     const recent = page.more ? projectIssueCommentPage(await client.listCommentPage(session.token, { ...key, after: "0", limit: "50", latest: true }, id)).comments : [];
     const events = Array.isArray(timeline.events) ? timeline.events.map(projectEvent) : [];
-    return jsonSuccess(request, { item: projectItem(item), comments: page.comments, recentComments: recent, commentsNext: page.next, commentsMore: page.more, timeline: events, timelineIncomplete: events.length >= 200 });
+    const projectedRelations = projectIssueRelations(relations, String(repository.id ?? ""), itemNumber);
+    const repositoryIds = [...new Set(projectedRelations.flatMap(row => [row.repo, row.target]).filter(Boolean))];
+    const repositoryPaths = new Map<string, string>();
+    await Promise.all(repositoryIds.map(async id => {
+      try { const peer = await client.getRepository(session.token, { repo: id }, id); repositoryPaths.set(id, `${String(peer.owner ?? "")}/${String(peer.name ?? "")}`); } catch { /* relation visibility was already filtered by the core */ }
+    }));
+    const readableRelations = projectedRelations.map(row => ({ ...row, repoPath: repositoryPaths.get(row.repo), targetPath: repositoryPaths.get(row.target) }));
+    return jsonSuccess(request, { item: projectItem(item), comments: page.comments, recentComments: recent, commentsNext: page.next, commentsMore: page.more, timeline: events, timelineIncomplete: events.length >= 200, relations: readableRelations });
   } catch (error) { return upstreamFailure(request, error); }
 }
 

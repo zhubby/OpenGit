@@ -22,7 +22,7 @@ const failureCode: Record<string, CommentFailureKind> = {
   CSRF_REQUIRED: "unable_to_start_a_secure_request", UPSTREAM_UNAVAILABLE: "comment_unavailable",
 };
 
-export function CommentForm({ owner, repo, number, onComment }: { owner: string; repo: string; number: string; onComment?: (comment: { id: string; author: string; body: string; created?: string }) => void }) {
+export function CommentForm({ owner, repo, number, replyTo, onCancelReply, onComment }: { owner: string; repo: string; number: string; replyTo?: string; onCancelReply?: () => void; onComment?: (comment: { id: string; author: string; body: string; replyTo?: string; created?: string; resolved?: boolean }) => void }) {
   const t = useTranslations("issues");
   const router = useRouter();
   const [body, setBody] = useState("");
@@ -47,7 +47,7 @@ export function CommentForm({ owner, repo, number, onComment }: { owner: string;
       const response = await fetch(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${encodeURIComponent(number)}/comments`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-csrf-token": token, "idempotency-key": attempt.current!.key },
-        body: JSON.stringify({ body: body.trim() }),
+        body: JSON.stringify({ body: body.trim(), ...(replyTo ? { replyTo } : {}) }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: { code?: string } } | null;
@@ -67,6 +67,7 @@ export function CommentForm({ owner, repo, number, onComment }: { owner: string;
   }
 
   return <form className="border-t border-border p-4" onSubmit={submit}>
+    {replyTo && <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">Replying to #{replyTo} {onCancelReply && <Button type="button" size="sm" variant="ghost" onClick={onCancelReply}>Cancel</Button>}</div>}
     <label htmlFor="issue-comment" className="sr-only">{t("comment_on_issue")}</label>
     <textarea id="issue-comment" value={body} onChange={(event) => setBody(event.target.value)} rows={4} maxLength={8192} placeholder={t("write_a_comment")} className="w-full resize-y border border-border bg-background p-3 text-sm leading-6 focus:border-primary focus:outline-none" />
     {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}

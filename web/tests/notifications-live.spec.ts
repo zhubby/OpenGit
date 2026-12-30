@@ -71,7 +71,7 @@ test.describe("real OpenGit notifications", () => {
     await control(request, "grant", { login: "reader", role: "read" });
   });
 
-  test("paginates redacted notifications and refuses every zero or malformed read id", async ({ request }) => {
+  test("paginates redacted notifications and refuses malformed read ids", async ({ request }) => {
     await login(request);
     const first = await request.get("/api/notifications?limit=50");
     expect(first.status()).toBe(200);
@@ -92,7 +92,7 @@ test.describe("real OpenGit notifications", () => {
     }
     const before = (await notices(request, "limit=200&unread=true")).map(notice => notice.event.id);
     const headers = await proof(request);
-    for (const data of [{}, { id: "0" }, { id: "00" }, { id: "000" }, { id: 0 }, { id: 1 }, { id: "-1" }, { id: "1", all: true }]) {
+    for (const data of [{}, { id: "00" }, { id: "000" }, { id: 0 }, { id: 1 }, { id: "-1" }, { id: "1", all: true }]) {
       const response = await request.post("/api/notifications/read", { headers, data });
       expect(response.status()).toBe(400);
     }
@@ -211,5 +211,14 @@ test.describe("real OpenGit notifications", () => {
     await expect(bell).toBeVisible();
     await expect(compact.getByRole("status")).toHaveText(String(remaining.length));
     expect((await allNotices(page.request, true)).map(notice => notice.event.id)).toEqual(remaining.map(notice => notice.event.id));
+  });
+
+  test("accepts the protocol zero sentinel to mark all notifications read", async ({ request }) => {
+    await login(request);
+    const before = await notices(request, "limit=200&unread=true");
+    test.skip(before.length === 0, "The fixture has no unread notifications for this assertion.");
+    const response = await request.post("/api/notifications/read", { headers: await proof(request), data: { id: "0" } });
+    expect(response.status()).toBe(204);
+    expect(await notices(request, "limit=200&unread=true")).toHaveLength(0);
   });
 });

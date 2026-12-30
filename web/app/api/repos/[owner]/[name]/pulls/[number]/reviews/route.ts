@@ -30,3 +30,14 @@ export async function GET(request: Request, context: MergeContext) {
     return jsonSuccess(request, { reviews: Array.isArray(page.reviews) ? page.reviews.map(decision) : [], next: String(page.next ?? "0"), more: page.more === true });
   } catch (error) { return upstreamFailure(request, error); }
 }
+
+export async function DELETE(request: Request, context: MergeContext) {
+  try {
+    const value = await mergeRequest(request, context, true); if (value instanceof Response) return value;
+    if (request.headers.has("idempotency-key")) return jsonFailure(request, 400, "BAD_REQUEST", "Idempotency keys are unsupported for this operation.");
+    const body = await bodyObject(request, ["head"]); if (body instanceof Response) return body;
+    if (!oid(body.head)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid approval withdrawal.");
+    await value.client.unapprove(value.session.token, { ...value.key, head: body.head }, value.requestId);
+    return jsonSuccess(request, {});
+  } catch (error) { return upstreamFailure(request, error); }
+}

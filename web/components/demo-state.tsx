@@ -17,23 +17,18 @@ type DemoState = {
   unread: string[];
   revision: number;
   markRead: (id: string) => Promise<void>;
+  markAllRead: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
   removeNotification: (id: string) => void;
   isStarred: (repo: Repo) => boolean;
   setStar: (repo: Repo, star: boolean) => Promise<void>;
-  watched: string[];
-  toggleWatch: (repo: string) => void;
+  isWatched: (repo: Repo) => boolean;
+  setWatch: (repo: Repo, watch: boolean) => Promise<void>;
+  isMuted: (repo: Repo) => boolean;
+  setMute: (repo: Repo, mute: boolean) => Promise<void>;
 };
 
 const DemoContext = createContext<DemoState | null>(null);
-
-function useWatchedRepositories() {
-  const [items, setItems] = useState<string[]>([]);
-  function toggle(repo: string) {
-    setItems(current => current.includes(repo) ? current.filter(item => item !== repo) : [...current, repo]);
-  }
-  return [items, toggle] as const;
-}
 
 export type NotificationFailureKind = "session_ended" | "notifications_could_not_be_refreshed" | "notification_could_not_be_marked_as_read" | "unable_to_start_a_secure_request";
 export class NotificationFailure extends Error {
@@ -54,18 +49,41 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
   const sequence = useRef(0);
   const mounted = useRef(true);
   const [starChanges, setStarChanges] = useState(new Map<string, boolean>());
-  const [watched, toggleWatch] = useWatchedRepositories();
+  const [watchChanges, setWatchChanges] = useState(new Map<string, boolean>());
+  const [muteChanges, setMuteChanges] = useState(new Map<string, boolean>());
+  const repoKey = (repo: Repo) => repo.id ?? `${repo.owner}/${repo.name}`;
   function isStarred(repo: Repo) {
-    return starChanges.get(repo.id ?? repo.owner + "/" + repo.name) ?? repo.starred ?? false;
+    return starChanges.get(repoKey(repo)) ?? repo.starred ?? false;
   }
+  function isWatched(repo: Repo) { return watchChanges.get(repoKey(repo)) ?? repo.watched ?? false; }
+  function isMuted(repo: Repo) { return muteChanges.get(repoKey(repo)) ?? repo.muted ?? false; }
   async function setStar(repo: Repo, star: boolean) {
     const name = repo.owner + "/" + repo.name;
     if (remote) {
       const result = await browserWrite<{ preference: { star: boolean } }>(`/api/repos/${name}/preference`, "PATCH", { star });
       if (result.preference.star !== star) throw new Error("Unexpected star state");
     }
-    setStarChanges(current => new Map(current).set(repo.id ?? name, star));
+    setStarChanges(current => new Map(current).set(repoKey(repo), star));
   }
+  async function setPreference(repo: Repo, changes: { watch?: boolean; mute?: boolean }) {
+    const name = repo.owner + "/" + repo.name;
+    const star = isStarred(repo);
+    const watch = changes.watch ?? isWatched(repo);
+    const mute = changes.mute ?? isMuted(repo);
+    if (remote) {
+      const result = await browserWrite<{ preference: { star: boolean; watch: boolean; mute: boolean } }>(
+        `/api/repos/${name}/preference`, "PUT", { star, watch, mute },
+      );
+      if (result.preference.star !== star || result.preference.watch !== watch || result.preference.mute !== mute) {
+        throw new Error("Unexpected repository preference state");
+      }
+    }
+    const key = repoKey(repo);
+    if (changes.watch !== undefined) setWatchChanges(current => new Map(current).set(key, changes.watch!));
+    if (changes.mute !== undefined) setMuteChanges(current => new Map(current).set(key, changes.mute!));
+  }
+  async function setWatch(repo: Repo, watch: boolean) { await setPreference(repo, { watch }); }
+  async function setMute(repo: Repo, mute: boolean) { await setPreference(repo, { mute }); }
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; sequence.current += 1; };
@@ -111,13 +129,24 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
     setRevision(value => value + 1);
     if (remote) void refreshNotifications().catch(() => {});
   }
+  async function markAllRead() {
+    if (remote) {
+      try { await browserWrite<void>("/api/notifications/read", "POST", { id: "0" }); }
+      catch { throw new NotificationFailure("notification_could_not_be_marked_as_read"); }
+    }
+    if (!mounted.current) return;
+    sequence.current += 1;
+    setNotifications(items => items.map(item => ({ ...item, unread: false })));
+    setRevision(value => value + 1);
+    if (remote) void refreshNotifications().catch(() => {});
+  }
   function removeNotification(id: string) {
     sequence.current += 1;
     setNotifications(items => items.filter(item => item.id !== id));
     setRevision(value => value + 1);
   }
   const unread = notifications.filter(item => item.unread).map(item => item.id);
-  return <DemoContext.Provider value={{ remote, notifications, unread, revision, markRead, refreshNotifications, removeNotification, isStarred, setStar, watched, toggleWatch }}>
+  return <DemoContext.Provider value={{ remote, notifications, unread, revision, markRead, markAllRead, refreshNotifications, removeNotification, isStarred, setStar, isWatched, setWatch, isMuted, setMute }}>
     {children}
   </DemoContext.Provider>;
 }

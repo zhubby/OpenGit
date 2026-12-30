@@ -28,7 +28,7 @@ export type RemoteRepository = { id: string; upstreamId?: string; owner: string;
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
 export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
-export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }> };
+export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string; resolved?: boolean }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string; resolved?: boolean }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }>; relations?: Array<{ repo: string; number: string; relation: string; target: string; other: string }> };
 export type MergeRequestSummary = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
 export type RemoteCode = OpenGitCode;
 export type RemoteCommit = { oid: string; author: string; authorLogin?: string; created: string; summary: string };
@@ -171,8 +171,8 @@ export async function readRepositoriesWithStars(): Promise<Repo[]> {
 export async function readRepository(owner: string, name: string): Promise<Repo | undefined> {
   if (webDataMode() === "fixtures") return fixtureRepos.find((item) => item.owner === owner && item.name === name);
   try {
-    const data = await bffJson<{ repository: RemoteRepository; preference: { star: boolean } }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
-    return { ...mapRepository(data.repository), starred: data.preference.star };
+    const data = await bffJson<{ repository: RemoteRepository; preference: { star: boolean; watch: boolean; mute: boolean } }>(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+    return { ...mapRepository(data.repository), starred: data.preference.star, watched: data.preference.watch, muted: data.preference.mute };
   } catch (error) {
     if (error instanceof WebDataSourceError && [401, 403, 404].includes(error.status)) return undefined;
     throw error;

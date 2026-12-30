@@ -27,3 +27,14 @@ export async function POST(request: Request, context: MergeContext) {
     return jsonSuccess(request, { comment: discussion(await value.client.comment(value.session.token, { ...value.key, ...body }, value.requestId, idempotencyKey)) }, body.id ? 200 : 201);
   } catch (error) { return upstreamFailure(request, error); }
 }
+
+export async function DELETE(request: Request, context: MergeContext) {
+  try {
+    const value = await mergeRequest(request, context, true); if (value instanceof Response) return value;
+    if (request.headers.has("idempotency-key")) return jsonFailure(request, 400, "BAD_REQUEST", "Idempotency keys are unsupported for this operation.");
+    const body = await bodyObject(request, ["id"]); if (body instanceof Response) return body;
+    if (typeof body.id !== "string" || !positiveInt(body.id)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid comment.");
+    await value.client.deleteComment(value.session.token, { ...value.key, id: body.id }, value.requestId);
+    return jsonSuccess(request, {});
+  } catch (error) { return upstreamFailure(request, error); }
+}

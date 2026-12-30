@@ -40,6 +40,10 @@ export function NewMergeForm({ repo, sources, branches, defaultBranch }: Props) 
   const [attempt, setAttempt] = useState(0);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [labelsText, setLabelsText] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [milestone, setMilestone] = useState("");
+  const [reviewersText, setReviewersText] = useState("");
   const [draft, setDraft] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -76,7 +80,8 @@ export function NewMergeForm({ repo, sources, branches, defaultBranch }: Props) 
     setPending(true);
     setError("");
     try {
-      const input = { title, body, head, base, draft, ...(fork ? { source } : {}) };
+      const split = (value: string) => value.split(",").map(item => item.trim()).filter(Boolean);
+      const input = { title, body, head, base, draft, labels: split(labelsText), assignee: assignee.trim(), milestone: milestone.trim(), reviewers: split(reviewersText), ...(fork ? { source } : {}) };
       const { item } = await mergeFetch<{ item: LiveMergeItem }>(`/api/repos/${repo}/pulls`, "POST", input);
       router.push(`${listPath}/${item.number}`);
       router.refresh();
@@ -106,6 +111,10 @@ export function NewMergeForm({ repo, sources, branches, defaultBranch }: Props) 
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={draft} disabled={pending} onChange={event => setDraft(event.target.checked)} />{t("draft")}
         </label>
+        <label className="grid gap-1 text-xs">{t("labels_field")}<input className="w-full border border-border bg-background p-2 text-sm" value={labelsText} disabled={pending} onChange={event => setLabelsText(event.target.value)} placeholder={t("comma_separated")} /></label>
+        <label className="grid gap-1 text-xs">{t("assignee_field")}<input className="w-full border border-border bg-background p-2 text-sm" value={assignee} disabled={pending} onChange={event => setAssignee(event.target.value)} /></label>
+        <label className="grid gap-1 text-xs">{t("milestone_field")}<input className="w-full border border-border bg-background p-2 text-sm" value={milestone} disabled={pending} onChange={event => setMilestone(event.target.value)} /></label>
+        <label className="grid gap-1 text-xs">{t("reviewers_field")}<input className="w-full border border-border bg-background p-2 text-sm" value={reviewersText} disabled={pending} onChange={event => setReviewersText(event.target.value)} placeholder={t("comma_separated")} /></label>
       </div>
     </div>
     {error && <div role="alert" className="text-sm text-destructive">

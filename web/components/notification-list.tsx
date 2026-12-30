@@ -29,13 +29,14 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     return item.text;
   }
   const router = useRouter();
-  const { remote, notifications, unread, revision, markRead, refreshNotifications, removeNotification } = useDemo();
+  const { remote, notifications, unread, revision, markRead, markAllRead, refreshNotifications, removeNotification } = useDemo();
   const [onlyUnread, setOnlyUnread] = useState(compact);
   const [after, setAfter] = useState("0");
   const [previous, setPrevious] = useState<string[]>([]);
   const [page, setPage] = useState<{ items: NotificationRecord[]; nextAfter?: string } | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
   const sequence = useRef(0);
 
   useEffect(() => {
@@ -70,6 +71,17 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     setError("");
     try { await markRead(item.id); }
     catch (cause) { setError(t(cause instanceof NotificationFailure ? cause.kind : "notification_could_not_be_marked_as_read")); }
+  }
+  async function readAll() {
+    if (markingAll || !unread.length) return;
+    setMarkingAll(true);
+    setError("");
+    try {
+      await markAllRead();
+      setPage(current => current && ({ ...current, items: current.items.map(item => ({ ...item, unread: false })) }));
+    } catch (cause) {
+      setError(t(cause instanceof NotificationFailure ? cause.kind : "notification_could_not_be_marked_as_read"));
+    } finally { setMarkingAll(false); }
   }
 
   async function open(event: MouseEvent<HTMLAnchorElement>, item: NotificationRecord) {
@@ -110,11 +122,14 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
         <span className="text-[var(--amber)]" role="status">{unread.length}</span>
       </h2>
       {compact ? <Link href="/notifications" className="terminal-link inline-flex items-center gap-1">{t("view_inbox")} <ArrowRight size={14} aria-hidden /></Link> :
-        <div className="flex gap-1" role="group" aria-label={t("filter_notifications")}>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t("filter_notifications")}>
           {["All", "Unread"].map(label => <Button key={label} size="sm"
             aria-pressed={onlyUnread === (label === "Unread")}
             variant={onlyUnread === (label === "Unread") ? "default" : "ghost"}
             onClick={() => { setOnlyUnread(label === "Unread"); setAfter("0"); setPrevious([]); }}>{t(label)}</Button>)}
+          <Button size="sm" variant="ghost" disabled={markingAll || !unread.length} onClick={() => void readAll()}>
+            <CheckCheck aria-hidden />{t("mark_all_as_read")}
+          </Button>
         </div>}
     </div>
     {error && <p role="alert" className="p-4 text-sm text-destructive">{error}</p>}
