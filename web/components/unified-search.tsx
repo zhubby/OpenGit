@@ -26,10 +26,10 @@ type Filters = {
 };
 type Saved = { name: string; version: string; resources?: { query: string; kinds: string[]; repos: string[]; revision: string; path: string } };
 type ResponseBody = { data?: { results?: Resource[]; hits?: Hit[]; symbols?: SearchSymbol[]; next?: string; cursor?: string; truncated?: boolean; partial?: boolean; incomplete?: boolean; indexLag?: boolean }; error?: { message?: string; resyncRequired?: boolean } };
-const kinds = ["repository", "code", "organization", "user", "issue", "merge_request", "release", "wiki", "snippet", "symbol"] as const;
+const kinds = ["repository", "code", "organization", "user", "issue", "merge_request", "release", "wiki", "symbol"] as const;
 export const globalSearchKinds = kinds.filter(kind => kind !== "symbol");
 
-function iconFor(kind: string) { return kind === "issue" ? CircleDot : kind === "merge_request" ? GitMerge : kind === "release" ? Package : kind === "wiki" || kind === "snippet" ? BookOpen : kind === "organization" ? Building2 : kind === "user" ? UserRound : FileCode2; }
+function iconFor(kind: string) { return kind === "issue" ? CircleDot : kind === "merge_request" ? GitMerge : kind === "release" ? Package : kind === "wiki" ? BookOpen : kind === "organization" ? Building2 : kind === "user" ? UserRound : FileCode2; }
 function escapeRegExp(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 function Highlight({ text, query }: { text: string; query: string }) {
   if (!query || query.includes(" ") || query.includes('"') || query.startsWith("-")) return <>{text}</>;

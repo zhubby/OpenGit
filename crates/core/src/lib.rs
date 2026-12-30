@@ -62,7 +62,6 @@ mod search_symbols;
 mod security;
 mod signatures;
 mod snapshot;
-mod snippets;
 mod store;
 mod teams;
 mod transport;

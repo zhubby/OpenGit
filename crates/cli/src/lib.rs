@@ -42,7 +42,6 @@ mod project;
 mod release;
 mod repo;
 mod search;
-mod snippets;
 mod state;
 mod wiki;
 
@@ -137,9 +136,6 @@ enum Command {
     /// Wiki 页面、历史和导出
     #[command(subcommand)]
     Wiki(wiki::Action),
-    /// 个人和仓库代码片段
-    #[command(subcommand)]
-    Snippet(snippets::Action),
     /// 查看、创建和更新 Issue
     #[command(subcommand)]
     Issue(items::Issue),
@@ -275,7 +271,6 @@ async fn execute(Cli { options, command }: Cli) -> Result<()> {
         Command::Project(x) => project::run(&mut cx, x).await,
         Command::Discussion(x) => forum::run(&mut cx, x).await,
         Command::Wiki(x) => wiki::run(&mut cx, x).await,
-        Command::Snippet(x) => snippets::run(&mut cx, x).await,
         Command::Search(x) => search::run(&mut cx, x).await,
         Command::Issue(x) => items::issue(&mut cx, x).await,
         Command::Mr(x) => items::mr(&mut cx, x).await,

@@ -30,9 +30,9 @@
 - code.rs 提供可达提交解析、代码读取、流式 Raw 文件与 tar/zip 归档。提交历史与详情按 Git 作者邮箱返回活跃账号名，详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
 - discovery.rs 提供跨仓代码和统一资源搜索、版本比较、发布说明与来源证明。按仓选择持久索引或 Git，回退共享扫描预算，结构化代码查询使用 Git。逐页复核可见性和路径权限。
 - search_cursor.rs 为代码、统一资源和符号检索签发、验证按 RPC 隔离的 15 分钟进程级签名游标。
-- resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和实时回退，统一输出仓库短链接，按 Web 的系统路径清单转义冲突名称和与新建页同名的发布，代码与符号查询共享绑定提交和行号的地址。resource_search_knowledge.rs 适配 Wiki 当前页和仓库共享片段的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
+- resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和实时回退，统一输出仓库短链接，按 Web 的系统路径清单转义冲突名称和与新建页同名的发布，代码与符号查询共享绑定提交和行号的地址。resource_search_knowledge.rs 适配 Wiki 当前页的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
 - discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用代码查询的作者邮箱匹配和 discovery 的权限与路径校验。
-- search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，扩展 Wiki 和仓库共享片段文档类型。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
+- search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，保留 Wiki 和历史片段文档类型的迁移约束。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
 - search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
 - search_index_api.rs 提供管理员文档与符号索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、标签写入前置条件、指派候选分页、多人指派、评论和检索。
@@ -46,7 +46,7 @@
 - lfs.sql 登记仓库范围的大文件 SHA-256 摘要与大小。
 - lfs.rs 管理 LFS 对象流、短期凭据、派生复制、校验与回收。
 - activity.rs 提供仓库事件订阅、游标续读、最新事件快照、通知与审计。
-- export.rs 按仓库分批导出协作元数据、讨论、Wiki、共享片段与导入映射。
+- export.rs 按仓库分批导出协作元数据、讨论、Wiki 与导入映射。
 - backup.rs 冻结在线文件与数据库读视图，复制、核验、复查权限后发布，重启时清理冻结目录。
 - business_metrics.rs 在只读快照中按固定状态汇总导入任务、Webhook 投递与合并队列，统计跨仓 LFS 对象数和逻辑字节数。
 - maintenance.rs 恢复时优先原有管理员，共享备份目标检查、复制与发布逻辑，在实例锁内执行停服备份、校验、回收、恢复和凭证重置。
@@ -67,7 +67,7 @@
 
 - forum.sql、forum.rs 管理仓库讨论分类、主题、回复、采纳和通知。
 - wiki.sql、wiki.rs 管理按路径追加的修订历史、恢复和快照分页。
-- snippets.sql、snippets.rs 管理私有与共享代码片段、文件检索和版本更新。
+- snippets.sql 保留已发布片段表的历史迁移，运行时已移除片段读写、检索和版本更新能力。
 - history.sql、history.rs 在仓库内隔离外部身份与编号，按来源和摘要去重并导入工作项和评审。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

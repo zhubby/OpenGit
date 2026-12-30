@@ -39,7 +39,7 @@ webchart=deploy/helm/opengit-web
 mkdir -p "$tmp/$name/$webchart/templates"
 cp "$webchart/Chart.yaml" "$webchart/values.yaml" "$webchart/.helmignore" "$tmp/$name/$webchart/"
 cp "$webchart/templates/deployment.yaml" "$webchart/templates/ingress.yaml" "$webchart/templates/service.yaml" "$tmp/$name/$webchart/templates/"
-cp docs/imports.md docs/reviews.md docs/mirrors.md docs/webhooks.md docs/forum.md docs/wiki.md docs/snippets.md docs/history.md "$tmp/$name/docs/"
+cp docs/imports.md docs/reviews.md docs/mirrors.md docs/webhooks.md docs/forum.md docs/wiki.md docs/history.md "$tmp/$name/docs/"
 cp docs/restore-repo.md docs/upkeep.md docs/projects.md docs/discovery.md docs/org.md docs/relations.md "$tmp/$name/docs/"
 cp docs/database.md docs/policy.md docs/lfs.md docs/deploy.md docs/cli.md docs/operations.md docs/compatibility.md "$tmp/$name/docs/"
 cp docs/auth.md docs/cluster.md "$tmp/$name/docs/"

@@ -234,7 +234,6 @@ pub(crate) fn resource_from_index(
         "release" if oid == "new" => format!("{base}/releases/~new"),
         "release" => format!("{base}/releases/{}", url_path(oid)),
         "wiki" => format!("{base}/wiki/{}", url_path(path)),
-        "snippet" => format!("{base}/snippets/{oid}"),
         _ => base,
     };
     SearchResource {
@@ -506,7 +505,7 @@ pub(crate) fn search_resources(
     ensure!(
         kinds.iter().all(|kind| matches!(
             kind.as_str(),
-            "repository" | "code" | "issue" | "merge_request" | "release" | "wiki" | "snippet"
+            "repository" | "code" | "issue" | "merge_request" | "release" | "wiki"
         )),
         bad("invalid search kind")
     );
@@ -522,7 +521,7 @@ pub(crate) fn search_resources(
     if kinds.iter().any(|kind| kind == "release") {
         c.require_any(&["search:read", "releases:read"])?;
     }
-    if kinds.iter().any(|kind| kind == "wiki" || kind == "snippet") {
+    if kinds.iter().any(|kind| kind == "wiki") {
         c.require_any(&["search:read", "code:read"])?;
     }
     let visible = visible_scope(c, &request.repos)?;
@@ -548,7 +547,7 @@ pub(crate) fn search_resources(
         .collect::<Vec<_>>();
     let knowledge_kinds = kinds
         .iter()
-        .filter(|kind| matches!(kind.as_str(), "wiki" | "snippet"))
+        .filter(|kind| matches!(kind.as_str(), "wiki"))
         .cloned()
         .collect::<Vec<_>>();
     let metadata_requested = !core_kinds.is_empty() || !knowledge_kinds.is_empty();

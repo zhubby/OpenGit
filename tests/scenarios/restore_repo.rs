@@ -72,7 +72,6 @@ async fn repository_point_in_time() {
     let first = issue(&mut c, &a, &repo, "before").await;
     let imported = call!(c, &a, import_history, history::batch(&repo));
     forum::seed(&mut c, &a, &repo).await;
-    snippets::seed(&mut c, &a, &repo).await;
     let wiki = WikiEdit {
         repo: repo.clone(),
         path: "guide".into(),
@@ -227,7 +226,6 @@ async fn repository_point_in_time() {
     assert_eq!(replay.mappings, imported.mappings);
     assert_eq!((replay.imported, replay.skipped), (0, 4));
     forum::check(&mut c, &a, &repo).await;
-    snippets::check(&mut c, &a, &repo).await;
     assert_eq!(call!(c, &a, get_item, peer.clone()).title, "untouched");
     assert!(c.get_item(req(&a, later.clone())).await.is_err());
     assert!(issue(&mut c, &a, &repo, "new").await.number > later.number);

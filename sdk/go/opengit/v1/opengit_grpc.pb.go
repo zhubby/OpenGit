@@ -24,230 +24,241 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	OpenGit_Health_FullMethodName                        = "/opengit.v1.OpenGit/Health"
-	OpenGit_GetCapabilities_FullMethodName               = "/opengit.v1.OpenGit/GetCapabilities"
-	OpenGit_GetOperationReceipt_FullMethodName           = "/opengit.v1.OpenGit/GetOperationReceipt"
-	OpenGit_PasswordLogin_FullMethodName                 = "/opengit.v1.OpenGit/PasswordLogin"
-	OpenGit_Register_FullMethodName                      = "/opengit.v1.OpenGit/Register"
-	OpenGit_ChangePassword_FullMethodName                = "/opengit.v1.OpenGit/ChangePassword"
-	OpenGit_Activate_FullMethodName                      = "/opengit.v1.OpenGit/Activate"
-	OpenGit_Invite_FullMethodName                        = "/opengit.v1.OpenGit/Invite"
-	OpenGit_AcceptInvite_FullMethodName                  = "/opengit.v1.OpenGit/AcceptInvite"
-	OpenGit_Profile_FullMethodName                       = "/opengit.v1.OpenGit/Profile"
-	OpenGit_GetPublicProfile_FullMethodName              = "/opengit.v1.OpenGit/GetPublicProfile"
-	OpenGit_UpdatePublicProfile_FullMethodName           = "/opengit.v1.OpenGit/UpdatePublicProfile"
-	OpenGit_GetPinnedRepositories_FullMethodName         = "/opengit.v1.OpenGit/GetPinnedRepositories"
-	OpenGit_UpdatePinnedRepositories_FullMethodName      = "/opengit.v1.OpenGit/UpdatePinnedRepositories"
-	OpenGit_GetHomeLayout_FullMethodName                 = "/opengit.v1.OpenGit/GetHomeLayout"
-	OpenGit_UpdateHomeLayout_FullMethodName              = "/opengit.v1.OpenGit/UpdateHomeLayout"
-	OpenGit_GetHomeStats_FullMethodName                  = "/opengit.v1.OpenGit/GetHomeStats"
-	OpenGit_GetTokenIdentity_FullMethodName              = "/opengit.v1.OpenGit/GetTokenIdentity"
-	OpenGit_GetUserPreferences_FullMethodName            = "/opengit.v1.OpenGit/GetUserPreferences"
-	OpenGit_UpdateUserPreferences_FullMethodName         = "/opengit.v1.OpenGit/UpdateUserPreferences"
-	OpenGit_RandomizeAvatar_FullMethodName               = "/opengit.v1.OpenGit/RandomizeAvatar"
-	OpenGit_GetAvatars_FullMethodName                    = "/opengit.v1.OpenGit/GetAvatars"
-	OpenGit_GetAccountEmail_FullMethodName               = "/opengit.v1.OpenGit/GetAccountEmail"
-	OpenGit_UpdateAccountEmail_FullMethodName            = "/opengit.v1.OpenGit/UpdateAccountEmail"
-	OpenGit_GetEmailPreferences_FullMethodName           = "/opengit.v1.OpenGit/GetEmailPreferences"
-	OpenGit_UpdateEmailPreferences_FullMethodName        = "/opengit.v1.OpenGit/UpdateEmailPreferences"
-	OpenGit_VerifyEmail_FullMethodName                   = "/opengit.v1.OpenGit/VerifyEmail"
-	OpenGit_GetMailSettings_FullMethodName               = "/opengit.v1.OpenGit/GetMailSettings"
-	OpenGit_UpdateMailSettings_FullMethodName            = "/opengit.v1.OpenGit/UpdateMailSettings"
-	OpenGit_ListUsers_FullMethodName                     = "/opengit.v1.OpenGit/ListUsers"
-	OpenGit_SetDisabled_FullMethodName                   = "/opengit.v1.OpenGit/SetDisabled"
-	OpenGit_MintToken_FullMethodName                     = "/opengit.v1.OpenGit/MintToken"
-	OpenGit_PrepareServiceTokenRotation_FullMethodName   = "/opengit.v1.OpenGit/PrepareServiceTokenRotation"
-	OpenGit_RotateServiceToken_FullMethodName            = "/opengit.v1.OpenGit/RotateServiceToken"
-	OpenGit_ListTokens_FullMethodName                    = "/opengit.v1.OpenGit/ListTokens"
-	OpenGit_RevokeToken_FullMethodName                   = "/opengit.v1.OpenGit/RevokeToken"
-	OpenGit_AddSshKey_FullMethodName                     = "/opengit.v1.OpenGit/AddSshKey"
-	OpenGit_ListSshKeys_FullMethodName                   = "/opengit.v1.OpenGit/ListSshKeys"
-	OpenGit_DeleteSshKey_FullMethodName                  = "/opengit.v1.OpenGit/DeleteSshKey"
-	OpenGit_CreateOrganization_FullMethodName            = "/opengit.v1.OpenGit/CreateOrganization"
-	OpenGit_ListOrganizations_FullMethodName             = "/opengit.v1.OpenGit/ListOrganizations"
-	OpenGit_AdminListOrganizations_FullMethodName        = "/opengit.v1.OpenGit/AdminListOrganizations"
-	OpenGit_AdminGetOrganization_FullMethodName          = "/opengit.v1.OpenGit/AdminGetOrganization"
-	OpenGit_UpdateOrganization_FullMethodName            = "/opengit.v1.OpenGit/UpdateOrganization"
-	OpenGit_RenameOrganization_FullMethodName            = "/opengit.v1.OpenGit/RenameOrganization"
-	OpenGit_DeleteOrganization_FullMethodName            = "/opengit.v1.OpenGit/DeleteOrganization"
-	OpenGit_SetMember_FullMethodName                     = "/opengit.v1.OpenGit/SetMember"
-	OpenGit_ListMembers_FullMethodName                   = "/opengit.v1.OpenGit/ListMembers"
-	OpenGit_SetTeamMember_FullMethodName                 = "/opengit.v1.OpenGit/SetTeamMember"
-	OpenGit_SetTeamParent_FullMethodName                 = "/opengit.v1.OpenGit/SetTeamParent"
-	OpenGit_SetOrgDefault_FullMethodName                 = "/opengit.v1.OpenGit/SetOrgDefault"
-	OpenGit_GetOrgPolicy_FullMethodName                  = "/opengit.v1.OpenGit/GetOrgPolicy"
-	OpenGit_GetOrgNotificationSettings_FullMethodName    = "/opengit.v1.OpenGit/GetOrgNotificationSettings"
-	OpenGit_UpdateOrgNotificationSettings_FullMethodName = "/opengit.v1.OpenGit/UpdateOrgNotificationSettings"
-	OpenGit_CreateRepository_FullMethodName              = "/opengit.v1.OpenGit/CreateRepository"
-	OpenGit_AuthorizeRepositoryImport_FullMethodName     = "/opengit.v1.OpenGit/AuthorizeRepositoryImport"
-	OpenGit_RevokeRepositoryImport_FullMethodName        = "/opengit.v1.OpenGit/RevokeRepositoryImport"
-	OpenGit_GetRepository_FullMethodName                 = "/opengit.v1.OpenGit/GetRepository"
-	OpenGit_GetRepositoryCodeStats_FullMethodName        = "/opengit.v1.OpenGit/GetRepositoryCodeStats"
-	OpenGit_ListRepositories_FullMethodName              = "/opengit.v1.OpenGit/ListRepositories"
-	OpenGit_UpdateRepository_FullMethodName              = "/opengit.v1.OpenGit/UpdateRepository"
-	OpenGit_TransferRepository_FullMethodName            = "/opengit.v1.OpenGit/TransferRepository"
-	OpenGit_SetCollaborator_FullMethodName               = "/opengit.v1.OpenGit/SetCollaborator"
-	OpenGit_ListCollaborators_FullMethodName             = "/opengit.v1.OpenGit/ListCollaborators"
-	OpenGit_SetPathRule_FullMethodName                   = "/opengit.v1.OpenGit/SetPathRule"
-	OpenGit_ListPathRules_FullMethodName                 = "/opengit.v1.OpenGit/ListPathRules"
-	OpenGit_SetRules_FullMethodName                      = "/opengit.v1.OpenGit/SetRules"
-	OpenGit_DeleteRepository_FullMethodName              = "/opengit.v1.OpenGit/DeleteRepository"
-	OpenGit_RestoreRepository_FullMethodName             = "/opengit.v1.OpenGit/RestoreRepository"
-	OpenGit_PurgeRepository_FullMethodName               = "/opengit.v1.OpenGit/PurgeRepository"
-	OpenGit_ForkRepository_FullMethodName                = "/opengit.v1.OpenGit/ForkRepository"
-	OpenGit_SyncFork_FullMethodName                      = "/opengit.v1.OpenGit/SyncFork"
-	OpenGit_CrossMerge_FullMethodName                    = "/opengit.v1.OpenGit/CrossMerge"
-	OpenGit_RefreshCrossMerge_FullMethodName             = "/opengit.v1.OpenGit/RefreshCrossMerge"
-	OpenGit_MergeWith_FullMethodName                     = "/opengit.v1.OpenGit/MergeWith"
-	OpenGit_CancelMerge_FullMethodName                   = "/opengit.v1.OpenGit/CancelMerge"
-	OpenGit_ListMergeQueue_FullMethodName                = "/opengit.v1.OpenGit/ListMergeQueue"
-	OpenGit_RetryMerge_FullMethodName                    = "/opengit.v1.OpenGit/RetryMerge"
-	OpenGit_ApplyCommit_FullMethodName                   = "/opengit.v1.OpenGit/ApplyCommit"
-	OpenGit_CommitFiles_FullMethodName                   = "/opengit.v1.OpenGit/CommitFiles"
-	OpenGit_VerifyRepository_FullMethodName              = "/opengit.v1.OpenGit/VerifyRepository"
-	OpenGit_RestoreRef_FullMethodName                    = "/opengit.v1.OpenGit/RestoreRef"
-	OpenGit_ListDeletedRefs_FullMethodName               = "/opengit.v1.OpenGit/ListDeletedRefs"
-	OpenGit_ReadCode_FullMethodName                      = "/opengit.v1.OpenGit/ReadCode"
-	OpenGit_ReadRaw_FullMethodName                       = "/opengit.v1.OpenGit/ReadRaw"
-	OpenGit_DownloadLfs_FullMethodName                   = "/opengit.v1.OpenGit/DownloadLfs"
-	OpenGit_CreateForumCategory_FullMethodName           = "/opengit.v1.OpenGit/CreateForumCategory"
-	OpenGit_ListForumCategories_FullMethodName           = "/opengit.v1.OpenGit/ListForumCategories"
-	OpenGit_DeleteForumCategory_FullMethodName           = "/opengit.v1.OpenGit/DeleteForumCategory"
-	OpenGit_CreateForumTopic_FullMethodName              = "/opengit.v1.OpenGit/CreateForumTopic"
-	OpenGit_GetForumTopic_FullMethodName                 = "/opengit.v1.OpenGit/GetForumTopic"
-	OpenGit_ListForumTopics_FullMethodName               = "/opengit.v1.OpenGit/ListForumTopics"
-	OpenGit_UpdateForumTopic_FullMethodName              = "/opengit.v1.OpenGit/UpdateForumTopic"
-	OpenGit_DeleteForumTopic_FullMethodName              = "/opengit.v1.OpenGit/DeleteForumTopic"
-	OpenGit_CreateForumReply_FullMethodName              = "/opengit.v1.OpenGit/CreateForumReply"
-	OpenGit_ListForumReplies_FullMethodName              = "/opengit.v1.OpenGit/ListForumReplies"
-	OpenGit_UpdateForumReply_FullMethodName              = "/opengit.v1.OpenGit/UpdateForumReply"
-	OpenGit_DeleteForumReply_FullMethodName              = "/opengit.v1.OpenGit/DeleteForumReply"
-	OpenGit_PutWikiPage_FullMethodName                   = "/opengit.v1.OpenGit/PutWikiPage"
-	OpenGit_GetWikiPage_FullMethodName                   = "/opengit.v1.OpenGit/GetWikiPage"
-	OpenGit_DeleteWikiPage_FullMethodName                = "/opengit.v1.OpenGit/DeleteWikiPage"
-	OpenGit_RestoreWikiPage_FullMethodName               = "/opengit.v1.OpenGit/RestoreWikiPage"
-	OpenGit_ListWikiPages_FullMethodName                 = "/opengit.v1.OpenGit/ListWikiPages"
-	OpenGit_ListWikiHistory_FullMethodName               = "/opengit.v1.OpenGit/ListWikiHistory"
-	OpenGit_CreateSnippet_FullMethodName                 = "/opengit.v1.OpenGit/CreateSnippet"
-	OpenGit_GetSnippet_FullMethodName                    = "/opengit.v1.OpenGit/GetSnippet"
-	OpenGit_UpdateSnippet_FullMethodName                 = "/opengit.v1.OpenGit/UpdateSnippet"
-	OpenGit_DeleteSnippet_FullMethodName                 = "/opengit.v1.OpenGit/DeleteSnippet"
-	OpenGit_ListSnippets_FullMethodName                  = "/opengit.v1.OpenGit/ListSnippets"
-	OpenGit_ListSnippetVersions_FullMethodName           = "/opengit.v1.OpenGit/ListSnippetVersions"
-	OpenGit_ImportHistory_FullMethodName                 = "/opengit.v1.OpenGit/ImportHistory"
-	OpenGit_ListHistoryMappings_FullMethodName           = "/opengit.v1.OpenGit/ListHistoryMappings"
-	OpenGit_SearchCode_FullMethodName                    = "/opengit.v1.OpenGit/SearchCode"
-	OpenGit_SearchResources_FullMethodName               = "/opengit.v1.OpenGit/SearchResources"
-	OpenGit_SearchSymbols_FullMethodName                 = "/opengit.v1.OpenGit/SearchSymbols"
-	OpenGit_GetSearchIndexStatus_FullMethodName          = "/opengit.v1.OpenGit/GetSearchIndexStatus"
-	OpenGit_RebuildSearchIndex_FullMethodName            = "/opengit.v1.OpenGit/RebuildSearchIndex"
-	OpenGit_SaveSearch_FullMethodName                    = "/opengit.v1.OpenGit/SaveSearch"
-	OpenGit_GetSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/GetSavedSearch"
-	OpenGit_ListSavedSearches_FullMethodName             = "/opengit.v1.OpenGit/ListSavedSearches"
-	OpenGit_RunSavedSearch_FullMethodName                = "/opengit.v1.OpenGit/RunSavedSearch"
-	OpenGit_RunSavedResourcesSearch_FullMethodName       = "/opengit.v1.OpenGit/RunSavedResourcesSearch"
-	OpenGit_DeleteSavedSearch_FullMethodName             = "/opengit.v1.OpenGit/DeleteSavedSearch"
-	OpenGit_CompareVersions_FullMethodName               = "/opengit.v1.OpenGit/CompareVersions"
-	OpenGit_CommitFile_FullMethodName                    = "/opengit.v1.OpenGit/CommitFile"
-	OpenGit_ChangeRef_FullMethodName                     = "/opengit.v1.OpenGit/ChangeRef"
-	OpenGit_PutLabel_FullMethodName                      = "/opengit.v1.OpenGit/PutLabel"
-	OpenGit_PutMilestone_FullMethodName                  = "/opengit.v1.OpenGit/PutMilestone"
-	OpenGit_ListMetadata_FullMethodName                  = "/opengit.v1.OpenGit/ListMetadata"
-	OpenGit_ListIssueAssignees_FullMethodName            = "/opengit.v1.OpenGit/ListIssueAssignees"
-	OpenGit_CreateIssue_FullMethodName                   = "/opengit.v1.OpenGit/CreateIssue"
-	OpenGit_GetItem_FullMethodName                       = "/opengit.v1.OpenGit/GetItem"
-	OpenGit_UpdateItem_FullMethodName                    = "/opengit.v1.OpenGit/UpdateItem"
-	OpenGit_SetAssignees_FullMethodName                  = "/opengit.v1.OpenGit/SetAssignees"
-	OpenGit_SetRelation_FullMethodName                   = "/opengit.v1.OpenGit/SetRelation"
-	OpenGit_ListRelations_FullMethodName                 = "/opengit.v1.OpenGit/ListRelations"
-	OpenGit_ListItems_FullMethodName                     = "/opengit.v1.OpenGit/ListItems"
-	OpenGit_Comment_FullMethodName                       = "/opengit.v1.OpenGit/Comment"
-	OpenGit_ResolveDiscussion_FullMethodName             = "/opengit.v1.OpenGit/ResolveDiscussion"
-	OpenGit_DeleteComment_FullMethodName                 = "/opengit.v1.OpenGit/DeleteComment"
-	OpenGit_ListComments_FullMethodName                  = "/opengit.v1.OpenGit/ListComments"
-	OpenGit_ListCommentPage_FullMethodName               = "/opengit.v1.OpenGit/ListCommentPage"
-	OpenGit_Timeline_FullMethodName                      = "/opengit.v1.OpenGit/Timeline"
-	OpenGit_CreateMergeRequest_FullMethodName            = "/opengit.v1.OpenGit/CreateMergeRequest"
-	OpenGit_Review_FullMethodName                        = "/opengit.v1.OpenGit/Review"
-	OpenGit_Unapprove_FullMethodName                     = "/opengit.v1.OpenGit/Unapprove"
-	OpenGit_ListReviews_FullMethodName                   = "/opengit.v1.OpenGit/ListReviews"
-	OpenGit_ListReviewPage_FullMethodName                = "/opengit.v1.OpenGit/ListReviewPage"
-	OpenGit_ListReviewHistory_FullMethodName             = "/opengit.v1.OpenGit/ListReviewHistory"
-	OpenGit_ReportCheck_FullMethodName                   = "/opengit.v1.OpenGit/ReportCheck"
-	OpenGit_ListChecks_FullMethodName                    = "/opengit.v1.OpenGit/ListChecks"
-	OpenGit_ListMergeVersions_FullMethodName             = "/opengit.v1.OpenGit/ListMergeVersions"
-	OpenGit_MergeStatus_FullMethodName                   = "/opengit.v1.OpenGit/MergeStatus"
-	OpenGit_Merge_FullMethodName                         = "/opengit.v1.OpenGit/Merge"
-	OpenGit_CreateRelease_FullMethodName                 = "/opengit.v1.OpenGit/CreateRelease"
-	OpenGit_UpdateRelease_FullMethodName                 = "/opengit.v1.OpenGit/UpdateRelease"
-	OpenGit_DeleteRelease_FullMethodName                 = "/opengit.v1.OpenGit/DeleteRelease"
-	OpenGit_GetRelease_FullMethodName                    = "/opengit.v1.OpenGit/GetRelease"
-	OpenGit_ListReleases_FullMethodName                  = "/opengit.v1.OpenGit/ListReleases"
-	OpenGit_ListAssets_FullMethodName                    = "/opengit.v1.OpenGit/ListAssets"
-	OpenGit_GenerateReleaseNotes_FullMethodName          = "/opengit.v1.OpenGit/GenerateReleaseNotes"
-	OpenGit_GetReleaseProvenance_FullMethodName          = "/opengit.v1.OpenGit/GetReleaseProvenance"
-	OpenGit_DeleteAsset_FullMethodName                   = "/opengit.v1.OpenGit/DeleteAsset"
-	OpenGit_SetPreference_FullMethodName                 = "/opengit.v1.OpenGit/SetPreference"
-	OpenGit_GetPreference_FullMethodName                 = "/opengit.v1.OpenGit/GetPreference"
-	OpenGit_ListWebhooks_FullMethodName                  = "/opengit.v1.OpenGit/ListWebhooks"
-	OpenGit_CreateWebhook_FullMethodName                 = "/opengit.v1.OpenGit/CreateWebhook"
-	OpenGit_UpdateWebhook_FullMethodName                 = "/opengit.v1.OpenGit/UpdateWebhook"
-	OpenGit_DeleteWebhook_FullMethodName                 = "/opengit.v1.OpenGit/DeleteWebhook"
-	OpenGit_ListEvents_FullMethodName                    = "/opengit.v1.OpenGit/ListEvents"
-	OpenGit_ListNotifications_FullMethodName             = "/opengit.v1.OpenGit/ListNotifications"
-	OpenGit_MarkRead_FullMethodName                      = "/opengit.v1.OpenGit/MarkRead"
-	OpenGit_ListAccessLog_FullMethodName                 = "/opengit.v1.OpenGit/ListAccessLog"
-	OpenGit_Audit_FullMethodName                         = "/opengit.v1.OpenGit/Audit"
-	OpenGit_Stats_FullMethodName                         = "/opengit.v1.OpenGit/Stats"
-	OpenGit_CreateBackup_FullMethodName                  = "/opengit.v1.OpenGit/CreateBackup"
-	OpenGit_GetMonitoring_FullMethodName                 = "/opengit.v1.OpenGit/GetMonitoring"
-	OpenGit_RunMaintenance_FullMethodName                = "/opengit.v1.OpenGit/RunMaintenance"
-	OpenGit_SubmitPlatformTask_FullMethodName            = "/opengit.v1.OpenGit/SubmitPlatformTask"
-	OpenGit_GetPlatformTask_FullMethodName               = "/opengit.v1.OpenGit/GetPlatformTask"
-	OpenGit_ListPlatformTasks_FullMethodName             = "/opengit.v1.OpenGit/ListPlatformTasks"
-	OpenGit_CancelPlatformTask_FullMethodName            = "/opengit.v1.OpenGit/CancelPlatformTask"
-	OpenGit_RetryPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/RetryPlatformTask"
-	OpenGit_ClaimPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/ClaimPlatformTask"
-	OpenGit_RenewPlatformTask_FullMethodName             = "/opengit.v1.OpenGit/RenewPlatformTask"
-	OpenGit_ReleasePlatformTask_FullMethodName           = "/opengit.v1.OpenGit/ReleasePlatformTask"
-	OpenGit_CompletePlatformTask_FullMethodName          = "/opengit.v1.OpenGit/CompletePlatformTask"
-	OpenGit_FailPlatformTask_FullMethodName              = "/opengit.v1.OpenGit/FailPlatformTask"
-	OpenGit_IsPlatformTaskCancelled_FullMethodName       = "/opengit.v1.OpenGit/IsPlatformTaskCancelled"
-	OpenGit_Git_FullMethodName                           = "/opengit.v1.OpenGit/Git"
-	OpenGit_Archive_FullMethodName                       = "/opengit.v1.OpenGit/Archive"
-	OpenGit_Upload_FullMethodName                        = "/opengit.v1.OpenGit/Upload"
-	OpenGit_Download_FullMethodName                      = "/opengit.v1.OpenGit/Download"
-	OpenGit_Subscribe_FullMethodName                     = "/opengit.v1.OpenGit/Subscribe"
-	OpenGit_Export_FullMethodName                        = "/opengit.v1.OpenGit/Export"
-	OpenGit_SetRefRule_FullMethodName                    = "/opengit.v1.OpenGit/SetRefRule"
-	OpenGit_GetRefPolicy_FullMethodName                  = "/opengit.v1.OpenGit/GetRefPolicy"
-	OpenGit_RotateDeployKey_FullMethodName               = "/opengit.v1.OpenGit/RotateDeployKey"
-	OpenGit_ListRefRules_FullMethodName                  = "/opengit.v1.OpenGit/ListRefRules"
-	OpenGit_AddDeployKey_FullMethodName                  = "/opengit.v1.OpenGit/AddDeployKey"
-	OpenGit_DeleteDeployKey_FullMethodName               = "/opengit.v1.OpenGit/DeleteDeployKey"
-	OpenGit_ListDeployKeys_FullMethodName                = "/opengit.v1.OpenGit/ListDeployKeys"
-	OpenGit_SetSshKeyExpiry_FullMethodName               = "/opengit.v1.OpenGit/SetSshKeyExpiry"
-	OpenGit_ListKeyUsage_FullMethodName                  = "/opengit.v1.OpenGit/ListKeyUsage"
-	OpenGit_VerifySignature_FullMethodName               = "/opengit.v1.OpenGit/VerifySignature"
-	OpenGit_MergePreview_FullMethodName                  = "/opengit.v1.OpenGit/MergePreview"
-	OpenGit_CreateProject_FullMethodName                 = "/opengit.v1.OpenGit/CreateProject"
-	OpenGit_GetProject_FullMethodName                    = "/opengit.v1.OpenGit/GetProject"
-	OpenGit_ListProjects_FullMethodName                  = "/opengit.v1.OpenGit/ListProjects"
-	OpenGit_AdminListProjects_FullMethodName             = "/opengit.v1.OpenGit/AdminListProjects"
-	OpenGit_UpdateProject_FullMethodName                 = "/opengit.v1.OpenGit/UpdateProject"
-	OpenGit_DeleteProject_FullMethodName                 = "/opengit.v1.OpenGit/DeleteProject"
-	OpenGit_ListProjectColumns_FullMethodName            = "/opengit.v1.OpenGit/ListProjectColumns"
-	OpenGit_CreateProjectColumn_FullMethodName           = "/opengit.v1.OpenGit/CreateProjectColumn"
-	OpenGit_UpdateProjectColumn_FullMethodName           = "/opengit.v1.OpenGit/UpdateProjectColumn"
-	OpenGit_DeleteProjectColumn_FullMethodName           = "/opengit.v1.OpenGit/DeleteProjectColumn"
-	OpenGit_ListProjectIterations_FullMethodName         = "/opengit.v1.OpenGit/ListProjectIterations"
-	OpenGit_CreateProjectIteration_FullMethodName        = "/opengit.v1.OpenGit/CreateProjectIteration"
-	OpenGit_UpdateProjectIteration_FullMethodName        = "/opengit.v1.OpenGit/UpdateProjectIteration"
-	OpenGit_DeleteProjectIteration_FullMethodName        = "/opengit.v1.OpenGit/DeleteProjectIteration"
-	OpenGit_ListProjectItems_FullMethodName              = "/opengit.v1.OpenGit/ListProjectItems"
-	OpenGit_AddProjectItem_FullMethodName                = "/opengit.v1.OpenGit/AddProjectItem"
-	OpenGit_UpdateProjectItem_FullMethodName             = "/opengit.v1.OpenGit/UpdateProjectItem"
-	OpenGit_DeleteProjectItem_FullMethodName             = "/opengit.v1.OpenGit/DeleteProjectItem"
+	OpenGit_Health_FullMethodName                          = "/opengit.v1.OpenGit/Health"
+	OpenGit_GetCapabilities_FullMethodName                 = "/opengit.v1.OpenGit/GetCapabilities"
+	OpenGit_GetOperationReceipt_FullMethodName             = "/opengit.v1.OpenGit/GetOperationReceipt"
+	OpenGit_PasswordLogin_FullMethodName                   = "/opengit.v1.OpenGit/PasswordLogin"
+	OpenGit_BeginPasswordLogin_FullMethodName              = "/opengit.v1.OpenGit/BeginPasswordLogin"
+	OpenGit_CompletePasswordLogin_FullMethodName           = "/opengit.v1.OpenGit/CompletePasswordLogin"
+	OpenGit_GetTwoFactorStatus_FullMethodName              = "/opengit.v1.OpenGit/GetTwoFactorStatus"
+	OpenGit_BeginTwoFactorSetup_FullMethodName             = "/opengit.v1.OpenGit/BeginTwoFactorSetup"
+	OpenGit_ConfirmTwoFactorSetup_FullMethodName           = "/opengit.v1.OpenGit/ConfirmTwoFactorSetup"
+	OpenGit_DisableTwoFactor_FullMethodName                = "/opengit.v1.OpenGit/DisableTwoFactor"
+	OpenGit_Register_FullMethodName                        = "/opengit.v1.OpenGit/Register"
+	OpenGit_RegisterWithEmailVerification_FullMethodName   = "/opengit.v1.OpenGit/RegisterWithEmailVerification"
+	OpenGit_RequestAccountEmailVerification_FullMethodName = "/opengit.v1.OpenGit/RequestAccountEmailVerification"
+	OpenGit_VerifyAccountEmail_FullMethodName              = "/opengit.v1.OpenGit/VerifyAccountEmail"
+	OpenGit_RequestPasswordReset_FullMethodName            = "/opengit.v1.OpenGit/RequestPasswordReset"
+	OpenGit_CompletePasswordReset_FullMethodName           = "/opengit.v1.OpenGit/CompletePasswordReset"
+	OpenGit_ChangePassword_FullMethodName                  = "/opengit.v1.OpenGit/ChangePassword"
+	OpenGit_GetRegistrationPolicy_FullMethodName           = "/opengit.v1.OpenGit/GetRegistrationPolicy"
+	OpenGit_UpdateRegistrationPolicy_FullMethodName        = "/opengit.v1.OpenGit/UpdateRegistrationPolicy"
+	OpenGit_Activate_FullMethodName                        = "/opengit.v1.OpenGit/Activate"
+	OpenGit_Invite_FullMethodName                          = "/opengit.v1.OpenGit/Invite"
+	OpenGit_AcceptInvite_FullMethodName                    = "/opengit.v1.OpenGit/AcceptInvite"
+	OpenGit_Profile_FullMethodName                         = "/opengit.v1.OpenGit/Profile"
+	OpenGit_GetPublicProfile_FullMethodName                = "/opengit.v1.OpenGit/GetPublicProfile"
+	OpenGit_UpdatePublicProfile_FullMethodName             = "/opengit.v1.OpenGit/UpdatePublicProfile"
+	OpenGit_GetPinnedRepositories_FullMethodName           = "/opengit.v1.OpenGit/GetPinnedRepositories"
+	OpenGit_UpdatePinnedRepositories_FullMethodName        = "/opengit.v1.OpenGit/UpdatePinnedRepositories"
+	OpenGit_GetHomeLayout_FullMethodName                   = "/opengit.v1.OpenGit/GetHomeLayout"
+	OpenGit_UpdateHomeLayout_FullMethodName                = "/opengit.v1.OpenGit/UpdateHomeLayout"
+	OpenGit_GetHomeStats_FullMethodName                    = "/opengit.v1.OpenGit/GetHomeStats"
+	OpenGit_GetTokenIdentity_FullMethodName                = "/opengit.v1.OpenGit/GetTokenIdentity"
+	OpenGit_GetUserPreferences_FullMethodName              = "/opengit.v1.OpenGit/GetUserPreferences"
+	OpenGit_UpdateUserPreferences_FullMethodName           = "/opengit.v1.OpenGit/UpdateUserPreferences"
+	OpenGit_RandomizeAvatar_FullMethodName                 = "/opengit.v1.OpenGit/RandomizeAvatar"
+	OpenGit_GetAvatars_FullMethodName                      = "/opengit.v1.OpenGit/GetAvatars"
+	OpenGit_GetAccountEmail_FullMethodName                 = "/opengit.v1.OpenGit/GetAccountEmail"
+	OpenGit_UpdateAccountEmail_FullMethodName              = "/opengit.v1.OpenGit/UpdateAccountEmail"
+	OpenGit_GetEmailPreferences_FullMethodName             = "/opengit.v1.OpenGit/GetEmailPreferences"
+	OpenGit_UpdateEmailPreferences_FullMethodName          = "/opengit.v1.OpenGit/UpdateEmailPreferences"
+	OpenGit_VerifyEmail_FullMethodName                     = "/opengit.v1.OpenGit/VerifyEmail"
+	OpenGit_GetMailSettings_FullMethodName                 = "/opengit.v1.OpenGit/GetMailSettings"
+	OpenGit_UpdateMailSettings_FullMethodName              = "/opengit.v1.OpenGit/UpdateMailSettings"
+	OpenGit_ListUsers_FullMethodName                       = "/opengit.v1.OpenGit/ListUsers"
+	OpenGit_SetDisabled_FullMethodName                     = "/opengit.v1.OpenGit/SetDisabled"
+	OpenGit_MintToken_FullMethodName                       = "/opengit.v1.OpenGit/MintToken"
+	OpenGit_PrepareServiceTokenRotation_FullMethodName     = "/opengit.v1.OpenGit/PrepareServiceTokenRotation"
+	OpenGit_RotateServiceToken_FullMethodName              = "/opengit.v1.OpenGit/RotateServiceToken"
+	OpenGit_ListTokens_FullMethodName                      = "/opengit.v1.OpenGit/ListTokens"
+	OpenGit_RevokeToken_FullMethodName                     = "/opengit.v1.OpenGit/RevokeToken"
+	OpenGit_AddSshKey_FullMethodName                       = "/opengit.v1.OpenGit/AddSshKey"
+	OpenGit_ListSshKeys_FullMethodName                     = "/opengit.v1.OpenGit/ListSshKeys"
+	OpenGit_DeleteSshKey_FullMethodName                    = "/opengit.v1.OpenGit/DeleteSshKey"
+	OpenGit_CreateOrganization_FullMethodName              = "/opengit.v1.OpenGit/CreateOrganization"
+	OpenGit_ListOrganizations_FullMethodName               = "/opengit.v1.OpenGit/ListOrganizations"
+	OpenGit_AdminListOrganizations_FullMethodName          = "/opengit.v1.OpenGit/AdminListOrganizations"
+	OpenGit_AdminGetOrganization_FullMethodName            = "/opengit.v1.OpenGit/AdminGetOrganization"
+	OpenGit_UpdateOrganization_FullMethodName              = "/opengit.v1.OpenGit/UpdateOrganization"
+	OpenGit_RenameOrganization_FullMethodName              = "/opengit.v1.OpenGit/RenameOrganization"
+	OpenGit_DeleteOrganization_FullMethodName              = "/opengit.v1.OpenGit/DeleteOrganization"
+	OpenGit_SetMember_FullMethodName                       = "/opengit.v1.OpenGit/SetMember"
+	OpenGit_ListMembers_FullMethodName                     = "/opengit.v1.OpenGit/ListMembers"
+	OpenGit_SetTeamMember_FullMethodName                   = "/opengit.v1.OpenGit/SetTeamMember"
+	OpenGit_SetTeamParent_FullMethodName                   = "/opengit.v1.OpenGit/SetTeamParent"
+	OpenGit_SetOrgDefault_FullMethodName                   = "/opengit.v1.OpenGit/SetOrgDefault"
+	OpenGit_GetOrgPolicy_FullMethodName                    = "/opengit.v1.OpenGit/GetOrgPolicy"
+	OpenGit_GetOrgNotificationSettings_FullMethodName      = "/opengit.v1.OpenGit/GetOrgNotificationSettings"
+	OpenGit_UpdateOrgNotificationSettings_FullMethodName   = "/opengit.v1.OpenGit/UpdateOrgNotificationSettings"
+	OpenGit_CreateRepository_FullMethodName                = "/opengit.v1.OpenGit/CreateRepository"
+	OpenGit_AuthorizeRepositoryImport_FullMethodName       = "/opengit.v1.OpenGit/AuthorizeRepositoryImport"
+	OpenGit_RevokeRepositoryImport_FullMethodName          = "/opengit.v1.OpenGit/RevokeRepositoryImport"
+	OpenGit_GetRepository_FullMethodName                   = "/opengit.v1.OpenGit/GetRepository"
+	OpenGit_GetRepositoryCodeStats_FullMethodName          = "/opengit.v1.OpenGit/GetRepositoryCodeStats"
+	OpenGit_ListRepositories_FullMethodName                = "/opengit.v1.OpenGit/ListRepositories"
+	OpenGit_UpdateRepository_FullMethodName                = "/opengit.v1.OpenGit/UpdateRepository"
+	OpenGit_TransferRepository_FullMethodName              = "/opengit.v1.OpenGit/TransferRepository"
+	OpenGit_SetCollaborator_FullMethodName                 = "/opengit.v1.OpenGit/SetCollaborator"
+	OpenGit_ListCollaborators_FullMethodName               = "/opengit.v1.OpenGit/ListCollaborators"
+	OpenGit_SetPathRule_FullMethodName                     = "/opengit.v1.OpenGit/SetPathRule"
+	OpenGit_ListPathRules_FullMethodName                   = "/opengit.v1.OpenGit/ListPathRules"
+	OpenGit_SetRules_FullMethodName                        = "/opengit.v1.OpenGit/SetRules"
+	OpenGit_DeleteRepository_FullMethodName                = "/opengit.v1.OpenGit/DeleteRepository"
+	OpenGit_RestoreRepository_FullMethodName               = "/opengit.v1.OpenGit/RestoreRepository"
+	OpenGit_PurgeRepository_FullMethodName                 = "/opengit.v1.OpenGit/PurgeRepository"
+	OpenGit_ForkRepository_FullMethodName                  = "/opengit.v1.OpenGit/ForkRepository"
+	OpenGit_SyncFork_FullMethodName                        = "/opengit.v1.OpenGit/SyncFork"
+	OpenGit_CrossMerge_FullMethodName                      = "/opengit.v1.OpenGit/CrossMerge"
+	OpenGit_RefreshCrossMerge_FullMethodName               = "/opengit.v1.OpenGit/RefreshCrossMerge"
+	OpenGit_MergeWith_FullMethodName                       = "/opengit.v1.OpenGit/MergeWith"
+	OpenGit_CancelMerge_FullMethodName                     = "/opengit.v1.OpenGit/CancelMerge"
+	OpenGit_ListMergeQueue_FullMethodName                  = "/opengit.v1.OpenGit/ListMergeQueue"
+	OpenGit_RetryMerge_FullMethodName                      = "/opengit.v1.OpenGit/RetryMerge"
+	OpenGit_ApplyCommit_FullMethodName                     = "/opengit.v1.OpenGit/ApplyCommit"
+	OpenGit_CommitFiles_FullMethodName                     = "/opengit.v1.OpenGit/CommitFiles"
+	OpenGit_VerifyRepository_FullMethodName                = "/opengit.v1.OpenGit/VerifyRepository"
+	OpenGit_RestoreRef_FullMethodName                      = "/opengit.v1.OpenGit/RestoreRef"
+	OpenGit_ListDeletedRefs_FullMethodName                 = "/opengit.v1.OpenGit/ListDeletedRefs"
+	OpenGit_ReadCode_FullMethodName                        = "/opengit.v1.OpenGit/ReadCode"
+	OpenGit_ReadRaw_FullMethodName                         = "/opengit.v1.OpenGit/ReadRaw"
+	OpenGit_DownloadLfs_FullMethodName                     = "/opengit.v1.OpenGit/DownloadLfs"
+	OpenGit_CreateForumCategory_FullMethodName             = "/opengit.v1.OpenGit/CreateForumCategory"
+	OpenGit_ListForumCategories_FullMethodName             = "/opengit.v1.OpenGit/ListForumCategories"
+	OpenGit_DeleteForumCategory_FullMethodName             = "/opengit.v1.OpenGit/DeleteForumCategory"
+	OpenGit_CreateForumTopic_FullMethodName                = "/opengit.v1.OpenGit/CreateForumTopic"
+	OpenGit_GetForumTopic_FullMethodName                   = "/opengit.v1.OpenGit/GetForumTopic"
+	OpenGit_ListForumTopics_FullMethodName                 = "/opengit.v1.OpenGit/ListForumTopics"
+	OpenGit_UpdateForumTopic_FullMethodName                = "/opengit.v1.OpenGit/UpdateForumTopic"
+	OpenGit_DeleteForumTopic_FullMethodName                = "/opengit.v1.OpenGit/DeleteForumTopic"
+	OpenGit_CreateForumReply_FullMethodName                = "/opengit.v1.OpenGit/CreateForumReply"
+	OpenGit_ListForumReplies_FullMethodName                = "/opengit.v1.OpenGit/ListForumReplies"
+	OpenGit_UpdateForumReply_FullMethodName                = "/opengit.v1.OpenGit/UpdateForumReply"
+	OpenGit_DeleteForumReply_FullMethodName                = "/opengit.v1.OpenGit/DeleteForumReply"
+	OpenGit_PutWikiPage_FullMethodName                     = "/opengit.v1.OpenGit/PutWikiPage"
+	OpenGit_GetWikiPage_FullMethodName                     = "/opengit.v1.OpenGit/GetWikiPage"
+	OpenGit_DeleteWikiPage_FullMethodName                  = "/opengit.v1.OpenGit/DeleteWikiPage"
+	OpenGit_RestoreWikiPage_FullMethodName                 = "/opengit.v1.OpenGit/RestoreWikiPage"
+	OpenGit_ListWikiPages_FullMethodName                   = "/opengit.v1.OpenGit/ListWikiPages"
+	OpenGit_ListWikiHistory_FullMethodName                 = "/opengit.v1.OpenGit/ListWikiHistory"
+	OpenGit_ImportHistory_FullMethodName                   = "/opengit.v1.OpenGit/ImportHistory"
+	OpenGit_ListHistoryMappings_FullMethodName             = "/opengit.v1.OpenGit/ListHistoryMappings"
+	OpenGit_SearchCode_FullMethodName                      = "/opengit.v1.OpenGit/SearchCode"
+	OpenGit_SearchResources_FullMethodName                 = "/opengit.v1.OpenGit/SearchResources"
+	OpenGit_SearchSymbols_FullMethodName                   = "/opengit.v1.OpenGit/SearchSymbols"
+	OpenGit_GetSearchIndexStatus_FullMethodName            = "/opengit.v1.OpenGit/GetSearchIndexStatus"
+	OpenGit_RebuildSearchIndex_FullMethodName              = "/opengit.v1.OpenGit/RebuildSearchIndex"
+	OpenGit_SaveSearch_FullMethodName                      = "/opengit.v1.OpenGit/SaveSearch"
+	OpenGit_GetSavedSearch_FullMethodName                  = "/opengit.v1.OpenGit/GetSavedSearch"
+	OpenGit_ListSavedSearches_FullMethodName               = "/opengit.v1.OpenGit/ListSavedSearches"
+	OpenGit_RunSavedSearch_FullMethodName                  = "/opengit.v1.OpenGit/RunSavedSearch"
+	OpenGit_RunSavedResourcesSearch_FullMethodName         = "/opengit.v1.OpenGit/RunSavedResourcesSearch"
+	OpenGit_DeleteSavedSearch_FullMethodName               = "/opengit.v1.OpenGit/DeleteSavedSearch"
+	OpenGit_CompareVersions_FullMethodName                 = "/opengit.v1.OpenGit/CompareVersions"
+	OpenGit_CommitFile_FullMethodName                      = "/opengit.v1.OpenGit/CommitFile"
+	OpenGit_ChangeRef_FullMethodName                       = "/opengit.v1.OpenGit/ChangeRef"
+	OpenGit_PutLabel_FullMethodName                        = "/opengit.v1.OpenGit/PutLabel"
+	OpenGit_PutMilestone_FullMethodName                    = "/opengit.v1.OpenGit/PutMilestone"
+	OpenGit_ListMetadata_FullMethodName                    = "/opengit.v1.OpenGit/ListMetadata"
+	OpenGit_ListIssueAssignees_FullMethodName              = "/opengit.v1.OpenGit/ListIssueAssignees"
+	OpenGit_CreateIssue_FullMethodName                     = "/opengit.v1.OpenGit/CreateIssue"
+	OpenGit_GetItem_FullMethodName                         = "/opengit.v1.OpenGit/GetItem"
+	OpenGit_UpdateItem_FullMethodName                      = "/opengit.v1.OpenGit/UpdateItem"
+	OpenGit_SetAssignees_FullMethodName                    = "/opengit.v1.OpenGit/SetAssignees"
+	OpenGit_SetRelation_FullMethodName                     = "/opengit.v1.OpenGit/SetRelation"
+	OpenGit_ListRelations_FullMethodName                   = "/opengit.v1.OpenGit/ListRelations"
+	OpenGit_ListItems_FullMethodName                       = "/opengit.v1.OpenGit/ListItems"
+	OpenGit_Comment_FullMethodName                         = "/opengit.v1.OpenGit/Comment"
+	OpenGit_ResolveDiscussion_FullMethodName               = "/opengit.v1.OpenGit/ResolveDiscussion"
+	OpenGit_DeleteComment_FullMethodName                   = "/opengit.v1.OpenGit/DeleteComment"
+	OpenGit_ListComments_FullMethodName                    = "/opengit.v1.OpenGit/ListComments"
+	OpenGit_ListCommentPage_FullMethodName                 = "/opengit.v1.OpenGit/ListCommentPage"
+	OpenGit_BindIssueAttachments_FullMethodName            = "/opengit.v1.OpenGit/BindIssueAttachments"
+	OpenGit_ListIssueAttachments_FullMethodName            = "/opengit.v1.OpenGit/ListIssueAttachments"
+	OpenGit_Timeline_FullMethodName                        = "/opengit.v1.OpenGit/Timeline"
+	OpenGit_CreateMergeRequest_FullMethodName              = "/opengit.v1.OpenGit/CreateMergeRequest"
+	OpenGit_Review_FullMethodName                          = "/opengit.v1.OpenGit/Review"
+	OpenGit_Unapprove_FullMethodName                       = "/opengit.v1.OpenGit/Unapprove"
+	OpenGit_ListReviews_FullMethodName                     = "/opengit.v1.OpenGit/ListReviews"
+	OpenGit_ListReviewPage_FullMethodName                  = "/opengit.v1.OpenGit/ListReviewPage"
+	OpenGit_ListReviewHistory_FullMethodName               = "/opengit.v1.OpenGit/ListReviewHistory"
+	OpenGit_ReportCheck_FullMethodName                     = "/opengit.v1.OpenGit/ReportCheck"
+	OpenGit_ListChecks_FullMethodName                      = "/opengit.v1.OpenGit/ListChecks"
+	OpenGit_ListMergeVersions_FullMethodName               = "/opengit.v1.OpenGit/ListMergeVersions"
+	OpenGit_MergeStatus_FullMethodName                     = "/opengit.v1.OpenGit/MergeStatus"
+	OpenGit_Merge_FullMethodName                           = "/opengit.v1.OpenGit/Merge"
+	OpenGit_CreateRelease_FullMethodName                   = "/opengit.v1.OpenGit/CreateRelease"
+	OpenGit_UpdateRelease_FullMethodName                   = "/opengit.v1.OpenGit/UpdateRelease"
+	OpenGit_DeleteRelease_FullMethodName                   = "/opengit.v1.OpenGit/DeleteRelease"
+	OpenGit_GetRelease_FullMethodName                      = "/opengit.v1.OpenGit/GetRelease"
+	OpenGit_ListReleases_FullMethodName                    = "/opengit.v1.OpenGit/ListReleases"
+	OpenGit_ListAssets_FullMethodName                      = "/opengit.v1.OpenGit/ListAssets"
+	OpenGit_GenerateReleaseNotes_FullMethodName            = "/opengit.v1.OpenGit/GenerateReleaseNotes"
+	OpenGit_GetReleaseProvenance_FullMethodName            = "/opengit.v1.OpenGit/GetReleaseProvenance"
+	OpenGit_DeleteAsset_FullMethodName                     = "/opengit.v1.OpenGit/DeleteAsset"
+	OpenGit_SetPreference_FullMethodName                   = "/opengit.v1.OpenGit/SetPreference"
+	OpenGit_GetPreference_FullMethodName                   = "/opengit.v1.OpenGit/GetPreference"
+	OpenGit_ListWebhooks_FullMethodName                    = "/opengit.v1.OpenGit/ListWebhooks"
+	OpenGit_CreateWebhook_FullMethodName                   = "/opengit.v1.OpenGit/CreateWebhook"
+	OpenGit_UpdateWebhook_FullMethodName                   = "/opengit.v1.OpenGit/UpdateWebhook"
+	OpenGit_DeleteWebhook_FullMethodName                   = "/opengit.v1.OpenGit/DeleteWebhook"
+	OpenGit_ListEvents_FullMethodName                      = "/opengit.v1.OpenGit/ListEvents"
+	OpenGit_ListNotifications_FullMethodName               = "/opengit.v1.OpenGit/ListNotifications"
+	OpenGit_MarkRead_FullMethodName                        = "/opengit.v1.OpenGit/MarkRead"
+	OpenGit_ListAccessLog_FullMethodName                   = "/opengit.v1.OpenGit/ListAccessLog"
+	OpenGit_Audit_FullMethodName                           = "/opengit.v1.OpenGit/Audit"
+	OpenGit_Stats_FullMethodName                           = "/opengit.v1.OpenGit/Stats"
+	OpenGit_CreateBackup_FullMethodName                    = "/opengit.v1.OpenGit/CreateBackup"
+	OpenGit_GetMonitoring_FullMethodName                   = "/opengit.v1.OpenGit/GetMonitoring"
+	OpenGit_RunMaintenance_FullMethodName                  = "/opengit.v1.OpenGit/RunMaintenance"
+	OpenGit_SubmitPlatformTask_FullMethodName              = "/opengit.v1.OpenGit/SubmitPlatformTask"
+	OpenGit_GetPlatformTask_FullMethodName                 = "/opengit.v1.OpenGit/GetPlatformTask"
+	OpenGit_ListPlatformTasks_FullMethodName               = "/opengit.v1.OpenGit/ListPlatformTasks"
+	OpenGit_CancelPlatformTask_FullMethodName              = "/opengit.v1.OpenGit/CancelPlatformTask"
+	OpenGit_RetryPlatformTask_FullMethodName               = "/opengit.v1.OpenGit/RetryPlatformTask"
+	OpenGit_ClaimPlatformTask_FullMethodName               = "/opengit.v1.OpenGit/ClaimPlatformTask"
+	OpenGit_RenewPlatformTask_FullMethodName               = "/opengit.v1.OpenGit/RenewPlatformTask"
+	OpenGit_ReleasePlatformTask_FullMethodName             = "/opengit.v1.OpenGit/ReleasePlatformTask"
+	OpenGit_CompletePlatformTask_FullMethodName            = "/opengit.v1.OpenGit/CompletePlatformTask"
+	OpenGit_FailPlatformTask_FullMethodName                = "/opengit.v1.OpenGit/FailPlatformTask"
+	OpenGit_IsPlatformTaskCancelled_FullMethodName         = "/opengit.v1.OpenGit/IsPlatformTaskCancelled"
+	OpenGit_Git_FullMethodName                             = "/opengit.v1.OpenGit/Git"
+	OpenGit_Archive_FullMethodName                         = "/opengit.v1.OpenGit/Archive"
+	OpenGit_Upload_FullMethodName                          = "/opengit.v1.OpenGit/Upload"
+	OpenGit_UploadIssueAttachment_FullMethodName           = "/opengit.v1.OpenGit/UploadIssueAttachment"
+	OpenGit_DownloadIssueAttachment_FullMethodName         = "/opengit.v1.OpenGit/DownloadIssueAttachment"
+	OpenGit_Download_FullMethodName                        = "/opengit.v1.OpenGit/Download"
+	OpenGit_Subscribe_FullMethodName                       = "/opengit.v1.OpenGit/Subscribe"
+	OpenGit_Export_FullMethodName                          = "/opengit.v1.OpenGit/Export"
+	OpenGit_SetRefRule_FullMethodName                      = "/opengit.v1.OpenGit/SetRefRule"
+	OpenGit_GetRefPolicy_FullMethodName                    = "/opengit.v1.OpenGit/GetRefPolicy"
+	OpenGit_RotateDeployKey_FullMethodName                 = "/opengit.v1.OpenGit/RotateDeployKey"
+	OpenGit_ListRefRules_FullMethodName                    = "/opengit.v1.OpenGit/ListRefRules"
+	OpenGit_AddDeployKey_FullMethodName                    = "/opengit.v1.OpenGit/AddDeployKey"
+	OpenGit_DeleteDeployKey_FullMethodName                 = "/opengit.v1.OpenGit/DeleteDeployKey"
+	OpenGit_ListDeployKeys_FullMethodName                  = "/opengit.v1.OpenGit/ListDeployKeys"
+	OpenGit_SetSshKeyExpiry_FullMethodName                 = "/opengit.v1.OpenGit/SetSshKeyExpiry"
+	OpenGit_ListKeyUsage_FullMethodName                    = "/opengit.v1.OpenGit/ListKeyUsage"
+	OpenGit_VerifySignature_FullMethodName                 = "/opengit.v1.OpenGit/VerifySignature"
+	OpenGit_MergePreview_FullMethodName                    = "/opengit.v1.OpenGit/MergePreview"
+	OpenGit_CreateProject_FullMethodName                   = "/opengit.v1.OpenGit/CreateProject"
+	OpenGit_GetProject_FullMethodName                      = "/opengit.v1.OpenGit/GetProject"
+	OpenGit_ListProjects_FullMethodName                    = "/opengit.v1.OpenGit/ListProjects"
+	OpenGit_AdminListProjects_FullMethodName               = "/opengit.v1.OpenGit/AdminListProjects"
+	OpenGit_UpdateProject_FullMethodName                   = "/opengit.v1.OpenGit/UpdateProject"
+	OpenGit_DeleteProject_FullMethodName                   = "/opengit.v1.OpenGit/DeleteProject"
+	OpenGit_ListProjectColumns_FullMethodName              = "/opengit.v1.OpenGit/ListProjectColumns"
+	OpenGit_CreateProjectColumn_FullMethodName             = "/opengit.v1.OpenGit/CreateProjectColumn"
+	OpenGit_UpdateProjectColumn_FullMethodName             = "/opengit.v1.OpenGit/UpdateProjectColumn"
+	OpenGit_DeleteProjectColumn_FullMethodName             = "/opengit.v1.OpenGit/DeleteProjectColumn"
+	OpenGit_ListProjectIterations_FullMethodName           = "/opengit.v1.OpenGit/ListProjectIterations"
+	OpenGit_CreateProjectIteration_FullMethodName          = "/opengit.v1.OpenGit/CreateProjectIteration"
+	OpenGit_UpdateProjectIteration_FullMethodName          = "/opengit.v1.OpenGit/UpdateProjectIteration"
+	OpenGit_DeleteProjectIteration_FullMethodName          = "/opengit.v1.OpenGit/DeleteProjectIteration"
+	OpenGit_ListProjectItems_FullMethodName                = "/opengit.v1.OpenGit/ListProjectItems"
+	OpenGit_AddProjectItem_FullMethodName                  = "/opengit.v1.OpenGit/AddProjectItem"
+	OpenGit_UpdateProjectItem_FullMethodName               = "/opengit.v1.OpenGit/UpdateProjectItem"
+	OpenGit_DeleteProjectItem_FullMethodName               = "/opengit.v1.OpenGit/DeleteProjectItem"
 )
 
 // OpenGitClient is the client API for OpenGit service.
@@ -264,8 +275,21 @@ type OpenGitClient interface {
 	// 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
 	GetOperationReceipt(ctx context.Context, in *OperationReceiptQuery, opts ...grpc.CallOption) (*OperationReceipt, error)
 	PasswordLogin(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*Credential, error)
+	BeginPasswordLogin(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*PasswordLoginResult, error)
+	CompletePasswordLogin(ctx context.Context, in *TwoFactorLogin, opts ...grpc.CallOption) (*Credential, error)
+	GetTwoFactorStatus(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TwoFactorStatus, error)
+	BeginTwoFactorSetup(ctx context.Context, in *TwoFactorSetupRequest, opts ...grpc.CallOption) (*TwoFactorSetup, error)
+	ConfirmTwoFactorSetup(ctx context.Context, in *TwoFactorCode, opts ...grpc.CallOption) (*TwoFactorRecoveryCodes, error)
+	DisableTwoFactor(ctx context.Context, in *TwoFactorDisable, opts ...grpc.CallOption) (*Empty, error)
 	Register(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*Credential, error)
+	RegisterWithEmailVerification(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*EmailActionResult, error)
+	RequestAccountEmailVerification(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EmailActionResult, error)
+	VerifyAccountEmail(ctx context.Context, in *EmailAction, opts ...grpc.CallOption) (*EmailActionResult, error)
+	RequestPasswordReset(ctx context.Context, in *PasswordResetRequest, opts ...grpc.CallOption) (*Empty, error)
+	CompletePasswordReset(ctx context.Context, in *PasswordResetCompletion, opts ...grpc.CallOption) (*PasswordResetResult, error)
 	ChangePassword(ctx context.Context, in *PasswordChange, opts ...grpc.CallOption) (*Empty, error)
+	GetRegistrationPolicy(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*RegistrationPolicy, error)
+	UpdateRegistrationPolicy(ctx context.Context, in *RegistrationPolicy, opts ...grpc.CallOption) (*RegistrationPolicy, error)
 	Activate(ctx context.Context, in *Signup, opts ...grpc.CallOption) (*Credential, error)
 	Invite(ctx context.Context, in *Login, opts ...grpc.CallOption) (*Credential, error)
 	AcceptInvite(ctx context.Context, in *Signup, opts ...grpc.CallOption) (*Credential, error)
@@ -369,12 +393,6 @@ type OpenGitClient interface {
 	RestoreWikiPage(ctx context.Context, in *WikiRestore, opts ...grpc.CallOption) (*WikiPage, error)
 	ListWikiPages(ctx context.Context, in *WikiQuery, opts ...grpc.CallOption) (*WikiPages, error)
 	ListWikiHistory(ctx context.Context, in *WikiHistoryQuery, opts ...grpc.CallOption) (*WikiHistory, error)
-	CreateSnippet(ctx context.Context, in *NewSnippet, opts ...grpc.CallOption) (*Snippet, error)
-	GetSnippet(ctx context.Context, in *SnippetKey, opts ...grpc.CallOption) (*Snippet, error)
-	UpdateSnippet(ctx context.Context, in *SnippetPatch, opts ...grpc.CallOption) (*Snippet, error)
-	DeleteSnippet(ctx context.Context, in *SnippetKey, opts ...grpc.CallOption) (*Empty, error)
-	ListSnippets(ctx context.Context, in *SnippetQuery, opts ...grpc.CallOption) (*Snippets, error)
-	ListSnippetVersions(ctx context.Context, in *SnippetHistory, opts ...grpc.CallOption) (*Snippets, error)
 	ImportHistory(ctx context.Context, in *HistoryBatch, opts ...grpc.CallOption) (*HistoryResult, error)
 	ListHistoryMappings(ctx context.Context, in *HistoryQuery, opts ...grpc.CallOption) (*HistoryMappings, error)
 	SearchCode(ctx context.Context, in *CodeSearch, opts ...grpc.CallOption) (*SearchResults, error)
@@ -410,6 +428,8 @@ type OpenGitClient interface {
 	DeleteComment(ctx context.Context, in *Discussion, opts ...grpc.CallOption) (*Empty, error)
 	ListComments(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*Discussions, error)
 	ListCommentPage(ctx context.Context, in *DiscussionQuery, opts ...grpc.CallOption) (*DiscussionPage, error)
+	BindIssueAttachments(ctx context.Context, in *IssueAttachmentBinding, opts ...grpc.CallOption) (*IssueAttachments, error)
+	ListIssueAttachments(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*IssueAttachments, error)
 	Timeline(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*Events, error)
 	CreateMergeRequest(ctx context.Context, in *NewItem, opts ...grpc.CallOption) (*Item, error)
 	Review(ctx context.Context, in *Decision, opts ...grpc.CallOption) (*Decision, error)
@@ -463,6 +483,8 @@ type OpenGitClient interface {
 	Git(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Frame, Frame], error)
 	Archive(ctx context.Context, in *CodeQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
 	Upload(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Chunk, Asset], error)
+	UploadIssueAttachment(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[IssueAttachmentChunk, IssueAttachment], error)
+	DownloadIssueAttachment(ctx context.Context, in *IssueAttachmentKey, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
 	Download(ctx context.Context, in *AssetKey, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
 	Subscribe(ctx context.Context, in *EventQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Event], error)
 	Export(ctx context.Context, in *Repo, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
@@ -547,6 +569,66 @@ func (c *openGitClient) PasswordLogin(ctx context.Context, in *PasswordCredentia
 	return out, nil
 }
 
+func (c *openGitClient) BeginPasswordLogin(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*PasswordLoginResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasswordLoginResult)
+	err := c.cc.Invoke(ctx, OpenGit_BeginPasswordLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) CompletePasswordLogin(ctx context.Context, in *TwoFactorLogin, opts ...grpc.CallOption) (*Credential, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Credential)
+	err := c.cc.Invoke(ctx, OpenGit_CompletePasswordLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetTwoFactorStatus(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TwoFactorStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TwoFactorStatus)
+	err := c.cc.Invoke(ctx, OpenGit_GetTwoFactorStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) BeginTwoFactorSetup(ctx context.Context, in *TwoFactorSetupRequest, opts ...grpc.CallOption) (*TwoFactorSetup, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TwoFactorSetup)
+	err := c.cc.Invoke(ctx, OpenGit_BeginTwoFactorSetup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ConfirmTwoFactorSetup(ctx context.Context, in *TwoFactorCode, opts ...grpc.CallOption) (*TwoFactorRecoveryCodes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TwoFactorRecoveryCodes)
+	err := c.cc.Invoke(ctx, OpenGit_ConfirmTwoFactorSetup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) DisableTwoFactor(ctx context.Context, in *TwoFactorDisable, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_DisableTwoFactor_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) Register(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*Credential, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Credential)
@@ -557,10 +639,80 @@ func (c *openGitClient) Register(ctx context.Context, in *PasswordCredentials, o
 	return out, nil
 }
 
+func (c *openGitClient) RegisterWithEmailVerification(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*EmailActionResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EmailActionResult)
+	err := c.cc.Invoke(ctx, OpenGit_RegisterWithEmailVerification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) RequestAccountEmailVerification(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EmailActionResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EmailActionResult)
+	err := c.cc.Invoke(ctx, OpenGit_RequestAccountEmailVerification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) VerifyAccountEmail(ctx context.Context, in *EmailAction, opts ...grpc.CallOption) (*EmailActionResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EmailActionResult)
+	err := c.cc.Invoke(ctx, OpenGit_VerifyAccountEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) RequestPasswordReset(ctx context.Context, in *PasswordResetRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_RequestPasswordReset_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) CompletePasswordReset(ctx context.Context, in *PasswordResetCompletion, opts ...grpc.CallOption) (*PasswordResetResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PasswordResetResult)
+	err := c.cc.Invoke(ctx, OpenGit_CompletePasswordReset_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) ChangePassword(ctx context.Context, in *PasswordChange, opts ...grpc.CallOption) (*Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Empty)
 	err := c.cc.Invoke(ctx, OpenGit_ChangePassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetRegistrationPolicy(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*RegistrationPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegistrationPolicy)
+	err := c.cc.Invoke(ctx, OpenGit_GetRegistrationPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateRegistrationPolicy(ctx context.Context, in *RegistrationPolicy, opts ...grpc.CallOption) (*RegistrationPolicy, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegistrationPolicy)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateRegistrationPolicy_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1565,66 +1717,6 @@ func (c *openGitClient) ListWikiHistory(ctx context.Context, in *WikiHistoryQuer
 	return out, nil
 }
 
-func (c *openGitClient) CreateSnippet(ctx context.Context, in *NewSnippet, opts ...grpc.CallOption) (*Snippet, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Snippet)
-	err := c.cc.Invoke(ctx, OpenGit_CreateSnippet_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *openGitClient) GetSnippet(ctx context.Context, in *SnippetKey, opts ...grpc.CallOption) (*Snippet, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Snippet)
-	err := c.cc.Invoke(ctx, OpenGit_GetSnippet_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *openGitClient) UpdateSnippet(ctx context.Context, in *SnippetPatch, opts ...grpc.CallOption) (*Snippet, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Snippet)
-	err := c.cc.Invoke(ctx, OpenGit_UpdateSnippet_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *openGitClient) DeleteSnippet(ctx context.Context, in *SnippetKey, opts ...grpc.CallOption) (*Empty, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Empty)
-	err := c.cc.Invoke(ctx, OpenGit_DeleteSnippet_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *openGitClient) ListSnippets(ctx context.Context, in *SnippetQuery, opts ...grpc.CallOption) (*Snippets, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Snippets)
-	err := c.cc.Invoke(ctx, OpenGit_ListSnippets_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *openGitClient) ListSnippetVersions(ctx context.Context, in *SnippetHistory, opts ...grpc.CallOption) (*Snippets, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Snippets)
-	err := c.cc.Invoke(ctx, OpenGit_ListSnippetVersions_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *openGitClient) ImportHistory(ctx context.Context, in *HistoryBatch, opts ...grpc.CallOption) (*HistoryResult, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HistoryResult)
@@ -1939,6 +2031,26 @@ func (c *openGitClient) ListCommentPage(ctx context.Context, in *DiscussionQuery
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DiscussionPage)
 	err := c.cc.Invoke(ctx, OpenGit_ListCommentPage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) BindIssueAttachments(ctx context.Context, in *IssueAttachmentBinding, opts ...grpc.CallOption) (*IssueAttachments, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueAttachments)
+	err := c.cc.Invoke(ctx, OpenGit_BindIssueAttachments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ListIssueAttachments(ctx context.Context, in *ItemKey, opts ...grpc.CallOption) (*IssueAttachments, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueAttachments)
+	err := c.cc.Invoke(ctx, OpenGit_ListIssueAttachments_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2460,9 +2572,41 @@ func (c *openGitClient) Upload(ctx context.Context, opts ...grpc.CallOption) (gr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type OpenGit_UploadClient = grpc.ClientStreamingClient[Chunk, Asset]
 
+func (c *openGitClient) UploadIssueAttachment(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[IssueAttachmentChunk, IssueAttachment], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[5], OpenGit_UploadIssueAttachment_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[IssueAttachmentChunk, IssueAttachment]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type OpenGit_UploadIssueAttachmentClient = grpc.ClientStreamingClient[IssueAttachmentChunk, IssueAttachment]
+
+func (c *openGitClient) DownloadIssueAttachment(ctx context.Context, in *IssueAttachmentKey, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[6], OpenGit_DownloadIssueAttachment_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[IssueAttachmentKey, Chunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type OpenGit_DownloadIssueAttachmentClient = grpc.ServerStreamingClient[Chunk]
+
 func (c *openGitClient) Download(ctx context.Context, in *AssetKey, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[5], OpenGit_Download_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[7], OpenGit_Download_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2481,7 +2625,7 @@ type OpenGit_DownloadClient = grpc.ServerStreamingClient[Chunk]
 
 func (c *openGitClient) Subscribe(ctx context.Context, in *EventQuery, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Event], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[6], OpenGit_Subscribe_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[8], OpenGit_Subscribe_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2500,7 +2644,7 @@ type OpenGit_SubscribeClient = grpc.ServerStreamingClient[Event]
 
 func (c *openGitClient) Export(ctx context.Context, in *Repo, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[7], OpenGit_Export_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &OpenGit_ServiceDesc.Streams[9], OpenGit_Export_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2821,8 +2965,21 @@ type OpenGitServer interface {
 	// 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
 	GetOperationReceipt(context.Context, *OperationReceiptQuery) (*OperationReceipt, error)
 	PasswordLogin(context.Context, *PasswordCredentials) (*Credential, error)
+	BeginPasswordLogin(context.Context, *PasswordCredentials) (*PasswordLoginResult, error)
+	CompletePasswordLogin(context.Context, *TwoFactorLogin) (*Credential, error)
+	GetTwoFactorStatus(context.Context, *Empty) (*TwoFactorStatus, error)
+	BeginTwoFactorSetup(context.Context, *TwoFactorSetupRequest) (*TwoFactorSetup, error)
+	ConfirmTwoFactorSetup(context.Context, *TwoFactorCode) (*TwoFactorRecoveryCodes, error)
+	DisableTwoFactor(context.Context, *TwoFactorDisable) (*Empty, error)
 	Register(context.Context, *PasswordCredentials) (*Credential, error)
+	RegisterWithEmailVerification(context.Context, *PasswordCredentials) (*EmailActionResult, error)
+	RequestAccountEmailVerification(context.Context, *Empty) (*EmailActionResult, error)
+	VerifyAccountEmail(context.Context, *EmailAction) (*EmailActionResult, error)
+	RequestPasswordReset(context.Context, *PasswordResetRequest) (*Empty, error)
+	CompletePasswordReset(context.Context, *PasswordResetCompletion) (*PasswordResetResult, error)
 	ChangePassword(context.Context, *PasswordChange) (*Empty, error)
+	GetRegistrationPolicy(context.Context, *Empty) (*RegistrationPolicy, error)
+	UpdateRegistrationPolicy(context.Context, *RegistrationPolicy) (*RegistrationPolicy, error)
 	Activate(context.Context, *Signup) (*Credential, error)
 	Invite(context.Context, *Login) (*Credential, error)
 	AcceptInvite(context.Context, *Signup) (*Credential, error)
@@ -2926,12 +3083,6 @@ type OpenGitServer interface {
 	RestoreWikiPage(context.Context, *WikiRestore) (*WikiPage, error)
 	ListWikiPages(context.Context, *WikiQuery) (*WikiPages, error)
 	ListWikiHistory(context.Context, *WikiHistoryQuery) (*WikiHistory, error)
-	CreateSnippet(context.Context, *NewSnippet) (*Snippet, error)
-	GetSnippet(context.Context, *SnippetKey) (*Snippet, error)
-	UpdateSnippet(context.Context, *SnippetPatch) (*Snippet, error)
-	DeleteSnippet(context.Context, *SnippetKey) (*Empty, error)
-	ListSnippets(context.Context, *SnippetQuery) (*Snippets, error)
-	ListSnippetVersions(context.Context, *SnippetHistory) (*Snippets, error)
 	ImportHistory(context.Context, *HistoryBatch) (*HistoryResult, error)
 	ListHistoryMappings(context.Context, *HistoryQuery) (*HistoryMappings, error)
 	SearchCode(context.Context, *CodeSearch) (*SearchResults, error)
@@ -2967,6 +3118,8 @@ type OpenGitServer interface {
 	DeleteComment(context.Context, *Discussion) (*Empty, error)
 	ListComments(context.Context, *ItemKey) (*Discussions, error)
 	ListCommentPage(context.Context, *DiscussionQuery) (*DiscussionPage, error)
+	BindIssueAttachments(context.Context, *IssueAttachmentBinding) (*IssueAttachments, error)
+	ListIssueAttachments(context.Context, *ItemKey) (*IssueAttachments, error)
 	Timeline(context.Context, *ItemKey) (*Events, error)
 	CreateMergeRequest(context.Context, *NewItem) (*Item, error)
 	Review(context.Context, *Decision) (*Decision, error)
@@ -3020,6 +3173,8 @@ type OpenGitServer interface {
 	Git(grpc.BidiStreamingServer[Frame, Frame]) error
 	Archive(*CodeQuery, grpc.ServerStreamingServer[Chunk]) error
 	Upload(grpc.ClientStreamingServer[Chunk, Asset]) error
+	UploadIssueAttachment(grpc.ClientStreamingServer[IssueAttachmentChunk, IssueAttachment]) error
+	DownloadIssueAttachment(*IssueAttachmentKey, grpc.ServerStreamingServer[Chunk]) error
 	Download(*AssetKey, grpc.ServerStreamingServer[Chunk]) error
 	Subscribe(*EventQuery, grpc.ServerStreamingServer[Event]) error
 	Export(*Repo, grpc.ServerStreamingServer[Chunk]) error
@@ -3076,11 +3231,50 @@ func (UnimplementedOpenGitServer) GetOperationReceipt(context.Context, *Operatio
 func (UnimplementedOpenGitServer) PasswordLogin(context.Context, *PasswordCredentials) (*Credential, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PasswordLogin not implemented")
 }
+func (UnimplementedOpenGitServer) BeginPasswordLogin(context.Context, *PasswordCredentials) (*PasswordLoginResult, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginPasswordLogin not implemented")
+}
+func (UnimplementedOpenGitServer) CompletePasswordLogin(context.Context, *TwoFactorLogin) (*Credential, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CompletePasswordLogin not implemented")
+}
+func (UnimplementedOpenGitServer) GetTwoFactorStatus(context.Context, *Empty) (*TwoFactorStatus, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTwoFactorStatus not implemented")
+}
+func (UnimplementedOpenGitServer) BeginTwoFactorSetup(context.Context, *TwoFactorSetupRequest) (*TwoFactorSetup, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BeginTwoFactorSetup not implemented")
+}
+func (UnimplementedOpenGitServer) ConfirmTwoFactorSetup(context.Context, *TwoFactorCode) (*TwoFactorRecoveryCodes, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmTwoFactorSetup not implemented")
+}
+func (UnimplementedOpenGitServer) DisableTwoFactor(context.Context, *TwoFactorDisable) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DisableTwoFactor not implemented")
+}
 func (UnimplementedOpenGitServer) Register(context.Context, *PasswordCredentials) (*Credential, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Register not implemented")
 }
+func (UnimplementedOpenGitServer) RegisterWithEmailVerification(context.Context, *PasswordCredentials) (*EmailActionResult, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterWithEmailVerification not implemented")
+}
+func (UnimplementedOpenGitServer) RequestAccountEmailVerification(context.Context, *Empty) (*EmailActionResult, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RequestAccountEmailVerification not implemented")
+}
+func (UnimplementedOpenGitServer) VerifyAccountEmail(context.Context, *EmailAction) (*EmailActionResult, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyAccountEmail not implemented")
+}
+func (UnimplementedOpenGitServer) RequestPasswordReset(context.Context, *PasswordResetRequest) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RequestPasswordReset not implemented")
+}
+func (UnimplementedOpenGitServer) CompletePasswordReset(context.Context, *PasswordResetCompletion) (*PasswordResetResult, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CompletePasswordReset not implemented")
+}
 func (UnimplementedOpenGitServer) ChangePassword(context.Context, *PasswordChange) (*Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChangePassword not implemented")
+}
+func (UnimplementedOpenGitServer) GetRegistrationPolicy(context.Context, *Empty) (*RegistrationPolicy, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRegistrationPolicy not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateRegistrationPolicy(context.Context, *RegistrationPolicy) (*RegistrationPolicy, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateRegistrationPolicy not implemented")
 }
 func (UnimplementedOpenGitServer) Activate(context.Context, *Signup) (*Credential, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Activate not implemented")
@@ -3376,24 +3570,6 @@ func (UnimplementedOpenGitServer) ListWikiPages(context.Context, *WikiQuery) (*W
 func (UnimplementedOpenGitServer) ListWikiHistory(context.Context, *WikiHistoryQuery) (*WikiHistory, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListWikiHistory not implemented")
 }
-func (UnimplementedOpenGitServer) CreateSnippet(context.Context, *NewSnippet) (*Snippet, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateSnippet not implemented")
-}
-func (UnimplementedOpenGitServer) GetSnippet(context.Context, *SnippetKey) (*Snippet, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetSnippet not implemented")
-}
-func (UnimplementedOpenGitServer) UpdateSnippet(context.Context, *SnippetPatch) (*Snippet, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateSnippet not implemented")
-}
-func (UnimplementedOpenGitServer) DeleteSnippet(context.Context, *SnippetKey) (*Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeleteSnippet not implemented")
-}
-func (UnimplementedOpenGitServer) ListSnippets(context.Context, *SnippetQuery) (*Snippets, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListSnippets not implemented")
-}
-func (UnimplementedOpenGitServer) ListSnippetVersions(context.Context, *SnippetHistory) (*Snippets, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListSnippetVersions not implemented")
-}
 func (UnimplementedOpenGitServer) ImportHistory(context.Context, *HistoryBatch) (*HistoryResult, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ImportHistory not implemented")
 }
@@ -3489,6 +3665,12 @@ func (UnimplementedOpenGitServer) ListComments(context.Context, *ItemKey) (*Disc
 }
 func (UnimplementedOpenGitServer) ListCommentPage(context.Context, *DiscussionQuery) (*DiscussionPage, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListCommentPage not implemented")
+}
+func (UnimplementedOpenGitServer) BindIssueAttachments(context.Context, *IssueAttachmentBinding) (*IssueAttachments, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BindIssueAttachments not implemented")
+}
+func (UnimplementedOpenGitServer) ListIssueAttachments(context.Context, *ItemKey) (*IssueAttachments, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListIssueAttachments not implemented")
 }
 func (UnimplementedOpenGitServer) Timeline(context.Context, *ItemKey) (*Events, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Timeline not implemented")
@@ -3639,6 +3821,12 @@ func (UnimplementedOpenGitServer) Archive(*CodeQuery, grpc.ServerStreamingServer
 }
 func (UnimplementedOpenGitServer) Upload(grpc.ClientStreamingServer[Chunk, Asset]) error {
 	return status.Errorf(codes.Unimplemented, "method Upload not implemented")
+}
+func (UnimplementedOpenGitServer) UploadIssueAttachment(grpc.ClientStreamingServer[IssueAttachmentChunk, IssueAttachment]) error {
+	return status.Errorf(codes.Unimplemented, "method UploadIssueAttachment not implemented")
+}
+func (UnimplementedOpenGitServer) DownloadIssueAttachment(*IssueAttachmentKey, grpc.ServerStreamingServer[Chunk]) error {
+	return status.Errorf(codes.Unimplemented, "method DownloadIssueAttachment not implemented")
 }
 func (UnimplementedOpenGitServer) Download(*AssetKey, grpc.ServerStreamingServer[Chunk]) error {
 	return status.Errorf(codes.Unimplemented, "method Download not implemented")
@@ -3829,6 +4017,114 @@ func _OpenGit_PasswordLogin_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_BeginPasswordLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PasswordCredentials)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).BeginPasswordLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_BeginPasswordLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).BeginPasswordLogin(ctx, req.(*PasswordCredentials))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_CompletePasswordLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TwoFactorLogin)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).CompletePasswordLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_CompletePasswordLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).CompletePasswordLogin(ctx, req.(*TwoFactorLogin))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetTwoFactorStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetTwoFactorStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetTwoFactorStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetTwoFactorStatus(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_BeginTwoFactorSetup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TwoFactorSetupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).BeginTwoFactorSetup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_BeginTwoFactorSetup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).BeginTwoFactorSetup(ctx, req.(*TwoFactorSetupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ConfirmTwoFactorSetup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TwoFactorCode)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ConfirmTwoFactorSetup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ConfirmTwoFactorSetup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ConfirmTwoFactorSetup(ctx, req.(*TwoFactorCode))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_DisableTwoFactor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TwoFactorDisable)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).DisableTwoFactor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_DisableTwoFactor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).DisableTwoFactor(ctx, req.(*TwoFactorDisable))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_Register_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PasswordCredentials)
 	if err := dec(in); err != nil {
@@ -3847,6 +4143,96 @@ func _OpenGit_Register_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_RegisterWithEmailVerification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PasswordCredentials)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RegisterWithEmailVerification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RegisterWithEmailVerification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RegisterWithEmailVerification(ctx, req.(*PasswordCredentials))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_RequestAccountEmailVerification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RequestAccountEmailVerification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RequestAccountEmailVerification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RequestAccountEmailVerification(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_VerifyAccountEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EmailAction)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).VerifyAccountEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_VerifyAccountEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).VerifyAccountEmail(ctx, req.(*EmailAction))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_RequestPasswordReset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PasswordResetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).RequestPasswordReset(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_RequestPasswordReset_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).RequestPasswordReset(ctx, req.(*PasswordResetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_CompletePasswordReset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PasswordResetCompletion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).CompletePasswordReset(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_CompletePasswordReset_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).CompletePasswordReset(ctx, req.(*PasswordResetCompletion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_ChangePassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PasswordChange)
 	if err := dec(in); err != nil {
@@ -3861,6 +4247,42 @@ func _OpenGit_ChangePassword_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).ChangePassword(ctx, req.(*PasswordChange))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetRegistrationPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetRegistrationPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetRegistrationPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetRegistrationPolicy(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateRegistrationPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegistrationPolicy)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateRegistrationPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateRegistrationPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateRegistrationPolicy(ctx, req.(*RegistrationPolicy))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -5615,114 +6037,6 @@ func _OpenGit_ListWikiHistory_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _OpenGit_CreateSnippet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(NewSnippet)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(OpenGitServer).CreateSnippet(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: OpenGit_CreateSnippet_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).CreateSnippet(ctx, req.(*NewSnippet))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _OpenGit_GetSnippet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SnippetKey)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(OpenGitServer).GetSnippet(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: OpenGit_GetSnippet_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).GetSnippet(ctx, req.(*SnippetKey))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _OpenGit_UpdateSnippet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SnippetPatch)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(OpenGitServer).UpdateSnippet(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: OpenGit_UpdateSnippet_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).UpdateSnippet(ctx, req.(*SnippetPatch))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _OpenGit_DeleteSnippet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SnippetKey)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(OpenGitServer).DeleteSnippet(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: OpenGit_DeleteSnippet_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).DeleteSnippet(ctx, req.(*SnippetKey))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _OpenGit_ListSnippets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SnippetQuery)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(OpenGitServer).ListSnippets(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: OpenGit_ListSnippets_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).ListSnippets(ctx, req.(*SnippetQuery))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _OpenGit_ListSnippetVersions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SnippetHistory)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(OpenGitServer).ListSnippetVersions(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: OpenGit_ListSnippetVersions_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).ListSnippetVersions(ctx, req.(*SnippetHistory))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _OpenGit_ImportHistory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(HistoryBatch)
 	if err := dec(in); err != nil {
@@ -6295,6 +6609,42 @@ func _OpenGit_ListCommentPage_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).ListCommentPage(ctx, req.(*DiscussionQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_BindIssueAttachments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IssueAttachmentBinding)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).BindIssueAttachments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_BindIssueAttachments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).BindIssueAttachments(ctx, req.(*IssueAttachmentBinding))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ListIssueAttachments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ItemKey)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ListIssueAttachments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ListIssueAttachments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ListIssueAttachments(ctx, req.(*ItemKey))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7170,6 +7520,24 @@ func _OpenGit_Upload_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type OpenGit_UploadServer = grpc.ClientStreamingServer[Chunk, Asset]
 
+func _OpenGit_UploadIssueAttachment_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(OpenGitServer).UploadIssueAttachment(&grpc.GenericServerStream[IssueAttachmentChunk, IssueAttachment]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type OpenGit_UploadIssueAttachmentServer = grpc.ClientStreamingServer[IssueAttachmentChunk, IssueAttachment]
+
+func _OpenGit_DownloadIssueAttachment_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(IssueAttachmentKey)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(OpenGitServer).DownloadIssueAttachment(m, &grpc.GenericServerStream[IssueAttachmentKey, Chunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type OpenGit_DownloadIssueAttachmentServer = grpc.ServerStreamingServer[Chunk]
+
 func _OpenGit_Download_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(AssetKey)
 	if err := stream.RecvMsg(m); err != nil {
@@ -7749,12 +8117,64 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenGit_PasswordLogin_Handler,
 		},
 		{
+			MethodName: "BeginPasswordLogin",
+			Handler:    _OpenGit_BeginPasswordLogin_Handler,
+		},
+		{
+			MethodName: "CompletePasswordLogin",
+			Handler:    _OpenGit_CompletePasswordLogin_Handler,
+		},
+		{
+			MethodName: "GetTwoFactorStatus",
+			Handler:    _OpenGit_GetTwoFactorStatus_Handler,
+		},
+		{
+			MethodName: "BeginTwoFactorSetup",
+			Handler:    _OpenGit_BeginTwoFactorSetup_Handler,
+		},
+		{
+			MethodName: "ConfirmTwoFactorSetup",
+			Handler:    _OpenGit_ConfirmTwoFactorSetup_Handler,
+		},
+		{
+			MethodName: "DisableTwoFactor",
+			Handler:    _OpenGit_DisableTwoFactor_Handler,
+		},
+		{
 			MethodName: "Register",
 			Handler:    _OpenGit_Register_Handler,
 		},
 		{
+			MethodName: "RegisterWithEmailVerification",
+			Handler:    _OpenGit_RegisterWithEmailVerification_Handler,
+		},
+		{
+			MethodName: "RequestAccountEmailVerification",
+			Handler:    _OpenGit_RequestAccountEmailVerification_Handler,
+		},
+		{
+			MethodName: "VerifyAccountEmail",
+			Handler:    _OpenGit_VerifyAccountEmail_Handler,
+		},
+		{
+			MethodName: "RequestPasswordReset",
+			Handler:    _OpenGit_RequestPasswordReset_Handler,
+		},
+		{
+			MethodName: "CompletePasswordReset",
+			Handler:    _OpenGit_CompletePasswordReset_Handler,
+		},
+		{
 			MethodName: "ChangePassword",
 			Handler:    _OpenGit_ChangePassword_Handler,
+		},
+		{
+			MethodName: "GetRegistrationPolicy",
+			Handler:    _OpenGit_GetRegistrationPolicy_Handler,
+		},
+		{
+			MethodName: "UpdateRegistrationPolicy",
+			Handler:    _OpenGit_UpdateRegistrationPolicy_Handler,
 		},
 		{
 			MethodName: "Activate",
@@ -8141,30 +8561,6 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenGit_ListWikiHistory_Handler,
 		},
 		{
-			MethodName: "CreateSnippet",
-			Handler:    _OpenGit_CreateSnippet_Handler,
-		},
-		{
-			MethodName: "GetSnippet",
-			Handler:    _OpenGit_GetSnippet_Handler,
-		},
-		{
-			MethodName: "UpdateSnippet",
-			Handler:    _OpenGit_UpdateSnippet_Handler,
-		},
-		{
-			MethodName: "DeleteSnippet",
-			Handler:    _OpenGit_DeleteSnippet_Handler,
-		},
-		{
-			MethodName: "ListSnippets",
-			Handler:    _OpenGit_ListSnippets_Handler,
-		},
-		{
-			MethodName: "ListSnippetVersions",
-			Handler:    _OpenGit_ListSnippetVersions_Handler,
-		},
-		{
 			MethodName: "ImportHistory",
 			Handler:    _OpenGit_ImportHistory_Handler,
 		},
@@ -8291,6 +8687,14 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCommentPage",
 			Handler:    _OpenGit_ListCommentPage_Handler,
+		},
+		{
+			MethodName: "BindIssueAttachments",
+			Handler:    _OpenGit_BindIssueAttachments_Handler,
+		},
+		{
+			MethodName: "ListIssueAttachments",
+			Handler:    _OpenGit_ListIssueAttachments_Handler,
 		},
 		{
 			MethodName: "Timeline",
@@ -8623,6 +9027,16 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "Upload",
 			Handler:       _OpenGit_Upload_Handler,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "UploadIssueAttachment",
+			Handler:       _OpenGit_UploadIssueAttachment_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "DownloadIssueAttachment",
+			Handler:       _OpenGit_DownloadIssueAttachment_Handler,
+			ServerStreams: true,
 		},
 		{
 			StreamName:    "Download",

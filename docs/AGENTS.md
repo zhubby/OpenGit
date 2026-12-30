@@ -31,7 +31,6 @@
 - [discovery.md](discovery.md) 说明跨仓搜索、按仓回退、签名游标、轻量符号搜索、保存查询、版本比较、发布说明与来源证明。
 - [forum.md](forum.md) 说明讨论分类、主题、回复、采纳与关闭。
 - [wiki.md](wiki.md) 说明页面修订、删除和恢复、检索与 Markdown 导出。
-- [snippets.md](snippets.md) 说明私有和仓库共享片段、多文件与版本权限。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
 - [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、迁入步骤、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。

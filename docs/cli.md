@@ -55,7 +55,7 @@ og repo collaborators
 og repo list -L 20 --json
 ```
 
-默认创建私有仓库。使用 `--public` 创建公开仓库，公开仓库允许匿名读取代码、工作项、Wiki、共享片段和搜索结果。已有仓库可用 `og repo clone acme/demo`。在仓库外用 `-R acme/demo` 指定目标。省略时读取 origin。gRPC 地址比对主机和端口。HTTP(S) 与 SSH 地址比对主机名。远端地址不会更改登录服务器。
+默认创建私有仓库。使用 `--public` 创建公开仓库，公开仓库允许匿名读取代码、工作项、Wiki 和搜索结果。已有仓库可用 `og repo clone acme/demo`。在仓库外用 `-R acme/demo` 指定目标。省略时读取 origin。gRPC 地址比对主机和端口。HTTP(S) 与 SSH 地址比对主机名。远端地址不会更改登录服务器。
 
 - 组织改名用 `og org rename acme platform`。后续管理命令改用新名称。仅在组织内没有项目、仓库和待处理转移时，才可用 `og org delete platform --yes` 删除。参见[组织管理](org.md)。
 - `og repo edit` 修改描述或默认分支。用 `archive` 和 `unarchive` 切换只读状态。
@@ -235,18 +235,16 @@ og project iteration delete acme/launch "$ITERATION_ID" --yes
 
 `project item add` 也可直接指定 `--iteration`。编辑时省略它会保留原安排，传 0 取消安排。列表省略该选项时包含所有迭代及未安排的卡片，传 0 只显示未安排的卡片。仍有关联卡片的迭代无法删除。
 
-## 讨论、Wiki 和代码片段
+## 讨论和 Wiki
 
 ```sh
 og discussion create -t "如何恢复备份？" -b "需要核对哪些内容？" -R acme/demo
 og discussion list --search 备份 -R acme/demo
 og wiki put 运维/备份 -t 备份指南 --file guide.md -R acme/demo
 og wiki export wiki-copy -R acme/demo
-og snippet create -t 个人笔记 -f notes.md
-og snippet create -t 共享示例 -f main.rs -f README.md -R acme/demo
 ```
 
-[讨论区](forum.md)支持分类、回复、采纳答案和关闭重开。[Wiki](wiki.md)保留全部修订，更新和恢复须提供当前版本。[片段](snippets.md)默认私有，只有显式传入 `-R` 时才操作共享片段。
+[讨论区](forum.md)支持分类、回复、采纳答案和关闭重开。[Wiki](wiki.md)保留全部修订，更新和恢复须提供当前版本。
 
 ## 版本和附件
 
@@ -334,7 +332,7 @@ og repo import --resume https://github.com/example/lib.git acme/lib
 
 批量重试时只保留失败项，对已建仓的条目加上 `"resume": true`。客户端按当前账号补全短仓库名，重新拉取上游并核对默认分支。目标须为未归档、无待处理转移且没有分支、标签或 notes 的私有仓库。若目标已有引用，先核对首次推送是否已成功。需要继续同步时使用 `repo mirror pull`。
 
-导出默认生成新的裸仓库目录。`--metadata` 另存协作元数据 JSON Lines，包括讨论、Wiki 修订和仓库共享片段的所有版本。完整个人令牌还可导出历史来源映射。附件仅含元数据。导出不包含个人片段和跨仓项目，完整实例恢复使用服务端备份。
+导出默认生成新的裸仓库目录。`--metadata` 另存协作元数据 JSON Lines，包括讨论和 Wiki 修订。完整个人令牌还可导出历史来源映射。附件仅含元数据。导出不包含已下线的片段功能和跨仓项目，完整实例恢复使用服务端备份。
 
 镜像使用临时裸仓库，目标必须支持原子推送。默认仅运行一轮，失败重试两次。用 `--retries` 设置重试次数，`--interval` 指定每轮完成后的等待秒数并保持前台运行。默认拒绝非快进更新并保留目标独有引用。覆盖和删除分别需要 `--force --yes` 和 `--prune --yes`。目标仓库保护规则照常生效。
 

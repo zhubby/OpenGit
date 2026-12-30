@@ -111,7 +111,6 @@ fn canonical_links_encode_segments_and_preserve_release_tag_slashes() {
             "guide/安 装",
             "/wiki/guide/%E5%AE%89%20%E8%A3%85",
         ),
-        ("snippet", "abc", "", "/snippets/abc"),
     ] {
         let result = resource_from_index(&repo, kind, 7, oid, path, "", "");
         assert_eq!(result.url, format!("/alice/demo{suffix}"));
@@ -184,167 +183,54 @@ fn indexed_metadata_matches_current_rows_and_falls_back_when_stale() -> R<()> {
 }
 
 #[test]
-fn indexed_wiki_and_shared_snippet_match_current_content() -> R<()> {
+fn indexed_wiki_matches_current_content() -> R<()> {
     let (root, db, repo) = fixture()?;
     let revision = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    let files = vec![SnippetFile {
-        name: "main.rs".into(),
-        content: "fn needle() {}".into(),
-    }];
-    let snippet_id = "0123456789abcdef0123456789abcdef";
-    let snippet_body = encode(&files)?;
     db.execute(
-            "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
-             VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![
-                repo.id,
-                "guide/start",
-                1_i64,
-                1_i64,
-                "Getting started",
-                "Wiki needle",
-                "alice",
-                now(),
-                "created",
-                0_i64
-            ],
-        )?;
-    db.execute(
-            "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
-             VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![
-                repo.id,
-                "guide/removed",
-                1_i64,
-                2_i64,
-                "Removed",
-                "hidden needle",
-                "alice",
-                now(),
-                "created",
-                0_i64
-            ],
-        )?;
-    db.execute(
-            "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
-             VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![
-                repo.id,
-                "guide/removed",
-                2_i64,
-                3_i64,
-                "Removed",
-                "",
-                "alice",
-                now(),
-                "deleted",
-                0_i64
-            ],
-        )?;
-    db.execute(
-        "INSERT INTO snippets(id,repo,owner,version,created) VALUES(?,?,?,?,?)",
-        params![snippet_id, repo.id, "alice", 1_i64, now()],
+        "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
+         VALUES(?,?,?,?,?,?,?,?,?,?)",
+        params![repo.id, "guide/start", 1_i64, 1_i64, "Getting started",
+            "Wiki needle", "alice", now(), "created", 0_i64],
     )?;
     db.execute(
-        "INSERT INTO snippet_versions(snippet,version,title,editor,updated,body)
-             VALUES(?,?,?,?,?,?)",
-        params![
-            snippet_id,
-            1_i64,
-            "Shared helper",
-            "alice",
-            now(),
-            snippet_body
-        ],
-    )?;
-    let private_id = "fedcba9876543210fedcba9876543210";
-    db.execute(
-        "INSERT INTO snippets(id,repo,owner,version,created) VALUES(?,NULL,?,?,?)",
-        params![private_id, "alice", 1_i64, now()],
+        "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
+         VALUES(?,?,?,?,?,?,?,?,?,?)",
+        params![repo.id, "guide/removed", 1_i64, 2_i64, "Removed",
+            "hidden needle", "alice", now(), "created", 0_i64],
     )?;
     db.execute(
-        "INSERT INTO snippet_versions(snippet,version,title,editor,updated,body)
-             VALUES(?,?,?,?,?,?)",
-        params![
-            private_id,
-            1_i64,
-            "Private helper",
-            "alice",
-            now(),
-            snippet_body
-        ],
+        "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
+         VALUES(?,?,?,?,?,?,?,?,?,?)",
+        params![repo.id, "guide/removed", 2_i64, 3_i64, "Removed",
+            "", "alice", now(), "deleted", 0_i64],
     )?;
     db.execute(
         "INSERT INTO search_documents(repo,revision,kind,path,number,oid,title,summary,content)
-             VALUES(?,?, 'wiki',?,?,?,?,?,?)",
-        params![
-            repo.id,
-            revision,
-            "guide/start",
-            1_i64,
-            "",
-            "Getting started",
-            "Wiki needle",
-            "guide/start\nGetting started\nWiki needle"
-        ],
-    )?;
-    let snippet_content = crate::search_index::snippet_content("Shared helper", &files);
-    db.execute(
-        "INSERT INTO search_documents(repo,revision,kind,path,number,oid,title,summary,content)
-             VALUES(?,?, 'snippet','',?,?,?,?,?)",
-        params![
-            repo.id,
-            revision,
-            1_i64,
-            snippet_id,
-            "Shared helper",
-            snippet_content.chars().take(512).collect::<String>(),
-            snippet_content
-        ],
+         VALUES(?,?, 'wiki',?,?,?,?,?,?)",
+        params![repo.id, revision, "guide/start", 1_i64, "", "Getting started",
+            "Wiki needle", "guide/start\nGetting started\nWiki needle"],
     )?;
     let c = context(&db, root.path());
-    let kinds = vec!["wiki".into(), "snippet".into()];
+    let kinds = vec!["wiki".into()];
     let resources = resource_search_knowledge::indexed_knowledge_resources(
         &c, &repo, revision, &kinds, "needle",
-    )?
-    .expect("fresh knowledge index");
-    assert_eq!(
-        resources
-            .iter()
-            .map(|item| item.kind.as_str())
-            .collect::<Vec<_>>(),
-        ["wiki", "snippet"]
-    );
+    )?.expect("fresh knowledge index");
+    assert_eq!(resources.len(), 1);
+    assert_eq!(resources[0].kind, "wiki");
     assert_eq!(resources[0].path, "guide/start");
-    assert_eq!(resources[1].oid, snippet_id);
     assert_eq!(resources[0].url, "/alice/demo/wiki/guide/start");
-    assert_eq!(
-        resources[1].href,
-        format!("/alice/demo/snippets/{snippet_id}")
-    );
-    let fallback =
-        resource_search_knowledge::legacy_knowledge_resources(&c, &repo, &kinds, "needle")?;
+    let fallback = resource_search_knowledge::legacy_knowledge_resources(&c, &repo, &kinds, "needle")?;
     assert_eq!(resources, fallback);
 
     let title_match = resource_search_knowledge::indexed_knowledge_resources(
-        &c,
-        &repo,
-        revision,
-        &["wiki".into()],
-        "getting",
-    )?
-    .expect("fresh title index");
+        &c, &repo, revision, &kinds, "getting",
+    )?.expect("fresh title index");
     assert_eq!(title_match.len(), 1);
     assert_eq!(title_match[0].path, "guide/start");
 
     let path_match = resource_search_knowledge::indexed_knowledge_resources(
-        &c,
-        &repo,
-        revision,
-        &["wiki".into()],
-        "guide/start",
-    )?
-    .expect("fresh path index");
+        &c, &repo, revision, &kinds, "guide/start",
+    )?.expect("fresh path index");
     assert_eq!(path_match.len(), 1);
     assert_eq!(path_match[0].path, "guide/start");
 
@@ -353,12 +239,9 @@ fn indexed_wiki_and_shared_snippet_match_current_content() -> R<()> {
         params!["changed", repo.id, "guide/start", 1_i64],
     )?;
     let c = context(&db, root.path());
-    assert!(
-        resource_search_knowledge::indexed_knowledge_resources(
-            &c, &repo, revision, &kinds, "needle",
-        )?
-        .is_none()
-    );
+    assert!(resource_search_knowledge::indexed_knowledge_resources(
+        &c, &repo, revision, &kinds, "needle",
+    )?.is_none());
     Ok(())
 }
 

@@ -8,7 +8,7 @@ import { ownerHref, releaseHref, repositoryHref } from "@/lib/resource-routes";
 import { isCommitOid } from "@/lib/commit-links";
 import { isSafeTreePath, treeHref } from "@/lib/tree";
 
-const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "snippet", "organization", "user"] as const;
+const kinds = ["repository", "code", "issue", "merge_request", "release", "wiki", "organization", "user"] as const;
 export type SearchResource = {
   kind: typeof kinds[number];
   repo: string;
@@ -69,10 +69,10 @@ function projectResource(value: unknown, revision: string): SearchResource {
     if (!oid || !isSafeTreePath(oid.split("/"))) throw new Error("Invalid release");
     return { ...common, title: title || oid, href: releaseHref(repo, oid) };
   }
-  if (kind === "wiki" || kind === "snippet") {
-    const parts = kind === "wiki" ? path.split("/") : [oid];
+  if (kind === "wiki") {
+    const parts = path.split("/");
     if (!isSafeTreePath(parts)) throw new Error("Invalid knowledge resource");
-    return { ...common, href: `${base}/${kind === "wiki" ? "wiki" : "snippets"}/${parts.map(encodeURIComponent).join("/")}` };
+    return { ...common, href: `${base}/wiki/${parts.map(encodeURIComponent).join("/")}` };
   }
   return { ...common, href: base };
 }

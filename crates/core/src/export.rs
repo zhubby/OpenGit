@@ -1,9 +1,9 @@
 // [INPUT]: 仓库管理员令牌和固定的仓库协作表
-// [OUTPUT]: 逐页复核权限的 JSON Lines 流，含讨论、Wiki 修订、共享片段和历史映射
-// [POS]: 只导出当前仓库的记录，个人片段、跨仓项目和凭证不会进入导出
+// [OUTPUT]: 逐页复核权限的 JSON Lines 流，含讨论、Wiki 修订和历史映射
+// [POS]: 只导出当前仓库的记录，跨仓项目和凭证不会进入导出
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{forum, snippets, store::*, transport::*, wiki};
+use crate::{forum, store::*, transport::*, wiki};
 
 fn authorized(c: &Ctx, key: &str) -> R<String> {
     let r = c.repo(key, 1)?;
@@ -123,21 +123,6 @@ pub async fn export(app: &App, req: Request<Repo>) -> Result<Response<Stream<Chu
                     last = id;
                     send(&tx, table, &body).await?;
                 }
-            }
-        }
-        let mut cursor = (String::new(), 0_i64);
-        loop {
-            let key = repo.clone();
-            let rows = app
-                .run(digest.clone(), move |c| {
-                    authorized(c, &key)?;
-                    snippets::shared_versions(c, &key, &cursor.0, cursor.1)
-                })
-                .await?;
-            let Some(last) = rows.last() else { break };
-            cursor = (last.id.clone(), last.version);
-            for row in rows {
-                send(&tx, "snippet_versions", &encode(&row)?).await?;
             }
         }
         Ok(())

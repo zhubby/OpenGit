@@ -640,7 +640,7 @@ func (x *SearchResults) GetNextCursor() string {
 	return ""
 }
 
-// 统一资源搜索契约。P1 在 P0 资源上增加仓库 Wiki 和共享代码片段。
+// 统一资源搜索契约。P1 在 P0 资源上增加仓库 Wiki。
 type SearchResourcesRequest struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

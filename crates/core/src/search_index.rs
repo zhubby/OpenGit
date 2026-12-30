@@ -1,5 +1,5 @@
 // [INPUT]: 可见仓库、目标提交和现有协作元数据
-// [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态，含 Wiki、共享片段与代码符号
+// [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态，含 Wiki 与代码符号
 // [POS]: 按批写入代码，按变更刷新元数据。所有写入在平台任务事务内完成，查询仍复核权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -212,7 +212,6 @@ fn index_metadata(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
         )?;
     }
     index_wiki(c, repo, revision)?;
-    index_shared_snippets(c, repo, revision)?;
     Ok(())
 }
 
@@ -249,57 +248,6 @@ fn index_wiki(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
                 number: version,
                 title: &title,
                 summary: &body,
-                content: &content,
-                updated,
-                ..Default::default()
-            },
-        )?;
-    }
-    Ok(())
-}
-
-pub(crate) fn snippet_content(title: &str, files: &[SnippetFile]) -> String {
-    let mut content = title.to_owned();
-    for file in files {
-        content.push('\n');
-        content.push_str(&file.name);
-        content.push('\n');
-        content.push_str(&file.content);
-    }
-    content
-}
-
-fn index_shared_snippets(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
-    let snippets = c.db.rows(
-        "SELECT s.id,s.version,v.title,v.body,v.updated
-         FROM snippets s JOIN snippet_versions v
-           ON v.snippet=s.id AND v.version=s.version
-         WHERE s.repo=? ORDER BY s.id",
-        [&repo.id],
-        |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, i64>(4)?,
-            ))
-        },
-    )?;
-    for (id, version, title, body, updated) in snippets {
-        let files: Vec<SnippetFile> = decode(&body)?;
-        let content = snippet_content(&title, &files);
-        let summary = content.chars().take(512).collect::<String>();
-        insert_document(
-            c,
-            repo,
-            revision,
-            Document {
-                kind: "snippet",
-                number: version,
-                oid: &id,
-                title: &title,
-                summary: &summary,
                 content: &content,
                 updated,
                 ..Default::default()
@@ -598,86 +546,33 @@ mod tests {
     }
 
     #[test]
-    fn metadata_builder_indexes_current_wiki_and_shared_snippets_only() -> R<()> {
+    fn metadata_builder_indexes_current_wiki_only() -> R<()> {
         let (root, db, repo) = fixture()?;
         let revision = "cccccccccccccccccccccccccccccccccccccccc";
         db.execute(
             "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
              VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![
-                repo.id,
-                "guide/start",
-                1_i64,
-                1_i64,
-                "Getting started",
-                "Wiki needle",
-                "alice",
-                now(),
-                "created",
-                0_i64
-            ],
+            params![repo.id, "guide/start", 1_i64, 1_i64, "Getting started",
+                "Wiki needle", "alice", now(), "created", 0_i64],
         )?;
         db.execute(
             "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
              VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![
-                repo.id,
-                "guide/removed",
-                1_i64,
-                2_i64,
-                "Removed",
-                "Hidden",
-                "alice",
-                now(),
-                "created",
-                0_i64
-            ],
+            params![repo.id, "guide/removed", 1_i64, 2_i64, "Removed",
+                "Hidden", "alice", now(), "created", 0_i64],
         )?;
         db.execute(
             "INSERT INTO wiki_revisions(repo,path,version,seq,title,body,author,updated,action,source_version)
              VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![
-                repo.id,
-                "guide/removed",
-                2_i64,
-                3_i64,
-                "Removed",
-                "",
-                "alice",
-                now(),
-                "deleted",
-                0_i64
-            ],
+            params![repo.id, "guide/removed", 2_i64, 3_i64, "Removed",
+                "", "alice", now(), "deleted", 0_i64],
         )?;
-        let files = vec![SnippetFile {
-            name: "main.rs".into(),
-            content: "fn needle() {}".into(),
-        }];
-        let shared_id = "0123456789abcdef0123456789abcdef";
-        let private_id = "fedcba9876543210fedcba9876543210";
-        for (id, shared) in [(shared_id, true), (private_id, false)] {
-            db.execute(
-                "INSERT INTO snippets(id,repo,owner,version,created) VALUES(?,nullif(?,''),?,?,?)",
-                params![
-                    id,
-                    if shared { repo.id.as_str() } else { "" },
-                    "alice",
-                    1_i64,
-                    now()
-                ],
-            )?;
-            db.execute(
-                "INSERT INTO snippet_versions(snippet,version,title,editor,updated,body)
-                 VALUES(?,?,?,?,?,?)",
-                params![id, 1_i64, "Shared helper", "alice", now(), encode(&files)?],
-            )?;
-        }
         let c = context(&db, root.path());
         index_metadata(&c, &repo, revision)?;
         let rows = c.db.rows(
             "SELECT kind,path,number,oid,content FROM search_documents
-             WHERE repo=? AND revision=? AND kind IN ('wiki','snippet')
-             ORDER BY kind,path,oid",
+             WHERE repo=? AND revision=? AND kind='wiki'
+             ORDER BY path,oid",
             params![repo.id, revision],
             |row| {
                 Ok((
@@ -689,14 +584,11 @@ mod tests {
                 ))
             },
         )?;
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].0, "snippet");
-        assert_eq!(rows[0].3, shared_id);
-        assert!(rows[0].4.contains("main.rs"));
-        assert_eq!(rows[1].0, "wiki");
-        assert_eq!(rows[1].1, "guide/start");
-        assert_eq!(rows[1].2, 1);
-        assert!(rows[1].4.contains("Getting started"));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "wiki");
+        assert_eq!(rows[0].1, "guide/start");
+        assert_eq!(rows[0].2, 1);
+        assert!(rows[0].4.contains("Getting started"));
         Ok(())
     }
 

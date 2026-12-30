@@ -26,7 +26,6 @@
 - [跨仓检索与版本比较](discovery.md)
 - [讨论区](forum.md)
 - [仓库 Wiki](wiki.md)
-- [代码片段](snippets.md)
 
 # 迁移与集成
 

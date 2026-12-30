@@ -50,7 +50,7 @@ message SearchResults {
   string next_cursor = 5;
 }
 
-// 统一资源搜索契约。P1 在 P0 资源上增加仓库 Wiki 和共享代码片段。
+// 统一资源搜索契约。P1 在 P0 资源上增加仓库 Wiki。
 message SearchResourcesRequest {
   string query = 1;
   repeated string kinds = 2;

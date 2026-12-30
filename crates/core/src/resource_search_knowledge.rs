@@ -1,11 +1,10 @@
-// [INPUT]: 当前仓库的 Wiki 修订、共享片段版本和持久搜索文档
-// [OUTPUT]: 使用统一短链接的 Wiki 与共享代码片段搜索结果，或要求调用方回退的滞后状态
+// [INPUT]: 当前仓库的 Wiki 修订和持久搜索文档
+// [OUTPUT]: 使用统一短链接的 Wiki 搜索结果，或要求调用方回退的滞后状态
 // [POS]: 统一资源搜索的知识协作索引适配层，所有返回结果仍依赖调用方实时权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
     resource_search::{matches_search_query, resource_from_index},
-    search_index,
     store::*,
 };
 
@@ -42,29 +41,6 @@ fn current_wiki(c: &Ctx<'_>, repo: &Repository) -> R<Vec<(String, i64, String, S
     )
 }
 
-fn current_snippets(c: &Ctx<'_>, repo: &Repository) -> R<Vec<(String, i64, String, String)>> {
-    c.db.rows(
-        "SELECT s.id,s.version,v.title,v.body
-         FROM snippets s JOIN snippet_versions v
-           ON v.snippet=s.id AND v.version=s.version
-         WHERE s.repo=? ORDER BY s.id",
-        [&repo.id],
-        |row| {
-            let id = row.get::<_, String>(0)?;
-            let version = row.get::<_, i64>(1)?;
-            let title = row.get::<_, String>(2)?;
-            let body = row.get::<_, String>(3)?;
-            let files: Vec<SnippetFile> = decode(&body)?;
-            Ok((
-                id,
-                version,
-                title.clone(),
-                search_index::snippet_content(&title, &files),
-            ))
-        },
-    )
-}
-
 pub(crate) fn indexed_knowledge_resources(
     c: &Ctx<'_>,
     repo: &Repository,
@@ -74,7 +50,7 @@ pub(crate) fn indexed_knowledge_resources(
 ) -> R<Option<Vec<SearchResource>>> {
     let documents = c.db.rows(
         "SELECT kind,number,oid,path,title,summary,content FROM search_documents
-         WHERE repo=? AND revision=? AND kind IN ('wiki','snippet')
+         WHERE repo=? AND revision=? AND kind='wiki'
          ORDER BY CASE kind WHEN 'wiki' THEN 0 ELSE 1 END,path,number,oid",
         params![repo.id, revision],
         |row| {
@@ -106,22 +82,6 @@ pub(crate) fn indexed_knowledge_resources(
                         let content = format!("{path}\n{title}\n{body}");
                         doc.number != *version || doc.title != *title || doc.content != content
                     })
-            })
-        {
-            return Ok(None);
-        }
-    }
-    if wants("snippet") {
-        let expected = current_snippets(c, repo)?;
-        let indexed = documents
-            .iter()
-            .filter(|doc| doc.kind == "snippet")
-            .collect::<Vec<_>>();
-        if indexed.len() != expected.len()
-            || expected.iter().any(|(id, version, title, content)| {
-                indexed.iter().find(|doc| doc.oid == *id).is_none_or(|doc| {
-                    doc.number != *version || doc.title != *title || doc.content != *content
-                })
             })
         {
             return Ok(None);
@@ -164,14 +124,6 @@ pub(crate) fn legacy_knowledge_resources(
             }
         }
     }
-    if kinds.iter().any(|kind| kind == "snippet") {
-        for (id, version, title, content) in current_snippets(c, repo)? {
-            if matches_search_query(request_query, &content)? {
-                resources.push(resource_from_index(
-                    repo, "snippet", version, &id, "", &title, &content,
-                ));
-            }
-        }
-    }
+
     Ok(resources)
 }

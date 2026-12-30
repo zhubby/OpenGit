@@ -19,7 +19,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [代码统计](web/app/(app)/%5Bowner%5D/%5Brepo%5D/stats/page.tsx)是仓库导航中的独立标签页，打开时读取默认分支的统计，概览不发起统计查询。
 - [议题](docs/relations.md)支持富文本和 Markdown 编辑、可搜索的标签与指派人多选、可选里程碑和[标签管理弹窗](web/components/issues/label-manager.tsx)。[核心](crates/core/src/issues.rs)校验指派候选权限及标签写入条件，[真实回归](web/tests/issues-live.spec.ts)覆盖新建、编辑、格式回读、权限和窄屏操作。
 - [提交历史与差异](web/README.md#提交历史与差异)从仓库概览、目录或文件页进入。[代码查询](crates/core/src/code.rs)核对仓库、提交可达性与路径权限。[Git 读取层](crates/git/src/read.rs)生成相对空树或直接父提交的有界补丁，[差异视图](web/components/commits/commit-diff.tsx)用 react-diff-view 展示统一及并排布局。协议细节见 [ReadCode](docs/compatibility.md#提交历史与差异)。
-- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，格式 22 增加组织通知配置，格式 23 增加[个人主页资料与置顶仓库](crates/core/src/personal_profile.sql)，格式 24 增加[持久搜索索引](crates/core/src/search_index.sql)，格式 25 扩展 Wiki 与共享片段索引类型，格式 26 增加[轻量代码符号索引](crates/core/src/search_index_symbols.sql)，格式 27 增加公开/私有仓库可见性，格式 28 增加组织像素头像与组织详情更新，格式 29 增加[账号邮箱](crates/core/src/account_emails.sql)并为既有个人账号回填随机占位地址，格式 33 增加 Issue 与评论附件元数据及分块对象登记。升级与恢复见[数据库指南](docs/database.md)。
+- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，格式 22 增加组织通知配置，格式 23 增加[个人主页资料与置顶仓库](crates/core/src/personal_profile.sql)，格式 24 增加[持久搜索索引](crates/core/src/search_index.sql)，格式 25 记录 Wiki 与历史片段索引约束，格式 26 增加[轻量代码符号索引](crates/core/src/search_index_symbols.sql)，格式 27 增加公开/私有仓库可见性，格式 28 增加组织像素头像与组织详情更新，格式 29 增加[账号邮箱](crates/core/src/account_emails.sql)并为既有个人账号回填随机占位地址，格式 33 增加 Issue 与评论附件元数据及分块对象登记。片段运行时能力已下线，旧迁移和快照表仅用于兼容升级与恢复。升级与恢复见[数据库指南](docs/database.md)。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
@@ -31,7 +31,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [仓库设置](web/README.md#仓库设置)说明常规、访问权限和 Webhooks 的分栏导航与角色边界。仓库详情通过「仓库设置 → 访问权限」查看授权和保护规则，正式地址见[路由规范](docs/web-routes.md)。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、自建 GitLab 的 HTTP 与 HTTPS 来源、[预检确认与任务恢复](web/components/imports/import-task.tsx)、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、符号检索、签名游标、保存查询和持久索引管理。P0 至 P4、四仓基准与隔离集群验收见[搜索重构实施计划](docs/plans/2026-12-24-007-feat-search-refactor-plan.md)。
-- [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)、[代码片段](docs/snippets.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
+- [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。
 - [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、邮件投递、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。[Web 导入调度器](web/lib/imports/scheduler.ts)按入队 ID 核对平台终态与取消请求，回收过期快照和本地失效租约。
 - [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试、导入心跳的独立事务和 Git 推送的路径权限检查。

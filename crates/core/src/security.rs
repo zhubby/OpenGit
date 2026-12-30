@@ -240,14 +240,8 @@ impl Ctx<'_> {
             | "get_forum_topic"
             | "list_forum_topics"
             | "list_forum_replies" => "issues:read",
-            "put_wiki_page" | "delete_wiki_page" | "restore_wiki_page" | "create_snippet"
-            | "update_snippet" | "delete_snippet" => "code:write",
-            "get_wiki_page"
-            | "list_wiki_pages"
-            | "list_wiki_history"
-            | "get_snippet"
-            | "list_snippets"
-            | "list_snippet_versions" => "code:read",
+            "put_wiki_page" | "delete_wiki_page" | "restore_wiki_page" => "code:write",
+            "get_wiki_page" | "list_wiki_pages" | "list_wiki_history" => "code:read",
             "read_code" | "get_repository_code_stats" | "verify_signature" => "code:read",
             "search_code" | "search_symbols" | "compare_versions" => {
                 self.require_any(&["search:read", "code:read"])?;

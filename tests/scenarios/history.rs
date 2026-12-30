@@ -105,7 +105,6 @@ async fn collaboration_restore() {
     assert_eq!(imported.mappings[3].local_number, 3);
     forum::seed(&mut c, &token, &repo).await;
     wiki::seed(&mut c, &token, &repo).await;
-    snippets::seed(&mut c, &token, &repo).await;
     drop(c);
     drop(server);
     let backup = tmp.path().join("backup");
@@ -129,7 +128,6 @@ async fn collaboration_restore() {
     let (_server, mut c) = start(&dest).await;
     forum::check(&mut c, SECRET, &repo).await;
     wiki::check(&mut c, SECRET, &repo).await;
-    snippets::check(&mut c, SECRET, &repo).await;
     let mut stream = call!(c, SECRET, export, Repo { repo: repo.clone() });
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.message().await.unwrap() {
@@ -145,7 +143,6 @@ async fn collaboration_restore() {
         ("forum_topics", 1),
         ("forum_replies", 2),
         ("wiki_revisions", 4),
-        ("snippet_versions", 2),
         ("history_mappings", 4),
     ] {
         let matching = rows
@@ -153,9 +150,6 @@ async fn collaboration_restore() {
             .filter(|r| r["type"] == kind)
             .collect::<Vec<_>>();
         assert_eq!(matching.len(), expected, "{kind}");
-        if kind == "snippet_versions" {
-            assert!(matching.iter().all(|r| r["data"]["repo"] == repo));
-        }
     }
     let replay = call!(c, SECRET, import_history, batch(&repo));
     assert_eq!((replay.imported, replay.skipped), (0, 4));

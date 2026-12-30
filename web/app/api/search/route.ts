@@ -310,7 +310,7 @@ export async function GET(request: Request) {
   if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid pagination.");
 
   const requestedKinds = url.searchParams.getAll("kind").filter(Boolean);
-  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "snippet", "organization", "user", "symbol"]);
+  const allowedKinds = new Set(["repository", "code", "issue", "mr", "merge_request", "release", "wiki", "organization", "user", "symbol"]);
   if (requestedKinds.some(kind => !allowedKinds.has(kind))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid search result kind.");
   const kinds = requestedKinds.map(kind => kind === "mr" ? "merge_request" : kind);
   if (kinds.includes("symbol") && kinds.length > 1) return jsonFailure(request, 400, "BAD_REQUEST", "Symbol search cannot be combined with resource kinds.");

@@ -23,7 +23,6 @@
 
 - forum.rs 管理仓库讨论、分类、回复和答案。
 - wiki.rs 读写页面、恢复修订和按快照导出 Markdown。
-- snippets.rs 管理私有与仓库共享的多文件代码片段。
 - history.rs 读取 GitHub 离线 JSON 并校验来源，支持通用 JSONL，分批提交并查询编号映射。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -58,8 +58,10 @@ test.describe("BFF security boundary", () => {
     const invalid = await request.get("/api/search?query=event&kind=secret");
     expect(invalid.status()).toBe(400);
     expect((await invalid.json()).error.code).toBe("BAD_REQUEST");
-    const knowledge = await request.get("/api/search?query=needle&kind=wiki&kind=snippet");
+    const knowledge = await request.get("/api/search?query=needle&kind=wiki");
     expect(knowledge.status()).toBe(200);
+    const removed = await request.get("/api/search?query=needle&kind=snippet");
+    expect(removed.status()).toBe(400);
     expect((await knowledge.json()).data.results).toEqual([]);
   });
 

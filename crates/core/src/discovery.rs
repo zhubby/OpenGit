@@ -746,32 +746,7 @@ mod tests {
                 ..Default::default()
             },
         )?;
-        crate::snippets::create_snippet(
-            &alice,
-            NewSnippet {
-                repo: public.id.clone(),
-                title: "Public Snippet Visibility".into(),
-                files: vec![SnippetFile {
-                    name: "public.txt".into(),
-                    content: "public-snippet-marker".into(),
-                }],
-            },
-        )?;
-        crate::snippets::create_snippet(
-            &alice,
-            NewSnippet {
-                repo: private.id.clone(),
-                title: "Private Snippet Visibility".into(),
-                files: vec![SnippetFile {
-                    name: "private.txt".into(),
-                    content: "private-snippet-marker".into(),
-                }],
-            },
-        )?;
-        for (query, kind, expected) in [
-            ("public-wiki-marker", "wiki", "alice/public-search"),
-            ("public-snippet-marker", "snippet", "alice/public-search"),
-        ] {
+        for (query, kind, expected) in [("public-wiki-marker", "wiki", "alice/public-search")] {
             let results = search_resources(
                 &anonymous,
                 SearchResourcesRequest {
@@ -783,10 +758,7 @@ mod tests {
             assert_eq!(results.results.len(), 1);
             assert_eq!(results.results[0].repo, expected);
         }
-        for (query, kind) in [
-            ("private-wiki-marker", "wiki"),
-            ("private-snippet-marker", "snippet"),
-        ] {
+        for (query, kind) in [("private-wiki-marker", "wiki")] {
             let results = search_resources(
                 &anonymous,
                 SearchResourcesRequest {

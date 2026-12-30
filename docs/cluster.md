@@ -483,15 +483,15 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 
 ### 常驻搜索验收
 
-在常驻集群创建临时私有仓库 `admin/search-v1110-20261225104934`，推送提交 `f305c8b2cd006780ffa6d2e70bc9d5b3894fa541`，写入 Wiki 和共享片段。首次索引状态为 `missing`。全量重建任务最终为 `ready`，文档数为 21，符号索引为 ready 且包含 3 个符号。一次等待式重建请求返回 `ResourceExhausted · capacity exceeded`，但任务随后异步成功。第二次不等待重建返回 task ID，并在 2 秒后回读为 ready。这一瞬态错误已保留为部署后缺陷，不能视作客户端等待语义稳定。
+在 snippets 下线前的常驻集群验收中创建临时私有仓库 `admin/search-v1110-20261225104934`，推送提交 `f305c8b2cd006780ffa6d2e70bc9d5b3894fa541`，写入 Wiki 和共享片段。该段仅保留为历史证据，不能视为当前功能承诺。首次索引状态为 `missing`。全量重建任务最终为 `ready`，文档数为 21，符号索引为 ready 且包含 3 个符号。一次等待式重建请求返回 `ResourceExhausted · capacity exceeded`，但任务随后异步成功。第二次不等待重建返回 task ID，并在 2 秒后回读为 ready。这一瞬态错误已保留为部署后缺陷，不能视作客户端等待语义稳定。
 
 真实命中和边界如下。
 
 - `SearchCode` 命中 3 条代码结果，签名 cursor 分页从 1 条续读到剩余 2 条。伪造 cursor 返回 `InvalidArgument`。`src` 目录和 `src/search_fixture.rs` 文件路径过滤均通过。
 - `SearchSymbols` 命中 Rust `search_fixture` 函数，返回 `index_lag=false`。
-- `SearchResources` 命中 repository、code、Wiki 和共享片段。Wiki 和片段持久化内容均能在统一资源结果中返回稳定深链。
+- 当时的 `SearchResources` 命中 repository、code、Wiki 和共享片段。该结果属于 snippets 下线前的历史证据，当前统一资源搜索只提供 repository、code、Issue、MR、Release 和 Wiki。
 - 保存统一资源查询并执行 `rerun-resources` 成功，按当前权限返回相同资源集合，`index_lag=false`。
-- 临时仓库软删除后，显式资源查询返回 `NotFound`。临时 Wiki、共享片段和保存查询随仓库验收清理，管理员仓库列表回读其 deleted 时间戳。
+- 临时仓库软删除后，显式资源查询返回 `NotFound`。临时 Wiki 和保存查询随仓库验收清理，管理员仓库列表回读其 deleted 时间戳。
 
 当前管理员身份没有可见的生产已有仓库，因此没有把空的生产仓库列表误报为生产仓库搜索通过。生产已有仓库的代码、Wiki、片段和权限矩阵仍需使用具备对应仓库读取权限的账号补测。大仓库持续负载、生产故障注入和完整 Web 实例套件也未在常驻集群执行，隔离环境证据仍保留在下方演练记录中。
 

@@ -306,12 +306,6 @@ export type ReadonlyOpenGitClient = {
   restoreWikiPage(token: string, input: Message, requestId?: string): Promise<Message>;
   listWikiPages(token: string, input: Message, requestId?: string): Promise<Message>;
   listWikiHistory(token: string, input: Message, requestId?: string): Promise<Message>;
-  createSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
-  getSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
-  updateSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
-  deleteSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
-  listSnippets(token: string, input: Message, requestId?: string): Promise<Message>;
-  listSnippetVersions(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepositoryCodeStats(token: string, input: Message, requestId?: string): Promise<Message>;
   getPreference(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -547,12 +541,6 @@ export function openGitClient(): ReadonlyOpenGitClient {
     restoreWikiPage: (token, input, requestId) => unary(client, "restoreWikiPage", input, token, requestId),
     listWikiPages: (token, input, requestId) => unary(client, "listWikiPages", input, token, requestId),
     listWikiHistory: (token, input, requestId) => unary(client, "listWikiHistory", input, token, requestId),
-    createSnippet: (token, input, requestId) => unary(client, "createSnippet", input, token, requestId),
-    getSnippet: (token, input, requestId) => unary(client, "getSnippet", input, token, requestId),
-    updateSnippet: (token, input, requestId) => unary(client, "updateSnippet", input, token, requestId),
-    deleteSnippet: (token, input, requestId) => unary(client, "deleteSnippet", input, token, requestId),
-    listSnippets: (token, input, requestId) => unary(client, "listSnippets", input, token, requestId),
-    listSnippetVersions: (token, input, requestId) => unary(client, "listSnippetVersions", input, token, requestId),
     getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),
     getRepositoryCodeStats: (token, input, requestId) => unary(client, "getRepositoryCodeStats", input, token, requestId),
     getPreference: (token, input, requestId) => unary(client, "getPreference", input, token, requestId),

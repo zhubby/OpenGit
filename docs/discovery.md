@@ -22,9 +22,9 @@ Web 的 `/search` 页面通过同源 `GET /api/search` 调用代码、统一资�
 
 简单代码查询在 UTF-8 文本中逐行匹配区分大小写的字面量，查询长度为 1 到 512 字节，每行只返回一个命中和附近的片段。每页默认 50 项，最多 200 项。代码、统一资源和符号搜索在 `truncated` 为真时可将 `next_cursor` 原样传入下一次请求的 `cursor`。签名游标有效期 15 分钟，按接口隔离并绑定当前用户、条件、仓库、可见路径规则和解析后的提交。每页重新授权。刷新搜索页从当前页的起始游标读取。升级、服务重启、过期或范围变化导致游标不可用时，从第一页重新搜索。旧代码客户端仍可将 `next` 传入 `after`，数字偏移与游标不能同时使用。数字偏移不检测分支或权限变化。
 
-默认分支更新后，服务提交幂等的 `search.index` 任务。worker 按提交写入文档和符号，复用未变化 blob 的逐行文档，每批最多写入 512 行。Wiki 和仓库共享片段变更在原事务内按仓库、提交和事件 ID 排队。索引只收录当前未删除的 Wiki 页面和仓库共享片段，排除个人私有片段。已就绪的同一提交只需更新元数据，显式全量重建仍会遍历 Git 树。
+默认分支更新后，服务提交幂等的 `search.index` 任务。worker 按提交写入文档和符号，复用未变化 blob 的逐行文档，每批最多写入 512 行。Wiki 变更在原事务内按仓库、提交和事件 ID 排队。索引只收录当前未删除的 Wiki 页面。已就绪的同一提交只需更新元数据，显式全量重建仍会遍历 Git 树。
 
-查询按仓库选择读取路径。版本匹配且索引就绪时优先读持久文档。仓库、Issue、合并请求、发布、Wiki 和共享片段仍与当前记录和可见性核对，发生变化时回退到实时读取。代码索引缺失、版本不符或存在路径规则时，仅该仓库从 Git 扫描。多词、短语和排除词等结构化代码查询直接从 Git 验证完整语义。各仓共用分页偏移，回退扫描共享预算。统一资源响应中的 `index_lag` 表示查询需要回退，`partial` 表示覆盖不完整，二者都与能否继续翻页独立。
+查询按仓库选择读取路径。版本匹配且索引就绪时优先读持久文档。仓库、Issue、合并请求、发布和 Wiki 仍与当前记录和可见性核对，发生变化时回退到实时读取。代码索引缺失、版本不符或存在路径规则时，仅该仓库从 Git 扫描。多词、短语和排除词等结构化代码查询直接从 Git 验证完整语义。各仓共用分页偏移，回退扫描共享预算。统一资源响应中的 `index_lag` 表示查询需要回退，`partial` 表示覆盖不完整，二者都与能否继续翻页独立。
 
 实例管理员可通过 `GetSearchIndexStatus` 查看每个仓库的持久索引状态，并通过 `RebuildSearchIndex` 触发单仓或全量重建。默认分支已变化而索引仍指向旧 revision 时状态为 `stale`。命令行对应 `og search index status` 和 `og search index rebuild --repo owner/name|--all`，加 `--wait` 等待平台任务终态。重建任务仍由 `search.index` worker 执行，失败会保留错误摘要并遵循平台重试策略。
 
@@ -72,7 +72,7 @@ og search delete init --yes
 - `RunSavedSearch` 按当前权限重新检索。指定的仓库名会转换为去重后的稳定 ID，仓库改名后仍有效。任一指定仓库失去权限时返回 `NotFound`。未指定仓库时始终搜索调用者当前可见的仓库。
 - `DeleteSavedSearch` 只删除自己的定义。撤权后仍能查看和删除原条件，服务不会保留旧命中。
 
-P2 统一资源保存查询在 `SavedSearch.resources` 中保存条件，与旧 `SavedSearch.search` 互斥并兼容旧代码查询编码。`RunSavedResourcesSearch` 按当前权限重新执行 repository、code、issue、merge_request、release、wiki 和 snippet 查询，分页游标不写入保存定义。Web `/search` 页面提供资源类型筛选、语法提示、名称保存、列表、运行和删除操作。写入 BFF 使用同源 CSRF 校验，fixture 模式保留与远端相同的 JSON 投影。
+P2 统一资源保存查询在 `SavedSearch.resources` 中保存条件，与旧 `SavedSearch.search` 互斥并兼容旧代码查询编码。`RunSavedResourcesSearch` 按当前权限重新执行 repository、code、issue、merge_request、release 和 wiki 查询，分页游标不写入保存定义。Web `/search` 页面提供资源类型筛选、语法提示、名称保存、列表、运行和删除操作。写入 BFF 使用同源 CSRF 校验，fixture 模式保留与远端相同的 JSON 投影。
 
 旧路径读取 Issue 或 MR 时最多取 200 条。达到上限会把统一资源响应的 `partial` 设为真，调用方应缩小仓库或查询条件后重试。持久索引就绪且新鲜时不受该回退上限影响。
 

@@ -66,7 +66,6 @@ const knownActions: Record<string, string> = {
   "discussion.answered": "discussion_answered", "discussion.unanswered": "discussion_unanswered", "discussion.deleted": "discussion_deleted",
   "discussion.reply.created": "discussion_reply_created", "discussion.reply.updated": "discussion_reply_updated", "discussion.reply.deleted": "discussion_reply_deleted",
   "discussion.category.created": "discussion_category_created", "discussion.category.deleted": "discussion_category_deleted",
-  "snippet.created": "snippet_created", "snippet.updated": "snippet_updated", "snippet.deleted": "snippet_deleted",
   "wiki.created": "wiki_created", "wiki.updated": "wiki_updated", "wiki.deleted": "wiki_deleted", "wiki.restored": "wiki_restored",
   "created": "issue_created", "updated": "issue_updated", "closed": "issue_closed", "reopened": "issue_reopened",
 };

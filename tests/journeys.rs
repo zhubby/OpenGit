@@ -639,8 +639,6 @@ mod reviews;
 mod search_load;
 #[path = "scenarios/search_symbols.rs"]
 mod search_symbols;
-#[path = "scenarios/snippets.rs"]
-mod snippets;
 #[path = "scenarios/wiki.rs"]
 mod wiki;
 

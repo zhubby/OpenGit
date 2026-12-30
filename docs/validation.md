@@ -290,10 +290,10 @@ macOS ARM64 通过 75 项集成测试、11 项单元测试与 58 个 PostgreSQL 
 - [PostgreSQL 回归脚本](../packaging/check-postgres.sh)通过 40 个场景，包含 PostgreSQL 同引擎恢复及与 SQLite 双向恢复。[看板场景](../tests/scenarios/projects.rs)在恢复后核对迭代、卡片顺序、备注和保存查询，重新执行查询并读取真实文件命中。
 - [SQLite 升级测试](../tests/scenarios/hosting.rs)保留已有账号和仓库，分别从格式 5 和 7 开始，在第 7 和第 11 步制造表名冲突，确认建表和版本记录一并回滚。另在隔离的 PostgreSQL 实例上使用 `v1.2.0` 原始 SQL 建库。分别在第 7 和第 11 步制造冲突，均回滚至格式 5。排除冲突后连续两次执行迁移，确认格式 12、原用户和实例代次，离线校验通过。
 - [客户端场景](../tests/scenarios/client.rs)使用真实 Git 验证首次导入失败、复用原仓库重试、批量导入、元数据冲突和其他推送抢先写入标签。另从 `v1.2.0` 标签源码离线构建旧服务端，确认新版 `og` 的首次导入、`--resume` 和批量重试均在拉取上游前提示升级。
-- [历史导入和恢复场景](../tests/scenarios/history.rs)验证来源不符、同名作者、原编号与本地编号冲突、缺少父项、受限令牌、撤权、归档、重复导入和失败续传。导入的历史 MR 不能合并。SQLite、PostgreSQL 同库及双向恢复后复核讨论答案、Wiki 修订、私有和共享片段历史及来源映射。仓库元数据导出未包含个人片段。
-- [讨论区](../tests/scenarios/forum.rs)、[Wiki](../tests/scenarios/wiki.rs)和[代码片段](../tests/scenarios/snippets.rs)通过真实进程验证检索、版本冲突、权限撤销、归档和只写令牌的响应边界。Wiki 多页快照导出核对正文、版本和清单。
+- [历史导入和恢复场景](../tests/scenarios/history.rs)验证来源不符、同名作者、原编号与本地编号冲突、缺少父项、受限令牌、撤权、归档、重复导入和失败续传。导入的历史 MR 不能合并。SQLite、PostgreSQL 同库及双向恢复后复核讨论答案、Wiki 修订及导入来源映射。仓库元数据导出不包含个人数据。
+- [讨论区](../tests/scenarios/forum.rs)、[Wiki](../tests/scenarios/wiki.rs)通过真实进程验证检索、版本冲突、权限撤销、归档和只写令牌的响应边界。Wiki 多页快照导出核对正文、版本和清单。
 - macOS ARM64 离线包解压后通过 31 项 SHA-256 校验和 53 个本地文档链接检查。独立协议重新编译出的描述符与包内文件逐字节一致。`grpcurl` 列出 150 个 RPC，较基线新增 48 个。
-- 使用包内服务与 `og` 激活临时实例、建立两个仓库、执行文档中的 GitHub 和 JSONL 示例、采纳讨论答案、导出 Wiki 和协作元数据、通过 `og api` 读取 Wiki。重启后复核跨仓卡片、迭代、个人查询、共享片段、已采纳答案和导入去重，停机校验通过。
+- 使用包内服务与 `og` 激活临时实例、建立两个仓库、执行文档中的 GitHub 和 JSONL 示例、采纳讨论答案、导出 Wiki 和协作元数据、通过 `og api` 读取 Wiki。重启后复核跨仓卡片、迭代、个人查询、已采纳答案和导入去重，停机校验通过。
 - actionlint、ShellCheck、Helm lint 和两种数据库模式下的 Helm 渲染、Compose 配置解析通过。双架构镜像和 Linux 上的容器验收由标签工作流执行。本地未做 Linux 压力测试或生产部署。
 
 ## 1.2.0

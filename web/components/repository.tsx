@@ -43,7 +43,6 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     { label: t("releases"), href: base + "/releases", icon: "release" },
     { label: "Forum", href: base + "/forum", icon: "repo" },
     { label: "Wiki", href: base + "/wiki", icon: "repo" },
-    { label: "Snippets", href: base + "/snippets", icon: "code" },
     { label: t("tags"), href: base + "/tags", icon: "tag", prefetch: false },
     { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
   ];

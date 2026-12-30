@@ -94,7 +94,7 @@ fn normalized_resources(c: &Ctx, mut request: SearchResourcesRequest) -> R<Searc
     ensure!(
         kinds.iter().all(|kind| matches!(
             kind.as_str(),
-            "repository" | "code" | "issue" | "merge_request" | "release" | "wiki" | "snippet"
+            "repository" | "code" | "issue" | "merge_request" | "release" | "wiki"
         )),
         bad("invalid search kind")
     );

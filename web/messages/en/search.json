@@ -1,7 +1,7 @@
 {
   "kicker": "OPENGIT / GLOBAL SEARCH",
   "page_title": "Search OpenGit",
-  "page_description": "Search repositories, code, organizations, users, issues, releases, Wiki pages, and snippets.",
+  "page_description": "Search repositories, code, organizations, users, issues, releases, and Wiki pages.",
   "form_label": "Global search form",
   "query_label": "Search OpenGit",
   "query_placeholder": "Search repositories, code, people…",
@@ -34,7 +34,6 @@
   "kind_merge_request": "Merge requests",
   "kind_release": "Releases",
   "kind_wiki": "Wiki",
-  "kind_snippet": "Snippets",
   "kind_organization": "Organizations",
   "kind_user": "Users",
   "kind_symbol": "Symbols",

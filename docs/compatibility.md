@@ -79,8 +79,8 @@
 - [项目和迭代](projects.md)与[个人保存查询](discovery.md#保存和重跑查询)要求完整个人令牌。服务账号、限定仓库、限定操作或角色上限低于 5 的令牌均不能访问。普通 SearchCode 仍支持带有 code:read 权限的受限令牌。
 - 项目、迭代和查询定义分别维护版本。更新必须使用各自的当前版本，冲突返回 Aborted。新字段和方法已加入 opengit.v1，旧客户端可继续使用原有接口。
 
-- [讨论区](forum.md)沿用 `issues:read` 和 `issues:write`。[Wiki](wiki.md)和[仓库共享片段](snippets.md)沿用 `code:read` 和 `code:write`。个人片段只能由本人使用完整个人令牌访问。
-- [历史导入](history.md)和映射查询仅允许仓库管理员使用完整个人令牌。导入的 MR 按历史记录保存，不能用本地分支执行合并。仓库导出包含讨论、Wiki 历史和共享片段历史，完整个人令牌还可导出来源映射。
+- [讨论区](forum.md)沿用 `issues:read` 和 `issues:write`。[Wiki](wiki.md)沿用 `code:read` 和 `code:write`。
+- [历史导入](history.md)和映射查询仅允许仓库管理员使用完整个人令牌。导入的 MR 按历史记录保存，不能用本地分支执行合并。仓库导出包含讨论和 Wiki 历史，完整个人令牌还可导出来源映射。
 
 ## Git 协议范围
 

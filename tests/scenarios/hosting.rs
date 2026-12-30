@@ -1,5 +1,5 @@
 // [INPUT]: 临时数据库、独立进程与真实 Git 客户端
-// [OUTPUT]: 从格式 5 和 7 升级至格式 29，验证账号邮箱回填、迁移失败重试、部署隔离与托管一致性
+// [OUTPUT]: 从格式 5 和 7 升级至当前格式，验证账号邮箱回填、迁移失败重试、部署隔离与托管一致性
 // [POS]: 与发布和协议测试共享回环客户端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 

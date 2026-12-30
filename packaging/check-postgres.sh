@@ -41,8 +41,7 @@ for case_name in user_preferences::profile_reads_need_no_writes user_preferences
     history::conflict_is_atomic_and_admin_only history::cli_github_and_resume \
     forum::forum_permissions_and_answers forum::og_discussion \
     wiki::revisions_and_access wiki::snapshot_paging_and_export \
-    snippets::private_search_history_and_validation snippets::sharing_scopes_revocation_and_archive snippets::snippet_cli \
-    projects::oversized_card_remains_editable projects::first_custom_column_has_a_fresh_id \
+       projects::oversized_card_remains_editable projects::first_custom_column_has_a_fresh_id \
     projects::board_visibility_and_restore from_sqlite:projects::board_visibility_and_restore to_sqlite:projects::board_visibility_and_restore \
     search_symbols::upgrade_v25_keeps_documents_and_falls_back_until_rebuild \
     search_symbols::index_cli_and_incremental_revision search_symbols::scopes_paths_and_revocation \

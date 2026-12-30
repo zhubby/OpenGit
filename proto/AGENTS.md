@@ -12,7 +12,6 @@
 - search_index.proto 定义管理员文档与符号索引状态和全量重建消息。
 - forum.proto 定义讨论分类、主题、回复与采纳答案消息。
 - wiki.proto 定义 Wiki 编辑、修订、历史与导出分页消息。
-- snippets.proto 定义私有和共享片段、多文件内容和历史版本消息。
 - imports.proto 定义受限仓库导入授权和 LFS 清单条目。
 - history.proto 定义协作历史批次、来源标识和本地编号映射。
 - platform_tasks.proto 定义平台任务提交、查询、取消和重试消息。任务类型策略、执行槽、租约和恢复由 Rust 服务端调度器负责。
