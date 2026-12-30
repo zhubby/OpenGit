@@ -5,7 +5,7 @@
 
 use crate::store::*;
 
-fn normalize(value: &str) -> R<String> {
+pub(crate) fn normalize(value: &str) -> R<String> {
     let invalid = || bad("invalid account email");
     ensure!(!value.chars().any(char::is_control), invalid());
     let email = value.trim().to_ascii_lowercase();
@@ -36,6 +36,15 @@ pub(crate) fn create(db: &Connection, login: &str, email: &str) -> R<()> {
     let email = normalize(email)?;
     db.execute(
         "INSERT INTO account_emails(login,email) VALUES(?,?)",
+        params![login, email],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn create_pending(db: &Connection, login: &str, email: &str) -> R<()> {
+    let email = normalize(email)?;
+    db.execute(
+        "INSERT INTO account_emails(login,email,placeholder,verified) VALUES(?,?,FALSE,FALSE)",
         params![login, email],
     )?;
     Ok(())
@@ -86,7 +95,7 @@ pub(crate) fn update_account_email(c: &Ctx, input: AccountEmail) -> R<AccountEma
     let email = normalize(&input.email)?;
     ensure!(
         c.db.execute(
-            "UPDATE account_emails SET email=?,placeholder=FALSE WHERE login=?",
+            "UPDATE account_emails SET email=?,placeholder=FALSE,verified=TRUE WHERE login=?",
             params![email, c.user],
         )? == 1,
         absent()
@@ -203,7 +212,13 @@ mod tests {
         crate::migrations::prepare(root.path(), &mut db, Some(id()))?;
         db.execute_batch(
             "DROP TABLE account_emails;
-             DELETE FROM schema_migrations WHERE version=29;
+             DROP TABLE registration_settings;
+             DROP TABLE two_factor_methods;
+             DROP TABLE two_factor_recovery_codes;
+             DROP TABLE two_factor_challenges;
+             DROP TABLE account_email_deliveries;
+             DROP TABLE account_email_actions;
+             DELETE FROM schema_migrations WHERE version>=29;
              PRAGMA user_version=28;
              INSERT INTO principals(name,kind,disabled) VALUES ('alice','user',0),('retired','user',1),('team','org',0);
              INSERT INTO email_preferences(login,email,enabled,verified) VALUES('alice','notify@example.org',1,1);",

@@ -16,16 +16,19 @@ import { LoginBrand } from "@/components/pixels";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { AuthMethodTabs } from "@/components/auth-method-tabs";
 import { LoginCodeShowcase } from "@/components/login-code-showcase";
+import { TwoFactorLoginForm } from "@/components/two-factor-login-form";
 
 export async function generateMetadata() { return { title: (await getTranslations("auth"))("loginTitle") }; }
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ passwordChanged?: string | string[] }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ passwordChanged?: string | string[]; challenge?: string | string[] }> }) {
   const t = await getTranslations("auth");
   const remote = webDataMode() === "remote";
   const session = remote ? await currentSession() : null;
   if (session && await liveProfile(session).catch(() => null)) redirect("/");
-  const passwordChanged = remote && (await searchParams).passwordChanged === "1";
+  const params = await searchParams;
+  const passwordChanged = remote && params.passwordChanged === "1";
+  const challenge = remote && params.challenge === "1";
   return (
     <main className="login-page-shell crt-grid flex h-[100svh] min-h-0 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.14fr)_minmax(420px,.86fr)]">
       <LoginCodeShowcase labels={{
@@ -43,7 +46,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               defaultMethod={remote ? "password" : "token"}
               labels={{ password: t("passwordLogin"), token: t("tokenLogin"), methods: t("loginMethods") }}
               password={<>
-                <PasswordForm mode="login" enabled={remote} />
+                {challenge ? <TwoFactorLoginForm /> : <PasswordForm mode="login" enabled={remote} />}
                 <p className="mt-5 border border-border p-3 text-xs leading-5 text-muted-foreground">{t("initialAdmin")}</p>
               </>}
               token={<LoginForm remote={remote} />}
@@ -52,6 +55,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="mt-6 text-center text-xs text-muted-foreground">
             {t("firstTime")} <Link href="/register" className="terminal-link whitespace-nowrap">{t("createLink")}</Link>
           </p>
+          {remote && <p className="mt-3 text-center text-xs text-muted-foreground"><Link href="/forgot-password" className="terminal-link">{t("forgotLink")}</Link></p>}
           <p className="mt-3 text-center text-xs text-muted-foreground"><Link href="/activate" className="terminal-link">{t("cliLink")}</Link></p>
         </div>
         </div>

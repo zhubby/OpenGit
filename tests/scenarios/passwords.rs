@@ -259,6 +259,85 @@ async fn initial_admin_and_public_registration() {
 }
 
 #[tokio::test]
+async fn registration_policy_controls_public_registration() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(tmp.path()).await;
+    let admin = login(&mut c, "opengit", "opengit").await;
+    let policy = call!(c, &admin, get_registration_policy, Empty::default());
+    assert_eq!(policy.mode, "open");
+    assert!(!policy.require_email_verify);
+
+    let closed = call!(
+        c,
+        &admin,
+        update_registration_policy,
+        RegistrationPolicy {
+            mode: "closed".into(),
+            version: policy.version,
+            ..Default::default()
+        }
+    );
+    assert_eq!(closed.mode, "closed");
+    assert!(
+        c.register(registration("closed-user", "valid password"))
+            .await
+            .unwrap_err()
+            .code()
+            == Code::FailedPrecondition
+    );
+
+    let invite_only = call!(
+        c,
+        &admin,
+        update_registration_policy,
+        RegistrationPolicy {
+            mode: "invite_only".into(),
+            version: closed.version,
+            ..Default::default()
+        }
+    );
+    assert_eq!(invite_only.mode, "invite_only");
+    assert_eq!(
+        c.register(registration("invite-user", "valid password"))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+    let invited = invite(&mut c, &admin).await;
+    assert_eq!(profile(&mut c, &invited).await.login, "bob");
+
+    let open = call!(
+        c,
+        &admin,
+        update_registration_policy,
+        RegistrationPolicy {
+            mode: "open".into(),
+            version: invite_only.version,
+            ..Default::default()
+        }
+    );
+    assert_eq!(open.mode, "open");
+    c.register(registration("open-user", "valid password"))
+        .await
+        .unwrap();
+    assert_eq!(
+        c.update_registration_policy(req(
+            &invited,
+            RegistrationPolicy {
+                mode: "closed".into(),
+                version: open.version,
+                ..Default::default()
+            }
+        ))
+        .await
+        .unwrap_err()
+        .code(),
+        Code::PermissionDenied
+    );
+}
+
+#[tokio::test]
 async fn expired_token_identity_reports_status_without_restoring_access() {
     let tmp = tempfile::tempdir().unwrap();
     let (_server, mut c) = start(tmp.path()).await;

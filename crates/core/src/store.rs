@@ -616,7 +616,17 @@ impl App {
         repository: Option<String>,
     ) -> Result<Response<O>, Status> {
         self.peer(&req)?;
-        if matches!(method, "password_login" | "register") {
+        if matches!(
+            method,
+            "password_login"
+                | "begin_password_login"
+                | "complete_password_login"
+                | "register"
+                | "register_with_email_verification"
+                | "verify_account_email"
+                | "request_password_reset"
+                | "complete_password_reset"
+        ) {
             // 独立于数据库事务计数，认证失败回滚不会清空限流。
             let peer = req
                 .remote_addr()
@@ -624,7 +634,16 @@ impl App {
                 .unwrap_or_else(|| "local".into());
             self.limits.count_auth(
                 format!("auth:{method}:{peer}"),
-                if method == "register" { 10 } else { 30 },
+                if matches!(method, "register" | "register_with_email_verification") {
+                    10
+                } else if matches!(
+                    method,
+                    "complete_password_login" | "verify_account_email" | "complete_password_reset"
+                ) {
+                    20
+                } else {
+                    30
+                },
             )?;
         }
         let key = req
@@ -659,7 +678,17 @@ impl App {
             );
         let digest = if matches!(
             method,
-            "health" | "activate" | "accept_invite" | "password_login" | "register"
+            "health"
+                | "activate"
+                | "accept_invite"
+                | "password_login"
+                | "begin_password_login"
+                | "complete_password_login"
+                | "register"
+                | "register_with_email_verification"
+                | "verify_account_email"
+                | "request_password_reset"
+                | "complete_password_reset"
         ) || (read_only && anonymous_read_method(method))
         {
             // Public repository reads may be called without a token. Repository-level

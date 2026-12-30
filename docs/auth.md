@@ -1,13 +1,23 @@
 <!--
 [INPUT]: 账号邮箱、密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
+[OUTPUT]: 令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证、密码找回、TOTP、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 登录与注册
 
-在 `/register` 填写用户名、账号邮箱和密码。在 `/login` 的密码登录页可以输入用户名或账号邮箱，两者使用同一密码。个人 Token 登录继续可用。Git HTTPS 使用个人 Token，SSH 使用登记公钥。
+在 `/register` 填写用户名、账号邮箱和密码。在 `/login` 的密码登录页可以输入用户名或账号邮箱，两者使用同一密码。个人 Token 登录继续可用。Git HTTPS 使用个人 Token，SSH 使用登记公钥。实例管理员可在注册策略中选择关闭公开注册、仅允许邀请、注册后验证邮箱或直接开放注册。
+
+### 账号邮箱验证与密码找回
+
+启用 `verified_email` 策略或 `require_email_verify` 后，公开注册会创建待验证账号并发送一次性邮箱令牌。验证前不建立完整权限会话，令牌有效期为 10 分钟，重发会使旧令牌失效。占位邮箱和未验证邮箱不能接收账号动作邮件。账号安全页可以为当前账号重新发送验证邮件。
+
+登录页的「忘记密码」只接受账号邮箱。无论邮箱是否存在、未验证、占位或账号已停用，Web 都返回相同的成功投影，避免账号枚举。已验证账号收到 10 分钟、单次使用的重置令牌。成功重置后会撤销该账号的个人 Token、Web 会话和活动事件流，SSH 公钥、仓库授权和组织成员关系保留。邮件正文不包含仓库、代码、Token 或密码。
+
+### 本地 TOTP 两步验证
+
+在 `/account/security` 使用当前密码开始设置，使用验证器确认服务端提供的 `otpauth` URI 或手工密钥后启用 TOTP。恢复码只展示一次并以摘要保存。密码登录在密码正确后先返回短期一次性 challenge，再要求 6 位 TOTP 或未使用的恢复码。challenge 只存于当前浏览器的 `sessionStorage`，不会放入 URL。禁用两步验证需要当前密码和一次 TOTP 或恢复码。便携恢复不携带 TOTP，恢复后的账号需要重新设置。
 
 ## 账号邮箱与 Git 提交
 
@@ -54,6 +64,11 @@
 | `UpdateAccountEmail` | `AccountEmail { email }` | 完整个人身份，只更新本人账号邮箱，占位标记由服务端管理 |
 | `Register` | `PasswordCredentials { login, password, email }` | 无需 Bearer，创建普通用户，返回一次性 `Credential` |
 | `PasswordLogin` | `PasswordCredentials { login, password }` | 无需 Bearer，`login` 接受用户名或邮箱，验证密码后签发完整个人 Token |
+| `BeginPasswordLogin`、`CompletePasswordLogin` | `PasswordCredentials`、`TwoFactorLogin` | 无需 Bearer。启用 2FA 时第一步返回短期 challenge，第二步验证 TOTP 或恢复码后签发 Token |
+| `RegisterWithEmailVerification`、`RequestAccountEmailVerification`、`VerifyAccountEmail` | `PasswordCredentials`、`Empty`、`EmailAction` | 注册策略要求验证时创建待验证账号，重发或消费一次性邮箱令牌 |
+| `RequestPasswordReset`、`CompletePasswordReset` | `PasswordResetRequest`、`PasswordResetCompletion` | 无需 Bearer。申请返回恒定投影，只有已验证账号邮箱可以消费重置令牌 |
+| `GetRegistrationPolicy`、`UpdateRegistrationPolicy` | `Empty`、`RegistrationPolicy` | 仅实例管理员读取或更新公开注册策略 |
+| `GetTwoFactorStatus`、`BeginTwoFactorSetup`、`ConfirmTwoFactorSetup`、`DisableTwoFactor` | `Empty`、`TwoFactorSetupRequest`、`TwoFactorCode`、`TwoFactorDisable` | 完整个人身份读取、设置、确认或关闭本人的 TOTP |
 | `ChangePassword` | `PasswordChange { current_password, password }` | 需当前账号完整个人 Token 和当前密码，返回 `Empty` |
 | `ListKeyUsage` | `Empty` | 完整个人身份，返回本人密钥的 `DeployKeys` 及使用记录 |
 | `AddSshKey` | `NewSshKey { title, public_key }` | 完整个人身份，返回新登记的 `SshKey` |
@@ -68,7 +83,7 @@
 
 核心改密接口会撤销当前账号的其他全部个人及服务 Token，保留本次调用 Token。通过 Web 改密成功后，Web 还会撤销该账号在此实例上的全部 Web 会话，清除事件游标并取消活动流。当前浏览器也需要用新密码重新登录。SSH 公钥不随改密撤销。调用方应提前安排机器人与 Git 凭据更新。
 
-已有仅凭 Token 创建的用户没有密码，继续使用原有 Token。当前不提供邮箱找回密码或 Token 账号转密码账号流程。
+已有仅凭 Token 创建的用户没有密码，继续使用原有 Token。没有已验证账号邮箱的用户不能使用邮箱找回密码，也不能把 Token 账号转换为密码账号。
 
 ## 实例绑定与能力协商
 
@@ -91,7 +106,13 @@
 | `GET /api/session` | 无 | 200，实时核验本人身份，返回登录名与最晚到期时间 |
 | `POST /api/auth/login` | `login`, `password`，可选布尔值 `remember` | 200，用户与到期时间 |
 | `POST /api/auth/register` | `login`, `email`, `password` | 201，普通用户与到期时间 |
+| `POST /api/auth/forgot-password` | `email` | 202，恒定成功投影，不透露账号是否存在 |
+| `POST /api/auth/reset-password` | `token`, `password` | 200，重置成功并撤销该账号的 Web 会话 |
+| `POST /api/auth/email-verification` | `token` | 200，验证成功后建立 HttpOnly 会话 |
+| `POST /api/auth/resend-verification` | 无 | 200，当前账号邮箱的验证邮件状态 |
+| `POST /api/auth/two-factor` | `challenge`, `code` | 200，完成两步登录并建立 HttpOnly 会话 |
 | `GET/PATCH /api/account/email` | 读取无参数，更新只传 `email` | 200，返回本人邮箱及 `placeholder` |
+| `GET/POST/PUT/DELETE /api/account/two-factor` | 读取无参数，设置传 `password`，确认传 `code`，禁用传 `password` 和 `code` | 200，TOTP 状态、手工密钥、恢复码或禁用结果 |
 | `POST /api/auth/password` | `currentPassword`, `password` | 204 |
 | `POST /api/auth/session` | `token`，可选布尔值 `remember` | 200，保留既有 Token 登录 |
 | `POST /api/auth/logout` | 无 | 204，删除当前 Web 会话 |
@@ -116,7 +137,7 @@
 
 - **个人资料** `/account/preferences` 显示用户名、显示名称、角色、可更换的账号邮箱、本人通知邮箱及其验证状态，并支持编辑公开简介、状态和网站。[个人资料页](web-routes.md) `/{login}` 展示当前会话可见的资料，并按最近更新时间列出该账号名下的公开仓库。即使本人和协作者有权访问私有仓库，个人资料页也不会列出它们。选择「随机生成头像」即可更新头像。像素图案在本地绘制，只有服务器可以随机生成头像种子。界面不支持上传图片或填写外部地址。其他设备在下次加载时可见。
 - **界面偏好** `/account/interface` 使用站内下拉菜单。选择语言后立即保存并刷新当前地址，保留查询参数和锚点。保存失败时可重试。语言的选择与回退规则见[个人语言偏好](#个人语言偏好)。
-- **账户安全** `/account/security` 用于修改密码、查看当前会话的最晚到期时间和退出登录。
+- **账户安全** `/account/security` 用于修改密码、重新发送账号邮箱验证、设置或关闭本地 TOTP、查看当前会话的最晚到期时间和退出登录。
 
 ## 邮件通知
 
@@ -163,7 +184,7 @@
 
 格式 13 追加 `passwords` 表，便携备份同时保存密码摘要、盐、参数与一次性初始化标记。密码凭据属于敏感数据，应保护整库备份。单仓恢复不回滚身份和密码。整库恢复优先给有效的原有管理员签发恢复 Token，只有初始管理员可用时才选择它。
 
-后端真实进程用例位于源码的 `tests/scenarios/passwords.rs` 与 `tests/scenarios/account_email.rs`，双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。`web/tests/ssh-keys-live.spec.ts` 使用临时密钥和回环 SSH 服务，通过真实的 Git 请求验证登记、过期、恢复和删除。测试实例均为临时资源，实际集群部署验收单独记录。
+后端真实进程用例位于源码的 `tests/scenarios/passwords.rs` 与 `tests/scenarios/account_email.rs`，账号邮箱动作的单元和 SMTP 回环用例位于 `crates/core/src/account_security.rs` 与 `crates/core/src/mail_tests.rs`。双向恢复与 PostgreSQL 用例进入 `packaging/check-postgres.sh`。Web `web/tests/auth-live.spec.ts` 由完整临时 TLS runner 执行，覆盖默认管理员、注册、重复与非法字段、跨会话改密撤权和 CSRF。邮箱验证、密码找回和 TOTP 的真实浏览器验收使用一次性 OpenGit、Web 与 SMTP 回环实例，覆盖 390px 注册、验证、重置、重新登录和两步登录流程。测试实例均为临时资源，实际集群部署验收单独记录。
 
 
 ## 个人语言偏好

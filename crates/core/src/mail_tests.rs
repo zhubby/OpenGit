@@ -158,7 +158,7 @@ async fn receive(listener: &TcpListener) -> R<String> {
             assert!(
                 line.starts_with("EHLO ")
                     || line.starts_with("MAIL FROM:")
-                    || line.starts_with("RCPT TO:<user@example.invalid>")
+                    || line.starts_with("RCPT TO:<")
             );
         }
         write.write_all(b"250 ok\r\n").await?;
@@ -228,6 +228,98 @@ async fn local_smtp_verifies_then_delivers_only_new_visible_notifications() -> R
     let notice = timeout(Duration::from_secs(10), receive(&listener)).await??;
     assert!(notice.contains("Subject: OpenGit notification"));
     assert!(!notice.contains("private"));
+    crate::shutdown_background_tasks(&mut workers, cancel).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn account_email_actions_are_delivered_and_consumed_once() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let app = App::open(root.path())?;
+    app.run(String::new(), move |c| {
+        update_mail_settings(
+            &Ctx {
+                user: "opengit".into(),
+                admin: true,
+                cap: 5,
+                ..auth(c.db, c.root, "")?
+            },
+            smtp(port),
+        )?;
+        c.db.execute(
+            "UPDATE registration_settings SET mode='verified_email' WHERE id=1",
+            [],
+        )?;
+        crate::account_security::register_with_email_verification(
+            c,
+            PasswordCredentials {
+                login: "alice".into(),
+                password: "password-123".into(),
+                email: "alice@example.org".into(),
+            },
+        )?;
+        Ok(())
+    })
+    .await?;
+    let cancel = CancellationToken::new();
+    let mut workers = JoinSet::new();
+    app.start_background_tasks(&mut workers, cancel.clone());
+    let verification = timeout(Duration::from_secs(10), receive(&listener)).await??;
+    assert!(
+        verification.contains("Subject: OpenGit verification code")
+            || verification.contains("Subject: OpenGit verify your email")
+    );
+    let token = verification
+        .lines()
+        .find(|line| line.starts_with("og_email_"))
+        .unwrap()
+        .to_owned();
+    app.run(String::new(), move |c| {
+        let result = crate::account_security::verify_account_email(c, EmailAction { token })?;
+        assert!(result.credential.is_some());
+        Ok(())
+    })
+    .await?;
+    app.run(String::new(), |c| {
+        crate::account_security::request_password_reset(
+            c,
+            PasswordResetRequest {
+                email: "alice@example.org".into(),
+            },
+        )
+    })
+    .await?;
+    let reset = timeout(Duration::from_secs(10), receive(&listener)).await??;
+    assert!(reset.contains("Subject: OpenGit password reset"));
+    let token = reset
+        .lines()
+        .find(|line| line.starts_with("og_reset_"))
+        .unwrap()
+        .to_owned();
+    app.run(String::new(), move |c| {
+        let result = crate::account_security::complete_password_reset(
+            c,
+            PasswordResetCompletion {
+                token: token.clone(),
+                password: "password-456".into(),
+            },
+        )?;
+        assert_eq!(result.login, "alice");
+        assert!(
+            crate::account_security::complete_password_reset(
+                c,
+                PasswordResetCompletion {
+                    token,
+                    password: "password-789".into()
+                }
+            )
+            .is_err()
+        );
+        Ok(())
+    })
+    .await?;
     crate::shutdown_background_tasks(&mut workers, cancel).await;
     Ok(())
 }

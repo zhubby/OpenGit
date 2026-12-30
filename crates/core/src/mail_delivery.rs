@@ -13,23 +13,38 @@ struct Task {
     login: String,
     event: i64,
     attempts: i64,
+    retry_at: i64,
     lease: String,
+    action: Option<String>,
 }
 
 fn next(c: &Ctx) -> R<Option<i64>> {
-    c.db.query_row(
-        "SELECT retry_at FROM mail_deliveries ORDER BY retry_at,event,login LIMIT 1",
-        [],
-        |r| r.get(0),
-    )
-    .optional()
+    let regular: Option<i64> =
+        c.db.query_row(
+            "SELECT retry_at FROM mail_deliveries ORDER BY retry_at,event,login LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let account: Option<i64> =
+        c.db.query_row(
+            "SELECT retry_at FROM account_email_deliveries ORDER BY retry_at,digest LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(match (regular, account) {
+        (Some(left), Some(right)) => Some(left.min(right)),
+        (Some(value), None) | (None, Some(value)) => Some(value),
+        (None, None) => None,
+    })
 }
 
 fn claim(c: &Ctx) -> R<Option<Task>> {
     let time = now();
-    let Some(task) =
+    let regular: Option<Task> =
         c.db.query_row(
-            "SELECT login,event,attempts FROM mail_deliveries WHERE retry_at<=?
+            "SELECT login,event,attempts,retry_at FROM mail_deliveries WHERE retry_at<=?
          ORDER BY retry_at,event,login LIMIT 1",
             [&time],
             |r| {
@@ -37,18 +52,55 @@ fn claim(c: &Ctx) -> R<Option<Task>> {
                     login: r.get(0)?,
                     event: r.get(1)?,
                     attempts: r.get(2)?,
+                    retry_at: r.get(3)?,
                     lease: id(),
+                    action: None,
                 })
             },
         )
-        .optional()?
-    else {
+        .optional()?;
+    let account: Option<Task> =
+        c.db.query_row(
+            "SELECT a.login,d.digest,d.attempts,d.retry_at FROM account_email_deliveries d
+         JOIN account_email_actions a ON a.digest=d.digest
+         WHERE d.retry_at<=? ORDER BY d.retry_at,d.digest LIMIT 1",
+            [&time],
+            |r| {
+                Ok(Task {
+                    login: r.get(0)?,
+                    event: -1,
+                    attempts: r.get(2)?,
+                    retry_at: r.get(3)?,
+                    lease: id(),
+                    action: Some(r.get(1)?),
+                })
+            },
+        )
+        .optional()?;
+    let Some(task) = (match (regular, account) {
+        (Some(left), Some(right)) => {
+            if left.retry_at <= right.retry_at {
+                Some(left)
+            } else {
+                Some(right)
+            }
+        }
+        (Some(value), None) | (None, Some(value)) => Some(value),
+        (None, None) => None,
+    }) else {
         return Ok(None);
     };
-    c.db.execute(
-        "UPDATE mail_deliveries SET lease=?,retry_at=?,attempts=attempts+1 WHERE login=? AND event=?",
-        params![task.lease, time+60, task.login, task.event],
-    )?;
+    if let Some(digest) = &task.action {
+        c.db.execute(
+            "UPDATE account_email_deliveries SET lease=?,retry_at=?,attempts=attempts+1 WHERE digest=?",
+            params![task.lease, time+60, digest],
+        )?;
+    } else {
+        c.db.execute(
+            "UPDATE mail_deliveries SET lease=?,retry_at=?,attempts=attempts+1 WHERE login=? AND event=?",
+            params![task.lease, time+60, task.login, task.event],
+        )?;
+    }
     Ok(Some(task))
 }
 
@@ -91,6 +143,77 @@ fn load(c: &Ctx, task: &Task) -> R<Option<Delivery>> {
     let (mut config, sealed) = settings(c.db)?;
     if !config.enabled || task.attempts >= 4 {
         return Ok(None);
+    }
+    if let Some(digest) = &task.action {
+        let Some((login, kind, email, sealed_token, expires, consumed, zh)) =
+            c.db.query_row(
+                "SELECT a.login,a.kind,a.email,a.sealed,a.expires_at,a.consumed_at,
+                    coalesce(u.language,'auto')='zh-CN'
+             FROM account_email_deliveries d JOIN account_email_actions a ON a.digest=d.digest
+             LEFT JOIN user_preferences u ON u.login=a.login
+             WHERE d.digest=? AND d.lease=?",
+                params![digest, task.lease],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, bool>(6)?,
+                    ))
+                },
+            )
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        if consumed != 0 || expires <= now() {
+            return Ok(None);
+        }
+        let token = String::from_utf8(Keys::Mail.open(
+            c.root,
+            crate::account_security::binding(&login, &kind, &email),
+            &sealed_token,
+        )?)?;
+        let (subject, body) = if kind == "verify" {
+            if zh {
+                (
+                    "OpenGit 验证邮箱",
+                    format!("{token}\n\n请在 10 分钟内输入此令牌完成邮箱验证。"),
+                )
+            } else {
+                (
+                    "OpenGit verify your email",
+                    format!(
+                        "{token}\n\nEnter this token within 10 minutes to verify your email address."
+                    ),
+                )
+            }
+        } else if zh {
+            (
+                "OpenGit 重置密码",
+                format!("{token}\n\n请在 10 分钟内使用此令牌重置密码。"),
+            )
+        } else {
+            (
+                "OpenGit password reset",
+                format!("{token}\n\nUse this token within 10 minutes to reset your password."),
+            )
+        };
+        check_server(&config)?;
+        if !config.username.is_empty() {
+            config.password =
+                String::from_utf8(Keys::Mail.open(c.root, password_binding(&config), &sealed)?)?;
+        }
+        let message = Message::builder()
+            .from(address(&config.sender)?.into())
+            .to(address(&email)?.into())
+            .subject(subject)
+            .header(ContentType::TEXT_PLAIN)
+            .body(body)?;
+        return Ok(Some(Delivery { config, message }));
     }
     let Some((email, verified, zh)) =
         c.db.query_row(
@@ -180,6 +303,20 @@ async fn send(delivery: Delivery) -> R<()> {
 }
 
 fn finish(c: &Ctx, task: &Task, retry: bool) -> R<()> {
+    if let Some(digest) = &task.action {
+        if retry && let Some(delay) = [2, 10, 30].get(task.attempts as usize) {
+            c.db.execute(
+                "UPDATE account_email_deliveries SET lease='',retry_at=? WHERE digest=? AND lease=?",
+                params![now() + delay, digest, task.lease],
+            )?;
+        } else {
+            c.db.execute(
+                "DELETE FROM account_email_deliveries WHERE digest=? AND lease=?",
+                params![digest, task.lease],
+            )?;
+        }
+        return Ok(());
+    }
     if retry && let Some(delay) = [2, 10, 30].get(task.attempts as usize) {
         c.db.execute(
             "UPDATE mail_deliveries SET lease='',retry_at=? WHERE login=? AND event=? AND lease=?",

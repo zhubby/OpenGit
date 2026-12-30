@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 
 const ROUNDS: u32 = 600_000;
 
-fn password(value: &str) -> R<()> {
+pub(crate) fn validate(value: &str) -> R<()> {
     ensure!(
         (8..=256).contains(&value.len()),
         bad("password must contain 8 to 256 UTF-8 bytes")
@@ -17,7 +17,7 @@ fn password(value: &str) -> R<()> {
     Ok(())
 }
 
-fn save(db: &Connection, login: &str, value: &str) -> R<()> {
+pub(crate) fn save_password(db: &Connection, login: &str, value: &str) -> R<()> {
     let mut salt = [0_u8; 16];
     ring::rand::SystemRandom::new()
         .fill(&mut salt)
@@ -37,22 +37,39 @@ fn save(db: &Connection, login: &str, value: &str) -> R<()> {
     Ok(())
 }
 
-fn verify(c: &Ctx, login: &str, value: &str) -> R<()> {
+pub(crate) fn verify(c: &Ctx, login: &str, value: &str) -> R<()> {
     ensure!(!value.is_empty() && value.len() <= 256, unauth());
-    let stored = c.db.query_row(
-        "SELECT p.salt,p.digest,p.rounds,u.disabled FROM passwords p JOIN principals u ON u.name=p.login WHERE p.login=? AND u.kind='user'",
-        [&login],
-        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, bool>(3)?)),
-    ).optional()?;
+    let stored =
+        c.db.query_row(
+            "SELECT p.salt,p.digest,p.rounds,u.disabled,coalesce(e.verified OR e.placeholder,TRUE)
+         FROM passwords p JOIN principals u ON u.name=p.login
+         LEFT JOIN account_emails e ON e.login=p.login WHERE p.login=? AND u.kind='user'",
+            [&login],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, bool>(3)?,
+                    row.get::<_, bool>(4)?,
+                ))
+            },
+        )
+        .optional()?;
     // 不存在与禁用账号也执行一次派生，不提供账号枚举的快速路径。
     let (salt, digest, rounds, enabled) = match stored {
-        Some((salt, digest, rounds, disabled)) => {
+        Some((salt, digest, rounds, disabled, verified)) => {
             let rounds = u32::try_from(rounds)?;
             ensure!(
                 (ROUNDS..=2_000_000).contains(&rounds),
                 "invalid password parameters"
             );
-            (hex::decode(salt)?, hex::decode(digest)?, rounds, !disabled)
+            (
+                hex::decode(salt)?,
+                hex::decode(digest)?,
+                rounds,
+                !disabled && verified,
+            )
         }
         None => (vec![0; 16], vec![0; 32], ROUNDS, false),
     };
@@ -81,8 +98,9 @@ fn count(c: &Ctx, login: &str) -> R<()> {
 }
 
 pub fn register(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
+    crate::registration::public_allowed(c)?;
     let login = name(&x.login)?;
-    password(&x.password)?;
+    validate(&x.password)?;
     ensure!(
         !c.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM principals WHERE name=?)",
@@ -92,7 +110,7 @@ pub fn register(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
         Status::already_exists("name")
     );
     let credential = crate::identity::register(c, &login, &x.email, false)?;
-    save(c.db, &login, &x.password)?;
+    save_password(c.db, &login, &x.password)?;
     Ok(credential)
 }
 
@@ -101,6 +119,10 @@ pub fn password_login(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
     let login = crate::account_email::login_identifier(c.db, &x.login)?;
     count(c, &login)?;
     verify(c, &login, &x.password)?;
+    ensure!(
+        !crate::two_factor::enabled(c.db, &login)?,
+        blocked("two-factor authentication required")
+    );
     let credential = crate::identity::issue(
         c.db,
         &login,
@@ -117,9 +139,9 @@ pub fn password_login(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
 pub fn change_password(c: &Ctx, x: PasswordChange) -> R<Empty> {
     c.unrestricted()?;
     count(c, &c.user)?;
-    password(&x.password)?;
+    validate(&x.password)?;
     verify(c, &c.user, &x.current_password)?;
-    save(c.db, &c.user, &x.password)?;
+    save_password(c.db, &c.user, &x.password)?;
     // 当前调用者会话继续使用，其他登录会话和个人令牌全部撤销。
     crate::git::check_revocation(c, &c.user)?;
     c.db.execute(
@@ -136,7 +158,7 @@ pub(crate) fn initialize(db: &mut Connection, root: &Path) -> R<()> {
         // 既有同名用户或组织保持原有权限与凭据，不在升级时提权。
         if tx.execute("INSERT INTO principals(name,kind,admin) VALUES('opengit','user',TRUE) ON CONFLICT DO NOTHING", [])? == 1 {
             crate::account_email::assign_placeholder(&tx, "opengit")?;
-            save(&tx, "opengit", "opengit")?;
+            save_password(&tx, "opengit", "opengit")?;
             tx.execute("INSERT INTO settings(key,value) VALUES('password_seed_admin','opengit') ON CONFLICT DO NOTHING", [])?;
             auth(&tx, root, "")?.event("", "account.initialized", "opengit", 0)?;
             eprintln!("default administrator initialized; change its password before remote use");

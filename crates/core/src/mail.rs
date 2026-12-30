@@ -150,6 +150,7 @@ pub(crate) fn update_mail_settings(c: &Ctx, mut input: MailSettings) -> R<MailSe
         // 旧任务及未完成验证不得转发到新服务器。
         c.db.execute_batch(
             "DELETE FROM mail_deliveries;
+             DELETE FROM account_email_deliveries;
              UPDATE email_preferences SET challenge='' WHERE challenge<>'';",
         )?;
     }

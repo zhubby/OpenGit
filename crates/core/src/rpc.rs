@@ -95,8 +95,21 @@ macro_rules! routes {
 }
 routes! {
 passwords::password_login(PasswordCredentials) -> Credential;
+two_factor::begin_password_login(PasswordCredentials) -> PasswordLoginResult;
+two_factor::complete_password_login(TwoFactorLogin) -> Credential;
+two_factor::get_two_factor_status(Empty) -> TwoFactorStatus;
+two_factor::begin_two_factor_setup(TwoFactorSetupRequest) -> TwoFactorSetup;
+two_factor::confirm_two_factor_setup(TwoFactorCode) -> TwoFactorRecoveryCodes;
+two_factor::disable_two_factor(TwoFactorDisable) -> Empty;
 passwords::register(PasswordCredentials) -> Credential;
+account_security::register_with_email_verification(PasswordCredentials) -> EmailActionResult;
+account_security::request_account_email_verification(Empty) -> EmailActionResult;
+account_security::verify_account_email(EmailAction) -> EmailActionResult;
+account_security::request_password_reset(PasswordResetRequest) -> Empty;
+account_security::complete_password_reset(PasswordResetCompletion) -> PasswordResetResult;
 passwords::change_password(PasswordChange) -> Empty;
+registration::get_registration_policy(Empty) -> RegistrationPolicy;
+registration::update_registration_policy(RegistrationPolicy) -> RegistrationPolicy;
 monitor::get_monitoring(Empty) -> Monitoring;
 forum::create_forum_category(ForumCategory) -> ForumCategory;
 forum::list_forum_categories(Repo) -> ForumCategories;

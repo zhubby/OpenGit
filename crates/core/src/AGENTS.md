@@ -5,7 +5,7 @@
 - background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook、邮件投递和已启用的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。内置平台任务控制与索引重建使用独立事务，读取 Git 时持有仓库访问租约。每个 worker 独立退避重启，随服务任务集关闭。
 - scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
 - platform_task_policy.rs 集中注册任务类型的并发、租约、重试退避和提交权限策略。platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，platform_tasks_tests.rs 覆盖策略和租约回归。控制面提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
-- schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。
+- schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。account_security.sql 追加格式 32 的账号邮箱验证、密码找回动作和独立投递队列。
 - database.rs 统一参数绑定、事务、PostgreSQL 的 TLS 连接和按仓锁，平台任务领取使用独立事务锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
 - snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留账号邮箱并补齐旧快照中的缺失记录，单仓恢复仅复制协作记录。
@@ -15,7 +15,7 @@
 - webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny、显式拒绝优先级和按适用规则核对提交历史的差异路径。platform_tasks.sql、platform_tasks_lease.sql 和 platform_tasks_schedule.sql 追加格式 18 至 20，保存平台任务、租约和退避时间。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
 - passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要，支持邮箱必填注册、用户名或邮箱登录、本人改密与一次性初始管理员，保持已有同名身份。
-- account_emails.sql 追加格式 29，account_email.rs 负责本人账号邮箱的规范化、唯一性、登录查询与 Git 作者匹配。迁移为既有个人账号分配随机占位邮箱，保留独立的通知设置。
+- account_emails.sql 追加格式 29，account_email.rs 负责本人账号邮箱的规范化、唯一性、登录查询与 Git 作者匹配。迁移为既有个人账号分配随机占位邮箱，保留独立的通知设置。account_security.rs 追加注册邮箱验证、密码找回和动作限频，令牌只保存摘要与卷内密文。
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
 - personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。三个只读接口不写入默认记录。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
 - home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支的作者邮箱统计个人贡献，聚合语言分布和开放工作项，按可见性版本和账号邮箱缓存并显式标记采样或截断。

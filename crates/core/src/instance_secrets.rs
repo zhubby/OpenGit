@@ -21,6 +21,7 @@ pub(crate) fn random<const N: usize>() -> R<[u8; N]> {
 pub(crate) enum Keys {
     Webhook,
     Mail,
+    Totp,
 }
 
 impl Keys {
@@ -28,6 +29,7 @@ impl Keys {
         let path = root.join(match self {
             Self::Webhook => "webhook.key",
             Self::Mail => "mail.key",
+            Self::Totp => "totp.key",
         });
         // 创建只发生在独占写事务内，持久化密钥后才能提交第一条密文。
         if create && !path.try_exists()? {

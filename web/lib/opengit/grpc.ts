@@ -213,7 +213,18 @@ export type ReadonlyOpenGitClient = {
   upload(token: string, requestId: string | undefined, callback: UnaryCallback): grpc.ClientWritableStream<Message>;
   download(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
   passwordLogin(input: Message, requestId?: string): Promise<Message>;
+  beginPasswordLogin(input: Message, requestId?: string): Promise<Message>;
+  completePasswordLogin(input: Message, requestId?: string): Promise<Message>;
+  getTwoFactorStatus(token: string, requestId?: string): Promise<Message>;
+  beginTwoFactorSetup(token: string, input: Message, requestId?: string): Promise<Message>;
+  confirmTwoFactorSetup(token: string, input: Message, requestId?: string): Promise<Message>;
+  disableTwoFactor(token: string, input: Message, requestId?: string): Promise<Message>;
   register(input: Message, requestId?: string): Promise<Message>;
+  registerWithEmailVerification(input: Message, requestId?: string): Promise<Message>;
+  requestAccountEmailVerification(token: string, requestId?: string): Promise<Message>;
+  verifyAccountEmail(input: Message, requestId?: string): Promise<Message>;
+  requestPasswordReset(input: Message, requestId?: string): Promise<Message>;
+  completePasswordReset(input: Message, requestId?: string): Promise<Message>;
   changePassword(token: string, input: Message, requestId?: string): Promise<Message>;
   health(requestId?: string): Promise<Message>;
   stats(token: string, requestId?: string): Promise<Message>;
@@ -439,7 +450,18 @@ export function openGitClient(): ReadonlyOpenGitClient {
       return call.call(client, input, metadata(token, requestId));
     },
     passwordLogin: (input, requestId) => unary(client, "passwordLogin", input, undefined, requestId),
+    beginPasswordLogin: (input, requestId) => unary(client, "beginPasswordLogin", input, undefined, requestId),
+    completePasswordLogin: (input, requestId) => unary(client, "completePasswordLogin", input, undefined, requestId),
+    getTwoFactorStatus: (token, requestId) => unary(client, "getTwoFactorStatus", {}, token, requestId),
+    beginTwoFactorSetup: (token, input, requestId) => unary(client, "beginTwoFactorSetup", input, token, requestId),
+    confirmTwoFactorSetup: (token, input, requestId) => unary(client, "confirmTwoFactorSetup", input, token, requestId),
+    disableTwoFactor: (token, input, requestId) => unary(client, "disableTwoFactor", input, token, requestId),
     register: (input, requestId) => unary(client, "register", input, undefined, requestId),
+    registerWithEmailVerification: (input, requestId) => unary(client, "registerWithEmailVerification", input, undefined, requestId),
+    requestAccountEmailVerification: (token, requestId) => unary(client, "requestAccountEmailVerification", {}, token, requestId),
+    verifyAccountEmail: (input, requestId) => unary(client, "verifyAccountEmail", input, undefined, requestId),
+    requestPasswordReset: (input, requestId) => unary(client, "requestPasswordReset", input, undefined, requestId),
+    completePasswordReset: (input, requestId) => unary(client, "completePasswordReset", input, undefined, requestId),
     changePassword: (token, input, requestId) => unary(client, "changePassword", input, token, requestId),
     health: (requestId) => unary(client, "health", {}, undefined, requestId),
     stats: (token, requestId) => unary(client, "stats", {}, token, requestId),

@@ -187,6 +187,10 @@ impl Ctx<'_> {
         }
         let permission = match method {
             "get_token_identity"
+            | "get_two_factor_status"
+            | "begin_two_factor_setup"
+            | "confirm_two_factor_setup"
+            | "disable_two_factor"
             | "get_repository"
             | "list_repositories"
             | "get_capabilities"

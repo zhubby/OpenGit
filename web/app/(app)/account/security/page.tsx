@@ -12,6 +12,8 @@ import { SettingsDashboard } from "@/components/account/settings-dashboard";
 import { PasswordForm } from "@/components/password-form";
 import { DisplayTime } from "@/components/localized-data";
 import { LogoutButton } from "@/components/logout-button";
+import { TwoFactorSettings } from "@/components/two-factor-settings";
+import { EmailVerificationSettings } from "@/components/email-verification-settings";
 
 export async function generateMetadata() { return { title: (await getTranslations("account"))("security") }; }
 export const dynamic = "force-dynamic";
@@ -30,6 +32,8 @@ export default async function SecurityPage() {
         <PasswordForm mode="password" />
       </div>
     </section>
+    <EmailVerificationSettings />
+    <TwoFactorSettings />
     <section className="panel w-full min-w-0 flex flex-wrap items-center justify-between gap-3 overflow-hidden p-4 sm:p-6" aria-labelledby="session-heading">
       <div className="flex items-start gap-3">
         <Monitor size={17} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />

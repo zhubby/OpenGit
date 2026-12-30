@@ -184,7 +184,10 @@ fn reset(db: &mut Connection, restore: bool) -> R<()> {
         tx.execute_batch(
             "DELETE FROM mail_deliveries;
              UPDATE mail_settings SET enabled=false,sealed='';
-             UPDATE email_preferences SET enabled=false,verified=false,challenge='',sent_at=0,failures=0;",
+             UPDATE email_preferences SET enabled=false,verified=false,challenge='',sent_at=0,failures=0;
+             DELETE FROM two_factor_methods;
+             DELETE FROM two_factor_recovery_codes;
+             DELETE FROM two_factor_challenges;",
         )?;
         tx.execute("UPDATE settings SET value=? WHERE key='epoch'", [&id()])?;
     } else {

@@ -70,3 +70,4 @@
 - [GitHub 与 GitLab 仓库导入](plans/2026-12-21-005-feat-github-gitlab-import-plan.md)
 - [个人主页工作台与公开个人资料](plans/2026-12-24-006-feat-personal-home-workbench-plan.md)
 - [搜索重构](plans/2026-12-24-007-feat-search-refactor-plan.md)
+- [账号安全、代码协作与轻量自托管](plans/2026-12-30-008-feat-account-security-selfhost-plan.md)

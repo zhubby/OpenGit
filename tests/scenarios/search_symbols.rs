@@ -439,6 +439,12 @@ async fn upgrade_v25_keeps_documents_and_falls_back_until_rebuild() {
     drop(server);
     // 模拟格式 25 的已就绪文档索引，保留仓库、提交和已经完成的后台任务。
     let revert = "DROP TABLE account_emails;
+                  DROP TABLE registration_settings;
+                  DROP TABLE two_factor_methods;
+                  DROP TABLE two_factor_recovery_codes;
+                  DROP TABLE two_factor_challenges;
+                  DROP TABLE account_email_deliveries;
+                  DROP TABLE account_email_actions;
                   DROP TABLE search_symbols;
                   DROP INDEX search_documents_blob;
                   DROP TABLE organization_profiles;

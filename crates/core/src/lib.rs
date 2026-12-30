@@ -4,6 +4,7 @@
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 mod account_email;
+mod account_security;
 mod activity;
 mod background_tasks;
 mod backup;
@@ -41,6 +42,7 @@ mod platform_tasks;
 mod policy;
 mod projects;
 mod queue;
+mod registration;
 mod relations;
 mod releases;
 mod repos;
@@ -63,6 +65,7 @@ mod snippets;
 mod store;
 mod teams;
 mod transport;
+mod two_factor;
 mod upkeep;
 mod user_preferences;
 mod webhook_delivery;

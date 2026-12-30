@@ -15,7 +15,11 @@ use std::{fs, path::Path};
 const TABLES: &[(&str, &str)] = &[
     ("settings", "key,value"),
     ("principals", "name,kind,display,admin,disabled"),
-    ("account_emails", "login,email,placeholder"),
+    ("account_emails", "login,email,placeholder,verified"),
+    (
+        "registration_settings",
+        "id,mode,require_email_verify,updated_at,updated_by,version",
+    ),
     ("user_preferences", "login,language"),
     ("user_avatars", "login,seed"),
     ("organization_profiles", "name,avatar_seed"),
@@ -160,6 +164,11 @@ fn transfer_table(
     columns: &str,
     scope: Option<(&str, &str)>,
 ) -> Result<()> {
+    // Migrations create one default registration policy before a portable
+    // snapshot is imported. Replace that seed row with the source policy.
+    if scope.is_none() && table == "registration_settings" {
+        dst.execute("DELETE FROM registration_settings", [])?;
+    }
     let mut offset = 0_i64;
     let mut fields = Vec::new();
     let mut values = Vec::new();
@@ -167,15 +176,27 @@ fn transfer_table(
         let value = format!("?1::jsonb->>{n}");
         let (field, expr) = match key {
             "result" => (format!("hex({key})"), format!("decode({value},'hex')")),
-            "admin" | "disabled" | "service" | "star" | "watch" | "mute" | "seen" | "closed"
-            | "placeholder" | "enabled" | "verified" | "active" | "email_enabled" => {
-                (key.into(), format!("({value})::boolean"))
-            }
+            "admin"
+            | "disabled"
+            | "service"
+            | "star"
+            | "watch"
+            | "mute"
+            | "seen"
+            | "closed"
+            | "placeholder"
+            | "enabled"
+            | "verified"
+            | "active"
+            | "email_enabled"
+            | "require_email_verify" => (key.into(), format!("({value})::boolean")),
             "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
             | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
-            | "updated" | "starts" | "ends" | "iteration_id" | "topic" | "answer" | "reply_to"
-            | "source_version" | "original_number" | "failures" | "retry_at" | "rounds"
-            | "port" | "attempts" | "http_status" => (key.into(), format!("({value})::bigint")),
+            | "updated" | "updated_at" | "starts" | "ends" | "iteration_id" | "topic"
+            | "answer" | "reply_to" | "source_version" | "original_number" | "failures"
+            | "retry_at" | "rounds" | "port" | "attempts" | "http_status" => {
+                (key.into(), format!("({value})::bigint"))
+            }
             "id" if matches!(
                 table,
                 "events"
@@ -186,6 +207,7 @@ fn transfer_table(
                     | "project_iterations"
                     | "forum_topics"
                     | "forum_replies"
+                    | "registration_settings"
             ) =>
             {
                 (key.into(), format!("({value})::bigint"))
@@ -262,6 +284,17 @@ pub(crate) fn save(db: &Connection, path: &Path) -> Result<()> {
             rusqlite::MAIN_DB,
             path.join("meta.db"),
             rusqlite::backup::NO_PROGRESS,
+        )?;
+        // The portable snapshot does not carry the instance-local TOTP key.
+        // Remove the encrypted methods and one-time challenges from the copy so
+        // restoring it cannot create accounts whose second factor is unusable.
+        let copy = Connection::local(path)?;
+        copy.execute_batch(
+            "DELETE FROM two_factor_challenges;
+             DELETE FROM two_factor_recovery_codes;
+             DELETE FROM two_factor_methods;
+             DELETE FROM account_email_deliveries;
+             DELETE FROM account_email_actions;",
         )?;
     } else {
         let mut local = Connection::local(path)?;

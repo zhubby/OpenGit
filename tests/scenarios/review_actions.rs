@@ -436,7 +436,7 @@ async fn upgrade_v28_preserves_approval_and_review_history() {
         tmp.path(),
         28,
         &format!(
-            "{remove} DROP TABLE account_emails; DELETE FROM schema_migrations WHERE version=29;"
+            "{remove} DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DELETE FROM schema_migrations WHERE version>=29;"
         ),
     )
     .await;

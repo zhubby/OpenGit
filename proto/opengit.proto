@@ -30,8 +30,21 @@ service OpenGit {
   // 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
   rpc GetOperationReceipt(OperationReceiptQuery) returns (OperationReceipt);
   rpc PasswordLogin(PasswordCredentials) returns (Credential);
+  rpc BeginPasswordLogin(PasswordCredentials) returns (PasswordLoginResult);
+  rpc CompletePasswordLogin(TwoFactorLogin) returns (Credential);
+  rpc GetTwoFactorStatus(Empty) returns (TwoFactorStatus);
+  rpc BeginTwoFactorSetup(TwoFactorSetupRequest) returns (TwoFactorSetup);
+  rpc ConfirmTwoFactorSetup(TwoFactorCode) returns (TwoFactorRecoveryCodes);
+  rpc DisableTwoFactor(TwoFactorDisable) returns (Empty);
   rpc Register(PasswordCredentials) returns (Credential);
+  rpc RegisterWithEmailVerification(PasswordCredentials) returns (EmailActionResult);
+  rpc RequestAccountEmailVerification(Empty) returns (EmailActionResult);
+  rpc VerifyAccountEmail(EmailAction) returns (EmailActionResult);
+  rpc RequestPasswordReset(PasswordResetRequest) returns (Empty);
+  rpc CompletePasswordReset(PasswordResetCompletion) returns (PasswordResetResult);
   rpc ChangePassword(PasswordChange) returns (Empty);
+  rpc GetRegistrationPolicy(Empty) returns (RegistrationPolicy);
+  rpc UpdateRegistrationPolicy(RegistrationPolicy) returns (RegistrationPolicy);
   rpc Activate(Signup) returns (Credential);
   rpc Invite(Login) returns (Credential);
   rpc AcceptInvite(Signup) returns (Credential);

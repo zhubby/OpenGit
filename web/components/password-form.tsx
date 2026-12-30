@@ -12,6 +12,7 @@ import { accountEmail } from "@/lib/account/email";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
 import { RememberLogin } from "./remember-login";
+import { TWO_FACTOR_CHALLENGE_STORAGE_KEY } from "./two-factor-login-form";
 
 type Mode = "login" | "register" | "password";
 const inputClass = "h-11 w-full min-w-0 border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none";
@@ -55,6 +56,15 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
         if (response.status === 429) throw new FormFailure(t("tooMany"));
         if (response.status === 400 && !changing) throw new FormFailure(t(mode === "register" ? "invalidRegistration" : "invalidLogin"));
         throw new FormFailure(t("requestError"));
+      }
+      if (response.status === 202) {
+        const pending = await response.json() as { data?: { requiresTwoFactor?: boolean; challenge?: string } };
+        if (pending.data?.requiresTwoFactor && pending.data.challenge) {
+          window.sessionStorage.setItem(TWO_FACTOR_CHALLENGE_STORAGE_KEY, pending.data.challenge);
+          window.location.assign("/login?challenge=1");
+        }
+        else if (mode === "register") window.location.assign("/verify-email");
+        return;
       }
       if (changing) window.location.replace("/login?passwordChanged=1");
       else window.location.assign("/");

@@ -14,6 +14,35 @@ message PasswordCredentials { string login = 1; string password = 2; string emai
 // 仅本人可见。placeholder 由服务端设置，更新时只提交 email。与通知邮箱独立。
 message AccountEmail { string email = 1; bool placeholder = 2; }
 message PasswordChange { string current_password = 1; string password = 2; }
+message RegistrationPolicy {
+  string mode = 1; // closed, invite_only, verified_email 或 open
+  bool require_email_verify = 2;
+  int64 version = 3;
+}
+message TwoFactorSetupRequest { string password = 1; }
+message TwoFactorSetup { string secret = 1; string otpauth_uri = 2; int64 expires = 3; }
+message TwoFactorCode { string code = 1; }
+message TwoFactorRecoveryCodes { repeated string codes = 1; }
+message TwoFactorStatus { bool enabled = 1; int64 recovery_codes_remaining = 2; }
+message TwoFactorDisable { string password = 1; string code = 2; }
+message PasswordLoginResult {
+  Credential credential = 1;
+  string challenge = 2;
+  int64 expires = 3;
+  bool requires_two_factor = 4;
+}
+message TwoFactorLogin { string challenge = 1; string code = 2; }
+message EmailAction { string token = 1; }
+message EmailActionResult {
+  bool accepted = 1;
+  int64 expires = 2;
+  Credential credential = 3;
+  string login = 4;
+  bool verified = 5;
+}
+message PasswordResetRequest { string email = 1; }
+message PasswordResetCompletion { string token = 1; string password = 2; }
+message PasswordResetResult { string login = 1; }
 message Credential {
   string token = 1;
   string id = 2;
