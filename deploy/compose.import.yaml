@@ -11,7 +11,8 @@ x-import-common: &common
   tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=32m"]
   secrets: [ca]
 x-import-env: &env
-  OPENGIT_GRPC_TARGET: "${OPENGIT_TLS_HOST:?provide certificate host}:50051"
+  OPENGIT_GRPC_TARGET: opengit:50051
+  OPENGIT_GRPC_SERVER_NAME: "${OPENGIT_TLS_HOST:-localhost}"
   OPENGIT_GRPC_CA_FILE: /run/secrets/ca
   WEB_IMPORT_SOCKET: /run/import/worker.sock
   WEB_IMPORT_GITLAB_CA: "${WEB_IMPORT_GITLAB_CA:-}"
@@ -45,9 +46,9 @@ services:
       OPENGIT_GIT_SSH_ORIGIN: "${OPENGIT_GIT_SSH_ORIGIN:-}"
       OPENGIT_HTTPS_PORT: "${OPENGIT_HTTPS_PORT:-8443}"
       OPENGIT_SSH_PORT: "${OPENGIT_SSH_PORT:-2222}"
-      WEB_SESSION_KEY: "${WEB_SESSION_KEY:?provide private base64 key}"
-      WEB_SESSION_DB: /var/lib/opengit-web/session.sqlite
+      WEB_SESSION_KEY_FILE: /run/secrets/web-session-key
       OPENGIT_WEB_DATA_SOURCE: remote
       OPENGIT_WEB_API_ORIGIN: http://127.0.0.1:3000
       OPENGIT_GRPC_TLS: "true"
       OPENGIT_PLATFORM_TASK_TOKEN: "${OPENGIT_PLATFORM_TASK_TOKEN:?provide global role-5 service token}"
+    secrets: [ca, web-session-key]

@@ -6,14 +6,18 @@
  */
 
 import { randomBytes, createCipheriv, createDecipheriv, createHash, createHmac } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { cookies } from "next/headers";
 import { deleteEventCursorsForLogin, deleteEventCursorsForSession } from "@/lib/events/cursor-store";
 import { cancelLoginStreams, cancelSessionStreams } from "@/lib/events/stream-registry";
 
-const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-opengit_session" : "opengit_session";
+export function secureCookies(): boolean {
+  return process.env.WEB_COOKIE_SECURE?.trim() === "false" ? false : process.env.NODE_ENV === "production";
+}
+
+const SESSION_COOKIE = secureCookies() ? "__Host-opengit_session" : "opengit_session";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_TTL_MS = 30 * DAY_MS;
 const SESSION_IDLE_TTL_MS = 7 * DAY_MS;
@@ -62,7 +66,9 @@ export function closeSessionStoreForTests(): void {
 }
 
 function configuredKey(): Buffer {
-  const configured = process.env.WEB_SESSION_KEY?.trim();
+  const configured = process.env.WEB_SESSION_KEY?.trim() || (process.env.WEB_SESSION_KEY_FILE?.trim()
+    ? readFileSync(process.env.WEB_SESSION_KEY_FILE.trim(), "utf8").trim()
+    : "");
   if (configured) {
     if (!/^(?:[A-Za-z0-9+/]{4}){10}[A-Za-z0-9+/]{3}=$/.test(configured)) {
       throw new Error("WEB_SESSION_KEY must be a Base64-encoded 32-byte key.");
@@ -191,7 +197,7 @@ export function restoreTaskSession(sealed: string, binding: string): Session | n
 export function sessionCookieOptions(remember = true) {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookies(),
     sameSite: "lax" as const,
     path: "/",
     ...(remember ? { maxAge: SESSION_TTL_MS / 1000 } : {}),
@@ -222,7 +228,7 @@ export async function clearSessionCookies() {
   const store = await cookies();
   const expired = { ...sessionCookieOptions(), maxAge: 0 };
   store.set(SESSION_COOKIE, "", expired);
-  store.set(process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf", "", { ...expired, httpOnly: false });
+  store.set(secureCookies() ? "__Host-opengit_csrf" : "opengit_csrf", "", { ...expired, httpOnly: false });
 }
 
 export { SESSION_COOKIE };

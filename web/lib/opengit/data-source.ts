@@ -9,7 +9,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { status } from "@grpc/grpc-js";
 import { cache } from "react";
-import { currentSession } from "@/lib/auth/session";
+import { currentSession, secureCookies } from "@/lib/auth/session";
 import { isCommitOid } from "@/lib/commit-links";
 import type { OpenGitCode } from "./contracts";
 import { openGitClient, OpenGitGrpcError } from "./grpc";
@@ -71,8 +71,8 @@ function apiOrigin(): URL {
 async function bffEnvelope<T>(path: string): Promise<Envelope<T>> {
   const url = new URL(path, apiOrigin());
   const store = await cookies();
-  const sessionName = process.env.NODE_ENV === "production" ? "__Host-opengit_session" : "opengit_session";
-  const csrfName = process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf";
+  const sessionName = secureCookies() ? "__Host-opengit_session" : "opengit_session";
+  const csrfName = secureCookies() ? "__Host-opengit_csrf" : "opengit_csrf";
   const session = store.get(sessionName)?.value;
   const csrf = store.get(csrfName)?.value;
   const headers = new Headers({ accept: "application/json" });

@@ -1,6 +1,6 @@
-# [INPUT]: OpenGit 镜像、TLS 文件、应用卷、维护间隔与宿主机端口
-# [OUTPUT]: SQLite 与应用文件共用一个数据目录的单实例，默认关闭定时维护
-# [POS]: 正式部署、首次激活和在线备份分别叠加 postgres、init 和 backup 配置
+# [INPUT]: OpenGit/Core 与 Web 镜像、TLS 文件、应用卷、会话密钥、维护间隔与宿主机端口
+# [OUTPUT]: SQLite Core 与单副本 Web BFF 的完整自托管实例，默认关闭定时维护
+# [POS]: 正式部署、首次激活、PostgreSQL 和在线备份分别叠加 postgres、init 和 backup 配置
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 name: opengit
@@ -43,9 +43,53 @@ services:
       interval: 15s
       timeout: 5s
       retries: 4
+  web:
+    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.14.11}"
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 30s
+    user: "1001:1001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      NODE_ENV: production
+      WEB_ORIGIN: "${WEB_ORIGIN:-http://localhost:3000}"
+      WEB_COOKIE_SECURE: "${WEB_COOKIE_SECURE:-false}"
+      WEB_SESSION_KEY_FILE: /run/secrets/web-session-key
+      WEB_SESSION_DB: /var/lib/opengit-web/session.sqlite
+      OPENGIT_WEB_DATA_SOURCE: remote
+      OPENGIT_WEB_API_ORIGIN: http://127.0.0.1:3000
+      OPENGIT_GRPC_TARGET: opengit:50051
+      OPENGIT_GRPC_TLS: "true"
+      OPENGIT_GRPC_SERVER_NAME: "${OPENGIT_TLS_HOST:-localhost}"
+      OPENGIT_GRPC_CA_FILE: /run/secrets/ca
+      OPENGIT_PROTO_FILE: /app/proto/opengit.proto
+      OPENGIT_COMPATIBLE_VERSION: "${OPENGIT_COMPATIBLE_VERSION:-}"
+      OPENGIT_GIT_HTTP_ORIGIN: "${OPENGIT_GIT_HTTP_ORIGIN:-}"
+      OPENGIT_GIT_SSH_ORIGIN: "${OPENGIT_GIT_SSH_ORIGIN:-}"
+      OPENGIT_HTTPS_PORT: "${OPENGIT_HTTPS_PORT:-8443}"
+      OPENGIT_SSH_PORT: "${OPENGIT_SSH_PORT:-2222}"
+    ports:
+      - "${OPENGIT_BIND:-127.0.0.1}:${OPENGIT_WEB_PORT:-3000}:3000"
+    volumes:
+      - "${OPENGIT_WEB_VOLUME:-web-data}:/var/lib/opengit-web"
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,size=32m
+    secrets: [ca, web-session-key]
+    depends_on:
+      opengit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      start_period: 20s
+      interval: 15s
+      timeout: 5s
+      retries: 4
 
 volumes:
   data:
+  web-data:
 
 secrets:
   cert:
@@ -54,3 +98,5 @@ secrets:
     file: "${OPENGIT_SECRETS_DIR:-./secrets}/tls.key"
   ca:
     file: "${OPENGIT_SECRETS_DIR:-./secrets}/ca.crt"
+  web-session-key:
+    file: "${OPENGIT_SECRETS_DIR:-./secrets}/web-session.key"

@@ -10,7 +10,7 @@ import { pathPart, requestClient, upstreamFailure } from "@/lib/api/opengit";
 import { accountEmail } from "@/lib/account/email";
 import { OpenGitGrpcError } from "@/lib/opengit/grpc";
 import * as grpc from "@grpc/grpc-js";
-import { createSession, currentSession, revokeSession, sessionCookieOptions, SESSION_COOKIE } from "./session";
+import { createSession, currentSession, revokeSession, secureCookies, sessionCookieOptions, SESSION_COOKIE } from "./session";
 
 export async function credentialBody(request: Request, fields: string[], allowRemember = false) {
   const csrf = await csrfFailure(request);
@@ -39,9 +39,9 @@ export async function establishSession(request: Request, token: string, status =
   if (old) revokeSession(old.id);
   const session = createSession(profile.login, token, String(profile.display || profile.login), Boolean(profile.admin));
   const response = jsonSuccess(request, { login: session.login, display: session.display, admin: session.admin, expiresAt: new Date(session.expiresAt).toISOString() }, status);
-  const csrfName = process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf";
+  const csrfName = secureCookies() ? "__Host-opengit_csrf" : "opengit_csrf";
   response.cookies.set(SESSION_COOKIE, session.id, sessionCookieOptions(remember));
-  response.cookies.set(csrfName, crypto.randomUUID() + crypto.randomUUID().replaceAll("-", ""), { httpOnly: false, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 3600 });
+  response.cookies.set(csrfName, crypto.randomUUID() + crypto.randomUUID().replaceAll("-", ""), { httpOnly: false, secure: secureCookies(), sameSite: "lax", path: "/", maxAge: 3600 });
   return response;
 }
 

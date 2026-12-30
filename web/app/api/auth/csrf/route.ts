@@ -7,16 +7,17 @@
 
 import { cookies } from "next/headers";
 import { jsonSuccess } from "@/lib/api/errors";
+import { secureCookies } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const token = crypto.randomUUID() + crypto.randomUUID().replaceAll("-", "");
-  const name = process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf";
+  const name = secureCookies() ? "__Host-opengit_csrf" : "opengit_csrf";
   (await cookies()).set(name, token, {
     httpOnly: false,
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookies(),
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60,

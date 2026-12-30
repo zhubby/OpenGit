@@ -7,6 +7,7 @@
 
 import { cookies } from "next/headers";
 import { jsonFailure } from "./errors";
+import { secureCookies } from "@/lib/auth/session";
 
 export class RequestBodyTooLargeError extends Error {
   constructor() {
@@ -75,7 +76,7 @@ export async function csrfFailure(request: Request): Promise<Response | null> {
   const originFailure = sameOrigin(request);
   if (originFailure) return originFailure;
   const store = await cookies();
-  const cookie = store.get(process.env.NODE_ENV === "production" ? "__Host-opengit_csrf" : "opengit_csrf")?.value;
+  const cookie = store.get(secureCookies() ? "__Host-opengit_csrf" : "opengit_csrf")?.value;
   const header = request.headers.get("x-csrf-token");
   if (!cookie || !header || cookie.length < 32 || cookie !== header) {
     return jsonFailure(request, 403, "CSRF_REQUIRED", "A valid CSRF token is required.");

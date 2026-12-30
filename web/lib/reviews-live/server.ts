@@ -6,10 +6,11 @@
  */
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { secureCookies } from "@/lib/auth/session";
 export async function readMergeData<T>(path: string): Promise<T> {
   const origin = process.env.OPENGIT_WEB_API_ORIGIN?.trim() || process.env.WEB_ORIGIN?.trim();
   if (!origin) throw new Error("Web origin is unavailable.");
-  const name = process.env.NODE_ENV === "production" ? "__Host-opengit_session" : "opengit_session";
+  const name = secureCookies() ? "__Host-opengit_session" : "opengit_session";
   const session = (await cookies()).get(name)?.value;
   if (!session) redirect("/login");
   const response = await fetch(new URL(path, origin), { headers: { cookie: `${name}=${encodeURIComponent(session)}` }, cache: "no-store" });

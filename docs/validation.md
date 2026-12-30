@@ -367,3 +367,22 @@ Rust release 全部包 117 项通过，标准负载测试 1 项 opt-in 保持 ig
 集群验收使用自建临时普通账号和私有仓库。BFF 创建草稿并上传中文文件名附件 49,152 字节，服务端流式校验长度和 SHA-256，发布后下载响应逐字节相同。完成后仓库从可见列表移除，账号由管理员 CLI 禁用，令牌撤销，active streams 回读为 0。既有 PVC、Secret、数据库、账号和原仓库未修改。
 
 该次真实入口证据仍限单 Web 副本和单一实体网络路径，未验证 1 GiB 极限传输、多副本 HA、长时压力、外部 Ingress、跨设备 Tailnet 或 PostgreSQL 故障恢复。
+
+## 2026-12-31 1.17 Compose、升级与恢复验收
+
+在 macOS ARM64 的 Docker/OrbStack 一次性环境中运行 `deploy/test-compose-117.sh`。脚本为每次运行生成随机 Compose 项目名、四个临时端口和临时 TLS/激活/会话密钥目录，使用当前源码构建的 Linux `x86_64` Core 镜像和 Web 生产镜像。退出时删除项目、卷、网络和临时目录，没有连接常驻实例。
+
+| 真实检查 | 结果 |
+| --- | --- |
+| 基础 Compose 与备份覆盖渲染 | 通过 |
+| Core 与 Web 同时启动，两个容器健康，`/api/live` 和 `/api/ready` | 通过 |
+| 激活管理员、Web `/api/auth/csrf` 和密码登录、CSRF Cookie 会话 | 通过 |
+| 移除 bootstrap 覆盖后创建 `alice/demo`，重启后仓库和会话仍可读 | 通过 |
+| 停写后 Core `verify`、外置备份和 `migrate` 两次幂等重跑 | 通过 |
+| 维护后 Core/Web 再次 Ready，`og auth status` 和仓库详情回读 | 通过 |
+| 恢复到新目录，`verify`、`local-only` 恢复门禁、管理员和仓库 SQLite 回读 | 通过 |
+| 修改 `manifest.json` 摘要后拒绝恢复 | 通过 |
+
+验收同时通过 Web `npm run lint`、`npm run typecheck`、`npm run check:i18n`、`npm run build`，以及 Rust `cargo check --workspace` 和 `cargo test --workspace --locked`。Rust workspace 进程与库测试全部通过，2 个已有负载测试保持 ignored。之前一次脚本失败是因为本地标签镜像仍是旧 Core，返回 `BeginPasswordLogin` 未实现，重建当前源码 Linux 镜像后复验通过。另一次损坏快照测试只追加了 JSON 空白，修改为真正替换 manifest 摘要后复验通过，这两次失败均不计入最终通过结果。
+
+PostgreSQL Compose 覆盖已通过 `docker compose config --quiet`，本机没有可用 PostgreSQL 容器镜像，因此没有把 PostgreSQL Web/Core Compose 启动冒充为端到端通过。生产 HTTPS 反向代理、跨主机恢复、多 Web 副本、低资源和长时压力也未在本轮执行。本地验收使用 `WEB_COOKIE_SECURE=false` 仅为回环 HTTP，生产必须设置 HTTPS `WEB_ORIGIN` 并保持 Secure Cookie。

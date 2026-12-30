@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: 格式 29 至 32 账号安全升级顺序、Compose 与 Helm 部署、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: 格式 29 至 32 账号安全升级顺序、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -104,7 +104,7 @@ kubectl -n git get statefulset/opengit pvc
 
 ## Docker Compose
 
-以下命令用于 SQLite 快速部署。正式部署请使用上方 PostgreSQL 命令。仅限本机试用时，可用 OpenSSL 3 生成有效期 30 天的证书。脚本只接受不存在的目标目录。
+基础 Compose 配置会同时启动一个 Core 和一个 Web BFF。SQLite 是默认数据库，Web 使用独立的 `web-data` 卷保存会话和事件游标。正式部署请使用上方 PostgreSQL 覆盖文件，并将 Web 放在 HTTPS 反向代理之后。仅限本机试用时，可用 OpenSSL 3 生成有效期 30 天的证书。脚本只接受不存在的密钥目录。
 
 ```sh
 sh deploy/init-local.sh
@@ -113,13 +113,17 @@ og health --json --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt
 og auth activate alice --email alice@example.com --host 127.0.0.1:50051 --ca deploy/secrets/ca.crt < deploy/secrets/bootstrap
 ```
 
-确认 `database` 为 `sqlite` 并激活成功。使用基础配置重建容器，解除激活文件挂载。回收一次性密钥。此后只使用基础配置。
+确认 `database` 为 `sqlite`、Core 和 Web 均为 `healthy`，并检查 `http://127.0.0.1:3000/api/live` 与 `/api/ready`。本地 HTTP 示例使用 `WEB_COOKIE_SECURE=false`，仅适合回环验收。生产环境必须设置 HTTPS 的 `WEB_ORIGIN` 并保持 `WEB_COOKIE_SECURE=true`，不要通过明文 HTTP 暴露 Web。
+
+使用基础配置重建容器，解除激活文件挂载。回收一次性密钥。此后只使用基础配置。
 
 ```sh
 docker compose -f deploy/compose.yaml up -d --wait
 og auth status
 og repo create demo --add-readme
 docker compose -f deploy/compose.yaml ps
+curl --fail http://127.0.0.1:3000/api/live
+curl --fail http://127.0.0.1:3000/api/ready
 ```
 
 | 配置 | 默认值 | 用途 |
@@ -130,13 +134,18 @@ docker compose -f deploy/compose.yaml ps
 | OPENGIT_BIND | 127.0.0.1 | 宿主机监听 IP |
 | OPENGIT_TLS_HOST | localhost | 容器内健康检查使用的证书 DNS 名 |
 | OPENGIT_GRPC_PORT | 50051 | gRPC 管理接口与可选 Git 适配器 |
+| OPENGIT_WEB_IMAGE | opengit-web:1.14.11 | Web BFF 镜像 |
+| OPENGIT_WEB_PORT | 3000 | Web BFF 端口 |
+| OPENGIT_WEB_VOLUME | web-data | Web 会话和事件游标卷 |
+| WEB_ORIGIN | http://localhost:3000 | Web 对外源。生产必须使用 HTTPS |
+| WEB_COOKIE_SECURE | false | 本地 HTTP 验收可为 false，生产必须为 true |
 | OPENGIT_HTTPS_PORT | 8443 | Git HTTPS |
 | OPENGIT_SSH_PORT | 2222 | Git SSH |
 | OPENGIT_BACKUP_DIR | 不挂载 | 仅配合备份覆盖文件，指定宿主机现有目录的绝对路径 |
 | OPENGIT_VERIFY_INTERVAL_SECONDS | 0 | 定时巡检间隔秒数，0 关闭 |
 | OPENGIT_GC_INTERVAL_SECONDS | 0 | 定时回收间隔秒数，0 关闭 |
 
-远程部署时，使用正式域名证书。将 `OPENGIT_TLS_HOST` 设为证书包含的 DNS 名。设置 `OPENGIT_BIND` 后仅向受信网络开放端口。密钥目录含 `tls.crt` 证书链、`tls.key` 私钥、`ca.crt` 信任根和首次启动所需的 `bootstrap`。目录权限设为 0700。Compose 逐个挂载文件，需允许容器 UID 65532 读取。不要把密钥写入环境文件或镜像。证书轮换后运行 `docker compose -f deploy/compose.yaml up -d --force-recreate --wait`。
+远程部署时，使用正式域名证书。将 `OPENGIT_TLS_HOST` 设为证书包含的 DNS 名。设置 `OPENGIT_BIND` 后仅向受信网络开放端口。密钥目录含 `tls.crt` 证书链、`tls.key` 私钥、`ca.crt` 信任根和首次启动所需的 `bootstrap`、`web-session.key`。目录权限设为 0700。Compose 逐个挂载文件，需允许 Core UID 65532 和 Web UID 1001 读取各自文件。不要把密钥写入环境文件或镜像。Web 会话密钥变更会使现有 Web 会话失效，轮换后运行 `docker compose -f deploy/compose.yaml up -d --force-recreate --wait`。证书轮换只需重建 Core。
 
 默认项目名为 opengit，命名卷为 opengit_data。保留项目名即可复用原卷。也可在首次启动前设置 `export OPENGIT_VOLUME=/srv/opengit`，预先创建该目录并授予 UID/GID 65532 独占写权限。此时 SQLite 数据库位于 `/srv/opengit/data/meta.db`，同一 `data` 目录保存 WAL、Git 仓库、LFS、附件和 SSH 主机密钥。升级或重建时保持挂载路径一致。
 
@@ -148,6 +157,50 @@ docker compose -f deploy/compose.yaml run --rm --no-deps opengit migrate
 docker compose -f deploy/compose.yaml run --rm --no-deps opengit verify
 docker compose -f deploy/compose.yaml up -d --wait
 ```
+
+### 升级与恢复
+
+升级只替换镜像，不重建数据卷。先停止 Core 和 Web，使用当前镜像做停服校验和备份，再用新镜像执行幂等迁移和校验。生产环境的每条命令都追加 `-f deploy/compose.postgres.yaml`，若使用外置备份目录再追加 `-f deploy/compose.backup.yaml`。
+
+已有实例若还没有 Web 会话密钥，先在密钥目录生成一次并保留它。不要在每次升级时重新生成，否则所有 Web 会话都会失效。已有 `web-session.key` 时直接复用。
+
+```sh
+export OPENGIT_SECRETS_DIR=/srv/opengit-secrets
+if [ ! -s "$OPENGIT_SECRETS_DIR/web-session.key" ]; then
+  openssl rand -base64 32 | tr -d '\n' > "$OPENGIT_SECRETS_DIR/web-session.key"
+  chmod 0444 "$OPENGIT_SECRETS_DIR/web-session.key"
+fi
+```
+
+```sh
+export OPENGIT_BACKUP_DIR=/srv/opengit-backups
+mkdir -p "$OPENGIT_BACKUP_DIR"
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml stop
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit verify
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit backup /backups/pre-upgrade-$(date -u +%Y%m%d-%H%M%S)
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit migrate
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit verify
+docker compose -f deploy/compose.yaml up -d --wait
+og health --json
+curl --fail http://127.0.0.1:3000/api/ready
+```
+
+`backup` 需要先叠加 `compose.backup.yaml` 并设置指向已存在独立目录的 `OPENGIT_BACKUP_DIR`。备份目标和恢复目标都必须不存在。整库恢复不要覆盖原卷，先保留原卷并把快照恢复到新的 `OPENGIT_VOLUME`。恢复命令会写入 `local-only` 标记，必须完成 `verify`、回读管理员、仓库、附件和权限，再执行 `allow-remote` 并启动对外监听。
+
+```sh
+export OPENGIT_RECOVERY_TOKEN="$(openssl rand -hex 32)"
+mkdir -p /srv/opengit-recovered
+docker run --rm \
+  -e OPENGIT_DATA=/var/lib/opengit/data \
+  -e OPENGIT_RECOVERY_TOKEN \
+  -v /srv/opengit-recovered:/var/lib/opengit \
+  -v /srv/opengit-backups/pre-upgrade-20261231-000000:/restore:ro \
+  "$OPENGIT_IMAGE" restore /restore
+docker run --rm -v /srv/opengit-recovered:/var/lib/opengit \
+  -e OPENGIT_DATA=/var/lib/opengit/data "$OPENGIT_IMAGE" verify
+```
+
+恢复失败时保留原卷和恢复目录，不删除或拼接不同时间点的数据库、仓库、附件和 Web 会话卷。损坏的 `manifest.json`、缺失对象、目标已存在或实例身份不匹配必须让 `restore` 失败。恢复后的 Web 会话卷应单独保留或清空，Core 恢复会使旧令牌、邀请、TOTP 和账号动作按恢复契约失效。
 
 ## Helm
 

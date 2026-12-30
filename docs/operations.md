@@ -28,6 +28,10 @@
 | OPENGIT_HOST、OPENGIT_TOKEN | og 与 Git 适配器的环境凭证。令牌绑定目标主机 |
 | OPENGIT_CONFIG_DIR | og 登录文件目录。使用绝对路径。详见 [og 指南](cli.md) |
 | OPENGIT_PLAINTEXT | og 与适配器仅本机测试设为 1。远程部署移除此变量 |
+| WEB_ORIGIN | Web BFF 的固定对外源。生产必须是 HTTPS |
+| WEB_SESSION_KEY_FILE | Web 会话密钥文件，至少 32 字节 Base64，优先于环境变量 |
+| WEB_SESSION_DB | Web 会话和事件游标 SQLite 路径 |
+| WEB_COOKIE_SECURE | 仅本地 HTTP 验收可设为 false，生产必须为 true |
 
 管理员用 Stats 查询容量、数据库版本、事件和实例代次。Health 不返回业务信息。监控磁盘余量、进程 RSS 和健康检查。每仓默认 10 GiB，可由具备仓库管理权限的实例管理员通过 UpdateRepository 修改。建议保留最大单次上传、打包与备份所需空间。
 
@@ -118,3 +122,31 @@ og admin audit --json
 [Webhook](webhooks.md) 的卷密钥 `webhook.key` 不进入便携快照。整库恢复后所有订阅均已停用，旧密钥和投递历史已清除。核对接收端并配置新签名密钥后再启用。保留完整原卷时请单独保护卷密钥，避免快照与密钥同时泄露。
 
 定期在独立目录演练恢复。软删除保留至少七天，过期后显式 PurgeRepository。停服执行 `opengit gc` 回收孤立仓库和附件，检查并打包有效仓库。
+
+## Compose 升级与整库恢复回环
+
+Compose 的基础配置同时运行 Core 和 Web。升级时保留 Core 数据卷、Web 会话卷、TLS 文件和会话密钥，先停写再运行离线维护命令。`docker compose run --rm --no-deps opengit` 复用 Core 的数据卷和密钥，但不会启动第二个服务。备份覆盖文件挂载的 `/backups` 必须位于数据卷外，目标快照不能已经存在。
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml stop
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit verify
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit backup /backups/pre-upgrade
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit migrate
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --no-deps opengit verify
+docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml up -d --wait
+```
+
+恢复使用新目录，不能把快照直接恢复回原数据卷。先设置只在本次命令环境中存在的 `OPENGIT_RECOVERY_TOKEN`，执行 `restore` 和 `verify`，再启动一个仅回环监听的 Core 回读账号、仓库、附件、权限和 `schema_version`。恢复目录带有 `local-only` 标记，确认回读后才运行 `allow-remote`。Web 会话卷不属于 Core 便携快照，恢复后应使用原 Web 卷和会话密钥进行兼容核对，或清空 Web 卷强制重新登录。
+
+```sh
+export OPENGIT_RECOVERY_TOKEN="$(openssl rand -hex 32)"
+docker run --rm \
+  -e OPENGIT_DATA=/var/lib/opengit/data -e OPENGIT_RECOVERY_TOKEN \
+  -v /srv/opengit-recovered:/var/lib/opengit \
+  -v /srv/opengit-backups/pre-upgrade:/restore:ro \
+  "$OPENGIT_IMAGE" restore /restore
+docker run --rm -e OPENGIT_DATA=/var/lib/opengit/data \
+  -v /srv/opengit-recovered:/var/lib/opengit "$OPENGIT_IMAGE" verify
+```
+
+损坏清单、缺少 Git/LFS/附件对象、目标目录非空以及实例身份不符都必须终止恢复。保留原卷直到新目录完成 `verify` 和业务回环，恢复失败时只处理新目录，不覆盖原实例。
