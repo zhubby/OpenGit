@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 组织短路由与管理标签、仓库设置的访问权限标签和管理员目录页面的本地样例。
- * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知和成员页的共享设置导航、直接成员只读筛选、仓库权限继承、角色门禁和审计分页回归。
+ * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知、成员和团队页的共享设置导航、直接成员只读筛选、仓库权限继承、角色门禁和审计分页回归。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -41,7 +41,7 @@ test("organization settings share navigation across details, notifications and m
   async function checkSection(tab: string, label: string) {
     const href = "/infra?tab=" + tab;
     await expect(page).toHaveURL(href);
-    await expect(navigation.getByRole("link")).toHaveCount(3);
+    await expect(navigation.getByRole("link")).toHaveCount(4);
     await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
     const active = navigation.getByRole("link", { name: label, exact: true });
     await expect(active).toHaveAttribute("href", href);

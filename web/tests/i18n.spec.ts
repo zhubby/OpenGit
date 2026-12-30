@@ -30,17 +30,24 @@ const routeHeadings: Record<string, [string, string]> = {
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
   "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
+  "/forgot-password": ["auth", "forgotTitle"], "/reset-password": ["auth", "resetTitle"], "/verify-email": ["auth", "verifyEmailTitle"],
+};
+const fixtureHeadings: Record<string, string> = {
+  "/admin/operations": "Operations", "/admin/users": "Users", "/projects": "Projects", "/projects/fixture-roadmap": "Roadmap",
+  "/alice/demo/forum": "Discussion", "/alice/demo/forum/fixture-topic": "Discussion", "/alice/demo/wiki": "Wiki", "/alice/demo/wiki/Home": "Home", "/account/tokens": "Access tokens",
 };
 function expectedTitle(locale: string, route: string): string {
   if (route === "/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
   if (route === "/alice/demo/tags") return `alice/demo · ${translated(locale, "repository", "tags")} · OpenGit`;
   if (route === "/alice/demo/settings?tab=access") return `alice/demo · ${translated(locale, "repository", "settings")} · OpenGit`;
+  if (route === "/account/tokens") return "Access tokens · OpenGit";
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
     "/": ["common", "home"], "/explore": ["repository", "repositories"], "/search": ["search", "page_title"],
     "/stars": ["common", "stars"],
     "/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
     "/alice/demo/stats": ["repository", "code_statistics_title", { name: "alice/demo" }],
     "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
+    "/admin/operations": ["admin", "operations"], "/admin/users": ["admin", "users"],
     "/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
     "/alice/demo/commit/9f3a1c2111111111111111111111111111111111": ["commit", "page_title", { name: "alice/demo", sha: "9f3a1c2" }],
     "/alice/demo/tree/crates/core/src/activity.rs": ["repository", "tree_title", { path: "alice/demo/crates/core/src/activity.rs" }],
@@ -59,6 +66,9 @@ function expectedTitle(locale: string, route: string): string {
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
+    "/account/tokens": ["common", "home"], "/projects": ["common", "home"], "/projects/fixture-roadmap": ["common", "home"],
+    "/alice/demo/forum": ["common", "home"], "/alice/demo/forum/fixture-topic": ["common", "home"], "/alice/demo/wiki": ["common", "home"], "/alice/demo/wiki/Home": ["common", "home"],
+    "/forgot-password": ["common", "home"], "/reset-password": ["common", "home"], "/verify-email": ["common", "home"],
   };
   const [domain, key, values] = keyByRoute[route];
   return `${translated(locale, domain, key, values)} · OpenGit`;
@@ -101,7 +111,8 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     if (route in routeHeadings) {
       const [domain, key] = routeHeadings[route];
       await expect(page.locator("h1")).toContainText(translated(locale, domain, key));
-    } else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
+    } else if (route in fixtureHeadings) await expect(page.locator("h1")).toHaveText(fixtureHeadings[route]);
+    else if (route.endsWith("/issues/42")) await expect(page.locator("h1")).toContainText("SSE reconnect");
     else if (route === "/alice") await expect(page.locator("h1")).toHaveText("Alice Chen");
     else if (route.includes("/commit/")) await expect(page.locator("h1")).toHaveText("Filter events by cursor");
     else if (route.endsWith("/pulls/43")) await expect(page.locator("h1")).toContainText("Fix event replay");
@@ -127,7 +138,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: route }).toBe(true);
     if (route === "/account/security" || route === "/account/ssh-keys") await expect(page).toHaveURL(/\/login$/);
-    if (!["/login", "/activate", "/register", "/account/security", "/account/ssh-keys"].includes(route)) {
+    if (!["/login", "/activate", "/register", "/forgot-password", "/reset-password", "/verify-email", "/account/security", "/account/ssh-keys"].includes(route)) {
       await expect(page.getByRole("search", { name: "" })).toBeVisible();
     }
     expect(errors, route).toEqual([]);

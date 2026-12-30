@@ -46,6 +46,16 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     { label: t("tags"), href: base + "/tags", icon: "tag", prefetch: false },
     { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
   ];
+  const renderLink = ({ label, href, icon, count, prefetch }: (typeof links)[number]) => {
+    const [pathname] = href.split("?");
+    const active = path === pathname || (pathname !== base && path.startsWith(pathname + "/"))
+      || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
+    return <Link key={href} href={href} prefetch={prefetch} aria-current={active ? "page" : undefined}
+      className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-center text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary sm:shrink-0 sm:whitespace-nowrap md:text-sm">
+      <span className="hidden min-[56rem]:flex"><PixelIcon name={icon} active={active} /></span>{label}
+      {count !== undefined && <span className="bg-muted px-1.5 text-xs text-[var(--amber)]">{count}</span>}
+    </Link>;
+  };
   async function toggleStar() {
     if (starStatus === "saving") return;
     setStarStatus("saving");
@@ -105,16 +115,8 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     <nav aria-label={t("repository_navigation")} data-stream-status={live?.status}
       data-event-ids={live?.events.map(event => event.id).join(" ")}
       className="mb-6 grid grid-cols-[repeat(4,auto)] gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">
-      {links.map(({ label, href, icon, count, prefetch }) => {
-        const [pathname] = href.split("?");
-        const active = path === pathname || (pathname !== base && path.startsWith(pathname + "/"))
-          || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
-        return <Link key={href} href={href} prefetch={prefetch} aria-current={active ? "page" : undefined}
-          className="flex items-center justify-center gap-1.5 border-b-2 border-transparent py-3 text-center text-xs text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-primary md:text-sm">
-          <span className="hidden min-[56rem]:flex"><PixelIcon name={icon} active={active} /></span>{label}
-          {count !== undefined && <span className="bg-muted px-1.5 text-xs text-[var(--amber)]">{count}</span>}
-        </Link>;
-      })}
+      {links.slice(0, -3).map(renderLink)}
+      <span className="contents sm:flex sm:shrink-0 sm:flex-nowrap sm:gap-x-4">{links.slice(-3).map(renderLink)}</span>
     </nav>
     {children}
   </>;

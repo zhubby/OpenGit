@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有 App Router 页面的代表性短地址，议题、合并请求和发布有独立的新建页。
- * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、组织设置三页、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
+ * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、组织设置四页、项目、知识协作、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,10 @@ export const i18nRoutes = [
   ["(app)/[owner]/[repo]/(p1)/releases/page.tsx", "/alice/demo/releases"],
   ["(app)/[owner]/[repo]/(p1)/releases/[...tag]/page.tsx", "/alice/demo/releases/v1.7.2"],
   ["(app)/[owner]/[repo]/tags/page.tsx", "/alice/demo/tags"],
+  ["(app)/[owner]/[repo]/forum/page.tsx", "/alice/demo/forum"],
+  ["(app)/[owner]/[repo]/forum/[topic]/page.tsx", "/alice/demo/forum/fixture-topic"],
+  ["(app)/[owner]/[repo]/wiki/page.tsx", "/alice/demo/wiki"],
+  ["(app)/[owner]/[repo]/wiki/[...path]/page.tsx", "/alice/demo/wiki/Home"],
   ["(app)/[owner]/[repo]/settings/page.tsx", "/alice/demo/settings?tab=access"],
   ["(app)/notifications/page.tsx", "/notifications"],
   ["(app)/(p1)/organizations/page.tsx", "/organizations"],
@@ -34,14 +38,22 @@ export const i18nRoutes = [
   ["(app)/(p1)/admin/mail/page.tsx", "/admin/mail"],
   ["(app)/(p1)/admin/organizations/page.tsx", "/admin/organizations"],
   ["(app)/(p1)/admin/projects/page.tsx", "/admin/projects"],
+  ["(app)/(p1)/admin/operations/page.tsx", "/admin/operations"],
+  ["(app)/(p1)/admin/users/page.tsx", "/admin/users"],
+  ["(app)/(p1)/projects/page.tsx", "/projects"],
+  ["(app)/(p1)/projects/[project]/page.tsx", "/projects/fixture-roadmap"],
   ["(auth)/login/page.tsx", "/login"],
   ["(auth)/register/page.tsx", "/register"],
   ["(auth)/activate/page.tsx", "/activate"],
+  ["(auth)/forgot-password/page.tsx", "/forgot-password"],
+  ["(auth)/reset-password/page.tsx", "/reset-password"],
+  ["(auth)/verify-email/page.tsx", "/verify-email"],
   ["(app)/account/preferences/page.tsx", "/account/preferences"],
   ["(app)/account/interface/page.tsx", "/account/interface"],
   ["(app)/account/notifications/page.tsx", "/account/notifications"],
   ["(app)/account/security/page.tsx", "/account/security"],
   ["(app)/account/ssh-keys/page.tsx", "/account/ssh-keys"],
+  ["(app)/account/tokens/page.tsx", "/account/tokens"],
   ["(app)/account/audit/page.tsx", "/account/audit"],
 ] as const;
 // 演示模式下只重定向的页面，校验最终页面的地址和语言。
