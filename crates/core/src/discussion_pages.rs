@@ -54,6 +54,7 @@ pub(crate) fn list_comment_page(c: &Ctx, x: DiscussionQuery) -> R<DiscussionPage
         if item.kind == "mr" {
             comment.outdated = !comment.oid.is_empty() && comment.oid != head;
         }
+        crate::issue_attachments::attach_comment(c, &mut comment)?;
         let bytes = comment.encoded_len();
         let size = 1 + prost::length_delimiter_len(bytes) + bytes;
         // 留出 next 与 more 的最大编码开销，保证最终响应在固定预算内。

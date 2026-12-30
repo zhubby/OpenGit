@@ -272,6 +272,8 @@ impl Ctx<'_> {
             | "list_merge_versions"
             | "list_relations" => "issues:read",
             "list_comment_page"
+            | "list_issue_attachments"
+            | "download_issue_attachment"
             | "list_reviews"
             | "list_review_page"
             | "list_review_history"
@@ -280,6 +282,8 @@ impl Ctx<'_> {
                 return Ok(());
             }
             "create_issue"
+            | "bind_issue_attachments"
+            | "upload_issue_attachment"
             | "update_item"
             | "comment"
             | "delete_comment"

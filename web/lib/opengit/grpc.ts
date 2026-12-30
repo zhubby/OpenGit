@@ -340,6 +340,10 @@ export type ReadonlyOpenGitClient = {
   getItem(token: string, input: Message, requestId?: string): Promise<Message>;
   listCommentPage(token: string, input: Message, requestId?: string): Promise<Message>;
   listComments(token: string, input: Message, requestId?: string): Promise<Message>;
+  bindIssueAttachments(token: string, input: Message, requestId?: string): Promise<Message>;
+  listIssueAttachments(token: string, input: Message, requestId?: string): Promise<Message>;
+  uploadIssueAttachment(token: string, requestId: string | undefined, callback: UnaryCallback): grpc.ClientWritableStream<Message>;
+  downloadIssueAttachment(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
   timeline(token: string, input: Message, requestId?: string): Promise<Message>;
   listNotifications(token: string, input: Message, requestId?: string): Promise<Message>;
   markRead(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -581,6 +585,18 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getItem: (token, input, requestId) => unary(client, "getItem", input, token, requestId),
     listCommentPage: (token, input, requestId) => unary(client, "listCommentPage", input, token, requestId),
     listComments: (token, input, requestId) => unary(client, "listComments", input, token, requestId),
+    bindIssueAttachments: (token, input, requestId) => unary(client, "bindIssueAttachments", input, token, requestId),
+    listIssueAttachments: (token, input, requestId) => unary(client, "listIssueAttachments", input, token, requestId),
+    uploadIssueAttachment: (token, requestId, callback) => {
+      const call = client.UploadIssueAttachment as unknown as ClientStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method uploadIssueAttachment is unavailable.");
+      return call.call(client, metadata(token, requestId), callback);
+    },
+    downloadIssueAttachment: (token, input, requestId) => {
+      const call = client.DownloadIssueAttachment as unknown as ServerStreamMethod;
+      if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method downloadIssueAttachment is unavailable.");
+      return call.call(client, input, metadata(token, requestId));
+    },
     timeline: (token, input, requestId) => unary(client, "timeline", input, token, requestId),
     listNotifications: (token, input, requestId) => unary(client, "listNotifications", input, token, requestId),
     markRead: (token, input, requestId) => unary(client, "markRead", input, token, requestId),

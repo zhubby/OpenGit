@@ -23,6 +23,7 @@ mod home_stats;
 mod identity;
 mod import_grants;
 mod instance_secrets;
+mod issue_attachments;
 mod issues;
 mod iterations;
 mod keys;

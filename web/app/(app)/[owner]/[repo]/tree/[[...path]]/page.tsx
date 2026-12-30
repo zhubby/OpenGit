@@ -18,7 +18,7 @@ import { RelativeTime } from "@/components/localized-data";
 import { commitHref, isCommitOid } from "@/lib/commit-links";
 import { readHistory } from "@/lib/commits";
 import { cloneUrls } from "@/lib/opengit/clone-urls";
-import { readRemoteFile, readRemoteRefs, readRemoteTree, readRepository, webDataMode, type RemoteCommit } from "@/lib/opengit/data-source";
+import { readRemoteFile, readRemoteRefs, readRemoteRefOids, readRemoteTree, readRepository, webDataMode, type RemoteCommit } from "@/lib/opengit/data-source";
 import { findTreeNode, getRepoTree, getTreeRoot, isSafeTreePath, treeHref, type TreeDirectory, type TreeNode } from "@/lib/tree";
 
 type TreePageProps = {
@@ -141,10 +141,12 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
   const revision = ref ?? repository.branch;
   const location = { owner, repo, path, revision };
   let refs: string[];
+  let refOids: Record<string, string> = {};
   let node: TreeNode | undefined;
   if (remote) {
     try {
       refs = await readRemoteRefs(owner, repo);
+      refOids = await readRemoteRefOids(owner, repo);
       if (!refs.includes(revision) && !isCommitOid(revision)) notFound();
       try {
         node = getTreeRoot(await readRemoteTree(owner, repo, revision, path), revision);
@@ -182,7 +184,7 @@ export default async function TreePage({ params, searchParams }: TreePageProps) 
       {!latest.unavailable && <LatestCommit {...location} path={currentPath} commit={latest.commits[0]} />}
       {node.kind === "directory"
         ? <DirectoryListing {...location} entries={directoryEntries ?? []} />
-        : <CodeViewer file={node} owner={owner} repo={repo} path={path} revision={revision} />}
+        : <CodeViewer file={node} owner={owner} repo={repo} path={path} revision={revision} expected={refOids[revision]} />}
     </>
   );
 }

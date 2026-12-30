@@ -90,6 +90,15 @@ macro_rules! routes {
                 self.peer(&req)?;
                 crate::lfs::download_file(self, req).await
             }
+            async fn upload_issue_attachment(&self, req: Request<tonic::Streaming<IssueAttachmentChunk>>) -> Result<Response<IssueAttachment>, Status> {
+                self.peer(&req)?;
+                crate::issue_attachments::upload(self, req).await
+            }
+            type DownloadIssueAttachmentStream = Stream<Chunk>;
+            async fn download_issue_attachment(&self, req: Request<IssueAttachmentKey>) -> Result<Response<Self::DownloadIssueAttachmentStream>, Status> {
+                self.peer(&req)?;
+                crate::issue_attachments::download(self, req).await
+            }
         }
     }
 }
@@ -277,6 +286,8 @@ issues::resolve_discussion(Discussion) -> Discussion [repo];
 issues::delete_comment(Discussion) -> Empty [repo];
 issues::list_comments(ItemKey) -> Discussions;
 discussion_pages::list_comment_page(DiscussionQuery) -> DiscussionPage;
+issue_attachments::bind_issue_attachments(IssueAttachmentBinding) -> IssueAttachments [repo];
+issue_attachments::list_issue_attachments(ItemKey) -> IssueAttachments;
 issues::timeline(ItemKey) -> Events;
 merge::create_merge_request(NewItem) -> Item;
 merge::review(Decision) -> Decision [repo];

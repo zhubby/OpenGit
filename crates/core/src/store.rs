@@ -232,6 +232,7 @@ fn anonymous_read_method(method: &str) -> bool {
             | "list_assets"
             | "generate_release_notes"
             | "get_release_provenance"
+            | "download_issue_attachment"
     )
 }
 

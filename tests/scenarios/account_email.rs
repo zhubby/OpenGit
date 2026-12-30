@@ -36,7 +36,7 @@ async fn upgrade_v28_preserves_credentials_and_assigns_stable_placeholders() {
     prepare_legacy_volume(
         root.path(),
         28,
-        "DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DELETE FROM schema_migrations WHERE version>=29;",
+        "DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DROP TABLE issue_attachments; DELETE FROM schema_migrations WHERE version>=29;",
     )
     .await;
 

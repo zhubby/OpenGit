@@ -91,6 +91,7 @@ pub fn load(c: &Ctx, repo: &str, n: i64) -> R<Item> {
         |r| r.get::<_, String>(0),
     )?)?;
     expand_assignee(&mut item);
+    crate::issue_attachments::attach_item(c, &mut item)?;
     Ok(item)
 }
 pub fn get_item(c: &Ctx, x: ItemKey) -> R<Item> {
@@ -279,7 +280,11 @@ pub fn create(c: &Ctx, mut x: NewItem, mr: bool) -> R<Item> {
         ..Default::default()
     };
     validate_people(c, &r, &item)?;
-    save(c, item, if mr { "mr.created" } else { "issue.created" })
+    let attachment_ids = x.attachment_ids.clone();
+    let mut saved = save(c, item, if mr { "mr.created" } else { "issue.created" })?;
+    crate::issue_attachments::bind_item(c, &saved.repo, saved.number, 0, &attachment_ids)?;
+    crate::issue_attachments::attach_item(c, &mut saved)?;
+    Ok(saved)
 }
 pub fn create_issue(c: &Ctx, x: NewItem) -> R<Item> {
     create(c, x, false)
@@ -335,8 +340,14 @@ pub fn update_item(c: &Ctx, x: EditItem) -> R<Item> {
     if let Some(v) = x.draft {
         i.draft = v;
     }
+    let attachment_ids = x.attachment_ids.map(|value| value.values);
     validate_people(c, &r, &i)?;
-    save(c, i, "item.updated")
+    let mut saved = save(c, i, "item.updated")?;
+    if let Some(ids) = attachment_ids {
+        crate::issue_attachments::replace_issue_attachments(c, &saved.repo, saved.number, &ids)?;
+    }
+    crate::issue_attachments::attach_item(c, &mut saved)?;
+    Ok(saved)
 }
 pub fn list_items(c: &Ctx, x: Filter) -> R<Items> {
     let r = c.repo(&x.repo, 1)?;
@@ -417,6 +428,7 @@ pub fn comment(c: &Ctx, mut x: Discussion) -> R<Discussion> {
             params![r.id, x.number],
             |r| r.get(0),
         )?;
+        crate::issue_attachments::bind_item(c, &r.id, x.number, x.id, &x.attachment_ids)?;
     }
     ensure!(
         !x.body.trim().is_empty() && x.body.len() <= 65536,
@@ -429,6 +441,7 @@ pub fn comment(c: &Ctx, mut x: Discussion) -> R<Discussion> {
     let event = c.event(&r.id, "comment", &x.id.to_string(), x.number)?;
     c.notify(&r.id, event, &parent)?;
     mentions(c, &r.id, event, &x.body)?;
+    crate::issue_attachments::attach_comment(c, &mut x)?;
     Ok(x)
 }
 
@@ -505,6 +518,9 @@ pub fn list_comments(c: &Ctx, x: ItemKey) -> R<Discussions> {
                 row.outdated = !row.oid.is_empty() && row.oid != head;
             }
         }
+    }
+    for comment in &mut comments {
+        crate::issue_attachments::attach_comment(c, comment)?;
     }
     Ok(Discussions { comments })
 }

@@ -38,12 +38,13 @@ export async function POST(request: Request, context: { params: Promise<Params> 
   const { owner, name, number } = await context.params; const itemNumber = validPath(owner, name, number); const repo = `${owner}/${name}`;
   if (!itemNumber) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid issue path.");
   const body = await jsonBody(request); if (body instanceof Response) return body;
-  const allowed = new Set(["body", "replyTo", "id", "resolve"]);
+  const allowed = new Set(["body", "replyTo", "id", "resolve", "attachmentIds"]);
   if (Object.keys(body).some(field => !allowed.has(field))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid discussion body.");
   const id = body.id === undefined ? "" : body.id;
   const replyTo = body.replyTo === undefined ? "" : body.replyTo;
   if ((id && (typeof id !== "string" || !positiveInt(id))) || (replyTo && (typeof replyTo !== "string" || !positiveInt(replyTo)))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid discussion identifier.");
   if (body.resolve !== undefined && (typeof body.resolve !== "boolean" || !id)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid discussion resolution.");
+  if (body.attachmentIds !== undefined && (!Array.isArray(body.attachmentIds) || body.attachmentIds.length > 16 || body.attachmentIds.some(item => typeof item !== "string" || !/^[a-f0-9]{32,128}$/.test(item)))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid attachment identifiers.");
   if (replyTo && id) return jsonFailure(request, 400, "BAD_REQUEST", "A reply cannot edit a discussion.");
   if (body.body !== undefined && (typeof body.body !== "string" || body.body.length > 65536 || !body.body.trim())) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid comment body.");
   if (!id && typeof body.body !== "string") return jsonFailure(request, 400, "BAD_REQUEST", "Comment body is required.");
@@ -54,6 +55,7 @@ export async function POST(request: Request, context: { params: Promise<Params> 
     const input: Record<string, unknown> = { repo, number: itemNumber, id: id || "0" };
     if (body.body !== undefined) input.body = body.body;
     if (replyTo) input.replyTo = replyTo;
+    if (body.attachmentIds !== undefined) input.attachmentIds = body.attachmentIds;
     let comment;
     if (body.resolve !== undefined) comment = await checked.client.resolveDiscussion(session.token, { ...input, resolve: body.resolve }, checked.id);
     else comment = await checked.client.comment(session.token, { ...input, replyTo: replyTo || "0" }, checked.id, idempotencyKey ?? undefined);

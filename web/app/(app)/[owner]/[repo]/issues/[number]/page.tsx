@@ -10,7 +10,7 @@ import { getTranslations } from "next-intl/server";
 import { DisplayTime, EventAction } from "@/components/localized-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Activity, ArrowLeft, FileText, Tags } from "lucide-react";
+import { Activity, ArrowLeft, FileText, Paperclip, Tags } from "lucide-react";
 import { Avatar } from "@/components/pixels";
 import { RichText } from "@/components/rich-text/content";
 import { IssueLabels } from "@/components/issues/issue-labels";
@@ -26,6 +26,7 @@ import { events } from "@/lib/fixtures";
 import { findIssue, issueDescription } from "@/lib/issues";
 import { isWorkItemNumber } from "@/lib/work-item-number";
 import { readIssueDetail, webDataMode, WebDataSourceError } from "@/lib/opengit/data-source";
+import type { IssueAttachment } from "@/lib/issues/attachments";
 
 export async function generateMetadata({ params }: { params: Promise<{ owner: string; repo: string; number: string }> }) {
   const { number } = await repositoryParams(params);
@@ -37,7 +38,7 @@ export default async function IssuePage({ params }: { params: Promise<{ owner: s
   const { owner, repo, number } = await repositoryParams(params);
   if (!isWorkItemNumber(number)) notFound();
   const remote = webDataMode() === "remote";
-  let issue: { repo: string; number: string | number; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number; body?: string; assignees?: string[] } | undefined;
+  let issue: { repo: string; number: string | number; title: string; state: "OPEN" | "CLOSED"; author: string; updated: string; labels: string[]; comments: number; body?: string; assignees?: string[]; attachments?: IssueAttachment[] } | undefined;
   let editable: EditableIssue | undefined;
   let canEdit = false; let canTriage = false; let canResolve = false; let canDelete = false;
   let login = "";
@@ -51,8 +52,8 @@ export default async function IssuePage({ params }: { params: Promise<{ owner: s
     try {
       const detail = await readIssueDetail(owner, repo, number);
       const item = detail.item;
-      issue = { repo: `${owner}/${repo}`, number: item.number, title: item.title ?? "", state: String(item.state).toUpperCase() === "CLOSED" ? "CLOSED" : "OPEN", author: item.author ?? "", updated: item.updated ?? "", labels: item.labels ?? [], comments: detail.comments.length, body: item.body ?? "", assignees: item.assignees?.length ? item.assignees : item.assignee ? [item.assignee] : [] };
-      editable = { number: item.number, version: item.version ?? "0", title: item.title ?? "", body: item.body ?? "", state: item.state ?? "open", labels: item.labels ?? [], assignees: issue.assignees ?? [], milestone: item.milestone ?? "" };
+      issue = { repo: `${owner}/${repo}`, number: item.number, title: item.title ?? "", state: String(item.state).toUpperCase() === "CLOSED" ? "CLOSED" : "OPEN", author: item.author ?? "", updated: item.updated ?? "", labels: item.labels ?? [], comments: detail.comments.length, body: item.body ?? "", assignees: item.assignees?.length ? item.assignees : item.assignee ? [item.assignee] : [], attachments: Array.isArray(item.attachments) ? item.attachments : [] };
+      editable = { number: item.number, version: item.version ?? "0", title: item.title ?? "", body: item.body ?? "", state: item.state ?? "open", labels: item.labels ?? [], assignees: issue.assignees ?? [], milestone: item.milestone ?? "", attachments: issue.attachments };
       const session = await currentSession();
       if (session) {
         login = session.login;
@@ -80,7 +81,7 @@ export default async function IssuePage({ params }: { params: Promise<{ owner: s
     <Link href={`${repositoryPath(issue.repo)}/issues`} className="terminal-link inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden />{t("all_issues")}</Link>
     <div className="my-5"><h1 className="text-xl leading-snug font-semibold sm:text-2xl">{issue.title} <span className="text-muted-foreground">#{number}</span></h1><div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className={isOpen ? "border border-primary px-2 py-1 text-primary" : "border border-border px-2 py-1"}>{t(issue.state)}</span><span>{t("opened_by", {author: issue.author})} · {t("updated")} <DisplayTime value={issue.updated} /></span></div></div>
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px]"><div className="grid min-w-0 grid-cols-1 gap-5">
-      <article className="panel"><div className="panel-heading"><h2 className="section-label"><FileText size={16} aria-hidden />{t("description")}</h2><span className="text-xs text-muted-foreground">{remote ? "OpenGit" : t("read_only_demo")}</span></div><RichText body={issue.body ?? ""} /></article>
+      <article className="panel"><div className="panel-heading"><h2 className="section-label"><FileText size={16} aria-hidden />{t("description")}</h2><span className="text-xs text-muted-foreground">{remote ? "OpenGit" : t("read_only_demo")}</span></div><RichText body={issue.body ?? ""} />{issue.attachments?.length ? <ul className="grid gap-2 border-t border-border p-5">{issue.attachments.map(file => <li key={file.id}><a className="inline-flex items-center gap-2 text-xs text-primary hover:underline" href={`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/attachments/${encodeURIComponent(file.id)}`} download><Paperclip size={13} aria-hidden />{file.name}</a></li>)}</ul> : null}</article>
       {remote && editable && canEdit && <IssueEditPanel owner={owner} repo={repo} issue={editable} />}
       {remote ? <IssueComments key={`${owner}/${repo}/${number}`} owner={owner} repo={repo} number={number} initial={{ comments, next: commentsNext, more: commentsMore }} recent={recentComments} login={login} canResolve={canResolve} canDelete={canDelete} /> : <section className="panel"><div className="panel-heading"><h2 className="section-label">{t("comments_label")}</h2></div>{comments.map(comment => <div key={comment.id} className="border-b border-border p-5 text-sm last:border-0"><p className="font-semibold">{comment.author}</p><p className="mt-2 whitespace-pre-wrap leading-6">{comment.body}</p></div>)}</section>}
       <section className="panel"><div className="panel-heading"><h2 className="section-label"><Activity size={16} aria-hidden />{t("timeline")}</h2><span className="text-[11px] text-muted-foreground">{remote ? "OpenGit" : t("sse_demo")}</span></div>{timelineIncomplete && <p className="p-4 text-xs text-muted-foreground">{t("timeline_incomplete")}</p>}{timeline.map(event => <div key={event.id} className="flex items-center gap-3 p-5 text-[13px]"><Avatar name={event.actor} /><p>{event.actor} <EventAction action={event.action} number={number} /><span className="mt-1 block text-xs text-muted-foreground"><DisplayTime value={event.created} /></span></p></div>)}{!timeline.length && <p className="p-5 text-sm text-muted-foreground">{t("no_recent_activity_on_this_issue")}</p>}</section>

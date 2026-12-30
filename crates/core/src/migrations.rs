@@ -39,6 +39,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("registration.sql"),
     include_str!("two_factor.sql"),
     include_str!("account_security.sql"),
+    include_str!("issue_attachments.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {

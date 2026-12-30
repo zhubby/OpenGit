@@ -9,6 +9,7 @@ import { ArrowUpRight, Download, FileCode2 } from "lucide-react";
 import Link from "next/link";
 import type { TreeFile } from "@/lib/tree";
 import { fileLanguage, HighlightedCode } from "./highlighted-code";
+import { CodeEditorToggle } from "./code-editor-toggle";
 
 type CodeViewerProps = {
   file: TreeFile;
@@ -17,9 +18,10 @@ type CodeViewerProps = {
   path: string[];
   revision: string;
   href?: string;
+  expected?: string;
 };
 
-export function CodeViewer({ file, owner, repo, path, revision, href }: CodeViewerProps) {
+export function CodeViewer({ file, owner, repo, path, revision, href, expected }: CodeViewerProps) {
   const t = useTranslations("repository");
   const name = path.join("/");
   const pointerLines = [...file.lines];
@@ -44,6 +46,7 @@ export function CodeViewer({ file, owner, repo, path, revision, href }: CodeView
         </h2>
         <span className="break-all text-xs text-[var(--muted)]">oid {file.oid}</span>
       </header>
+      {owner && repo && expected && revision && !revision.match(/^[0-9a-f]{40}$/) && <CodeEditorToggle owner={owner} repo={repo} branch={revision} path={name} initial={file.lines.join("\n")} expected={expected} />}
       {pointer && downloadHref && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel-2)] px-4 py-3 text-xs">
         <span className="text-[var(--amber)]">{t("lfs_pointer")}</span>
         <a href={downloadHref} download className="inline-flex items-center gap-1.5 text-[var(--green)] hover:underline"><Download size={14} aria-hidden />{t("download_lfs_file")}</a>

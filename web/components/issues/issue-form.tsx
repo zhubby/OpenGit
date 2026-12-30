@@ -15,9 +15,11 @@ import type { IssueMetadata } from "@/lib/issues/metadata";
 import type { IssueLabel } from "@/lib/issues/labels";
 import { IssueSelect } from "./issue-select";
 import { LabelManager } from "./label-manager";
+import { AttachmentPicker } from "./attachment-picker";
+import type { IssueAttachment } from "@/lib/issues/attachments";
 import { Button } from "@/components/ui/button";
 
-export type EditableIssue = { number: string; version: string; title: string; body: string; state: string; labels: string[]; assignees: string[]; milestone: string };
+export type EditableIssue = { number: string; version: string; title: string; body: string; state: string; labels: string[]; assignees: string[]; milestone: string; attachments?: IssueAttachment[] };
 type Action = "content" | "metadata" | "assignees";
 const failures = new Set(["request_failed", "edit_conflict", "session_ended", "edit_forbidden", "edit_invalid"]);
 const failure = (cause: unknown) => cause instanceof Error && failures.has(cause.message) ? cause.message : "request_failed";
@@ -60,6 +62,8 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
   const [labels, setLabels] = useState(issue?.labels ?? []);
   const [assignees, setAssignees] = useState(issue?.assignees ?? []);
   const [milestone, setMilestone] = useState(issue?.milestone ?? "");
+  const [attachments, setAttachments] = useState<IssueAttachment[]>(issue?.attachments ?? []);
+  const [attachmentsDirty, setAttachmentsDirty] = useState(false);
   const [available, setAvailable] = useState<IssueLabel[]>(knownLabels ?? []);
   useEffect(() => { if (knownLabels) setAvailable(knownLabels); }, [knownLabels]);
   const [version, setVersion] = useState(issue?.version ?? "");
@@ -72,6 +76,7 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
     if (!issue || busy.current || dirty.current) return;
     setVersion(issue.version); setTitle(issue.title); setBody(issue.body);
     setLabels(issue.labels); setAssignees(issue.assignees); setMilestone(issue.milestone);
+    setAttachments(issue.attachments ?? []); setAttachmentsDirty(false);
   }, [issue]);
   const base = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`;
   const path = issue ? `${base}/${issue.number}` : base;
@@ -92,15 +97,15 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
     event.preventDefault(); if (busy.current || invalid || pending) return; busy.current = true; setPending(true); setError("");
     try {
       const input = !issue
-        ? { title, body, ...(canTriage ? { labels, assignees, ...(milestone ? { milestone } : {}) } : {}) }
+        ? { title, body, ...(canTriage ? { labels, assignees, ...(milestone ? { milestone } : {}) } : {}), ...(attachments.length ? { attachmentIds: attachments.map(item => item.id) } : {}) }
         : action === "assignees" ? { version, assignees }
         : action === "metadata" ? { version, labels, milestone }
-        : { version, title, body };
+        : { version, title, body, ...(attachmentsDirty ? { attachmentIds: attachments.map(item => item.id) } : {}) };
       const serialized = JSON.stringify(input);
       if (!attempt.current || attempt.current.body !== serialized) attempt.current = { body: serialized, key: crypto.randomUUID() };
       const data = await issueMutation(path, issue ? "PATCH" : "POST", input, issue ? undefined : attempt.current.key);
       if (!issue) { router.push(`${repositoryHref(owner, repo)}/issues/${data.item.number}`); router.refresh(); }
-      else { dirty.current = false; setVersion(data.item.version); attempt.current = null; router.refresh(); }
+      else { dirty.current = false; setVersion(data.item.version); setAttachments(data.item.attachments ?? attachments); setAttachmentsDirty(false); attempt.current = null; router.refresh(); }
     } catch (cause) { setError(failure(cause)); }
     finally { setPending(false); busy.current = false; }
   }
@@ -118,6 +123,7 @@ export function IssueForm({ owner, repo, issue, canTriage = false, action = "con
             onChange={event => { dirty.current = true; setTitle(event.target.value); }} className={fieldClass} />
         </label>
         <RichTextEditor label={t("description")} value={body} disabled={pending} onChange={value => { dirty.current = true; setBody(value); }} />
+        <AttachmentPicker owner={owner} repo={repo} value={attachments} onChange={value => { dirty.current = true; setAttachmentsDirty(true); setAttachments(value); }} disabled={pending} />
         {tooLong && <p role="alert" className="text-sm text-destructive">{t("editor_limit")}</p>}
       </div>}
       {(metadata || people) && <div className="grid min-w-0 grid-cols-1 gap-5">

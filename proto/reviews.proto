@@ -21,6 +21,8 @@ message Discussion {
   int64 created = 12;
   bool edit = 13;
   optional bool resolve = 14;
+  repeated string attachment_ids = 15;
+  repeated IssueAttachment attachments = 16;
 }
 message Discussions { repeated Discussion comments = 1; }
 // 独立于旧 ListComments，after 为上页最后返回的评论 ID，0 从头读取。
@@ -29,6 +31,37 @@ message Discussions { repeated Discussion comments = 1; }
 // 可与首屏组合展示新评论，但首屏的 next/more 必须保留以续读中间缺口。
 message DiscussionQuery { string repo = 1; int64 number = 2; int64 after = 3; int64 limit = 4; bool latest = 5; }
 message DiscussionPage { repeated Discussion comments = 1; int64 next = 2; bool more = 3; }
+
+// Issue 与评论共用的不可变附件。内容保存在数据卷 blobs 目录，数据库只保存元数据。
+message IssueAttachment {
+  string id = 1;
+  string repo = 2;
+  int64 number = 3;
+  int64 comment = 4;
+  string name = 5;
+  int64 size = 6;
+  string sha256 = 7;
+  string content_type = 8;
+  string author = 9;
+  int64 created = 10;
+  bool bound = 11;
+}
+message IssueAttachmentUpload {
+  string repo = 1;
+  string name = 2;
+  int64 size = 3;
+  string sha256 = 4;
+  string content_type = 5;
+}
+message IssueAttachmentBinding {
+  string repo = 1;
+  int64 number = 2;
+  int64 comment = 3;
+  repeated string ids = 4;
+}
+message IssueAttachments { repeated IssueAttachment attachments = 1; }
+message IssueAttachmentKey { string repo = 1; string id = 2; }
+message IssueAttachmentChunk { IssueAttachmentUpload meta = 1; bytes data = 2; }
 // verdict 为 approve、changes 或 comment。
 message Decision {
   string repo = 1;

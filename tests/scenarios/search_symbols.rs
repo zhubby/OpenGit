@@ -450,6 +450,7 @@ async fn upgrade_v25_keeps_documents_and_falls_back_until_rebuild() {
                   DROP TABLE organization_profiles;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_partial;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_ready;
+                  DROP TABLE issue_attachments;
                   DELETE FROM schema_migrations WHERE version>=26;";
     prepare_legacy_volume(root, 25, revert).await;
     let (server, mut c) = start(root).await;

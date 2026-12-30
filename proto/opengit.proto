@@ -192,6 +192,8 @@ service OpenGit {
   rpc DeleteComment(Discussion) returns (Empty);
   rpc ListComments(ItemKey) returns (Discussions);
   rpc ListCommentPage(DiscussionQuery) returns (DiscussionPage);
+  rpc BindIssueAttachments(IssueAttachmentBinding) returns (IssueAttachments);
+  rpc ListIssueAttachments(ItemKey) returns (IssueAttachments);
   rpc Timeline(ItemKey) returns (Events);
 
   rpc CreateMergeRequest(NewItem) returns (Item);
@@ -249,6 +251,8 @@ service OpenGit {
   rpc Git(stream Frame) returns (stream Frame);
   rpc Archive(CodeQuery) returns (stream Chunk);
   rpc Upload(stream Chunk) returns (Asset);
+  rpc UploadIssueAttachment(stream IssueAttachmentChunk) returns (IssueAttachment);
+  rpc DownloadIssueAttachment(IssueAttachmentKey) returns (stream Chunk);
   rpc Download(AssetKey) returns (stream Chunk);
   rpc Subscribe(EventQuery) returns (stream Event);
   rpc Export(Repo) returns (stream Chunk);
@@ -406,6 +410,7 @@ message NewItem {
   string template = 12;
   // Issue 可传完整名单，与旧字段 assignee 互斥。
   repeated string assignees = 13;
+  repeated string attachment_ids = 14;
 }
 message Item {
   string repo = 1;
@@ -429,6 +434,8 @@ message Item {
   int64 updated = 19;
   // 第一位同步至 assignee，兼容旧客户端。
   repeated string assignees = 20;
+  repeated string attachment_ids = 21;
+  repeated IssueAttachment attachments = 22;
 }
 message EditItem {
   string repo = 1;
@@ -442,6 +449,7 @@ message EditItem {
   optional string milestone = 9;
   optional bool draft = 10;
   Strings reviewers = 11;
+  optional Strings attachment_ids = 12;
 }
 // kind 为 issue 或 mr。after 为上一页末尾编号。
 message Filter {

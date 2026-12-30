@@ -10,6 +10,7 @@ import * as grpc from "@grpc/grpc-js";
 import { jsonFailure, type ApiErrorCode } from "./errors";
 import { currentSession, type Session } from "@/lib/auth/session";
 import { OpenGitConfigError, OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
+import { projectIssueAttachment } from "@/lib/issues/attachments";
 
 export type RpcValue = Record<string, unknown>;
 
@@ -144,6 +145,7 @@ export function projectItem(item: RpcValue) {
     assignees: Array.isArray(item.assignees) ? item.assignees.map(String) : item.assignee ? [String(item.assignee)] : [],
     assignee: String(item.assignee ?? ""), milestone: String(item.milestone ?? ""), version: String(item.version ?? "0"),
     created: String(item.created ?? "0"), updated: String(item.updated ?? "0"),
+    attachments: Array.isArray(item.attachments) ? item.attachments.filter((value): value is RpcValue => !!value && typeof value === "object").map(projectIssueAttachment) : [],
   };
 }
 

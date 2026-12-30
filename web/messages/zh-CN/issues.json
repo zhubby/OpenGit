@@ -121,5 +121,10 @@
   "resolved": "已解决",
   "resolve": "解决讨论",
   "unresolve": "重新打开讨论",
-  "comment_action_failed": "无法更新评论，请刷新后重试。"
+  "comment_action_failed": "无法更新评论，请刷新后重试。",
+  "add_attachment": "添加附件",
+  "remove_attachment": "移除 {name}",
+  "uploading_attachment": "附件上传中…",
+  "attachment_limit": "附件大小必须在 1 字节到 64 MiB 之间。",
+  "attachment_failed": "附件上传失败，正文已保留。"
 }

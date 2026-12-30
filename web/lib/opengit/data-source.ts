@@ -22,12 +22,13 @@ import { describeActivities, latestActivities, repositoryActivity, type Activity
 import { readHomeStats, type HomeStats } from "@/lib/home-stats";
 import { organizations as readRemoteOrganizations } from "@/lib/access/data";
 import { organizations as fixtureOrganizations } from "@/lib/directory";
+import type { IssueAttachment } from "@/lib/issues/attachments";
 
 export type WebDataMode = "fixtures" | "remote";
 export type RemoteRepository = { id: string; upstreamId?: string; owner: string; name: string; description?: string; branch?: string; role?: string; version?: string; archived?: boolean; public?: boolean; topics?: string[]; stars?: string; updated?: string; language?: string; lfsObjects?: string; lfsBytes?: string; quota?: string };
 export type RemoteRepositoryPage = { repositories: RemoteRepository[] };
 type Envelope<T> = { data: T; meta?: { nextAfter?: string } };
-export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string };
+export type RemoteIssue = { repo?: string; number: string; kind?: string; title?: string; body?: string; author?: string; state?: string; labels?: string[]; assignee?: string; assignees?: string[]; milestone?: string; version?: string; created?: string; updated?: string; attachments?: IssueAttachment[] };
 export type RemoteIssueDetail = { item: RemoteIssue; commentsNext?: string; commentsMore?: boolean; recentComments?: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string; resolved?: boolean }>; timelineIncomplete?: boolean; comments: Array<{ id: string; author: string; body: string; replyTo?: string; created?: string; resolved?: boolean }>; timeline: Array<{ id: string; repo: string; actor: string; action: string; number: string; created: string }>; relations?: Array<{ repo: string; number: string; relation: string; target: string; other: string }> };
 export type MergeRequestSummary = { repo: string; number: string; title: string; author: string; state: string; head: string; base: string; updated: string; draft: boolean };
 export type RemoteCode = OpenGitCode;
@@ -373,4 +374,13 @@ export async function readRemoteFile(owner: string, name: string, revision: stri
 export async function readRemoteRefs(owner: string, name: string): Promise<string[]> {
   const code = await readCode(owner, name, { action: "refs", revision: "" });
   return textCode(code).split("\n").map((line) => line.trim().split(/\s+/, 2)[0] ?? "").filter((ref) => ref.startsWith("refs/heads/")).map((ref) => ref.slice("refs/heads/".length));
+}
+
+export async function readRemoteRefOids(owner: string, name: string): Promise<Record<string, string>> {
+  const code = await readCode(owner, name, { action: "refs", revision: "" });
+  return Object.fromEntries(textCode(code).split("\n").flatMap(line => {
+    const [ref, oid] = line.trim().split(/\s+/, 2);
+    return ref?.startsWith("refs/heads/") && /^[0-9a-f]{40}$/.test(oid ?? "")
+      ? [[ref.slice("refs/heads/".length), oid] as [string, string]] : [];
+  }));
 }

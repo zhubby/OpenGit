@@ -218,6 +218,7 @@ mod tests {
              DROP TABLE two_factor_challenges;
              DROP TABLE account_email_deliveries;
              DROP TABLE account_email_actions;
+             DROP TABLE issue_attachments;
              DELETE FROM schema_migrations WHERE version>=29;
              PRAGMA user_version=28;
              INSERT INTO principals(name,kind,disabled) VALUES ('alice','user',0),('retired','user',1),('team','org',0);
