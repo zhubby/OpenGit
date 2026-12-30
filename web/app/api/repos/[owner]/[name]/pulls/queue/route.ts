@@ -30,8 +30,9 @@ export async function GET(request: Request, context: Context) {
   const session = await requireSession(request); if (!isSession(session)) return session;
   const { owner, name } = await context.params; const repo = repoName(owner, name); const query = queryFields(request, ["after", "limit"]);
   if (!repo || !query) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge queue query.");
-  const after = strictNonNegativeInt(query.get("after") ?? "0"); const limit = strictNonNegativeInt(query.get("limit") ?? "50");
-  if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge queue pagination.");
+  const after = query.get("after") ?? "";
+  const limit = strictNonNegativeInt(query.get("limit") ?? "50");
+  if (after && !/^[1-9]\d*:[1-9]\d*$/.test(after) || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge queue pagination.");
   try {
     const result = await requestClient(request).listMergeQueue(session.token, { repo, after, limit }, request.headers.get("x-request-id") ?? undefined);
     const entries = Array.isArray(result.entries) ? result.entries.map(value => project(value as Record<string, unknown>)) : [];

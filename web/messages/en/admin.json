@@ -27,6 +27,7 @@
   "uptime": "Uptime",
   "p95_latency": "P95 latency",
   "users": "Users",
+  "operations": "Operations",
   "repositories": "Repositories",
   "events": "Events",
   "stored_data": "Stored data",

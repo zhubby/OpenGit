@@ -27,6 +27,7 @@
   "uptime": "运行时长",
   "p95_latency": "P95 延迟",
   "users": "用户",
+  "operations": "运维",
   "repositories": "仓库",
   "events": "事件",
   "stored_data": "已存数据",

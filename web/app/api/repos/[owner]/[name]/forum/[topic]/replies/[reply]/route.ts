@@ -1,0 +1,14 @@
+/**
+ * [INPUT]: 讨论回复 ID、版本和编辑或删除参数。
+ * [OUTPUT]: 更新回复或 204。
+ * [POS]: Forum reply 单项 BFF。
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+import { jsonFailure, jsonSuccess, noContent } from "@/lib/api/errors";
+import { isSession, repoName, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
+import { csrfFailure, readJsonBody } from "@/lib/api/security";
+export const runtime = "nodejs"; export const dynamic = "force-dynamic";
+type Context = { params: Promise<{ owner: string; name: string; topic: string; reply: string }> };
+async function target(request: Request, context: Context) { const session = await requireSession(request); if (!isSession(session)) return session; const { owner, name, topic, reply } = await context.params; const repo = repoName(owner, name); if (!repo || !/^\d+$/.test(topic) || !/^\d+$/.test(reply)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid forum reply path."); return { session, repo, topic, reply }; }
+export async function PATCH(request: Request, context: Context) { const csrf = await csrfFailure(request); if (csrf) return csrf; const value = await target(request, context); if (value instanceof Response) return value; let body: unknown; try { body = await readJsonBody(request, 100_000); } catch { return jsonFailure(request, 400, "BAD_REQUEST", "Invalid reply body."); } const row = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {}; if (typeof row.version !== "string" || !/^\d+$/.test(row.version) || typeof row.body !== "string") return jsonFailure(request, 400, "BAD_REQUEST", "Invalid reply body."); try { return jsonSuccess(request, { reply: await requestClient(request).updateForumReply(value.session.token, { repo: value.repo, topic: value.topic, id: value.reply, version: row.version, body: row.body }, request.headers.get("x-request-id") ?? undefined) }); } catch (error) { return upstreamFailure(request, error); } }
+export async function DELETE(request: Request, context: Context) { const csrf = await csrfFailure(request); if (csrf) return csrf; const value = await target(request, context); if (value instanceof Response) return value; let body: unknown; try { body = await readJsonBody(request, 4096); } catch { return jsonFailure(request, 400, "BAD_REQUEST", "Invalid reply body."); } const row = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {}; if (typeof row.version !== "string" || !/^\d+$/.test(row.version)) return jsonFailure(request, 400, "BAD_REQUEST", "Version is required."); try { await requestClient(request).deleteForumReply(value.session.token, { repo: value.repo, topic: value.topic, id: value.reply, version: row.version }, request.headers.get("x-request-id") ?? undefined); return noContent(request); } catch (error) { return upstreamFailure(request, error); } }

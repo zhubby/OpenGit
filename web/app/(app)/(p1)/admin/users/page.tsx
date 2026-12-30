@@ -5,11 +5,13 @@
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { currentSession } from "@/lib/auth/session";
 import { webDataMode } from "@/lib/opengit/data-source";
 import { openGitClient } from "@/lib/opengit/grpc";
 import { AdminUsersView } from "@/components/admin/users";
 export const dynamic = "force-dynamic";
+export async function generateMetadata() { return { title: (await getTranslations("admin"))("users") }; }
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   if (webDataMode() !== "remote") return <AdminUsersView initialUsers={[{ login: "alice", display: "Alice", disabled: false, admin: true }]} query={(await searchParams).q} />;
   const session = await currentSession(); if (!session || !session.admin) redirect("/login"); const q = (await searchParams).q ?? "";
