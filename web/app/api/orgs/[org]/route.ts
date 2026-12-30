@@ -37,3 +37,22 @@ export async function PATCH(request: Request, context: { params: Promise<{ org: 
     return jsonSuccess(request, { organization: { name: String(organization.name ?? org), description: String(organization.description ?? body.description), avatarSeed: String(organization.avatarSeed ?? body.avatarSeed) } });
   } catch (error) { return upstreamFailure(request, error); }
 }
+
+export async function POST(request: Request, context: { params: Promise<{ org: string }> }) {
+  const csrf = await csrfFailure(request); if (csrf) return csrf;
+  const session = await requireSession(request); if (!isSession(session)) return session;
+  const org = await orgPath(context.params); if (!org) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid organization path.");
+  let value: unknown; try { value = await readJsonBody(request, 4096); } catch { return jsonFailure(request, 400, "BAD_REQUEST", "Invalid JSON body."); }
+  const body = object(value, ["action", "name"]);
+  if (!body || body.action !== "rename" || typeof body.name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(body.name)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid rename request.");
+  try { const result = await requestClient(request).renameOrganization(session.token, { org, name: body.name }, request.headers.get("x-request-id") ?? undefined); return jsonSuccess(request, { organization: { name: String(result.name ?? body.name), description: String(result.description ?? ""), avatarSeed: String(result.avatarSeed ?? result.avatar_seed ?? "") } }); }
+  catch (error) { return upstreamFailure(request, error); }
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ org: string }> }) {
+  const csrf = await csrfFailure(request); if (csrf) return csrf;
+  const session = await requireSession(request); if (!isSession(session)) return session;
+  const org = await orgPath(context.params); if (!org) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid organization path.");
+  try { await requestClient(request).deleteOrganization(session.token, { name: org }, request.headers.get("x-request-id") ?? undefined); return new Response(null, { status: 204 }); }
+  catch (error) { return upstreamFailure(request, error); }
+}

@@ -125,6 +125,12 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
 
 export type ReadonlyOpenGitClient = {
   createRepository(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
+  transferRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  forkRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  syncFork(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  restoreRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  purgeRepository(token: string, input: Message, requestId?: string): Promise<Message>;
   authorizeRepositoryImport(token: string, input: Message, requestId?: string): Promise<Message>;
   revokeRepositoryImport(token: string, input: Message, requestId?: string): Promise<Message>;
   submitPlatformTask(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -151,9 +157,16 @@ export type ReadonlyOpenGitClient = {
   adminListOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
   adminGetOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   updateOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
+  renameOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
   listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
   listUsers(token: string, input: Message, requestId?: string): Promise<Message>;
+  setDisabled(token: string, input: Message, requestId?: string): Promise<Message>;
+  mintToken(token: string, input: Message, requestId?: string): Promise<Message>;
+  prepareServiceTokenRotation(token: string, input: Message, requestId?: string): Promise<Message>;
+  rotateServiceToken(token: string, input: Message, requestId?: string): Promise<Message>;
+  revokeToken(token: string, input: Message, requestId?: string): Promise<Message>;
   setTeamMember(token: string, input: Message, requestId?: string): Promise<Message>;
   setTeamParent(token: string, input: Message, requestId?: string): Promise<Message>;
   setOrgDefault(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -185,11 +198,18 @@ export type ReadonlyOpenGitClient = {
   merge(token: string, input: Message, requestId?: string): Promise<Message>;
   mergeWith(token: string, input: Message, requestId?: string): Promise<Message>;
   mergePreview(token: string, input: Message, requestId?: string): Promise<Message>;
+  listMergeQueue(token: string, input: Message, requestId?: string): Promise<Message>;
+  cancelMerge(token: string, input: Message, requestId?: string): Promise<Message>;
+  retryMerge(token: string, input: Message, requestId?: string): Promise<Message>;
   createRelease(token: string, input: Message, requestId?: string, idempotencyKey?: string): Promise<Message>;
   updateRelease(token: string, input: Message, requestId?: string): Promise<Message>;
   listReleases(token: string, input: Message, requestId?: string): Promise<Message>;
   getRelease(token: string, input: Message, requestId?: string): Promise<Message>;
   listAssets(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteRelease(token: string, input: Message, requestId?: string): Promise<Message>;
+  generateReleaseNotes(token: string, input: Message, requestId?: string): Promise<Message>;
+  getReleaseProvenance(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteAsset(token: string, input: Message, requestId?: string): Promise<Message>;
   upload(token: string, requestId: string | undefined, callback: UnaryCallback): grpc.ClientWritableStream<Message>;
   download(token: string, input: Message, requestId?: string): grpc.ClientReadableStream<Message>;
   passwordLogin(input: Message, requestId?: string): Promise<Message>;
@@ -222,8 +242,65 @@ export type ReadonlyOpenGitClient = {
   setSshKeyExpiry(token: string, input: { id: string; expires: string }, requestId?: string): Promise<Message>;
   deleteSshKey(token: string, input: { id: string }, requestId?: string): Promise<Message>;
   listTokens(token: string, requestId?: string): Promise<Message>;
+  getCapabilities(token: string, input: Message, requestId?: string): Promise<Message>;
+  getOperationReceipt(token: string, input: Message, requestId?: string): Promise<Message>;
   listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
   adminListProjects(token: string, input: Message, requestId?: string): Promise<Message>;
+  createProject(token: string, input: Message, requestId?: string): Promise<Message>;
+  getProject(token: string, input: Message, requestId?: string): Promise<Message>;
+  listProjects(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateProject(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteProject(token: string, input: Message, requestId?: string): Promise<Message>;
+  listProjectColumns(token: string, input: Message, requestId?: string): Promise<Message>;
+  createProjectColumn(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateProjectColumn(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteProjectColumn(token: string, input: Message, requestId?: string): Promise<Message>;
+  listProjectIterations(token: string, input: Message, requestId?: string): Promise<Message>;
+  createProjectIteration(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateProjectIteration(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteProjectIteration(token: string, input: Message, requestId?: string): Promise<Message>;
+  listProjectItems(token: string, input: Message, requestId?: string): Promise<Message>;
+  addProjectItem(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateProjectItem(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteProjectItem(token: string, input: Message, requestId?: string): Promise<Message>;
+  getSearchIndexStatus(token: string, input: Message, requestId?: string): Promise<Message>;
+  rebuildSearchIndex(token: string, input: Message, requestId?: string): Promise<Message>;
+  createBackup(token: string, input: Message, requestId?: string): Promise<Message>;
+  runMaintenance(token: string, input: Message, requestId?: string): Promise<Message>;
+  addDeployKey(token: string, input: Message, requestId?: string): Promise<Message>;
+  listDeployKeys(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteDeployKey(token: string, input: Message, requestId?: string): Promise<Message>;
+  rotateDeployKey(token: string, input: Message, requestId?: string): Promise<Message>;
+  verifySignature(token: string, input: Message, requestId?: string): Promise<Message>;
+  commitFile(token: string, input: Message, requestId?: string): Promise<Message>;
+  commitFiles(token: string, input: Message, requestId?: string): Promise<Message>;
+  applyCommit(token: string, input: Message, requestId?: string): Promise<Message>;
+  restoreRef(token: string, input: Message, requestId?: string): Promise<Message>;
+  listDeletedRefs(token: string, input: Message, requestId?: string): Promise<Message>;
+  createForumCategory(token: string, input: Message, requestId?: string): Promise<Message>;
+  listForumCategories(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteForumCategory(token: string, input: Message, requestId?: string): Promise<Message>;
+  createForumTopic(token: string, input: Message, requestId?: string): Promise<Message>;
+  getForumTopic(token: string, input: Message, requestId?: string): Promise<Message>;
+  listForumTopics(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateForumTopic(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteForumTopic(token: string, input: Message, requestId?: string): Promise<Message>;
+  createForumReply(token: string, input: Message, requestId?: string): Promise<Message>;
+  listForumReplies(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateForumReply(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteForumReply(token: string, input: Message, requestId?: string): Promise<Message>;
+  putWikiPage(token: string, input: Message, requestId?: string): Promise<Message>;
+  getWikiPage(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteWikiPage(token: string, input: Message, requestId?: string): Promise<Message>;
+  restoreWikiPage(token: string, input: Message, requestId?: string): Promise<Message>;
+  listWikiPages(token: string, input: Message, requestId?: string): Promise<Message>;
+  listWikiHistory(token: string, input: Message, requestId?: string): Promise<Message>;
+  createSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
+  getSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
+  updateSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
+  deleteSnippet(token: string, input: Message, requestId?: string): Promise<Message>;
+  listSnippets(token: string, input: Message, requestId?: string): Promise<Message>;
+  listSnippetVersions(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepository(token: string, input: Message, requestId?: string): Promise<Message>;
   getRepositoryCodeStats(token: string, input: Message, requestId?: string): Promise<Message>;
   getPreference(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -266,6 +343,12 @@ export function openGitClient(): ReadonlyOpenGitClient {
   const client = clientFor(config);
   return {
     createRepository: (token, input, requestId, key) => unary(client, "createRepository", input, token, requestId, key),
+    transferRepository: (token, input, requestId) => unary(client, "transferRepository", input, token, requestId),
+    forkRepository: (token, input, requestId) => unary(client, "forkRepository", input, token, requestId),
+    syncFork: (token, input, requestId) => unary(client, "syncFork", input, token, requestId),
+    deleteRepository: (token, input, requestId) => unary(client, "deleteRepository", input, token, requestId),
+    restoreRepository: (token, input, requestId) => unary(client, "restoreRepository", input, token, requestId),
+    purgeRepository: (token, input, requestId) => unary(client, "purgeRepository", input, token, requestId),
     authorizeRepositoryImport: (token, input, requestId) => unary(client, "authorizeRepositoryImport", input, token, requestId),
     revokeRepositoryImport: (token, input, requestId) => unary(client, "revokeRepositoryImport", input, token, requestId),
     submitPlatformTask: (token, input, requestId) => unary(client, "submitPlatformTask", input, token, requestId),
@@ -292,9 +375,16 @@ export function openGitClient(): ReadonlyOpenGitClient {
     adminListOrganizations: (token, input, requestId) => unary(client, "adminListOrganizations", input, token, requestId),
     adminGetOrganization: (token, input, requestId) => unary(client, "adminGetOrganization", input, token, requestId),
     updateOrganization: (token, input, requestId) => unary(client, "updateOrganization", input, token, requestId),
+    renameOrganization: (token, input, requestId) => unary(client, "renameOrganization", input, token, requestId),
+    deleteOrganization: (token, input, requestId) => unary(client, "deleteOrganization", input, token, requestId),
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
     listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
     listUsers: (token, input, requestId) => unary(client, "listUsers", input, token, requestId),
+    setDisabled: (token, input, requestId) => unary(client, "setDisabled", input, token, requestId),
+    mintToken: (token, input, requestId) => unary(client, "mintToken", input, token, requestId),
+    prepareServiceTokenRotation: (token, input, requestId) => unary(client, "prepareServiceTokenRotation", input, token, requestId),
+    rotateServiceToken: (token, input, requestId) => unary(client, "rotateServiceToken", input, token, requestId),
+    revokeToken: (token, input, requestId) => unary(client, "revokeToken", input, token, requestId),
     setTeamMember: (token, input, requestId) => unary(client, "setTeamMember", input, token, requestId),
     setTeamParent: (token, input, requestId) => unary(client, "setTeamParent", input, token, requestId),
     setOrgDefault: (token, input, requestId) => unary(client, "setOrgDefault", input, token, requestId),
@@ -326,11 +416,18 @@ export function openGitClient(): ReadonlyOpenGitClient {
     merge: (token, input, requestId) => unary(client, "merge", input, token, requestId),
     mergeWith: (token, input, requestId) => unary(client, "mergeWith", input, token, requestId),
     mergePreview: (token, input, requestId) => unary(client, "mergePreview", input, token, requestId),
+    listMergeQueue: (token, input, requestId) => unary(client, "listMergeQueue", input, token, requestId),
+    cancelMerge: (token, input, requestId) => unary(client, "cancelMerge", input, token, requestId),
+    retryMerge: (token, input, requestId) => unary(client, "retryMerge", input, token, requestId),
     createRelease: (token, input, requestId, idempotencyKey) => unary(client, "createRelease", input, token, requestId, idempotencyKey),
     updateRelease: (token, input, requestId) => unary(client, "updateRelease", input, token, requestId),
     listReleases: (token, input, requestId) => unary(client, "listReleases", input, token, requestId),
     getRelease: (token, input, requestId) => unary(client, "getRelease", input, token, requestId),
     listAssets: (token, input, requestId) => unary(client, "listAssets", input, token, requestId),
+    deleteRelease: (token, input, requestId) => unary(client, "deleteRelease", input, token, requestId),
+    generateReleaseNotes: (token, input, requestId) => unary(client, "generateReleaseNotes", input, token, requestId),
+    getReleaseProvenance: (token, input, requestId) => unary(client, "getReleaseProvenance", input, token, requestId),
+    deleteAsset: (token, input, requestId) => unary(client, "deleteAsset", input, token, requestId),
     upload: (token, requestId, callback) => {
       const call = client.Upload as unknown as ClientStreamMethod;
       if (typeof call !== "function") throw new OpenGitConfigError("OpenGit method upload is unavailable.");
@@ -371,8 +468,65 @@ export function openGitClient(): ReadonlyOpenGitClient {
     setSshKeyExpiry: (token, input, requestId) => unary(client, "setSshKeyExpiry", input, token, requestId),
     deleteSshKey: (token, input, requestId) => unary(client, "deleteSshKey", input, token, requestId),
     listTokens: (token, requestId) => unary(client, "listTokens", {}, token, requestId),
+    getCapabilities: (token, input, requestId) => unary(client, "getCapabilities", input, token, requestId),
+    getOperationReceipt: (token, input, requestId) => unary(client, "getOperationReceipt", input, token, requestId),
     listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
     adminListProjects: (token, input, requestId) => unary(client, "adminListProjects", input, token, requestId),
+    createProject: (token, input, requestId) => unary(client, "createProject", input, token, requestId),
+    getProject: (token, input, requestId) => unary(client, "getProject", input, token, requestId),
+    listProjects: (token, input, requestId) => unary(client, "listProjects", input, token, requestId),
+    updateProject: (token, input, requestId) => unary(client, "updateProject", input, token, requestId),
+    deleteProject: (token, input, requestId) => unary(client, "deleteProject", input, token, requestId),
+    listProjectColumns: (token, input, requestId) => unary(client, "listProjectColumns", input, token, requestId),
+    createProjectColumn: (token, input, requestId) => unary(client, "createProjectColumn", input, token, requestId),
+    updateProjectColumn: (token, input, requestId) => unary(client, "updateProjectColumn", input, token, requestId),
+    deleteProjectColumn: (token, input, requestId) => unary(client, "deleteProjectColumn", input, token, requestId),
+    listProjectIterations: (token, input, requestId) => unary(client, "listProjectIterations", input, token, requestId),
+    createProjectIteration: (token, input, requestId) => unary(client, "createProjectIteration", input, token, requestId),
+    updateProjectIteration: (token, input, requestId) => unary(client, "updateProjectIteration", input, token, requestId),
+    deleteProjectIteration: (token, input, requestId) => unary(client, "deleteProjectIteration", input, token, requestId),
+    listProjectItems: (token, input, requestId) => unary(client, "listProjectItems", input, token, requestId),
+    addProjectItem: (token, input, requestId) => unary(client, "addProjectItem", input, token, requestId),
+    updateProjectItem: (token, input, requestId) => unary(client, "updateProjectItem", input, token, requestId),
+    deleteProjectItem: (token, input, requestId) => unary(client, "deleteProjectItem", input, token, requestId),
+    getSearchIndexStatus: (token, input, requestId) => unary(client, "getSearchIndexStatus", input, token, requestId),
+    rebuildSearchIndex: (token, input, requestId) => unary(client, "rebuildSearchIndex", input, token, requestId),
+    createBackup: (token, input, requestId) => unary(client, "createBackup", input, token, requestId),
+    runMaintenance: (token, input, requestId) => unary(client, "runMaintenance", input, token, requestId),
+    addDeployKey: (token, input, requestId) => unary(client, "addDeployKey", input, token, requestId),
+    listDeployKeys: (token, input, requestId) => unary(client, "listDeployKeys", input, token, requestId),
+    deleteDeployKey: (token, input, requestId) => unary(client, "deleteDeployKey", input, token, requestId),
+    rotateDeployKey: (token, input, requestId) => unary(client, "rotateDeployKey", input, token, requestId),
+    verifySignature: (token, input, requestId) => unary(client, "verifySignature", input, token, requestId),
+    commitFile: (token, input, requestId) => unary(client, "commitFile", input, token, requestId),
+    commitFiles: (token, input, requestId) => unary(client, "commitFiles", input, token, requestId),
+    applyCommit: (token, input, requestId) => unary(client, "applyCommit", input, token, requestId),
+    restoreRef: (token, input, requestId) => unary(client, "restoreRef", input, token, requestId),
+    listDeletedRefs: (token, input, requestId) => unary(client, "listDeletedRefs", input, token, requestId),
+    createForumCategory: (token, input, requestId) => unary(client, "createForumCategory", input, token, requestId),
+    listForumCategories: (token, input, requestId) => unary(client, "listForumCategories", input, token, requestId),
+    deleteForumCategory: (token, input, requestId) => unary(client, "deleteForumCategory", input, token, requestId),
+    createForumTopic: (token, input, requestId) => unary(client, "createForumTopic", input, token, requestId),
+    getForumTopic: (token, input, requestId) => unary(client, "getForumTopic", input, token, requestId),
+    listForumTopics: (token, input, requestId) => unary(client, "listForumTopics", input, token, requestId),
+    updateForumTopic: (token, input, requestId) => unary(client, "updateForumTopic", input, token, requestId),
+    deleteForumTopic: (token, input, requestId) => unary(client, "deleteForumTopic", input, token, requestId),
+    createForumReply: (token, input, requestId) => unary(client, "createForumReply", input, token, requestId),
+    listForumReplies: (token, input, requestId) => unary(client, "listForumReplies", input, token, requestId),
+    updateForumReply: (token, input, requestId) => unary(client, "updateForumReply", input, token, requestId),
+    deleteForumReply: (token, input, requestId) => unary(client, "deleteForumReply", input, token, requestId),
+    putWikiPage: (token, input, requestId) => unary(client, "putWikiPage", input, token, requestId),
+    getWikiPage: (token, input, requestId) => unary(client, "getWikiPage", input, token, requestId),
+    deleteWikiPage: (token, input, requestId) => unary(client, "deleteWikiPage", input, token, requestId),
+    restoreWikiPage: (token, input, requestId) => unary(client, "restoreWikiPage", input, token, requestId),
+    listWikiPages: (token, input, requestId) => unary(client, "listWikiPages", input, token, requestId),
+    listWikiHistory: (token, input, requestId) => unary(client, "listWikiHistory", input, token, requestId),
+    createSnippet: (token, input, requestId) => unary(client, "createSnippet", input, token, requestId),
+    getSnippet: (token, input, requestId) => unary(client, "getSnippet", input, token, requestId),
+    updateSnippet: (token, input, requestId) => unary(client, "updateSnippet", input, token, requestId),
+    deleteSnippet: (token, input, requestId) => unary(client, "deleteSnippet", input, token, requestId),
+    listSnippets: (token, input, requestId) => unary(client, "listSnippets", input, token, requestId),
+    listSnippetVersions: (token, input, requestId) => unary(client, "listSnippetVersions", input, token, requestId),
     getRepository: (token, input, requestId) => unary(client, "getRepository", input, token, requestId),
     getRepositoryCodeStats: (token, input, requestId) => unary(client, "getRepositoryCodeStats", input, token, requestId),
     getPreference: (token, input, requestId) => unary(client, "getPreference", input, token, requestId),

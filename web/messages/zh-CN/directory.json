@@ -2,6 +2,8 @@
   "organizations": "组织",
   "organization_members": "组织成员",
   "members": "成员",
+  "teams": "团队",
+  "teams_title": "{org} 团队",
   "read_only": "只读",
   "filter_members": "筛选成员",
   "filter_login_name": "按用户名或姓名筛选",

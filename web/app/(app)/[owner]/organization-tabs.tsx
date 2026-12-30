@@ -7,6 +7,7 @@
 import { notFound } from "next/navigation";
 import { OrganizationSettings } from "@/components/access/organization-settings";
 import { MemberDirectory } from "@/components/directory/member-directory";
+import { TeamDirectory } from "@/components/access/team-directory";
 import { organization as remoteOrganization } from "@/lib/access/data";
 import { accessPage } from "@/lib/access/server";
 import { getMembers, getOrganization } from "@/lib/directory";
@@ -24,6 +25,7 @@ export async function OrganizationPreferences({ org, tab }: { org: string; tab: 
       canManage={detail.canManage} initialEmailEnabled={notification?.emailEnabled === true}>
       {tab === "members" && <MemberDirectory org={org} canManage={detail.canManage} defaultRole={Number(detail.role)}
         members={detail.members.filter(member => !member.team).map(({ login, role }) => ({ login, role }))} />}
+      {tab === "teams" && <TeamDirectory org={org} canManage={detail.canManage} members={detail.members} parents={detail.parents} defaultRole={Number(detail.role)} />}
     </OrganizationSettings>;
   }
 

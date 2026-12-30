@@ -74,7 +74,7 @@ export async function generateMetadata(props: Props) {
     return { title: `${t("publicProfile")} · ${name}` };
   }
   const t = await getTranslations("directory");
-  const titles = { settings: "organization_settings_title", notifications: "organization_notifications_title", members: "members_title" } as const;
+  const titles = { settings: "organization_settings_title", notifications: "organization_notifications_title", members: "members_title", teams: "teams_title" } as const;
   const key = tab ? titles[tab] : "organization_page_title";
   return { title: t(key, { org: name }) };
 }

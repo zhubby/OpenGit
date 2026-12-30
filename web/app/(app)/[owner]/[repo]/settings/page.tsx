@@ -19,6 +19,9 @@ import { RepositoryForm } from "@/components/repository-form";
 import { RepositorySettingsTabs } from "@/components/repository-settings-tabs";
 import { WebhookSettings } from "@/components/webhooks/settings";
 import { LfsUsage } from "@/components/lfs-usage";
+import { RepositoryLifecycle } from "@/components/repository-lifecycle";
+import { RepositorySecurity } from "@/components/repository-security";
+import { openGitClient } from "@/lib/opengit/grpc";
 
 type Props = {
   params: Promise<{ owner: string; repo: string }>;
@@ -33,7 +36,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function SettingsPage({ params, searchParams }: Props) {
   const [{ owner, repo }, { tab }] = await Promise.all([repositoryParams(params), searchParams]);
-  if (tab !== undefined && tab !== "general" && tab !== "access" && tab !== "webhooks") notFound();
+  if (tab !== undefined && tab !== "general" && tab !== "access" && tab !== "security" && tab !== "webhooks") notFound();
   const repository = await readRepository(owner, repo);
   if (!repository) notFound();
   const path = `${repository.owner}/${repository.name}`;
@@ -54,9 +57,11 @@ export default async function SettingsPage({ params, searchParams }: Props) {
   const access = tab === "access" || !maintain
     ? await accessPage(token => repositoryAccess(token, path))
     : null;
+  const keys = tab === "security" && maintain ? await accessPage(token => openGitClient().listDeployKeys(token, { repo: path })) : null;
   return <RepositorySettingsTabs key={path}
-    general={maintain && <div className="grid gap-5"><RepositoryForm login={owner} repository={repository} /><LfsUsage repository={repository} /></div>}
+    general={maintain && <div className="grid gap-5"><RepositoryForm login={owner} repository={repository} /><RepositoryLifecycle repository={repository} /><LfsUsage repository={repository} /></div>}
     access={access ? <LiveRepositoryAccess data={access} /> : <RepositoryAccessLoader repo={path} />}
+    security={maintain && <RepositorySecurity owner={owner} name={repo} initialKeys={keys && Array.isArray(keys.keys) ? keys.keys.map(value => { const row = value as Record<string, unknown>; return { id: String(row.id ?? ""), title: String(row.title ?? ""), fingerprint: String(row.fingerprint ?? ""), publicKey: String(row.publicKey ?? row.public_key ?? ""), writable: row.writable === true, expires: String(row.expires ?? "0"), lastUsed: String(row.lastUsed ?? row.last_used ?? "0") }; }) : []} />}
     webhooks={repository.role === "5" ? <WebhookSettings repo={path} /> : null}
   />;
 }

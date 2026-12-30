@@ -6,13 +6,13 @@
  */
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Bell, ChevronRight, KeyRound, Monitor, ShieldCheck, SquareTerminal, Terminal, UserRound } from "lucide-react";
+import { Bell, ChevronRight, KeyRound, Monitor, ShieldCheck, SquareTerminal, Terminal, UserRound, Key } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Avatar } from "@/components/pixels";
 import type { Session } from "@/lib/auth/session";
 import { liveProfile } from "@/lib/admin/access";
 
-type SettingsPage = "profile" | "interface" | "notifications" | "security" | "ssh" | "credentials" | "audit";
+type SettingsPage = "profile" | "interface" | "notifications" | "security" | "ssh" | "credentials" | "tokens" | "audit";
 
 export async function SettingsDashboard({ active, login, display, children, session, admin: adminOverride }: {
   active: SettingsPage;
@@ -27,7 +27,7 @@ export async function SettingsDashboard({ active, login, display, children, sess
   const imports = await getTranslations("imports");
   const titles = {
     profile: t("profile"), interface: t("interface"), notifications: common("notifications"),
-    security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials"), audit: common("audit"),
+    security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials"), tokens: "Access tokens", audit: common("audit"),
   };
   const admin = adminOverride ?? (session ? (await liveProfile(session)).admin : false);
   const links = [
@@ -38,6 +38,7 @@ export async function SettingsDashboard({ active, login, display, children, sess
       { href: "/account/security", label: titles.security, icon: ShieldCheck, current: active === "security" },
       { href: "/account/ssh-keys", label: titles.ssh, icon: SquareTerminal, current: active === "ssh" },
       { href: "/account/credentials", label: titles.credentials, icon: KeyRound, current: active === "credentials" },
+      { href: "/account/tokens", label: titles.tokens, icon: Key, current: active === "tokens" },
     ] : [{ href: "/activate", label: common("activate"), icon: Terminal, current: false }]),
     ...(admin ? [{ href: "/account/audit", label: titles.audit, icon: ShieldCheck, current: active === "audit" }] : []),
   ];

@@ -2,6 +2,8 @@
   "organizations": "Organizations",
   "organization_members": "Organization members",
   "members": "Members",
+  "teams": "Teams",
+  "teams_title": "{org} teams",
   "read_only": "READ ONLY",
   "filter_members": "Filter members",
   "filter_login_name": "Filter by username or name",

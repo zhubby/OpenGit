@@ -1,0 +1,12 @@
+/**
+ * [INPUT]: 部署密钥 ID 与轮换或删除动作。
+ * [OUTPUT]: 更新后的密钥摘要或 204。
+ * [POS]: Deploy Key 单项管理 BFF。
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+import { jsonFailure, jsonSuccess, noContent } from "@/lib/api/errors";
+import { isSession, repoName, requireSession, requestClient, upstreamFailure } from "@/lib/api/opengit";
+import { csrfFailure, readJsonBody } from "@/lib/api/security";
+export const runtime = "nodejs"; export const dynamic = "force-dynamic";
+export async function DELETE(request: Request, context: { params: Promise<{ owner: string; name: string; id: string }> }) { const csrf = await csrfFailure(request); if (csrf) return csrf; const session = await requireSession(request); if (!isSession(session)) return session; const { owner, name, id } = await context.params; const repo = repoName(owner, name); if (!repo || !/^[A-Za-z0-9_-]{1,160}$/.test(id)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid deploy key."); try { await requestClient(request).deleteDeployKey(session.token, { repo, id }, request.headers.get("x-request-id") ?? undefined); return noContent(request); } catch (error) { return upstreamFailure(request, error); } }
+export async function PUT(request: Request, context: { params: Promise<{ owner: string; name: string; id: string }> }) { const csrf = await csrfFailure(request); if (csrf) return csrf; const session = await requireSession(request); if (!isSession(session)) return session; const { owner, name, id } = await context.params; const repo = repoName(owner, name); if (!repo || !/^[A-Za-z0-9_-]{1,160}$/.test(id)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid deploy key."); let value: unknown; try { value = await readJsonBody(request, 16384); } catch { return jsonFailure(request, 400, "BAD_REQUEST", "Invalid deploy key body."); } const body = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; if (typeof body.publicKey !== "string" || body.publicKey.length > 8192 || (body.writable !== undefined && typeof body.writable !== "boolean") || (body.expires !== undefined && typeof body.expires !== "string")) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid deploy key body."); try { return jsonSuccess(request, { key: await requestClient(request).rotateDeployKey(session.token, { repo, id, publicKey: body.publicKey, writable: body.writable === true, expires: body.expires ?? "0" }, request.headers.get("x-request-id") ?? undefined) }); } catch (error) { return upstreamFailure(request, error); } }

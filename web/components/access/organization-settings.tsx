@@ -7,7 +7,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Bell, Building2, ChevronRight, Mail, Shuffle, UsersRound } from "lucide-react";
+import { ArrowLeft, Bell, Building2, ChevronRight, Mail, Shuffle, UsersRound, Network } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -22,6 +22,7 @@ const sections = {
   settings: { label: "organization_details", title: "settings", icon: Building2 },
   notifications: { label: "organization_notifications", title: "organization_notifications", icon: Bell },
   members: { label: "members", title: "members", icon: UsersRound },
+  teams: { label: "teams", title: "teams", icon: Network },
 } as const;
 
 type Permissions = { canManage: boolean; readOnly?: boolean };
@@ -68,7 +69,7 @@ export function OrganizationSettings({ organization, active, canManage, readOnly
           avatarSeed={avatarSeed} onAvatarChange={setAvatarSeed} />}
         {active === "notifications" && <OrganizationNotifications org={org} canManage={canManage} readOnly={readOnly}
           initialEmailEnabled={initialEmailEnabled === true} />}
-        {active === "members" && children}
+        {(active === "members" || active === "teams") && children}
       </div>
     </div>
   </>;
@@ -88,6 +89,7 @@ function OrganizationDetails({ organization, canManage, readOnly, avatarSeed, on
   const t = useTranslations("directory");
   const router = useRouter();
   const [description, setDescription] = useState(organization.description);
+  const [newName, setNewName] = useState(organization.name);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const disabled = readOnly || !canManage || pending;
@@ -110,6 +112,19 @@ function OrganizationDetails({ organization, canManage, readOnly, avatarSeed, on
     } finally { setPending(false); }
   }
 
+  async function rename() {
+    if (disabled || newName === organization.name || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(newName)) return;
+    setPending(true); setError("");
+    try { await browserWrite(`/api/orgs/${encodeURIComponent(organization.name)}`, "POST", { action: "rename", name: newName }); notify.success("Organization renamed."); router.push(`/${encodeURIComponent(newName)}`); }
+    catch { setError("Unable to rename organization."); setPending(false); }
+  }
+  async function remove() {
+    if (disabled || !window.confirm(`Delete organization ${organization.name}? This cannot be undone.`)) return;
+    setPending(true); setError("");
+    try { await browserWrite(`/api/orgs/${encodeURIComponent(organization.name)}`, "DELETE", {}); router.push("/organizations"); }
+    catch { setError("Unable to delete organization."); setPending(false); }
+  }
+
   return <section className="panel" aria-label={t("organization_details")}>
     <header className="panel-heading"><h2 className="section-label"><Building2 aria-hidden />{t("organization_details")}</h2></header>
     <div className="grid min-w-0 grid-cols-1 gap-5 p-4 sm:p-6">
@@ -128,6 +143,7 @@ function OrganizationDetails({ organization, canManage, readOnly, avatarSeed, on
         <textarea rows={4} maxLength={4096} disabled={disabled} value={description} onChange={event => setDescription(event.target.value)}
           className="w-full min-w-0 border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none" />
       </label>
+      <div className="grid gap-2 border-t border-border pt-4"><label className="grid gap-2 text-xs text-muted-foreground">Organization name<input value={newName} onChange={event => setNewName(event.target.value)} disabled={disabled} className="min-h-11 border border-border bg-background px-3 text-sm" /></label><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={disabled || newName === organization.name} onClick={() => void rename()}>Rename</Button><Button type="button" variant="outline" disabled={disabled} onClick={() => void remove()}>Delete organization</Button></div></div>
       {readOnly ? <p className="text-xs text-muted-foreground">{t("full_session_read_only_demo")}</p>
         : !canManage && <p className="text-xs text-muted-foreground">{t("organization_settings_read_only")}</p>}
       {canManage && <div className="flex flex-wrap items-center justify-between gap-3">

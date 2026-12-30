@@ -14,7 +14,7 @@ const reservedPages = new Set([
 const reservedPairs = new Set([
   "new/import", "organizations/new", "admin/health", "admin/mail", "admin/projects", "admin/organizations",
   "account/preferences", "account/security", "account/ssh-keys", "account/credentials",
-  "account/notifications", "account/interface", "account/audit",
+  "account/notifications", "account/interface", "account/audit", "account/tokens",
   "brand/opengit-logo.png", "brand/opengit-logo.svg", "brand/opengit-logo-64.png", "brand/opengit-logo-128.png",
   "licenses/react-bits.md",
 ]);
@@ -26,7 +26,7 @@ function ownerSegment(owner: string, repo?: string) {
   return escape ? "~" + owner : owner;
 }
 
-export const organizationTabs = ["settings", "notifications", "members"] as const;
+export const organizationTabs = ["settings", "notifications", "members", "teams"] as const;
 export type OrganizationTab = typeof organizationTabs[number];
 
 export function isOrganizationTab(value: unknown): value is OrganizationTab {

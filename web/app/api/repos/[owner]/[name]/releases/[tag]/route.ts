@@ -33,3 +33,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ owner
     return jsonSuccess(request, { release: projectRelease(release, repo) });
   } catch (error) { return upstreamFailure(request, error); }
 }
+
+export async function DELETE(request: Request, context: { params: Promise<{ owner: string; name: string; tag: string }> }) {
+  const csrf = await csrfFailure(request); if (csrf) return csrf;
+  const session = await requireSession(request); if (!isSession(session)) return session;
+  const { owner, name, tag: key } = await context.params; const repo = repoName(owner, name); const tag = decodeReleaseKey(key);
+  if (!repo || !tag || new URL(request.url).searchParams.size) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid release path.");
+  try { await requestClient(request).deleteRelease(session.token, { repo, tag }, request.headers.get("x-request-id") ?? undefined); return new Response(null, { status: 204 }); }
+  catch (error) { return upstreamFailure(request, error); }
+}

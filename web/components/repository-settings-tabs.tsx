@@ -6,15 +6,15 @@
  */
 "use client";
 
-import { ChevronRight, ShieldCheck, SlidersHorizontal, Webhook } from "lucide-react";
+import { ChevronRight, KeyRound, ShieldCheck, SlidersHorizontal, Webhook } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import styles from "./react-bits/animated-content.module.css";
 
-type SettingsPanels = { general?: ReactNode; access?: ReactNode; webhooks?: ReactNode };
+type SettingsPanels = { general?: ReactNode; access?: ReactNode; security?: ReactNode; webhooks?: ReactNode };
 
-export function RepositorySettingsTabs({ general, access, webhooks }: SettingsPanels) {
+export function RepositorySettingsTabs({ general, access, security, webhooks }: SettingsPanels) {
   const t = useTranslations("repository");
   const hooks = useTranslations("webhooks");
   const id = useId();
@@ -22,6 +22,7 @@ export function RepositorySettingsTabs({ general, access, webhooks }: SettingsPa
   const tabs = [
     ...(general ? [{ key: "general", label: t("settings_general"), Icon: SlidersHorizontal, content: general }] : []),
     ...(access ? [{ key: "access", label: t("access"), Icon: ShieldCheck, content: access }] : []),
+    ...(security ? [{ key: "security", label: "Security", Icon: KeyRound, content: security }] : []),
     ...(webhooks ? [{ key: "webhooks", label: hooks("title"), Icon: Webhook, content: webhooks }] : []),
   ];
   const active = tabs.find(tab => tab.key === params.get("tab")) ?? tabs[0];

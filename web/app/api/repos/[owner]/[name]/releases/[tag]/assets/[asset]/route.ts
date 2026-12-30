@@ -40,3 +40,13 @@ export async function GET(request: Request, context: { params: Promise<{ owner: 
     return new Response(body, { headers: { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`, "content-length": size, "content-digest": `sha-256=:${Buffer.from(digest, "hex").toString("base64")}:`, "x-content-sha256": digest, "cache-control": "private, no-store", "x-content-type-options": "nosniff", "accept-ranges": "none" } });
   } catch (error) { return upstreamFailure(request, error); }
 }
+
+export async function DELETE(request: Request, context: { params: Promise<{ owner: string; name: string; tag: string; asset: string }> }) {
+  const csrf = await (await import("@/lib/api/security")).csrfFailure(request); if (csrf) return csrf;
+  const session = await requireSession(request); if (!isSession(session)) return session;
+  const { owner, name, tag: tagKey, asset: assetKey } = await context.params;
+  const repo = repoName(owner, name); const tag = decodeReleaseKey(tagKey); const asset = decodeReleaseKey(assetKey);
+  if (!repo || !tag || !asset || /[/\\]/.test(asset) || new URL(request.url).searchParams.size) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid asset path.");
+  try { await requestClient(request).deleteAsset(session.token, { repo, tag, name: asset }, request.headers.get("x-request-id") ?? undefined); return new Response(null, { status: 204 }); }
+  catch (error) { return upstreamFailure(request, error); }
+}

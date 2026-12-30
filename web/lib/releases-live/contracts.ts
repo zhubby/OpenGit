@@ -5,7 +5,12 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { Release } from "@/lib/releases";
-export const releaseRouteKey = (value: string) => Buffer.from(value, "utf8").toString("base64url");
+export function releaseRouteKey(value: string): string {
+  if (typeof window === "undefined") return Buffer.from(value, "utf8").toString("base64url");
+  const bytes = new TextEncoder().encode(value); let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 export function decodeReleaseKey(value: string): string | null {
   if (!/^[A-Za-z0-9_-]{1,1400}$/.test(value)) return null;
   const decoded = Buffer.from(value, "base64url").toString("utf8");

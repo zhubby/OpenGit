@@ -1,0 +1,12 @@
+/**
+ * [INPUT]: Wiki 页面摘要和仓库路径。
+ * [OUTPUT]: Wiki 列表和 Markdown 页面编辑表单。
+ * [POS]: 仓库 Wiki 页面。
+ * [PROTOCOL]: Update this header, then check AGENTS.md
+ */
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { browserWrite } from "@/lib/api/browser-write";
+type Page = { path: string; title: string; body: string; version: string; updated: string };
+export function WikiPage({ owner, name, initialPages }: { owner: string; name: string; initialPages: Page[] }) { const base = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/wiki`; const [pages, setPages] = useState(initialPages); const [path, setPath] = useState(""); const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [error, setError] = useState(""); async function submit(event: React.FormEvent) { event.preventDefault(); try { const result = await browserWrite<{ page: Page }>(base, "POST", { path, title, body, version: "0" }); setPages(rows => [result.page, ...rows.filter(row => row.path !== result.page.path)]); setPath(""); setTitle(""); setBody(""); } catch { setError("Unable to save wiki page."); } } return <div className="space-y-5"><header><p className="mb-2 text-xs tracking-widest text-primary">WIKI</p><h1 className="font-pixel text-4xl font-semibold">Wiki</h1></header><section className="panel p-5"><form onSubmit={submit} className="grid gap-2"><input required value={path} onChange={event => setPath(event.target.value)} placeholder="Page path, e.g. Home" className="min-h-11 border border-border bg-background px-3 text-sm" /><input required value={title} onChange={event => setTitle(event.target.value)} placeholder="Title" className="min-h-11 border border-border bg-background px-3 text-sm" /><textarea required value={body} onChange={event => setBody(event.target.value)} placeholder="Markdown" rows={7} className="border border-border bg-background px-3 py-2 font-mono text-sm" /><button className="w-fit min-h-10 border border-primary px-4 text-xs text-primary" type="submit">Save page</button></form>{error && <p className="mt-2 text-sm text-destructive">{error}</p>}</section><section className="grid gap-3">{pages.map(page => <Link key={page.path} href={`/${owner}/${name}/wiki/${page.path.split("/").map(encodeURIComponent).join("/")}`} className="panel block p-5 hover:border-primary"><h2 className="font-semibold">{page.title || page.path}</h2><p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{page.body}</p></Link>)}</section></div>; }

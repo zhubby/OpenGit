@@ -67,4 +67,6 @@
 
 页面仍保留 fixture 模式用于本地原型回归，未配置上游时跳过 live 套件属于预期。完整真实验收使用 `npm run test:integration:local`，不能用缺少身份或控制入口时的跳过结果替代。Node.js Route Handler 保持显式 BFF/gRPC 边界和仓库范围 SSE，新增权限工作流覆盖 triage、maintain、组织默认角色和团队继承。常驻集群本批已通过 13 组协作与双语三视口、6 组 Admin、原 P0 九项及数据和资源保留回读，此前另有 Pod 恢复及 Git 鉴权验收。对应版本结果及跨设备访问、长时压力等缺口见[集群指南](../docs/cluster.md)。本批范围与验收要求见[协作工作流计划](../docs/plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)，原有分期见 [Web 实施计划](../docs/plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)。
 
+[P1/P2 补充] [components/knowledge/](components/knowledge/)、[components/projects/](components/projects/)、[Admin 运维](app/(app)/(p1)/admin/operations/)、[个人令牌](app/(app)/account/tokens/)和[团队设置](components/access/team-directory.tsx)已接入协议中的用户/令牌、组织团队、仓库生命周期、Deploy Key、代码写入与恢复、项目看板、Forum、Wiki 和 Snippets。新增 BFF 均固定调用 RPC，写入使用 CSRF，删除、永久清理和 GC 要求页面确认。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md
