@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { sealTaskSession, type Session } from "@/lib/auth/session";
 import { atomic, database, randomId } from "./storage";
-import { legacyProvider, type Instance } from "./source";
+import { importRequestDigest, type Instance } from "./source";
 import { importLimits } from "./limits";
 
 export type Stage = "queued" | "checking" | "ready" | "downloading" | "creating" | "publishing" | "verifying" | "history"
@@ -42,8 +42,8 @@ export class JobError extends Error {
 
 function readJob(state: unknown): Job {
   const job = JSON.parse(String(state)) as Job;
-  job.provider ??= legacyProvider(job.instance);
-  // 旧排队记录的版本尚未递增，仍可恢复准确的入队身份。
+  // 启动归一化已经为持久任务补齐 provider。这里仅保留旧任务的稳定平台 ID 回填。
+  if (!job.provider) throw new JobError("invalid task state", 500);
   if (job.state === "queued") job.platformId ??= platformTaskId(job.id, job.version);
   return job;
 }
@@ -144,9 +144,7 @@ export function admit(user: string, job: Job) {
   });
 }
 export function createJob(user: string, input: Source, orgRole: string, key: string, session?: Session) {
-  // 原有平台沿用旧请求摘要，重新登记为 GHES 的地址必须产生不同的摘要。
-  const { provider, ...legacy } = input;
-  const digest = digestOf(provider === legacyProvider(input.instance) ? legacy : input);
+  const digest = importRequestDigest(input);
   return atomic(db => {
     const previous = db.prepare("SELECT digest,state FROM imports WHERE account=? AND request_key=?").get(user, key);
     if (previous) {

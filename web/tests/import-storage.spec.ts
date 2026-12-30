@@ -53,6 +53,17 @@ test.beforeAll(() => {
     const encrypted = Buffer.concat([cipher.update(originalToken), cipher.final()]);
     oldDB.prepare("INSERT INTO source_tokens VALUES(?,?,?,?,?,?)")
       .run(id, "legacy", privateUrl, "original", 1, Buffer.concat([iv, cipher.getAuthTag(), encrypted]));
+    oldDB.exec(`CREATE TABLE imports(
+      id TEXT PRIMARY KEY, account TEXT NOT NULL, request_key TEXT NOT NULL, digest TEXT NOT NULL,
+      revision INTEGER NOT NULL, lease INTEGER NOT NULL, updated INTEGER NOT NULL, state TEXT NOT NULL,
+      UNIQUE(account,request_key));`);
+    oldDB.prepare("INSERT INTO imports VALUES(?,?,?,?,?,?,?,?)").run(
+      "legacy-job", "legacy", "legacy-request", "old-digest", 1, 0, Date.now(), JSON.stringify({
+        id: "legacy-job", instance: privateUrl, source: privateUrl + "/acme/demo.git", name: "demo",
+        owner: "alice", branch: "", history: false, credentialId: id, version: 1, state: "queued",
+        orgRole: "0", imported: 0, skipped: 0, excluded: 0, mappings: 0, attempts: 0,
+      }),
+    );
   } finally { oldDB.close(); }
 });
 test.afterAll(() => {
@@ -108,14 +119,20 @@ test("GHES credentials require an exact platform and instance match", () => {
   expect(() => sourceToken("owner", row.id, { ...enterprise, instance: privateUrl + "/other" })).toThrow();
 });
 
-test("queued legacy imports keep their original provider after reconfiguration", () => {
+test("startup normalization persists the provider and canonical request digest", () => {
+  const legacy = jobById("legacy", "legacy-job");
+  expect(legacy.provider).toBe(selfManaged.provider);
+  expect(database().prepare("SELECT json_extract(state,'$.provider') AS provider FROM imports WHERE id=?").get("legacy-job")?.provider)
+    .toBe(selfManaged.provider);
+  expect(database().prepare("SELECT digest FROM imports WHERE id=?").get("legacy-job")?.digest).toMatch(/^[a-f0-9]{64}$/);
+});
+
+test("new imports keep their provider in the persisted idempotency contract", () => {
   const data = { ...input, ...selfManaged, source: privateUrl + "/acme/demo.git" };
   const { job } = createJob("legacy", data, "0", "old-request");
-  database().prepare("UPDATE imports SET state=json_remove(state, '$.provider') WHERE id=?").run(job.id);
   const [{ user, id }] = queuedJobs();
   const queued = jobById(user, id);
   expect(queued.provider).toBe(selfManaged.provider);
-  expect(jobById("legacy", job.id).provider).toBe(selfManaged.provider);
   expect(sameInstance(queued, parseSource(queued.source, instances("", privateUrl)))).toBe(false);
   expect(createJob("legacy", data, "0", "old-request").start).toBe(false);
   expect(() => createJob("legacy", { ...data, ...enterprise }, "0", "old-request")).toThrow("stale");

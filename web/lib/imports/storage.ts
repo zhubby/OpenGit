@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { isCanonicalInstance, legacyProvider, type Instance } from "./source";
+import { importRequestDigest, isCanonicalInstance, isProvider, legacyProvider, type Instance, type Provider } from "./source";
 
 export type Credential = Instance & { id: string; label: string; version: number };
 export const randomId = () => randomBytes(16).toString("hex");
@@ -39,10 +39,11 @@ export function database() {
       CREATE TABLE IF NOT EXISTS import_actions(
         account TEXT NOT NULL, request_key TEXT NOT NULL, job TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
         digest TEXT NOT NULL, PRIMARY KEY(account,request_key));`);
-    // NULL 表示旧版密文，首次重新保存时才改用含平台的绑定。
     if (!db.prepare("PRAGMA table_info(source_tokens)").all().some(column => column.name === "provider")) {
       db.exec("ALTER TABLE source_tokens ADD COLUMN provider TEXT");
     }
+    normalizeLegacyCredentials(db);
+    normalizeLegacyImports(db);
     db.exec("COMMIT");
     store = db;
     return db;
@@ -77,15 +78,58 @@ export function account(login: string) {
   return JSON.stringify([target, process.env.OPENGIT_GRPC_SERVER_NAME || "", login]);
 }
 
-function binding(user: string, row: Credential, legacy = false) {
+function binding(user: string, row: Credential) {
   const fields = [user, row.id, row.instance, row.label, row.version];
-  if (!legacy) fields.push(row.provider);
+  fields.push(row.provider);
   return Buffer.from(JSON.stringify(fields));
+}
+
+function legacyBinding(user: string, row: Omit<Credential, "provider">) {
+  return Buffer.from(JSON.stringify([user, row.id, row.instance, row.label, row.version]));
+}
+
+function normalizeLegacyCredentials(db: DatabaseSync) {
+  const rows = db.prepare("SELECT id,account,instance,label,version,secret FROM source_tokens WHERE provider IS NULL").all() as {
+    id: string; account: string; instance: string; label: string; version: number; secret: Uint8Array;
+  }[];
+  for (const row of rows) {
+    const provider = legacyProvider(row.instance);
+    const bytes = Buffer.from(row.secret);
+    if (bytes.length < 28) throw new Error("Invalid legacy import credential");
+    const legacy = { id: row.id, instance: row.instance, label: row.label, version: row.version };
+    const decipher = createDecipheriv("aes-256-gcm", vaultKey(), bytes.subarray(0, 12));
+    decipher.setAAD(legacyBinding(row.account, legacy));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    const token = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
+    const next = { ...legacy, provider };
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", vaultKey(), iv);
+    cipher.setAAD(binding(row.account, next));
+    const encrypted = Buffer.concat([cipher.update(token), cipher.final()]);
+    db.prepare("UPDATE source_tokens SET provider=?,secret=? WHERE id=? AND provider IS NULL")
+      .run(provider, Buffer.concat([iv, cipher.getAuthTag(), encrypted]), row.id);
+  }
+}
+
+function normalizeLegacyImports(db: DatabaseSync) {
+  const rows = db.prepare("SELECT id,state FROM imports").all() as { id: string; state: string }[];
+  for (const row of rows) {
+    const state = JSON.parse(row.state) as Record<string, unknown>;
+    const provider = isProvider(state.provider) ? state.provider : legacyProvider(String(state.instance));
+    const normalized = { ...state, provider };
+    const required = ["instance", "source", "name", "owner", "branch", "history", "credentialId"];
+    if (!required.every(key => key in normalized)) throw new Error("Invalid import task state");
+    db.prepare("UPDATE imports SET state=?,digest=? WHERE id=?")
+      .run(JSON.stringify(normalized), importRequestDigest(normalized as {
+        instance: string; provider: Provider; source: string; name: string; owner: string;
+        branch: string; history: boolean; credentialId: string;
+      }), row.id);
+  }
 }
 
 export function credentials(user: string) {
   return database().prepare("SELECT id,label,instance,provider,version FROM source_tokens WHERE account=? ORDER BY instance,label")
-    .all(user).map(row => ({ ...row, provider: row.provider ?? legacyProvider(String(row.instance)) })) as Credential[];
+    .all(user).map(row => ({ ...row })) as Credential[];
 }
 
 export function saveCredential(user: string, row: Credential, token: string): boolean {
@@ -98,8 +142,8 @@ export function saveCredential(user: string, row: Credential, token: string): bo
   const db = database();
   if (row.version) {
     return db.prepare(`UPDATE source_tokens SET secret=?, version=?, provider=?
-      WHERE id=? AND account=? AND instance=? AND label=? AND version=? AND COALESCE(provider,?)=?`)
-      .run(secret, version, row.provider, row.id, user, row.instance, row.label, row.version, legacyProvider(row.instance), row.provider).changes === 1;
+      WHERE id=? AND account=? AND instance=? AND label=? AND version=? AND provider=?`)
+      .run(secret, version, row.provider, row.id, user, row.instance, row.label, row.version, row.provider).changes === 1;
   }
   return db.prepare(`INSERT OR IGNORE INTO source_tokens(id,account,instance,label,version,secret,provider)
     SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM source_tokens WHERE account=?) < 64`)
@@ -113,12 +157,12 @@ export function removeCredential(user: string, id: string, version: number) {
 export function sourceToken(user: string, id: string, { instance, provider }: Instance) {
   if (!id) return "";
   if (!isCanonicalInstance({ instance, provider })) throw new Error("Invalid source instance");
-  const row = database().prepare("SELECT id,instance,provider,label,version,secret FROM source_tokens WHERE account=? AND id=? AND instance=?")
-    .get(user, id, instance) as (Omit<Credential, "provider"> & { provider: Credential["provider"] | null; secret: Uint8Array }) | undefined;
-  if (!row || (row.provider ?? legacyProvider(instance)) !== provider) throw new Error("Missing source credential");
+  const row = database().prepare("SELECT id,instance,provider,label,version,secret FROM source_tokens WHERE account=? AND id=? AND instance=? AND provider=?")
+    .get(user, id, instance, provider) as (Credential & { secret: Uint8Array }) | undefined;
+  if (!row) throw new Error("Missing source credential");
   const bytes = row.secret;
   const cipher = createDecipheriv("aes-256-gcm", vaultKey(), bytes.subarray(0, 12));
-  cipher.setAAD(binding(user, { ...row, provider }, row.provider === null));
+  cipher.setAAD(binding(user, row));
   cipher.setAuthTag(bytes.subarray(12, 28));
   return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString("utf8");
 }

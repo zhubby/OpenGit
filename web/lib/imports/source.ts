@@ -4,19 +4,41 @@
  * [POS]: 浏览器与 BFF 共享路径解析，网络出口由独立导入进程再次检查。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { createHash } from "node:crypto";
 export const providers = ["github", "gitlab", "gitlab-self-managed", "ghes"] as const;
 export type Provider = typeof providers[number];
 export type Instance = { instance: string; provider: Provider };
+
+export function isProvider(value: unknown): value is Provider {
+  return typeof value === "string" && (providers as readonly string[]).includes(value);
+}
 
 export function sameInstance(a: Instance, b: Instance | null) {
   return a.instance === b?.instance && a.provider === b.provider;
 }
 
-// 旧版只有两个公有站点和自建 GitLab。不能根据今天的登记表重新解释旧令牌或任务。
+// 仅供启动归一化解释 1.17 及更早的持久数据。正常请求必须使用已持久化的平台字段。
 export function legacyProvider(instance: string): Provider {
   if (instance === "https://github.com") return "github";
   if (instance === "https://gitlab.com") return "gitlab";
   return "gitlab-self-managed";
+}
+
+/** Stable digest for persisted repository import requests. */
+export function importRequestDigest(input: {
+  instance: string; provider: Provider; source: string; name: string; owner: string;
+  branch: string; history: boolean; credentialId: string;
+}) {
+  return createHash("sha256").update(JSON.stringify({
+    instance: input.instance,
+    provider: input.provider,
+    source: input.source,
+    name: input.name,
+    owner: input.owner,
+    branch: input.branch,
+    history: input.history,
+    credentialId: input.credentialId,
+  })).digest("hex") as string;
 }
 
 function webUrl(raw: string) {
