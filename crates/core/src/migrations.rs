@@ -41,6 +41,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("account_security.sql"),
     include_str!("issue_attachments.sql"),
     include_str!("mapped_users.sql"),
+    include_str!("snippets_cleanup.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {
@@ -318,6 +319,77 @@ mod tests {
                 .iter()
                 .all(|(_, value)| value.get("internal").is_none())
         );
+        Ok(())
+    }
+
+    #[test]
+    fn snippets_cleanup_removes_legacy_tables_and_search_documents() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Connection::local(root.path())?;
+        prepare(root.path(), &mut db, Some(id()))?;
+        db.execute(
+            "INSERT INTO principals(name,kind) VALUES('alice','user')",
+            [],
+        )?;
+        db.execute(
+            "INSERT INTO repos(id,owner,name,body) VALUES('repo','alice','demo','{}')",
+            [],
+        )?;
+
+        // Recreate a format-34 shape with the historical tables and the v25
+        // search constraint, then rerun only the appended migration.
+        db.execute_batch(
+            "DROP INDEX IF EXISTS search_documents_blob;
+             DROP INDEX search_documents_lookup;
+             DROP TABLE search_documents;
+             CREATE TABLE search_documents(
+                 repo TEXT NOT NULL REFERENCES repos ON DELETE CASCADE,
+                 revision TEXT NOT NULL,
+                 kind TEXT NOT NULL CHECK(kind IN ('repository','code','issue','merge_request','release','wiki','snippet')),
+                 path TEXT NOT NULL DEFAULT '', number BIGINT NOT NULL DEFAULT 0,
+                 oid TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
+                 summary TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '',
+                 updated BIGINT NOT NULL DEFAULT 0,
+                 PRIMARY KEY(repo,revision,kind,path,number,oid)
+             );
+             CREATE INDEX search_documents_lookup ON search_documents(kind,repo,revision,updated,path,number);
+             CREATE TABLE snippets(id TEXT PRIMARY KEY,repo TEXT,owner TEXT,version BIGINT,created BIGINT);
+             CREATE TABLE snippet_versions(snippet TEXT NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,version BIGINT NOT NULL,title TEXT NOT NULL,editor TEXT NOT NULL,updated BIGINT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(snippet,version));
+             INSERT INTO snippets VALUES('s','repo','alice',1,1);
+             INSERT INTO snippet_versions VALUES('s',1,'old','alice',1,'legacy');
+             INSERT INTO search_documents(repo,revision,kind,path,number,oid,title,summary,content,updated)
+                 VALUES('repo','HEAD','snippet','',0,'','old','','legacy',1);
+             DELETE FROM schema_migrations WHERE version=35;
+             PRAGMA user_version=34;",
+        )?;
+
+        prepare(root.path(), &mut db, None)?;
+        for table in ["snippets", "snippet_versions"] {
+            assert_eq!(
+                db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
+                    [&table],
+                    |row| row.get::<_, bool>(0),
+                )?,
+                false
+            );
+        }
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM search_documents WHERE kind='snippet'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )?,
+            0
+        );
+        assert!(
+            db.execute(
+                "INSERT INTO search_documents(repo,revision,kind) VALUES('repo','HEAD','snippet')",
+                [],
+            )
+            .is_err()
+        );
+        assert_eq!(version(&db)?, CURRENT);
         Ok(())
     }
 }

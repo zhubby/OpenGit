@@ -1,6 +1,6 @@
 // [INPUT]: 隔离实例、离线 GitHub 和 JSONL 文件、真实 og 及 gRPC 客户端
 // [OUTPUT]: 来源校验、父项编号与作者隔离、续传、整批回滚、权限、跨引擎与单仓恢复断言
-// [POS]: 和讨论、Wiki、片段共享一次真实备份、恢复及停机校验
+// [POS]: 和讨论、Wiki 共享一次真实备份、恢复及停机校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;

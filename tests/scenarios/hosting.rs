@@ -1,5 +1,5 @@
 // [INPUT]: 临时数据库、独立进程与真实 Git 客户端
-// [OUTPUT]: 从格式 5 和 7 升级至格式 34，验证账号邮箱回填、迁移失败重试、部署隔离与托管一致性
+// [OUTPUT]: 从格式 5 和 7 升级至格式 35，验证账号邮箱回填、历史片段清理、迁移失败重试、部署隔离与托管一致性
 // [POS]: 与发布和协议测试共享回环客户端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -71,8 +71,8 @@ async fn upgrade_v5_rolls_back_and_retries() {
         let db = rusqlite::Connection::open(root.join("meta.db")).unwrap();
         let remove_new =
             "DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DROP INDEX mapped_token_expiry; DROP TABLE mapped_tokens; DROP TABLE mapped_users; DROP TABLE provisioned_users; DROP TABLE issue_attachments; DROP TABLE search_symbols; DROP TABLE search_documents; DROP TABLE search_index_revisions; DROP TABLE home_layout_preferences; DROP TABLE pinned_repositories; DROP TABLE user_profiles; DROP TABLE org_notification_settings; DROP TABLE mail_deliveries; DROP TABLE email_preferences; DROP TABLE mail_settings; DROP TABLE user_avatars; DROP INDEX inbox_event_login; DROP TABLE platform_tasks; DROP TABLE path_rules; DROP TABLE webhook_deliveries; DROP TABLE webhooks; DROP TABLE user_preferences; DROP TABLE organization_profiles; DROP TABLE passwords; DROP TABLE merge_queue_backoff; DROP TABLE history_mappings;
-            DROP TABLE snippet_versions;
-            DROP TABLE snippets; DROP TABLE wiki_revisions; DROP TABLE forum_replies;
+            DROP TABLE IF EXISTS snippet_versions;
+            DROP TABLE IF EXISTS snippets; DROP TABLE wiki_revisions; DROP TABLE forum_replies;
             DROP TABLE forum_topics; DROP TABLE forum_categories;";
         db.execute_batch(remove_new).unwrap();
         db.execute_batch(
@@ -108,8 +108,8 @@ async fn upgrade_v5_rolls_back_and_retries() {
         db.execute_batch("DROP TABLE history_mappings").unwrap();
         for _ in 0..2 {
             assert!(maintenance(root, "migrate"));
-            assert_eq!(scalar("PRAGMA user_version"), 34);
-            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 34);
+            assert_eq!(scalar("PRAGMA user_version"), 35);
+            assert_eq!(scalar("SELECT count(*) FROM schema_migrations"), 35);
         }
     }
     let (_server, mut c) = start(root).await;
@@ -125,7 +125,7 @@ async fn upgrade_v5_rolls_back_and_retries() {
     assert_eq!(existing.name, repo.name);
     let health = c.health(Empty {}).await.unwrap().into_inner();
     assert!(health.import_empty_guard);
-    assert_eq!(health.schema_version, 34);
+    assert_eq!(health.schema_version, 35);
     let board = call!(
         c,
         &alice,
@@ -613,7 +613,7 @@ async fn upgrade_v13_preserves_accounts_and_retries_language_table_conflict() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        34
+        35
     );
     let (_server, mut c, _) = spawn_server(root, {
         let mut command = Command::new(SERVER);

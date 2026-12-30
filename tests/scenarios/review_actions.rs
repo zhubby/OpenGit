@@ -1,5 +1,5 @@
 // [INPUT]: 临时 OpenGit、真实合并请求、旧版评审数据和带幂等键的写请求
-// [OUTPUT]: 评论权限、解决与撤回、CLI 撤回标记、合并门槛、升级到格式 34 的兼容性和操作回执的端到端断言
+// [OUTPUT]: 评论权限、解决与撤回、CLI 撤回标记、合并门槛、升级到格式 35 的兼容性和操作回执的端到端断言
 // [POS]: reviews 的写入场景，在回环服务和独立数据卷执行
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 

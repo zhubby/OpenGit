@@ -169,7 +169,6 @@ fn replace_content(source: &Connection, db: &Connection, repo: &str) -> R<()> {
         "forum_categories",
         "forum_topics",
         "wiki_revisions",
-        "snippets",
         "history_mappings",
         "merge_queue_backoff",
         "merge_queue",

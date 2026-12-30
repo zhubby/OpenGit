@@ -1,5 +1,5 @@
 // [INPUT]: 独立回环实例、密码和邀请账号、真实 Git 作者与提交者
-// [OUTPUT]: 升级到格式 34 后的旧账号邮箱回填、邮箱约束、事务回滚、私有设置、登录、历史提交动态关联和禁用回归
+// [OUTPUT]: 升级到格式 35 后的旧账号邮箱回填、邮箱约束、事务回滚、私有设置、登录、历史提交动态关联和禁用回归
 // [POS]: SQLite 与 PostgreSQL 共用的账号身份场景，不写入现有实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 

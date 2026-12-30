@@ -53,7 +53,7 @@
 
 ## CodeHub 单仓用户映射
 
-管理员配置一次委托凭据后，CodeHub 用户可直接使用已获授权的仓库，无需创建、复制或绑定个人 OpenGit Token。服务端要求数据库格式 34。签发者须同时为活跃的实例管理员和该仓库的管理员。使用完整个人身份在可信主机上执行以下命令，替换仓库、有效期和受保护的输出路径。
+管理员配置一次委托凭据后，CodeHub 用户可直接使用已获授权的仓库，无需创建、复制或绑定个人 OpenGit Token。服务端要求数据库格式至少为 34。签发者须同时为活跃的实例管理员和该仓库的管理员。使用完整个人身份在可信主机上执行以下命令，替换仓库、有效期和受保护的输出路径。
 
 ```sh
 og auth token create codehub -R acme/demo --role 1 --service --scope code:read,identity:delegate --ttl 86400 -o /secure/codehub.token

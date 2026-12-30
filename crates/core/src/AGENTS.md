@@ -8,7 +8,7 @@
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。account_security.sql 追加格式 32 的账号邮箱验证、密码找回动作和独立投递队列，issue_attachments.sql 追加格式 33 的 Issue 与评论附件登记。
 - database.rs 统一参数绑定、事务、PostgreSQL 的 TLS 连接和按仓锁，平台任务领取使用独立事务锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。
-- snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留账号邮箱并补齐旧快照中的缺失记录，单仓恢复仅复制协作记录。
+- snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留账号邮箱并补齐旧快照中的缺失记录，单仓恢复仅复制协作记录。格式 35 起不再传输已下线的片段表。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
 - store.rs 读取环境或文件激活密钥，校验数据库格式，执行 SQLite 写入排队、按仓和全局事务、外部任务独立心跳及令牌撤销协调、幂等重放鉴权与审计排序。
 - security.rs 校验操作权限、令牌范围、请求限额与可用磁盘空间，读取含导入任务 ID 的访问审计。
@@ -33,7 +33,7 @@
 - search_cursor.rs 为代码、统一资源和符号检索签发、验证按 RPC 隔离的 15 分钟进程级签名游标。
 - resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和实时回退，统一输出仓库短链接，按 Web 的系统路径清单转义冲突名称和与新建页同名的发布，代码与符号查询共享绑定提交和行号的地址。resource_search_knowledge.rs 适配 Wiki 当前页的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
 - discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用代码查询的作者邮箱匹配和 discovery 的权限与路径校验。
-- search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，保留 Wiki 和历史片段文档类型的迁移约束。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
+- search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，暂时保留 Wiki 与历史片段文档类型以完成旧库升级。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。snippets_cleanup.sql 追加格式 35，删除已下线的片段表并移除片段搜索类型。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
 - search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
 - search_index_api.rs 提供管理员文档与符号索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、标签写入前置条件、指派候选分页、多人指派、评论和检索。

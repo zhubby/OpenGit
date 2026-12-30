@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号映射、账号邮箱、头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号映射、账号邮箱、头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki 和历史映射的跨引擎数据
 // [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -104,11 +104,6 @@ const TABLES: &[(&str, &str)] = &[
         "wiki_revisions",
         "repo,path,version,seq,title,body,author,updated,action,source_version",
     ),
-    ("snippets", "id,repo,owner,version,created"),
-    (
-        "snippet_versions",
-        "snippet,version,title,editor,updated,body",
-    ),
     (
         "history_mappings",
         "repo,seq,source,kind,external_id,original_number,digest,body",
@@ -145,10 +140,8 @@ pub(crate) fn restore_content(src: &Connection, dst: &Connection, repo: &str) ->
         let predicate = match table {
             "items" | "search" | "metadata" | "comments" | "reviews" | "releases" | "assets"
             | "lfs_objects" | "recycle" | "assignees" | "mr_versions" | "forum_categories"
-            | "forum_topics" | "forum_replies" | "wiki_revisions" | "snippets"
-            | "history_mappings" => "repo=?1",
+            | "forum_topics" | "forum_replies" | "wiki_revisions" | "history_mappings" => "repo=?1",
             "issue_links" => "repo=?1 AND target=?1",
-            "snippet_versions" => "snippet IN (SELECT id FROM snippets WHERE repo=?1)",
             _ => continue,
         };
         // SQLite 可能已将释放的内部 rowid 分配给其他仓库。评审 ID 被历史映射引用，必须保留。
