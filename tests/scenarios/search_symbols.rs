@@ -1,5 +1,5 @@
 // [INPUT]: 真实 OpenGit 服务、隔离的 og 会话、私有仓库与多语言提交
-// [OUTPUT]: 符号短链接、查询和重建、增量索引、旧提交及从格式 25 升级到含账号邮箱的格式 29、游标及权限回归
+// [OUTPUT]: 符号短链接、查询和重建、增量索引、旧提交及从格式 25 升级到含单仓用户映射的格式 34、游标及权限回归
 // [POS]: 通过公开 RPC 和 CLI 验证后台索引与 Git 回退的行为一致性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -450,7 +450,7 @@ async fn upgrade_v25_keeps_documents_and_falls_back_until_rebuild() {
                   DROP TABLE organization_profiles;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_partial;
                   ALTER TABLE search_index_revisions DROP COLUMN symbols_ready;
-                  DROP TABLE issue_attachments;
+                  DROP INDEX mapped_token_expiry; DROP TABLE mapped_tokens; DROP TABLE mapped_users; DROP TABLE provisioned_users; DROP TABLE issue_attachments;
                   DELETE FROM schema_migrations WHERE version>=26;";
     prepare_legacy_volume(root, 25, revert).await;
     let (server, mut c) = start(root).await;

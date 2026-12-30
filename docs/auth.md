@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号邮箱、密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证、密码找回、TOTP、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
+[OUTPUT]: 单仓用户映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证、密码找回、TOTP、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -27,7 +27,7 @@
 
 升级到格式 29 时，每个既有个人账号会获得一个随机的 `@users.invalid` 占位邮箱，自动初始化的管理员也使用占位邮箱。占位地址可配合已有密码登录，不用于匹配 Git 提交或发送邮件。只有 Token 的账号仍用 Token 登录。
 
-提交列表、详情和主页贡献统计读取 Git 作者邮箱，忽略大小写和首尾空格。作者名相同或提交者邮箱相同都不足以建立关联。未匹配或账号停用时只展示 Git 署名。平台生成的提交沿用 `用户名@opengit.invalid` 隐私地址，系统地址 `git@opengit.invalid` 不映射个人。账号邮箱只校验格式和唯一性，未验证邮箱所有权。提交关联用于展示和统计，不能证明作者身份，也不会授予权限。
+提交列表、详情和主页贡献统计读取 Git 作者邮箱，忽略大小写和首尾空格。作者名相同或提交者邮箱相同都不足以建立关联。未匹配或账号停用时只展示 Git 署名。平台生成的提交沿用 `用户名@opengit.invalid` 隐私地址，系统地址 `git@opengit.invalid` 不映射个人。提交关联仅按当前账号邮箱匹配，不要求验证邮箱所有权。提交关联用于展示和统计，不能证明作者身份，也不会授予权限。
 
 ## 个人 SSH 密钥
 
@@ -51,6 +51,22 @@
 
 新实例可以不配置 `OPENGIT_BOOTSTRAP`。需要继续使用旧激活流程时，启动前显式配置随机激活密钥或密钥文件，只能选一个来源。未提供时生成不可恢复的随机激活摘要，不输出激活密钥。已配置来源仍校验至少 24 字节。激活仍可创建额外管理员，持有密钥者应妥善保护它。
 
+## CodeHub 单仓用户映射
+
+管理员配置一次委托凭据后，CodeHub 用户可直接使用已获授权的仓库，无需创建、复制或绑定个人 OpenGit Token。服务端要求数据库格式 34。签发者须同时为活跃的实例管理员和该仓库的管理员。使用完整个人身份在可信主机上执行以下命令，替换仓库、有效期和受保护的输出路径。
+
+```sh
+og auth token create codehub -R acme/demo --role 1 --service --scope code:read,identity:delegate --ttl 86400 -o /secure/codehub.token
+```
+
+**这是受信平台凭据。** 虽然直接访问仓库时角色为 1，`identity:delegate` 允许平台为该仓库选择操作账号，并按 CodeHub 授权换发最高角色 5 的短期凭据，包括删除仓库。只将它写入对应代码源的服务端密钥存储，使用 TLS 和已核实的实例指纹。普通只读令牌无法委托。每个代码源都应使用独立凭据，并在到期前轮换。
+
+1. 平台先检查当前用户的代码源和仓库权限，再用 `ResolveMappedUser` 提交仓库 ID、所有者、稳定的 `source_id` 和 `user_id`。同一签发人、仓库和来源内，平台用户与 OpenGit 登录名一一对应。重复请求返回已有映射。显示名不用于识别已有账号。
+2. 平台仅可提交自己已核实的邮箱。OpenGit 对规范化后的当前账号邮箱做精确匹配，要求非占位地址和已完成的验证记录。命中没有验证记录的账号会返回 `ALREADY_EXISTS`，由平台管理员核实身份后指定 `login`。未命中且指定 `provision=true` 时创建随机登录名、占位邮箱和无密码的普通账号。停用账号拒绝映射。响应中的 `match_type` 为 `email`、`confirmed` 或 `provisioned`。
+3. 平台在每次操作前重新检查权限，用 `ExchangeMappedToken` 提交上述标识、已映射登录名、角色和最小操作权限。返回的个人凭据仅适用于该仓库，有效期最多 60 秒且不超过平台凭据。平台仅在此次请求内使用，禁止写入持久化存储、日志或返回浏览器。映射与换发接口不接受幂等键。业务写请求可按同一映射、角色和权限集合跨换发重试。
+4. 操作保留映射账号署名，应用原有分支与路径规则。委托不会创建或覆盖原生协作者。操作范围包括仓库代码与归档读取、代码提交、议题、评审、发布以及仓库删除，不开放账号管理、修改协作者、策略和跨仓权限。
+5. 解除时调用 `ResolveMappedUser` 并携带 `unlink=true` 与预期 `login`。成功返回 `unlinked`，可以重试。改绑前须先解除原映射。已创建账号和历史署名保留，相同主体重新开通可复用该账号。解除、停用账号、仓库转移、撤销或轮换平台凭据后，旧凭据将无法发起新请求。若只在平台侧收回权限，平台必须停止换发，已签发的短期凭据至多保留到过期。
+
 ## gRPC 接口
 
 协议为 `opengit.v1.OpenGit`，字段见 [opengit.proto](../proto/opengit.proto)。远程调用要求 TLS。
@@ -59,6 +75,8 @@
 | --- | --- | --- |
 | `Health` | `Empty` | 无需 Bearer，返回就绪状态和 `instance_fingerprint` |
 | `GetTokenIdentity` | `Empty` | 已认证令牌可查询自身登录名、服务标志、角色上限、权限列表、仓库范围及实例指纹 |
+| `ResolveMappedUser` | `MappedUserRequest` | 受信单仓委托凭据，建立、确认、复用或解除映射并返回 `MappedUser` |
+| `ExchangeMappedToken` | `MappedTokenRequest` | 受信单仓委托凭据，为映射用户返回短期 `Credential` |
 | `Activate`、`AcceptInvite` | `Signup { login, secret, email }` | 创建账号时必须提供邮箱，写入失败不会消耗密钥或邀请 |
 | `GetAccountEmail` | `Empty` | 完整个人身份，返回本人的 `AccountEmail { email, placeholder }` |
 | `UpdateAccountEmail` | `AccountEmail { email }` | 完整个人身份，只更新本人账号邮箱，占位标记由服务端管理 |
@@ -89,13 +107,13 @@
 
 在已信任的 TLS 站点上先调用 `Health`，核对 `instance_fingerprint` 再发送 Bearer。指纹为实例代次加固定前缀后的 SHA-256 小写十六进制摘要，重启不变，整库恢复后需要重新核实绑定。它不能替代服务器证书校验。旧版服务的空指纹或 `UNIMPLEMENTED` 不能用于受限身份绑定。
 
-`GetTokenIdentity(Empty)` 返回 `login`、`service`、`role`、`scopes`、`repo`、`capabilities` 和相同的 `instance_fingerprint`，并返回 `token_status` 与 `token_expires`。它不接收用户标识，也不返回令牌、令牌 ID 或其他用户资料。撤销和账号禁用按每次请求重新校验，直接返回 `UNAUTHENTICATED`。过期令牌仍可查询自身身份，状态为 `expired`，能力列表为空，其他调用仍返回 `UNAUTHENTICATED`。仓库字段为空表示未限制到特定仓库，空权限列表表示没有额外的操作范围限制。访问仓库、目录和文件仍需逐项授权。
+`GetTokenIdentity(Empty)` 返回 `login`、`service`、`role`、`scopes`、`repo`、`capabilities` 和相同的 `instance_fingerprint`，并返回 `token_status` 与 `token_expires`。它不接收用户标识，也不返回令牌、令牌 ID 或其他用户资料。撤销和账号禁用按每次请求重新校验，直接返回 `UNAUTHENTICATED`。短期委托凭据到期后无法自查。其他过期令牌仍可查询自身身份，状态为 `expired`，能力列表为空，其他调用仍返回 `UNAUTHENTICATED`。仓库字段为空表示未限制到特定仓库，空权限列表表示没有额外的操作范围限制。访问仓库、目录和文件仍需逐项授权。
 
 `GetCapabilities(CapabilityQuery)` 用于能力协商。`repo` 为空时返回实例级能力，填写 owner/name 或稳定 ID 时返回该仓库的有效 role 和能力。响应同时带有 `protocol_version`、`instance_fingerprint`、规范化后的 `repo`、实际 scope 和 provider-neutral 能力名。仓库查询使用 `members.*`、`policy.*` 表示协作者和仓库规则，实例查询使用 `organization.members.*`、`organization.policy.*` 表示组织接口，例如 `code.read`、`git.fetch`、`git.push`、`organization.members.write` 和 `audit.read`。`webhooks.read` 只有 role 5 的个人仓库管理员才会声明。匿名调用只会看到公开读取能力。服务端仍是最终授权方，客户端不得把能力列表当作对具体路径、分支或资源的永久承诺。
 
-面向代码浏览的集成可以签发 `role=1` 且仅有 `code:read` 的令牌。需要完整 SCM 能力时，按实际工作流签发个人令牌或受限个人令牌，并组合 `code:*`、`issues:*`、`reviews:write`、`releases:*`、`members:*`、`policy:*`、`webhooks:*`、`git:*`、`archive:*` 和 `lfs:*` scope。服务令牌必须限定到单仓，不能代替成员的个人令牌。受限令牌仍无法访问 `Profile` 或 `ListTokens`。可以先用 `ReadCode` 的 `resolve` 操作解析可达提交，返回值仅含提交 `oid` 与仓库身份，然后按该提交读取获准的路径。每次读取均需核对响应的 `repository_id` 与 `owner`，以便识别查询之间的转移。路径限制继续适用于目录、文件、日志和归档。
+面向代码浏览的集成可以签发 `role=1` 且仅有 `code:read` 的令牌。需要完整 SCM 能力时，按实际工作流签发个人令牌或受限个人令牌，并组合 `code:*`、`issues:*`、`reviews:write`、`releases:*`、`members:*`、`policy:*`、`webhooks:*`、`git:*`、`archive:*` 和 `lfs:*` scope。普通服务令牌不能代替成员的个人令牌。使用单仓委托时，平台通过上述换发接口获得用户身份。受限令牌仍无法访问 `Profile` 或 `ListTokens`。可以先用 `ReadCode` 的 `resolve` 操作解析可达提交，返回值仅含提交 `oid` 与仓库身份，然后按该提交读取获准的路径。每次读取均需核对响应的 `repository_id` 与 `owner`，以便识别查询之间的转移。路径限制继续适用于目录、文件、日志和归档。
 
-支持幂等键的写入会返回或保存 `OperationReceipt`。其中 `result` 是原响应的 protobuf 编码，`result_type` 是完整消息名。调用方应在同一令牌、方法和键下重试，先检查回执再决定是否重新发起请求。回执不会延长令牌有效期，也不会绕过当前仓库权限和保护规则。
+支持幂等键的写入会返回或保存 `OperationReceipt`。其中 `result` 是原响应的 protobuf 编码，`result_type` 是完整消息名。调用方应在同一令牌、方法和键下重试，先检查回执再决定是否重新发起请求。短期委托凭据按同一映射、角色和权限集合确定调用身份，解除后重建的映射不复用原回执。回执不会延长令牌有效期，也不会绕过当前仓库权限和保护规则。
 
 ## Web BFF 接口
 

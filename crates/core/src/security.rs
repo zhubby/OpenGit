@@ -1,5 +1,5 @@
 // [INPUT]: 议题指派候选、评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查和单仓委托、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -127,6 +127,7 @@ const SCOPES: &[&str] = &[
     "lfs:write",
     "search:read",
     "audit:read",
+    "identity:delegate",
 ];
 pub(crate) fn validate(scopes: &[String]) -> R<()> {
     ensure!(
@@ -137,6 +138,21 @@ pub(crate) fn validate(scopes: &[String]) -> R<()> {
 }
 
 impl Ctx<'_> {
+    pub(crate) fn load_token_permissions(&mut self) -> R<()> {
+        if let Some(list) = self
+            .db
+            .query_row(
+                "SELECT scopes FROM token_scopes WHERE id=?",
+                [&self.token],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            self.permissions = list.split(',').map(str::to_owned).collect();
+            validate(&self.permissions)?;
+        }
+        self.verify_mapping()
+    }
     pub(crate) fn require(&self, permission: &str) -> R<()> {
         ensure!(
             self.token.is_empty() || self.token_expires > now(),
@@ -185,7 +201,11 @@ impl Ctx<'_> {
         if self.permissions.is_empty() {
             return Ok(());
         }
+        if self.mapped() {
+            crate::mapped_users::authorize_method(method)?;
+        }
         let permission = match method {
+            "resolve_mapped_user" | "exchange_mapped_token" => "identity:delegate",
             "get_token_identity"
             | "get_two_factor_status"
             | "begin_two_factor_setup"

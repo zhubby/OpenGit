@@ -1,5 +1,5 @@
 // [INPUT]: 用户、组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 仓库授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
+// [OUTPUT]: 原生和单仓委托授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -62,6 +62,10 @@ impl Ctx<'_> {
             } else {
                 format!("team/{team}")
             });
+        }
+        if self.mapped() {
+            r.sources.push("delegated".into());
+            r.role = self.cap;
         }
         r.role = r.role.min(self.cap);
         Ok(())
@@ -257,6 +261,7 @@ pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
         r.owner = target;
         r.transfer_to.clear();
         reserve(c, &r)?;
+        c.db.execute("DELETE FROM mapped_users WHERE repo=?", [&r.id])?;
         c.db.execute("DELETE FROM grants WHERE repo=?", [&r.id])?;
         c.db.execute("DELETE FROM tokens WHERE repo=?", [&r.id])?;
         r.public = false;

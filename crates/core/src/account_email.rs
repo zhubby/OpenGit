@@ -1,5 +1,5 @@
 // [INPUT]: 注册或本人更新的邮箱、登录标识、Git 作者邮箱及账号状态
-// [OUTPUT]: 唯一账号邮箱、历史账号随机占位地址与按邮箱解析的登录名
+// [OUTPUT]: 唯一账号邮箱、改绑后清理旧地址验证记录、历史账号随机占位地址与按邮箱解析的登录名
 // [POS]: 与通知邮箱隔离。仅本人读写地址，提交展示仅返回匹配的活跃账号名
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -100,6 +100,11 @@ pub(crate) fn update_account_email(c: &Ctx, input: AccountEmail) -> R<AccountEma
         )? == 1,
         absent()
     );
+    // 改绑后再改回旧地址也需要重新证明归属，不能复用历史验证。
+    c.db.execute(
+        "DELETE FROM account_email_actions WHERE login=? AND email<>?",
+        params![c.user, email],
+    )?;
     c.access_log("account.email.updated", "")?;
     Ok(AccountEmail {
         email,
@@ -218,6 +223,10 @@ mod tests {
              DROP TABLE two_factor_challenges;
              DROP TABLE account_email_deliveries;
              DROP TABLE account_email_actions;
+             DROP INDEX mapped_token_expiry;
+             DROP TABLE mapped_tokens;
+             DROP TABLE mapped_users;
+             DROP TABLE provisioned_users;
              DROP TABLE issue_attachments;
              DELETE FROM schema_migrations WHERE version>=29;
              PRAGMA user_version=28;

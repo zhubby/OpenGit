@@ -1,5 +1,5 @@
 // [INPUT]: 登录、账号邮箱、邀请、账号认证与令牌请求
-// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证和当前令牌身份
+// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和单仓委托
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -206,4 +206,32 @@ message MailSettings {
   string password = 6;
   string sender = 7;
   bool has_password = 8;
+}
+
+// 受信平台以不变的源标识和用户标识管理映射。指定 login 仅用于管理员已确认的账号。
+// unlink 必须带上预期 login。自动匹配只能提交已核实的邮箱。
+message MappedUserRequest {
+  string source_id = 1;
+  string user_id = 2;
+  string email = 3;
+  string login = 4;
+  string display_name = 5;
+  string repo = 6;
+  string owner = 7;
+  bool provision = 8;
+  bool unlink = 9;
+}
+message MappedUser {
+  string login = 1;
+  string match_type = 2;
+}
+// 每次换发只允许当前仓库和本次操作所需的权限，不改变原生协作者。
+message MappedTokenRequest {
+  string source_id = 1;
+  string user_id = 2;
+  string login = 3;
+  string repo = 4;
+  string owner = 5;
+  int64 role = 6;
+  repeated string scopes = 7;
 }

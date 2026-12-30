@@ -8,7 +8,7 @@
 
 ## 章节地图
 
-- [auth.md](auth.md) 说明受限令牌身份、实例指纹、用户名或邮箱登录、保持登录与撤销、邮箱必填注册、账号邮箱改绑与 Git 作者关联、账户安全与会话期限、改密、随机头像、个人与系统邮箱、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
+- [auth.md](auth.md) 说明 CodeHub 单仓用户映射与短期委托、受限令牌身份、实例指纹、用户名或邮箱登录、保持登录与撤销、邮箱必填注册、账号邮箱改绑与 Git 作者关联、账户安全与会话期限、改密、随机头像、个人与系统邮箱、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [plans/2026-12-30-008-feat-account-security-selfhost-plan.md](plans/2026-12-30-008-feat-account-security-selfhost-plan.md) 记录 1.15 至 1.17 的账号安全、代码协作和轻量自托管计划及当前实施状态。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
@@ -27,7 +27,7 @@
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[真实协作工作流交付计划](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)和[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
-- [database.md](database.md) 说明两种存储模式、格式 21 至 29 升级、旧账号占位邮箱回填、通知邮箱重置、组织通知、个人主页资料、搜索索引、备份和切换。
+- [database.md](database.md) 说明两种存储模式、格式 21 至 34 升级、旧账号占位邮箱回填、通知邮箱重置、组织通知、个人主页资料、搜索索引、备份和切换。
 - [discovery.md](discovery.md) 说明跨仓搜索、按仓回退、签名游标、轻量符号搜索、保存查询、版本比较、发布说明与来源证明。
 - [forum.md](forum.md) 说明讨论分类、主题、回复、采纳与关闭。
 - [wiki.md](wiki.md) 说明页面修订、删除和恢复、检索与 Markdown 导出。

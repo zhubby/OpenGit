@@ -19,8 +19,9 @@
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
 - personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。三个只读接口不写入默认记录。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
 - home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支的作者邮箱统计个人贡献，聚合语言分布和开放工作项，按可见性版本和账号邮箱缓存并显式标记采样或截断。
+- mapped_users.rs、mapped_users.sql 追加格式 34 的单仓用户映射、无密码账号创建、短期凭据换发、签发人复核、撤权和重试回执隔离。
 - identity.rs 操作回执、随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、带邮箱激活和接受邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
-- org.rs 组织详情与像素头像、组织通知设置、组织改名、历史 Git 路径保留与安全删除。
+- org.rs 组织详情与像素头像、组织通知设置、组织改名与用户映射同步、历史 Git 路径保留与安全删除。
 - teams.rs 管理组织默认角色与团队继承，按仓库及上游权限筛选指派候选，供仓库、引用和代码所有者授权共用。
 - repos.rs 仓库授权、规则与生命周期。
 - repository_summary.rs 按当前可见仓库补充星标、更新时间、主要语言、LFS 用量及 Fork 直接上游 ID。repository_summary_tests.rs 验证分页、旧数据兼容和单仓令牌隔离。

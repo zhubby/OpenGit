@@ -1,5 +1,5 @@
 // [INPUT]: 独立回环实例、密码和邀请账号、真实 Git 作者与提交者
-// [OUTPUT]: 旧账号邮箱回填、邮箱约束、事务回滚、私有设置、登录、历史提交动态关联和禁用回归
+// [OUTPUT]: 升级到格式 34 后的旧账号邮箱回填、邮箱约束、事务回滚、私有设置、登录、历史提交动态关联和禁用回归
 // [POS]: SQLite 与 PostgreSQL 共用的账号身份场景，不写入现有实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -36,7 +36,7 @@ async fn upgrade_v28_preserves_credentials_and_assigns_stable_placeholders() {
     prepare_legacy_volume(
         root.path(),
         28,
-        "DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DROP TABLE issue_attachments; DELETE FROM schema_migrations WHERE version>=29;",
+        "DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DROP INDEX mapped_token_expiry; DROP TABLE mapped_tokens; DROP TABLE mapped_users; DROP TABLE provisioned_users; DROP TABLE issue_attachments; DELETE FROM schema_migrations WHERE version>=29;",
     )
     .await;
 

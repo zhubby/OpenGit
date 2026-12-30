@@ -1,5 +1,5 @@
 // [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -55,6 +55,8 @@ const (
 	OpenGit_UpdateHomeLayout_FullMethodName                = "/opengit.v1.OpenGit/UpdateHomeLayout"
 	OpenGit_GetHomeStats_FullMethodName                    = "/opengit.v1.OpenGit/GetHomeStats"
 	OpenGit_GetTokenIdentity_FullMethodName                = "/opengit.v1.OpenGit/GetTokenIdentity"
+	OpenGit_ResolveMappedUser_FullMethodName               = "/opengit.v1.OpenGit/ResolveMappedUser"
+	OpenGit_ExchangeMappedToken_FullMethodName             = "/opengit.v1.OpenGit/ExchangeMappedToken"
 	OpenGit_GetUserPreferences_FullMethodName              = "/opengit.v1.OpenGit/GetUserPreferences"
 	OpenGit_UpdateUserPreferences_FullMethodName           = "/opengit.v1.OpenGit/UpdateUserPreferences"
 	OpenGit_RandomizeAvatar_FullMethodName                 = "/opengit.v1.OpenGit/RandomizeAvatar"
@@ -303,6 +305,9 @@ type OpenGitClient interface {
 	GetHomeStats(ctx context.Context, in *HomeStatsQuery, opts ...grpc.CallOption) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TokenIdentity, error)
+	// 仅接受管理员显式签发的单仓委托服务凭据。
+	ResolveMappedUser(ctx context.Context, in *MappedUserRequest, opts ...grpc.CallOption) (*MappedUser, error)
+	ExchangeMappedToken(ctx context.Context, in *MappedTokenRequest, opts ...grpc.CallOption) (*Credential, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
 	GetUserPreferences(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UserPreferences, error)
 	UpdateUserPreferences(ctx context.Context, in *UserPreferences, opts ...grpc.CallOption) (*UserPreferences, error)
@@ -833,6 +838,26 @@ func (c *openGitClient) GetTokenIdentity(ctx context.Context, in *Empty, opts ..
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TokenIdentity)
 	err := c.cc.Invoke(ctx, OpenGit_GetTokenIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ResolveMappedUser(ctx context.Context, in *MappedUserRequest, opts ...grpc.CallOption) (*MappedUser, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MappedUser)
+	err := c.cc.Invoke(ctx, OpenGit_ResolveMappedUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ExchangeMappedToken(ctx context.Context, in *MappedTokenRequest, opts ...grpc.CallOption) (*Credential, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Credential)
+	err := c.cc.Invoke(ctx, OpenGit_ExchangeMappedToken_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2993,6 +3018,9 @@ type OpenGitServer interface {
 	GetHomeStats(context.Context, *HomeStatsQuery) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error)
+	// 仅接受管理员显式签发的单仓委托服务凭据。
+	ResolveMappedUser(context.Context, *MappedUserRequest) (*MappedUser, error)
+	ExchangeMappedToken(context.Context, *MappedTokenRequest) (*Credential, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
 	GetUserPreferences(context.Context, *Empty) (*UserPreferences, error)
 	UpdateUserPreferences(context.Context, *UserPreferences) (*UserPreferences, error)
@@ -3311,6 +3339,12 @@ func (UnimplementedOpenGitServer) GetHomeStats(context.Context, *HomeStatsQuery)
 }
 func (UnimplementedOpenGitServer) GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTokenIdentity not implemented")
+}
+func (UnimplementedOpenGitServer) ResolveMappedUser(context.Context, *MappedUserRequest) (*MappedUser, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResolveMappedUser not implemented")
+}
+func (UnimplementedOpenGitServer) ExchangeMappedToken(context.Context, *MappedTokenRequest) (*Credential, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ExchangeMappedToken not implemented")
 }
 func (UnimplementedOpenGitServer) GetUserPreferences(context.Context, *Empty) (*UserPreferences, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUserPreferences not implemented")
@@ -4499,6 +4533,42 @@ func _OpenGit_GetTokenIdentity_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OpenGitServer).GetTokenIdentity(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ResolveMappedUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MappedUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ResolveMappedUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ResolveMappedUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ResolveMappedUser(ctx, req.(*MappedUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ExchangeMappedToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MappedTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ExchangeMappedToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ExchangeMappedToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ExchangeMappedToken(ctx, req.(*MappedTokenRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -8223,6 +8293,14 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTokenIdentity",
 			Handler:    _OpenGit_GetTokenIdentity_Handler,
+		},
+		{
+			MethodName: "ResolveMappedUser",
+			Handler:    _OpenGit_ResolveMappedUser_Handler,
+		},
+		{
+			MethodName: "ExchangeMappedToken",
+			Handler:    _OpenGit_ExchangeMappedToken_Handler,
 		},
 		{
 			MethodName: "GetUserPreferences",

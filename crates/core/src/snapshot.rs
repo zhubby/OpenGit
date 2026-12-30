@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号邮箱、头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号映射、账号邮箱、头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki、片段和历史映射的跨引擎数据
 // [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -38,6 +38,11 @@ const TABLES: &[(&str, &str)] = &[
     ("members", "org,login,team,role"),
     ("org_notification_settings", "org,email_enabled"),
     ("repos", "rowid,id,owner,name,body"),
+    (
+        "mapped_users",
+        "id,issuer,repo,owner,source_id,user_id,login,match_type",
+    ),
+    ("provisioned_users", "subject,login"),
     ("paths", "path,id"),
     ("grants", "repo,login,team,role"),
     ("path_rules", "repo,pattern,subject,action,effect,priority"),
@@ -294,7 +299,8 @@ pub(crate) fn save(db: &Connection, path: &Path) -> Result<()> {
              DELETE FROM two_factor_recovery_codes;
              DELETE FROM two_factor_methods;
              DELETE FROM account_email_deliveries;
-             DELETE FROM account_email_actions;",
+             DELETE FROM account_email_actions;
+             DELETE FROM tokens WHERE substr(id,1,7)='mapped:';",
         )?;
     } else {
         let mut local = Connection::local(path)?;
@@ -302,6 +308,7 @@ pub(crate) fn save(db: &Connection, path: &Path) -> Result<()> {
         let tx = local.transaction()?;
         tx.execute("DELETE FROM settings", [])?;
         transfer(db, &tx)?;
+        tx.execute("DELETE FROM tokens WHERE substr(id,1,7)='mapped:'", [])?;
         tx.execute(
             "DELETE FROM settings WHERE key IN ('volume','application','version')",
             [],

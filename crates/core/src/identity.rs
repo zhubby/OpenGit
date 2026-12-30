@@ -1,5 +1,5 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、带 RPC 响应类型的操作回执、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、带 RPC 响应类型的操作回执、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、委托凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -64,7 +64,7 @@ pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationRe
     );
     let (fingerprint, repo, result): (String, String, Vec<u8>) = c.db.query_row(
         "SELECT digest,repo,result FROM requests WHERE actor=? AND method=? AND key=?",
-        params![c.token, x.method, x.key],
+        params![c.receipt_actor()?, x.method, x.key],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
     let result_type = crate::rpc::result_type(&x.method);
@@ -92,7 +92,7 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         ..Default::default()
     })
 }
-fn credential(ttl: i64) -> Credential {
+pub(crate) fn credential(ttl: i64) -> Credential {
     Credential {
         token: format!("og_{}{}", id(), id()),
         id: id(),
@@ -279,6 +279,7 @@ pub fn mint_token(c: &Ctx, mut x: TokenSpec) -> R<Credential> {
     if !x.repo.is_empty() {
         x.repo = c.repo(&x.repo, if x.service { 5 } else { x.role })?.id;
     }
+    crate::mapped_users::validate_mint(c, &x)?;
     let out = issue(c.db, &c.user, x)?;
     c.event("", "token.created", &out.id, 0)?;
     Ok(out)
@@ -288,7 +289,7 @@ pub fn list_tokens(c: &Ctx, _: Empty) -> R<Tokens> {
     Ok(Tokens {
         tokens: list(
             c.db,
-            "SELECT t.id,repo,role,expires,service,name,last_used,coalesce(scopes,'') FROM tokens t LEFT JOIN token_scopes s ON t.id=s.id WHERE login=?",
+            "SELECT t.id,repo,role,expires,service,name,last_used,coalesce(scopes,'') FROM tokens t LEFT JOIN token_scopes s ON t.id=s.id WHERE login=? AND t.id NOT LIKE 'mapped:%'",
             [&c.user],
             |r| {
                 Ok(CredentialInfo {
@@ -335,6 +336,7 @@ fn rotation_repo(c: &Ctx, previous: &str) -> R<Repository> {
         params![previous, c.user],
         |row| row.get(0),
     )?;
+    crate::mapped_users::validate_rotation(c, previous)?;
     let repo = c.repo(&repo, 5)?;
     c.writable(&repo.id)?;
     Ok(repo)

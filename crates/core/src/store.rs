@@ -1,4 +1,4 @@
-// [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要、SSH 登记 ID 和数据根目录
+// [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与委托映射、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
 // [POS]: 业务 RPC 在阻塞线程池访问存储，搜索和任务心跳使用独立事务，外部心跳以令牌行锁协调撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -297,17 +297,7 @@ pub fn auth<'a>(db: &'a Connection, root: &'a Path, digest: &str) -> R<Ctx<'a>> 
             )
             .optional()?
             .ok_or_else(unauth)?;
-        if let Some(list) = db
-            .query_row(
-                "SELECT scopes FROM token_scopes WHERE id=?",
-                [&c.token],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?
-        {
-            c.permissions = list.split(',').map(str::to_owned).collect();
-            crate::security::validate(&c.permissions)?;
-        }
+        c.load_token_permissions()?;
         c.admin &= c.permissions.is_empty() && c.scope.is_empty() && c.cap == 5 && !c.service;
     }
     Ok(c)
@@ -701,7 +691,7 @@ impl App {
             bearer(&req)?
         };
         let input = req.into_inner();
-        // 请求键按令牌和方法全局唯一。同键可指向不同仓库，继续使用独占写事务。
+        // 请求键按调用身份和方法全局唯一。同键可指向不同仓库，继续使用独占写事务。
         let repository = repository.filter(|_| key.is_empty() && !read_only);
         // Git 发布持有共享写屏障。心跳只检查取消或按租约令牌续期，不能等发布结束。
         let heartbeat = key.is_empty()
@@ -761,10 +751,11 @@ impl App {
                 _ => return Err(bad("unsupported idempotency key")),
             };
             let fingerprint = hash(input.encode_to_vec());
+            let actor = c.receipt_actor()?;
             let previous =
                 c.db.query_row(
                     "SELECT digest,repo,result FROM requests WHERE actor=? AND method=? AND key=?",
-                    params![c.token, method, key],
+                    params![actor, method, key],
                     |r| {
                         Ok((
                             r.get::<_, String>(0)?,
@@ -783,7 +774,7 @@ impl App {
             c.db.execute(
                 "INSERT INTO requests VALUES(?,?,?,?,?,?)",
                 params![
-                    c.token,
+                    actor,
                     method,
                     key,
                     fingerprint,

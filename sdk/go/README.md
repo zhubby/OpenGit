@@ -8,6 +8,10 @@ SDK 使用独立的子目录标签。首版目标为 `sdk/go/v0.1.0`。该标签
 
 SDK 版本和服务端版本分别维护。使用 `GetTokenIdentity`、`GetCapabilities`、实例指纹、`OperationReceipt.result_type` 和 `ReadCode` 的 `resolve` 动作时，需要支持这些接口的 OpenGit 1.7 开发版或兼容服务。对缺少所需能力的实例应停止操作。
 
+## 受信平台用户映射
+
+接入 CodeHub 时先核验实例指纹与服务身份，再用 `ResolveMappedUser` 解析稳定的来源和用户标识，按本次操作权限调用 `ExchangeMappedToken`。将返回的短期凭据通过 `opengit.WithToken` 绑定到独立请求上下文，核对登录名、仓库、角色、授权和到期时间。不要缓存凭据或将平台令牌作为用户请求的备用身份。仅支持实现这两个 RPC 的实例，详见[用户映射](../../docs/auth.md#codehub-单仓用户映射)。
+
 ## 查询当前令牌身份
 
 传入形如 `git.example.org:8443` 的 gRPC 地址、已核实的实例指纹和来自凭据存储的令牌。客户端默认使用系统根证书和 TLS。建立客户端后，首次 RPC 才会尝试连接。
