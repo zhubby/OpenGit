@@ -32,6 +32,27 @@ service:
     https: null
     ssh: null
 
+# Prometheus scrapes the existing TLS Git HTTP Service at /metrics. The
+# endpoint contains aggregate process and storage values and has no labels
+# derived from repository or account data.
+metrics:
+  enabled: false
+  port: 9090
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    path: /metrics
+    port: https
+    scheme: https
+    labels: {}
+    tlsConfig:
+      insecureSkipVerify: false
+      serverName: ""
+      ca:
+        secretName: ""
+        key: ca.crt
+
 persistence:
   existingClaim: ""
   storageClass: ""

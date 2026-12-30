@@ -15,9 +15,10 @@
 |---|---|
 | OPENGIT_DATA | 数据目录，默认 data。安装包更新时保持路径不变 |
 | OPENGIT_LISTEN | 默认 127.0.0.1:50051。远程使用明确的 IP 与端口 |
+| OPENGIT_METRICS_LISTEN | 可选 Prometheus 指标地址。默认关闭。非回环监听必须启用与 gRPC 相同的 TLS |
 | OPENGIT_GIT_HTTP_LISTEN | 可选 Git Smart HTTP 地址。默认关闭。示例 127.0.0.1:8080 |
 | OPENGIT_GIT_SSH_LISTEN | 可选 Git SSH 地址。默认关闭。示例 0.0.0.0:2222 |
-| OPENGIT_CERT、OPENGIT_KEY | PEM 证书链和私钥文件路径。gRPC 与 Git HTTP 共用。两者非回环监听必须启用 TLS |
+| OPENGIT_CERT、OPENGIT_KEY | PEM 证书链和私钥文件路径。gRPC、指标和 Git HTTP 共用。三者非回环监听必须启用 TLS |
 | OPENGIT_BOOTSTRAP | 空库一次性激活密钥。至少 24 字节，建议使用 32 字节以上随机值 |
 | OPENGIT_BOOTSTRAP_FILE | 首次初始化时读取 UTF-8 文件，去掉末尾换行。与 OPENGIT_BOOTSTRAP 二选一 |
 | OPENGIT_RECOVERY_TOKEN | 离线恢复时注入新的高熵令牌，至少 32 字节，有效 24 小时 |

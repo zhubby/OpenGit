@@ -1,5 +1,5 @@
 # [INPUT]: 离线包内的 Linux 二进制与 Ubuntu 基础层
-# [OUTPUT]: 暴露管理端口和可选 Git 端口的非特权运行镜像
+# [OUTPUT]: 暴露管理、可选指标和 Git 端口的非特权运行镜像
 # [POS]: 在解开的发布目录内构建，不复制实例数据
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,6 +11,6 @@ COPY bin/ /usr/local/bin/
 COPY proto/ /usr/share/opengit/
 ENV OPENGIT_DATA=/var/lib/opengit/data
 USER 65532:65532
-EXPOSE 50051 8443 2222
+EXPOSE 50051 8443 2222 9090
 ENTRYPOINT ["/usr/local/bin/opengit"]
 CMD []

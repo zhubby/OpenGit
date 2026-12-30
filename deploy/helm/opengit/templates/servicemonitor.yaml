@@ -1,0 +1,53 @@
+# [INPUT]: Release labels and optional Prometheus ServiceMonitor settings
+# [OUTPUT]: A namespaced ServiceMonitor for the aggregate /metrics endpoint
+# [POS]: Disabled by default so clusters without Prometheus Operator remain installable
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- if not .Values.metrics.enabled }}
+{{- fail "metrics.serviceMonitor.enabled requires metrics.enabled" }}
+{{- end }}
+{{- if not (has .Values.metrics.serviceMonitor.scheme (list "http" "https")) }}
+{{- fail "metrics.serviceMonitor.scheme must be http or https" }}
+{{- end }}
+{{- if ne .Values.metrics.serviceMonitor.port "metrics" }}
+{{- fail "metrics.serviceMonitor.port must be metrics" }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  {{- with .Values.metrics.serviceMonitor.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opengit
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: {{ .Values.metrics.serviceMonitor.port | quote }}
+      path: {{ .Values.metrics.serviceMonitor.path | quote }}
+      scheme: {{ .Values.metrics.serviceMonitor.scheme | quote }}
+      interval: {{ .Values.metrics.serviceMonitor.interval | quote }}
+      scrapeTimeout: {{ .Values.metrics.serviceMonitor.scrapeTimeout | quote }}
+      {{- with .Values.metrics.serviceMonitor.tlsConfig }}
+      tlsConfig:
+        {{- if .insecureSkipVerify }}
+        insecureSkipVerify: true
+        {{- end }}
+        {{- with .serverName }}
+        serverName: {{ . | quote }}
+        {{- end }}
+        {{- with .ca }}
+        {{- if .secretName }}
+        ca:
+          secret:
+            name: {{ .secretName | quote }}
+            key: {{ .key | quote }}
+        {{- end }}
+        {{- end }}
+      {{- end }}
+{{- end }}

@@ -62,10 +62,19 @@ async fn serve(app: App) -> anyhow::Result<()> {
     let listener = bind(addr, &app, tls.is_none()).await?;
     let mut ready = format!("opengit {}", listener.local_addr()?);
     let mut services = tokio::task::JoinSet::new();
+    if let Some(addr) = config("METRICS_LISTEN") {
+        let metrics = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
+        ready.push_str(&format!(" metrics={}", metrics.local_addr()?));
+        services.spawn(opengit_http::serve_metrics(
+            metrics,
+            app.clone(),
+            tls.clone(),
+        ));
+    }
     if let Some(addr) = config("GIT_HTTP_LISTEN") {
         let http = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
         ready.push_str(&format!(" http={}", http.local_addr()?));
-        services.spawn(opengit_http::serve(http, app.clone(), tls));
+        services.spawn(opengit_http::serve(http, app.clone(), tls.clone()));
     }
     if let Some(addr) = config("GIT_SSH_LISTEN") {
         let ssh = bind(addr.to_string_lossy().parse()?, &app, false).await?;

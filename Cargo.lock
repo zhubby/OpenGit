@@ -1779,6 +1779,7 @@ dependencies = [
  "opengit-core",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-stream",
  "tokio-util",

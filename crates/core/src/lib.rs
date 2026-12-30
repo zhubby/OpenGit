@@ -72,6 +72,7 @@ pub use background_tasks::shutdown_background_tasks;
 mod wiki;
 
 pub use maintenance::offline;
+pub use monitor::prometheus;
 pub use store::App;
 
 pub use transport::{Access, Protocol, pack, repository_path};

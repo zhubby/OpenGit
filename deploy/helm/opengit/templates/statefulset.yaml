@@ -3,6 +3,11 @@
 # [POS]: 单机卷容纳 SQLite。正式部署从 Secret 读取 PostgreSQL 地址。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+{{- if .Values.metrics.enabled }}
+{{- if or (lt (int .Values.metrics.port) 1024) (gt (int .Values.metrics.port) 65535) }}
+{{- fail "metrics.port must be an integer from 1024 to 65535" }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -84,6 +89,10 @@ spec:
             {{- end }}
             - name: OPENGIT_LISTEN
               value: "0.0.0.0:50051"
+            {{- if .Values.metrics.enabled }}
+            - name: OPENGIT_METRICS_LISTEN
+              value: "0.0.0.0:{{ .Values.metrics.port }}"
+            {{- end }}
             - name: OPENGIT_GIT_HTTP_LISTEN
               value: "0.0.0.0:8443"
             - name: OPENGIT_GIT_SSH_LISTEN
@@ -103,6 +112,10 @@ spec:
               containerPort: 8443
             - name: ssh
               containerPort: 2222
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+            {{- end }}
           startupProbe:
             tcpSocket:
               port: grpc

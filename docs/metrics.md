@@ -1,13 +1,37 @@
 <!--
-[INPUT]: 实例管理员会话、GetMonitoring 快照和本机文件或受信 OTLP 接收器。
-[OUTPUT]: Prometheus 文本采集、定时运行和 OpenTelemetry 指标推送步骤。
-[POS]: 由运维主机上的 og 发起，服务端只提供现有 gRPC 管理接口。
+[INPUT]: 实例管理员会话、GetMonitoring 快照、内部指标 HTTP 请求和受信 OTLP 接收器。
+[OUTPUT]: Prometheus 文本采集、集群 ServiceMonitor、定时运行和 OpenTelemetry 指标推送步骤。
+[POS]: 服务端可选开启独立 TLS 指标监听器，运维主机仍可由 og 发起采集。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 导出运行指标
 
-在可信运维主机上先用完整的实例管理员个人令牌登录。每次执行 `og admin metrics` 读取一次 `GetMonitoring`。服务端无需再监听 HTTP 端口。令牌只用于 OpenGit 的 gRPC 请求。导出只含数字、固定指标说明和可选的 OTLP 实例别名，省略仓库 ID、账号、报告 ID 和错误详情。
+OpenGit 同时提供两种采集方式。集群内 Prometheus 应抓取独立指标 Service 上的 `GET /metrics`，无需管理员令牌。主机侧仍可使用 `og admin metrics` 读取一次 `GetMonitoring`，用于 node_exporter textfile collector 或 OTLP 推送。两种方式使用同一套聚合快照，导出只含数字和固定指标说明，省略仓库 ID、账号、报告 ID 和错误详情。
+
+## 集群内 Prometheus
+
+`/metrics` 由独立的 TLS 监听器提供，响应使用 Prometheus 0.0.4 文本格式。端点不接受写入，也不读取请求凭据。Helm 将它放在单独的 ClusterIP Service 上，不会添加到 Git NodePort。Helm 默认不创建指标监听器或 Prometheus Operator 资源，安装了该 Operator 的集群可在 values 中同时打开指标监听器和 ServiceMonitor。
+
+```yaml
+metrics:
+  enabled: true
+  port: 9090
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: prometheus
+    port: metrics
+    scheme: https
+    path: /metrics
+    tlsConfig:
+      serverName: opengit.opengit.svc.cluster.local
+      ca:
+        secretName: opengit-web-ca
+        key: ca.crt
+```
+
+ServiceMonitor 只选择同一 Release 的 OpenGit Service。`ca.secretName` 必须引用 Prometheus 服务账号可以读取的同命名空间 Secret，且应与服务端证书的签发 CA 一致。生产环境应让 TLS 证书包含 Service DNS 名，并省略 `insecureSkipVerify`。如果集群没有 Prometheus Operator，保持该开关关闭，使用现有 `og admin metrics` 方案。
 
 ## Prometheus
 

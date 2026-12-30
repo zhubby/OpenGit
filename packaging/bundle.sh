@@ -31,7 +31,9 @@ chart=deploy/helm/opengit
 mkdir -p "$tmp/$name/$chart/templates"
 cp deploy/compose.yaml deploy/compose.import.yaml deploy/compose.backup.yaml deploy/compose.init.yaml deploy/compose.postgres.yaml deploy/init-local.sh "$tmp/$name/deploy/"
 cp "$chart/Chart.yaml" "$chart/values.yaml" "$chart/.helmignore" "$tmp/$name/$chart/"
-cp "$chart/templates/service.yaml" "$chart/templates/statefulset.yaml" "$tmp/$name/$chart/templates/"
+cp "$chart/templates/service.yaml" "$chart/templates/statefulset.yaml" \
+   "$chart/templates/metrics-service.yaml" "$chart/templates/servicemonitor.yaml" \
+   "$tmp/$name/$chart/templates/"
 webchart=deploy/helm/opengit-web
 mkdir -p "$tmp/$name/$webchart/templates"
 cp "$webchart/Chart.yaml" "$webchart/values.yaml" "$webchart/.helmignore" "$tmp/$name/$webchart/"

@@ -232,6 +232,7 @@ kubectl -n git delete secret opengit-bootstrap
 
 - [values.yaml](../deploy/helm/opengit/values.yaml) 可设置 `tls.existingSecret`、`persistence.storageClass`、`persistence.size`、`resources` 和 `nodeSelector`。使用已有卷时，在安装时指定 `persistence.existingClaim`。
 - 外部访问可设置 `service.type=LoadBalancer` 或 `NodePort`。三个端口均使用 TCP。gRPC 与 Git HTTPS 在服务端终止 TLS。配置对应防火墙策略。
+- OpenGit 的 Prometheus 端点位于独立的内部指标 Service 的 `/metrics`。安装 Prometheus Operator 的集群可同时设置 `metrics.enabled=true` 和 `metrics.serviceMonitor.enabled=true`，并按证书的 SAN 配置 `metrics.serviceMonitor.tlsConfig`。该端点只输出不含仓库和账号标签的聚合值，不会增加 Git NodePort 的路径。
 - 启动、就绪与存活探针检查 gRPC TCP 端口。另用 `og health` 验证 TLS、证书域名和 RPC。替换 TLS Secret 后执行 `kubectl -n git rollout restart statefulset/opengit`。
 - 卸载保留 StatefulSet 创建的 PVC。重新安装时使用相同命名空间和发布名，或显式指定原 PVC。删除命名空间会删除其中的 PVC。请按[运维说明](operations.md)执行停服备份，另行保管 SSH 主机密钥。
 

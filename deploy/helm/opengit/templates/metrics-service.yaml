@@ -1,0 +1,24 @@
+# [INPUT]: Release labels and the optional metrics listener port
+# [OUTPUT]: Internal ClusterIP Service for Prometheus scraping
+# [POS]: Never shares the public Git NodePort and is disabled with metrics
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+{{- if .Values.metrics.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-metrics
+  labels:
+    app.kubernetes.io/name: opengit
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/component: metrics
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: opengit
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+{{- end }}
