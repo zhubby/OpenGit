@@ -1,6 +1,7 @@
 # crates/proto/src/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- lib.rs 导出 opengit.v1.OpenGit 生成代码与描述符。
+- lib.rs 导出 opengit.v1.OpenGit 生成代码、描述符和基础指标格式。
+- metrics.rs 维护服务端和 og 共用的固定 Prometheus 指标白名单与文本渲染。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

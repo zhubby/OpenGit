@@ -1,0 +1,91 @@
+# [INPUT]: OpenGit 的 ServiceMonitor 目标标签与 Prometheus 规则选择标签
+# [OUTPUT]: 抓取、容量、RPC、维护、导入、Webhook 与合并队列异常告警
+# [POS]: 按命名空间、服务与端口限定范围；保留的历史记录仅展示，不按累计失败次数告警
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+{{- if .Values.prometheusRule.enabled }}
+{{- if and .Values.metrics.serviceMonitor.enabled .Values.serviceMonitor.enabled }}
+{{- fail "choose either serviceMonitor.enabled or metrics.serviceMonitor.enabled" }}
+{{- end }}
+{{- if not (and .Values.metrics.enabled (or .Values.serviceMonitor.enabled .Values.metrics.serviceMonitor.enabled)) }}
+{{- fail "prometheusRule.enabled requires metrics.enabled and serviceMonitor.enabled" }}
+{{- end }}
+{{- $target := printf "namespace=%q,service=%q,endpoint=\"metrics\"" .Release.Namespace (printf "%s-metrics" .Release.Name) }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-metrics
+  {{- with .Values.prometheusRule.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  groups:
+    - name: opengit.{{ .Release.Namespace }}.{{ .Release.Name }}
+      rules:
+        - alert: OpenGitMetricsUnavailable
+          expr: up{ {{ $target }} } == 0 or absent(up{ {{ $target }} })
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: OpenGit 指标抓取失败或目标缺失
+            description: 检查 Pod 就绪状态、指标 Service、ServiceMonitor 选择标签及 TLS 配置。
+        - alert: OpenGitVolumeLow
+          expr: >-
+            opengit_volume_available_bytes{ {{ $target }} }
+            / (opengit_volume_capacity_bytes{ {{ $target }} } > 0) < 0.10
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: OpenGit 数据卷可用空间不足 10%
+            description: 检查数据卷和 LFS 用量，安排清理或扩容。
+        - alert: OpenGitRpcErrorRateHigh
+          expr: >-
+            rate(opengit_errors_total{ {{ $target }} }[5m])
+            / rate(opengit_requests_total{ {{ $target }} }[5m]) > 0.05
+            and increase(opengit_requests_total{ {{ $target }} }[5m]) >= 100
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: OpenGit 一元 RPC 错误率持续超过 5%
+            description: 近 5 分钟至少完成 100 次请求，失败数含鉴权失败和取消，请核对客户端与服务端日志。
+        - alert: OpenGitMaintenanceFailed
+          expr: >-
+            opengit_verify_last_failed{ {{ $target }} } > 0
+            or opengit_gc_last_failed{ {{ $target }} } > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: OpenGit 最近一次巡检或垃圾回收有失败仓库
+            description: 使用 og admin monitor --json 核对最近一次巡检和回收报告。
+        - alert: OpenGitImportWaiting
+          expr: >-
+            opengit_import_tasks{ {{ $target }},state="queued" } > 0
+            and ignoring(state) opengit_import_tasks{ {{ $target }},state="running" } == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: OpenGit 持续有导入任务排队且无运行任务
+            description: 排队数含延迟执行的任务，请核对导入进程和任务重试时间。
+        - alert: OpenGitWebhookRetrying
+          expr: opengit_webhook_deliveries{ {{ $target }},state="retrying" } > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: OpenGit 持续有 Webhook 投递等待重试
+            description: 检查投递记录、目标服务可用性和退避设置。
+        - alert: OpenGitMergeRetryDue
+          expr: opengit_merge_queue_entries{ {{ $target }},state="retry_due" } > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: OpenGit 合并队列持续有到期重试项
+            description: 检查合并调度器及队列记录中的失败原因。
+{{- end }}

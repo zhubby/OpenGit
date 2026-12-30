@@ -1,5 +1,5 @@
-// [INPUT]: 空 PATH 服务进程、真实 og、隔离数据目录与回环 OTLP 接收器
-// [OUTPUT]: 指标格式、文件原子替换、权限、拒收与无凭据转发回归
+// [INPUT]: 空 PATH 服务进程、真实 og、隔离数据目录、独立 HTTP 与 TLS 监听器和回环 OTLP 接收器
+// [OUTPUT]: 指标格式、监听隔离、错误脱敏、文件原子替换、权限、拒收与无凭据转发回归
 // [POS]: 使用 SQLite 或独立 PostgreSQL，只访问本机测试地址
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -47,11 +47,135 @@ fn receive(listener: TcpListener, response: String) -> (String, String) {
     (headers, String::from_utf8(data).unwrap())
 }
 
+fn scrape(url: &str, method: &str, ca: Option<&Path>, status: u16) -> String {
+    let mut command = Command::new("curl");
+    command.args([
+        "-q",
+        "--noproxy",
+        "*",
+        "-siS",
+        "--http1.1",
+        "--max-time",
+        "10",
+        "-X",
+        method,
+    ]);
+    if let Some(ca) = ca {
+        command.arg("--cacert").arg(ca);
+    }
+    let output = command.arg(url).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    let (headers, body) = text.split_once("\r\n\r\n").unwrap();
+    assert!(
+        headers.starts_with(&format!("HTTP/1.1 {status} ")),
+        "{headers}"
+    );
+    if status == 200 {
+        let headers = headers.to_ascii_lowercase();
+        assert!(headers.contains("content-type: text/plain; version=0.0.4; charset=utf-8"));
+        assert!(headers.contains("cache-control: no-store"));
+        assert!(body.ends_with('\n'));
+    }
+    body.to_string()
+}
+
+#[tokio::test]
+async fn listener_is_opt_in_and_remote_requires_tls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data = root.join("data");
+    let (server, _, addresses) = launch(&data, false).await;
+    assert!(addresses.is_empty());
+    drop(server);
+    let mut cmd = Command::new(SERVER);
+    cmd.env("OPENGIT_DATA", &data)
+        .env("OPENGIT_LISTEN", "127.0.0.1:0")
+        .env("OPENGIT_METRICS_LISTEN", "0.0.0.0:0")
+        .env_remove("OPENGIT_CERT")
+        .env_remove("OPENGIT_KEY")
+        .stdout(Stdio::piped());
+    let mut plain = Server(cmd.spawn().unwrap(), String::new());
+    let mut ready = String::new();
+    BufReader::new(plain.0.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert!(ready.is_empty());
+    assert!(!plain.0.wait().unwrap().success());
+
+    let tls = root.join("tls");
+    assert!(
+        Command::new("sh")
+            .arg("deploy/init-local.sh")
+            .arg(&tls)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        cmd.env("OPENGIT_METRICS_LISTEN", "127.0.0.1:0")
+            .env("OPENGIT_CERT", tls.join("tls.crt"))
+            .env("OPENGIT_KEY", tls.join("tls.key"))
+            .spawn()
+            .unwrap(),
+        String::new(),
+    );
+    BufReader::new(server.0.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    let address = ready
+        .split_whitespace()
+        .find_map(|p| p.strip_prefix("metrics="))
+        .unwrap();
+    let url = format!("https://{address}/metrics");
+    let ca = tls.join("ca.crt");
+    assert!(scrape(&url, "GET", Some(&ca), 200).contains("opengit_lfs_storage_bytes 0\n"));
+    if data.join("meta.db").exists() {
+        rusqlite::Connection::open(data.join("meta.db"))
+            .unwrap()
+            .execute_batch("ALTER TABLE lfs_objects RENAME TO unavailable_lfs")
+            .unwrap();
+        assert_eq!(scrape(&url, "GET", Some(&ca), 503), "metrics unavailable\n");
+    }
+}
+
 #[tokio::test]
 async fn export_monitoring() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let (server, mut c) = start(&root.join("data")).await;
+    let mut cmd = Command::new(SERVER);
+    cmd.env("OPENGIT_GIT_HTTP_LISTEN", "127.0.0.1:0")
+        .env("OPENGIT_METRICS_LISTEN", "127.0.0.1:0");
+    let (server, mut c, addresses) = spawn_server(&root.join("data"), cmd).await;
+    let [git, metrics] = addresses.as_slice() else {
+        panic!("expected Git and metrics")
+    };
+    let url = format!("http://{metrics}/metrics");
+    scrape(&format!("http://{git}/metrics"), "GET", None, 404);
+    scrape(
+        &format!("http://{metrics}/demo.git/info/refs?service=git-upload-pack"),
+        "GET",
+        None,
+        404,
+    );
+    scrape(&url, "POST", None, 405);
+    let empty = scrape(&url, "GET", None, 200);
+    assert_eq!(empty.matches("# TYPE opengit_").count(), 23);
+    assert!(empty.contains("opengit_requests_total 0\n"));
+    assert!(!empty.contains("opengit_verify_last_"));
+    for sample in [
+        "opengit_import_tasks{state=\"queued\"} 0",
+        "opengit_webhook_deliveries{state=\"pending\"} 0",
+        "opengit_merge_queue_entries{state=\"backoff\"} 0",
+        "opengit_lfs_objects 0",
+        "opengit_lfs_storage_bytes 0",
+    ] {
+        assert!(empty.lines().any(|line| line == sample), "{sample}");
+    }
     let admin = activate(&mut c).await;
     let denied = invite(&mut c, &admin).await;
     let repo = upkeep::create(&mut c, &admin, "internal").await;
@@ -103,6 +227,21 @@ async fn export_monitoring() {
     let current = fs::read_to_string(&path).unwrap();
     assert!(current.contains("opengit_verify_last_completed 1\n"));
     assert!(!current.contains(&repo));
+    assert!(!current.contains("opengit_import_tasks"));
+    let live = scrape(&url, "GET", None, 200);
+    assert!(live.contains("opengit_verify_last_completed 1\n"));
+    for secret in [&admin, &repo, &denied, "alice", "internal", SECRET] {
+        assert!(!live.contains(secret));
+    }
+    let count = |text: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("opengit_requests_total "))
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+    };
+    assert!(count(&live) > 0);
+    assert_eq!(count(&live), count(&scrape(&url, "GET", None, 200)));
     assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
     symlink(&path, root.join("link.prom")).unwrap();
     run(&admin, &["--output", "link.prom"], false);

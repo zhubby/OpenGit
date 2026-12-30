@@ -1,0 +1,30 @@
+# [INPUT]: Grafana 仪表盘 JSON、发布标识和 sidecar 选择标签
+# [OUTPUT]: 只查询当前发布的指标 Service 的仪表盘 ConfigMap
+# [POS]: 用命名空间和发布名区分跨命名空间共享的 Grafana 文件名和 UID
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+{{- if .Values.grafanaDashboard.enabled }}
+{{- if and .Values.metrics.serviceMonitor.enabled .Values.serviceMonitor.enabled }}
+{{- fail "choose either serviceMonitor.enabled or metrics.serviceMonitor.enabled" }}
+{{- end }}
+{{- if not (and .Values.metrics.enabled (or .Values.serviceMonitor.enabled .Values.metrics.serviceMonitor.enabled)) }}
+{{- fail "grafanaDashboard.enabled requires metrics.enabled and serviceMonitor.enabled" }}
+{{- end }}
+{{- $release := printf "%s/%s" .Release.Namespace .Release.Name }}
+{{- $uid := printf "opengit-%s" ($release | sha256sum | trunc 20) }}
+{{- $service := printf "%s-metrics" .Release.Name }}
+{{- $dashboard := .Files.Get "grafana-dashboard.json" | replace "__NAMESPACE__" .Release.Namespace | replace "__SERVICE__" $service | mustFromJson }}
+{{- $_ := set $dashboard "uid" $uid }}
+{{- $_ := set $dashboard "title" (printf "OpenGit · %s" $release) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  {{- with .Values.grafanaDashboard.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  {{ $uid }}.json: |-
+    {{- $dashboard | mustToPrettyJson | nindent 4 }}
+{{- end }}

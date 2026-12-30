@@ -1,6 +1,6 @@
 # [INPUT]: 项目共享版本与依赖
 # [OUTPUT]: opengit-http 库
-# [POS]: Git Smart HTTP 与 HTTPS 入口
+# [POS]: Git Smart HTTP 与独立指标入口
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 [package]
@@ -21,6 +21,3 @@ tokio-util.workspace = true
 axum = "0.8"
 axum-server = { version = "0.9", features = ["tls-rustls-ring"] }
 async-compression = { version = "0.4", features = ["tokio","gzip"] }
-
-[dev-dependencies]
-tempfile.workspace = true

@@ -1,7 +1,9 @@
 // [INPUT]: 构建生成的 opengit.v1
-// [OUTPUT]: 公共协议和反射描述
+// [OUTPUT]: 公共协议、反射描述和基础指标格式
 // [POS]: 适配器、服务和测试共用此库
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+pub mod metrics;
 
 pub mod api {
     tonic::include_proto!("opengit.v1");

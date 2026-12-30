@@ -1,5 +1,5 @@
 # [INPUT]: 镜像、数据库模式、命名空间内现有 Secret、存储配置与维护间隔
-# [OUTPUT]: StatefulSet 与 Service 的默认参数，支持固定 NodePort
+# [OUTPUT]: 应用与独立监控资源的默认参数，固定 NodePort 只适用于客户端入口
 # [POS]: 只引用密钥名称，防止密钥写入 Helm 发布记录
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -32,26 +32,28 @@ service:
     https: null
     ssh: null
 
-# Prometheus scrapes the existing TLS Git HTTP Service at /metrics. The
-# endpoint contains aggregate process and storage values and has no labels
-# derived from repository or account data.
+# 独立 TLS 监听器，仅通过 ClusterIP 提供。与客户端 Service 的类型无关。
 metrics:
   enabled: false
   port: 9090
+  # 兼容首版配置。新安装请使用下方顶层 serviceMonitor。
   serviceMonitor:
     enabled: false
-    interval: 30s
-    scrapeTimeout: 10s
-    path: /metrics
-    port: https
-    scheme: https
-    labels: {}
-    tlsConfig:
-      insecureSkipVerify: false
-      serverName: ""
-      ca:
-        secretName: ""
-        key: ca.crt
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  path: /metrics
+  port: metrics
+  scheme: https
+  labels: {}
+  tlsConfig:
+    # 默认使用 <release>.<namespace>.svc.cluster.local 校验证书。
+    serverName: ""
+    ca:
+      secretName: ""
+      key: ca.crt
 
 persistence:
   existingClaim: ""
@@ -72,3 +74,13 @@ resources:
     cpu: 100m
     memory: 256Mi
 nodeSelector: {}
+
+# 使用同一 Release 的 ServiceMonitor 目标标签，按需独立启用。
+prometheusRule:
+  enabled: false
+  labels: {}
+
+grafanaDashboard:
+  enabled: false
+  labels:
+    grafana_dashboard: "1"

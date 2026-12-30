@@ -1,5 +1,5 @@
 // [INPUT]: 真实服务进程、隔离旧版数据卷、Git 客户端和生成的 gRPC 客户端
-// [OUTPUT]: 端到端本人语言偏好、账号邮箱、密码与身份、密钥轮换、镜像导出、客户端和服务端 Webhook、代码与符号检索及跨仓基准、Issue 关联、跨仓项目、知识协作、仓库导入授权、TLS 导入进程、历史导入、并发事务、合并队列、在线备份、指标导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
+// [OUTPUT]: 端到端本人语言偏好、账号邮箱、密码与身份、密钥轮换、镜像导出、客户端和服务端 Webhook、代码与符号检索及跨仓基准、Issue 关联、跨仓项目、知识协作、仓库导入授权、TLS 导入进程、历史导入、并发事务、合并队列、在线备份、指标监听与导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -90,7 +90,9 @@ async fn launch_configured(
     backups: Option<&Path>,
 ) -> (Server, Client, Vec<String>) {
     let mut command = Command::new(SERVER);
-    command.env_remove("OPENGIT_BACKUP_DIR");
+    command
+        .env_remove("OPENGIT_BACKUP_DIR")
+        .env_remove("OPENGIT_METRICS_LISTEN");
     if let Some(dir) = backups {
         command.env("OPENGIT_BACKUP_DIR", dir);
     }

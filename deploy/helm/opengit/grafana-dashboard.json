@@ -1,0 +1,425 @@
+{
+  "title": "OpenGit",
+  "description": "OpenGit 实例运行、RPC、传输、存储、维护与业务队列。指标取自本次发布的 ServiceMonitor。",
+  "schemaVersion": 39,
+  "tags": ["opengit"],
+  "timezone": "browser",
+  "time": {"from": "now-6h", "to": "now"},
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus", "refresh": 1}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "指标抓取",
+      "type": "stat",
+      "gridPos": {"w": 6, "h": 4, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": {"mode": "absolute", "steps": [{"value": null, "color": "red"}, {"value": 1, "color": "green"}]}
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "up",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "description": "1 为成功，0 为抓取失败。无数据时检查目标发现。",
+      "options": {"colorMode": "value", "graphMode": "none", "textMode": "value"}
+    },
+    {
+      "id": 2,
+      "title": "服务运行时间",
+      "type": "stat",
+      "gridPos": {"w": 6, "h": 4, "x": 6, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_uptime_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "运行时间",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {"colorMode": "none", "graphMode": "none", "textMode": "value"}
+    },
+    {
+      "id": 3,
+      "title": "数据卷可用空间占比",
+      "type": "stat",
+      "gridPos": {"w": 6, "h": 4, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{"value": null, "color": "red"}, {"value": 0.1, "color": "orange"}, {"value": 0.2, "color": "green"}]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_volume_available_bytes{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"} / (opengit_volume_capacity_bytes{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"} > 0)",
+          "legendFormat": "可用占比",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {"colorMode": "value", "graphMode": "none", "textMode": "value"}
+    },
+    {
+      "id": 4,
+      "title": "一元 RPC 错误率 · 5 分钟",
+      "type": "stat",
+      "gridPos": {"w": 6, "h": 4, "x": 18, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{"value": null, "color": "green"}, {"value": 0.05, "color": "orange"}, {"value": 0.1, "color": "red"}]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(opengit_errors_total{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}[5m]) / (rate(opengit_requests_total{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}[5m]) > 0)",
+          "legendFormat": "错误率",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "description": "含鉴权失败和取消。窗口内没有请求时留空。",
+      "options": {"colorMode": "value", "graphMode": "none", "textMode": "value"}
+    },
+    {
+      "id": 5,
+      "title": "一元 RPC 吞吐 · 5 分钟",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 4},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(opengit_requests_total{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}[5m])",
+          "legendFormat": "完成"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(opengit_errors_total{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}[5m])",
+          "legendFormat": "失败"
+        },
+        {
+          "refId": "C",
+          "expr": "opengit_requests_per_second{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "启动以来均值"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "一元 RPC 耗时",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 4},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_request_duration_p95_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "最近 1024 次 P95"
+        },
+        {
+          "refId": "B",
+          "expr": "opengit_request_duration_mean_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "启动以来均值"
+        },
+        {
+          "refId": "C",
+          "expr": "opengit_request_duration_max_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "启动以来最大值"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "并发与传输名额",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 11},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_active_requests{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "进行中的 RPC"
+        },
+        {
+          "refId": "B",
+          "expr": "opengit_peak_requests{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "RPC 并发峰值"
+        },
+        {
+          "refId": "C",
+          "expr": "opengit_active_streams{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "已用传输名额"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Git 协议传输速率 · 5 分钟",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 11},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(opengit_git_in_bytes_total{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}[5m])",
+          "legendFormat": "接收"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(opengit_git_out_bytes_total{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}[5m])",
+          "legendFormat": "发送"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "数据卷容量",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 18},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_volume_capacity_bytes{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "总容量"
+        },
+        {
+          "refId": "B",
+          "expr": "opengit_volume_used_bytes{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "已用"
+        },
+        {
+          "refId": "C",
+          "expr": "opengit_volume_available_bytes{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "可用"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Git LFS 逻辑用量",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 18},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_lfs_storage_bytes{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "LFS"
+        }
+      ],
+      "description": "各仓库 LFS 对象大小之和，跨仓重复对象会重复计入。"
+    },
+    {
+      "id": 11,
+      "title": "Git LFS 对象",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 25},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_lfs_objects{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "对象数"
+        }
+      ],
+      "description": "各仓库登记的对象数之和。"
+    },
+    {
+      "id": 12,
+      "title": "导入任务",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 25},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_import_tasks{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "{{state}}"
+        }
+      ],
+      "description": "按状态统计当前保留的任务。queued 含延迟执行。"
+    },
+    {
+      "id": 13,
+      "title": "Webhook 投递",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 32},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_webhook_deliveries{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "{{state}}"
+        }
+      ],
+      "description": "按状态统计当前保留的投递记录。"
+    },
+    {
+      "id": 14,
+      "title": "合并队列",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 32},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_merge_queue_entries{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "{{state}}"
+        }
+      ],
+      "description": "queued 为排队，backoff 为退避，retry_due 为重试时间已到。"
+    },
+    {
+      "id": 15,
+      "title": "维护运行状态",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 39},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_maintenance_running{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "正在执行"
+        }
+      ],
+      "description": "1 为执行中，0 为空闲。"
+    },
+    {
+      "id": 16,
+      "title": "最近一次维护结果",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 39},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_verify_last_completed{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "巡检成功"
+        },
+        {
+          "refId": "B",
+          "expr": "opengit_verify_last_failed{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "巡检失败"
+        },
+        {
+          "refId": "C",
+          "expr": "opengit_verify_last_skipped{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "巡检跳过"
+        },
+        {
+          "refId": "D",
+          "expr": "opengit_gc_last_completed{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "回收成功"
+        },
+        {
+          "refId": "E",
+          "expr": "opengit_gc_last_failed{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "回收失败"
+        },
+        {
+          "refId": "F",
+          "expr": "opengit_gc_last_skipped{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "回收跳过"
+        }
+      ],
+      "description": "按仓库计数，无报告时留空。单仓操作也会更新报告。"
+    },
+    {
+      "id": 17,
+      "title": "最近一次维护耗时",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 0, "y": 46},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "opengit_verify_last_duration_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "巡检"
+        },
+        {
+          "refId": "B",
+          "expr": "opengit_gc_last_duration_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "回收"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "距上次维护完成",
+      "type": "timeseries",
+      "gridPos": {"w": 12, "h": 7, "x": 12, "y": 46},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - opengit_verify_last_finished_timestamp_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "距上次巡检"
+        },
+        {
+          "refId": "B",
+          "expr": "time() - opengit_gc_last_finished_timestamp_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "距上次回收"
+        },
+        {
+          "refId": "C",
+          "expr": "opengit_verify_interval_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "巡检间隔"
+        },
+        {
+          "refId": "D",
+          "expr": "opengit_gc_interval_seconds{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
+          "legendFormat": "回收间隔"
+        }
+      ],
+      "description": "配置间隔为 0 表示已关闭该定时任务。"
+    }
+  ]
+}

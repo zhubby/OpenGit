@@ -1,6 +1,6 @@
-# [INPUT]: Release labels and the optional metrics listener port
-# [OUTPUT]: Internal ClusterIP Service for Prometheus scraping
-# [POS]: Never shares the public Git NodePort and is disabled with metrics
+# [INPUT]: 发布标识与可选的指标监听端口
+# [OUTPUT]: 供 Prometheus 抓取的独立 ClusterIP Service
+# [POS]: 仅随指标监听器启用，不复用外部 Git NodePort
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 {{- if .Values.metrics.enabled }}

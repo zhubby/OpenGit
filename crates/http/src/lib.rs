@@ -33,26 +33,11 @@ pub async fn serve(
         } else {
             "http"
         })))
-        .with_state(app)
-        .into_make_service_with_connect_info::<std::net::SocketAddr>();
-    if let Some((cert, key)) = tls {
-        let config = RustlsConfig::from_pem(cert, key).await?;
-        from_tcp_rustls(listener.into_std()?, config)?
-            .serve(service)
-            .await?;
-    } else {
-        anyhow::ensure!(
-            listener.local_addr()?.ip().is_loopback(),
-            "Git HTTP requires TLS outside loopback"
-        );
-        axum::serve(listener, service).await?;
-    }
-    Ok(())
+        .with_state(app);
+    serve_http(listener, service, tls).await
 }
 
-/// Serve the aggregate Prometheus endpoint on a dedicated listener. Keeping
-/// this listener separate from Git HTTP lets Kubernetes expose it as an
-/// internal ClusterIP without adding `/metrics` to the public Git NodePort.
+/// 与 Git HTTP 路由完全隔离，允许只在集群内开放指标端口。
 pub async fn serve_metrics(
     listener: TcpListener,
     app: App,
@@ -60,8 +45,16 @@ pub async fn serve_metrics(
 ) -> anyhow::Result<()> {
     let service = Router::new()
         .route("/metrics", get(metrics))
-        .with_state(app)
-        .into_make_service_with_connect_info::<std::net::SocketAddr>();
+        .with_state(app);
+    serve_http(listener, service, tls).await
+}
+
+async fn serve_http(
+    listener: TcpListener,
+    router: Router,
+    tls: Option<(Vec<u8>, Vec<u8>)>,
+) -> anyhow::Result<()> {
+    let service = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
     if let Some((cert, key)) = tls {
         let config = RustlsConfig::from_pem(cert, key).await?;
         from_tcp_rustls(listener.into_std()?, config)?
@@ -70,7 +63,7 @@ pub async fn serve_metrics(
     } else {
         anyhow::ensure!(
             listener.local_addr()?.ip().is_loopback(),
-            "metrics HTTP requires TLS outside loopback"
+            "HTTP requires TLS outside loopback"
         );
         axum::serve(listener, service).await?;
     }
@@ -88,17 +81,21 @@ async fn metrics(
     if req.method() != Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    match app.monitoring().await {
-        Ok(snapshot) => (
-            [(
-                header::CONTENT_TYPE,
-                "text/plain; version=0.0.4; charset=utf-8",
-            )],
-            Body::from(opengit_core::prometheus(&snapshot)),
-        )
-            .into_response(),
-        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "metrics unavailable\n").into_response(),
-    }
+    let response =
+        match tokio::time::timeout(std::time::Duration::from_secs(8), app.prometheus_metrics())
+            .await
+        {
+            Ok(Ok(body)) => (
+                [(
+                    header::CONTENT_TYPE,
+                    "text/plain; version=0.0.4; charset=utf-8",
+                )],
+                Body::from(body),
+            )
+                .into_response(),
+            _ => (StatusCode::SERVICE_UNAVAILABLE, "metrics unavailable\n").into_response(),
+        };
+    ([(header::CACHE_CONTROL, "no-store")], response).into_response()
 }
 
 fn credentials(request: &Request) -> Option<Access> {
@@ -237,57 +234,4 @@ async fn git(
         response,
     )
         .into_response()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::{
-        io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-        net::TcpStream,
-        time::{Duration, timeout},
-    };
-
-    #[tokio::test]
-    async fn metrics_endpoint_is_public_fixed_format_and_has_no_user_labels() {
-        let root = tempfile::tempdir().unwrap();
-        let app = App::open(root.path()).unwrap();
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(serve_metrics(listener, app, None));
-
-        let mut stream = TcpStream::connect(address).await.unwrap();
-        stream
-            .write_all(b"GET /metrics HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-            .await
-            .unwrap();
-        let mut reader = BufReader::new(stream);
-        let mut headers = String::new();
-        timeout(Duration::from_secs(5), async {
-            while !headers.ends_with("\r\n\r\n") {
-                reader.read_line(&mut headers).await.unwrap();
-            }
-        })
-        .await
-        .unwrap();
-        assert!(headers.starts_with("HTTP/1.1 200 OK\r\n"));
-        assert!(headers.contains("content-type: text/plain; version=0.0.4; charset=utf-8\r\n"));
-        let length = headers
-            .lines()
-            .find_map(|line| {
-                let (key, value) = line.split_once(':')?;
-                key.eq_ignore_ascii_case("content-length")
-                    .then(|| value.trim().parse::<usize>().unwrap())
-            })
-            .unwrap();
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).await.unwrap();
-        let body = String::from_utf8(body).unwrap();
-        assert!(body.contains("# TYPE opengit_requests_total counter\n"));
-        assert!(body.contains("opengit_volume_available_bytes "));
-        assert!(!body.contains('{'));
-        assert!(!body.contains("authorization"));
-
-        server.abort();
-    }
 }

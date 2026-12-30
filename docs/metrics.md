@@ -7,7 +7,7 @@
 
 # 导出运行指标
 
-OpenGit 同时提供两种采集方式。集群内 Prometheus 应抓取独立指标 Service 上的 `GET /metrics`，无需管理员令牌。主机侧仍可使用 `og admin metrics` 读取一次 `GetMonitoring`，用于 node_exporter textfile collector 或 OTLP 推送。两种方式使用同一套聚合快照，导出只含数字和固定指标说明，省略仓库 ID、账号、报告 ID 和错误详情。
+OpenGit 同时提供两种采集方式。集群内 Prometheus 应抓取独立指标 Service 上的 `GET /metrics`，无需管理员令牌。主机侧仍可使用 `og admin metrics` 读取一次 `GetMonitoring`，用于 node_exporter textfile collector 或 OTLP 推送。服务端端点在基础快照上追加导入、Webhook、合并队列和 LFS 汇总，CLI 导出保持管理员 RPC 的基础快照。所有导出只含数字和固定指标说明，省略仓库 ID、账号、报告 ID 和错误详情。
 
 ## 集群内 Prometheus
 
@@ -17,18 +17,15 @@ OpenGit 同时提供两种采集方式。集群内 Prometheus 应抓取独立指
 metrics:
   enabled: true
   port: 9090
-  serviceMonitor:
-    enabled: true
-    labels:
-      release: prometheus
-    port: metrics
-    scheme: https
-    path: /metrics
-    tlsConfig:
-      serverName: opengit.opengit.svc.cluster.local
-      ca:
-        secretName: opengit-web-ca
-        key: ca.crt
+serviceMonitor:
+  enabled: true
+  labels:
+    release: prometheus
+  tlsConfig:
+    serverName: opengit.opengit.svc.cluster.local
+    ca:
+      secretName: opengit-web-ca
+      key: ca.crt
 ```
 
 ServiceMonitor 只选择同一 Release 的 OpenGit Service。`ca.secretName` 必须引用 Prometheus 服务账号可以读取的同命名空间 Secret，且应与服务端证书的签发 CA 一致。生产环境应让 TLS 证书包含 Service DNS 名，并省略 `insecureSkipVerify`。如果集群没有 Prometheus Operator，保持该开关关闭，使用现有 `og admin metrics` 方案。
@@ -83,5 +80,7 @@ og admin metrics --otlp-endpoint https://collector.example.com/v1/metrics \
 | `opengit_{verify,gc}_interval_seconds` | 定期巡检或回收间隔，0 为关闭 |
 | `opengit_{verify,gc}_last_finished_timestamp_seconds`、`opengit_{verify,gc}_last_duration_seconds` | 最近一轮结束的 Unix 时间和耗时 |
 | `opengit_{verify,gc}_last_{completed,failed,skipped}` | 最近一轮成功、失败和跳过的仓库数 |
+| `opengit_import_tasks{state}`、`opengit_webhook_deliveries{state}`、`opengit_merge_queue_entries{state}` | 导入任务、Webhook 投递和合并队列的固定状态计数 |
+| `opengit_lfs_objects`、`opengit_lfs_storage_bytes` | Git LFS 登记对象数和跨仓逻辑字节数 |
 
 四个以 `_total` 结尾的计数器随服务重启清零，在 OTLP 中为累计单调 Sum。其余均为 Gauge。维护报告不存在时不输出对应的 `last` 指标。单仓维护也会更新最近报告。要核对任务范围和错误原因，执行 `og admin monitor --json`，详见[巡检与监控](upkeep.md)。

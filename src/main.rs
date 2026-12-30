@@ -1,6 +1,6 @@
 // [INPUT]: 服务配置、libgit2 全局选项与OpenGit gRPC 服务
 // [OUTPUT]: 服务端可执行入口
-// [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH、实例后台任务与离线入口
+// [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH、独立指标端口、实例后台任务与离线入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use opengit_core::{App, config};
@@ -62,15 +62,6 @@ async fn serve(app: App) -> anyhow::Result<()> {
     let listener = bind(addr, &app, tls.is_none()).await?;
     let mut ready = format!("opengit {}", listener.local_addr()?);
     let mut services = tokio::task::JoinSet::new();
-    if let Some(addr) = config("METRICS_LISTEN") {
-        let metrics = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
-        ready.push_str(&format!(" metrics={}", metrics.local_addr()?));
-        services.spawn(opengit_http::serve_metrics(
-            metrics,
-            app.clone(),
-            tls.clone(),
-        ));
-    }
     if let Some(addr) = config("GIT_HTTP_LISTEN") {
         let http = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
         ready.push_str(&format!(" http={}", http.local_addr()?));
@@ -81,6 +72,11 @@ async fn serve(app: App) -> anyhow::Result<()> {
         let key = opengit_ssh::host_key(&app)?;
         ready.push_str(&format!(" ssh={}", ssh.local_addr()?));
         services.spawn(opengit_ssh::serve(ssh, app.clone(), key));
+    }
+    if let Some(addr) = config("METRICS_LISTEN") {
+        let metrics = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
+        ready.push_str(&format!(" metrics={}", metrics.local_addr()?));
+        services.spawn(opengit_http::serve_metrics(metrics, app.clone(), tls));
     }
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let shutdown = CancellationToken::new();

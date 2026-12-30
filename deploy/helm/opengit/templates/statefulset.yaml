@@ -1,11 +1,15 @@
-# [INPUT]: OpenGit 镜像、TLS Secret、可选激活 Secret、存储参数与维护间隔
+# [INPUT]: OpenGit 镜像、TLS Secret、可选激活 Secret、存储参数、独立指标端口与维护间隔
 # [OUTPUT]: 固定单副本的 StatefulSet、应用卷和可选的独立备份卷挂载
 # [POS]: 单机卷容纳 SQLite。正式部署从 Secret 读取 PostgreSQL 地址。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 {{- if .Values.metrics.enabled }}
-{{- if or (lt (int .Values.metrics.port) 1024) (gt (int .Values.metrics.port) 65535) }}
+{{- $port := toString .Values.metrics.port }}
+{{- if or (not (regexMatch "^[1-9][0-9]{3,4}$" $port)) (lt (int $port) 1024) (gt (int $port) 65535) }}
 {{- fail "metrics.port must be an integer from 1024 to 65535" }}
+{{- end }}
+{{- if has $port (list "50051" "8443" "2222") }}
+{{- fail "metrics.port must be distinct from gRPC, Git HTTPS and SSH ports" }}
 {{- end }}
 {{- end }}
 apiVersion: apps/v1

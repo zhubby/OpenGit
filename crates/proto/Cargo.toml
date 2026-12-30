@@ -1,6 +1,6 @@
 # [INPUT]: 项目共享版本与依赖
 # [OUTPUT]: opengit-proto 库
-# [POS]: Protobuf 协议与描述符
+# [POS]: Protobuf 协议、描述符与监控快照格式
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 [package]
@@ -9,6 +9,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
 prost.workspace = true
 serde.workspace = true
 tonic.workspace = true

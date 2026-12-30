@@ -1,5 +1,5 @@
-# [INPUT]: v1.14.11 metrics endpoint，格式 29，沿用 PostgreSQL、TLS 和应用卷。
-# [OUTPUT]: codehub-release 集群 opengit 发布的固定参数、NodePort 和 Prometheus 采集。
+# [INPUT]: v1.14.11 a157fbb，格式 29，沿用 PostgreSQL、TLS 和应用卷。
+# [OUTPUT]: codehub-release 集群 opengit 发布的固定参数和 NodePort。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
@@ -28,18 +28,3 @@ resources:
   requests:
     cpu: 250m
     memory: 512Mi
-metrics:
-  enabled: true
-  port: 9090
-  serviceMonitor:
-    enabled: true
-    labels:
-      release: prometheus
-    scheme: https
-    port: metrics
-    path: /metrics
-    tlsConfig:
-      serverName: opengit.opengit.svc.cluster.local
-      ca:
-        secretName: opengit-web-ca
-        key: ca.crt

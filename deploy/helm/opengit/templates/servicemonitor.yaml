@@ -1,23 +1,32 @@
-# [INPUT]: Release labels and optional Prometheus ServiceMonitor settings
-# [OUTPUT]: A namespaced ServiceMonitor for the aggregate /metrics endpoint
-# [POS]: Disabled by default so clusters without Prometheus Operator remain installable
+# [INPUT]: 发布标识、抓取周期、选择标签与可选的签发 CA
+# [OUTPUT]: 仅选择当前发布独立指标 Service 的 HTTPS ServiceMonitor
+# [POS]: 默认关闭，不要求未启用监控的集群安装 Prometheus Operator
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- $legacy := .Values.metrics.serviceMonitor }}
+{{- $monitor := .Values.serviceMonitor }}
+{{- if and $legacy.enabled $monitor.enabled }}
+{{- fail "choose either serviceMonitor.enabled or metrics.serviceMonitor.enabled" }}
+{{- end }}
+{{- if $legacy.enabled }}
+{{- $monitor = mergeOverwrite (deepCopy $monitor) $legacy }}
+{{- end }}
+{{- if $monitor.enabled }}
 {{- if not .Values.metrics.enabled }}
-{{- fail "metrics.serviceMonitor.enabled requires metrics.enabled" }}
+{{- fail "serviceMonitor.enabled requires metrics.enabled" }}
 {{- end }}
-{{- if not (has .Values.metrics.serviceMonitor.scheme (list "http" "https")) }}
-{{- fail "metrics.serviceMonitor.scheme must be http or https" }}
+{{- if or (ne $monitor.scheme "https") (ne $monitor.path "/metrics") (ne $monitor.port "metrics") }}
+{{- fail "serviceMonitor must use https, /metrics and the named metrics port" }}
 {{- end }}
-{{- if ne .Values.metrics.serviceMonitor.port "metrics" }}
-{{- fail "metrics.serviceMonitor.port must be metrics" }}
+{{- $tls := $monitor.tlsConfig }}
+{{- if $tls.insecureSkipVerify }}
+{{- fail "serviceMonitor requires TLS verification; configure serverName and the issuing CA" }}
 {{- end }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: {{ .Release.Name }}
-  {{- with .Values.metrics.serviceMonitor.labels }}
+  {{- with $monitor.labels }}
   labels:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -28,26 +37,17 @@ spec:
       app.kubernetes.io/instance: {{ .Release.Name | quote }}
       app.kubernetes.io/component: metrics
   endpoints:
-    - port: {{ .Values.metrics.serviceMonitor.port | quote }}
-      path: {{ .Values.metrics.serviceMonitor.path | quote }}
-      scheme: {{ .Values.metrics.serviceMonitor.scheme | quote }}
-      interval: {{ .Values.metrics.serviceMonitor.interval | quote }}
-      scrapeTimeout: {{ .Values.metrics.serviceMonitor.scrapeTimeout | quote }}
-      {{- with .Values.metrics.serviceMonitor.tlsConfig }}
+    - port: metrics
+      path: /metrics
+      scheme: https
+      interval: {{ $monitor.interval | quote }}
+      scrapeTimeout: {{ $monitor.scrapeTimeout | quote }}
       tlsConfig:
-        {{- if .insecureSkipVerify }}
-        insecureSkipVerify: true
-        {{- end }}
-        {{- with .serverName }}
-        serverName: {{ . | quote }}
-        {{- end }}
-        {{- with .ca }}
-        {{- if .secretName }}
+        serverName: {{ default (printf "%s.%s.svc.cluster.local" .Release.Name .Release.Namespace) $tls.serverName | quote }}
+        {{- if $tls.ca.secretName }}
         ca:
           secret:
-            name: {{ .secretName | quote }}
-            key: {{ .key | quote }}
+            name: {{ $tls.ca.secretName | quote }}
+            key: {{ required "serviceMonitor.tlsConfig.ca.key is required" $tls.ca.key | quote }}
         {{- end }}
-        {{- end }}
-      {{- end }}
 {{- end }}

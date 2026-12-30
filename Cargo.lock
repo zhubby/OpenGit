@@ -1779,7 +1779,6 @@ dependencies = [
  "opengit-core",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -1790,8 +1789,10 @@ dependencies = [
 name = "opengit-proto"
 version = "1.14.11"
 dependencies = [
+ "anyhow",
  "prost",
  "serde",
+ "serde_json",
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
