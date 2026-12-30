@@ -70,3 +70,4 @@
 - [个人主页工作台与公开个人资料](plans/2026-12-24-006-feat-personal-home-workbench-plan.md)
 - [搜索重构](plans/2026-12-24-007-feat-search-refactor-plan.md)
 - [账号安全、代码协作与轻量自托管](plans/2026-12-30-008-feat-account-security-selfhost-plan.md)
+- [OpenGit 1.18 稳定版](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md)
