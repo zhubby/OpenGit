@@ -1,5 +1,5 @@
 // [INPUT]: 独占实例的元数据库、快照目录
-// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号映射、账号邮箱、头像、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Wiki 和历史映射的跨引擎数据
+// [OUTPUT]: 含 WAL 的 SQLite 副本和含账号映射、账号邮箱、头像、个人资料、置顶仓库、主页布局、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Issue/评论附件、Wiki 和历史映射的跨引擎数据
 // [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -22,6 +22,14 @@ const TABLES: &[(&str, &str)] = &[
     ),
     ("user_preferences", "login,language"),
     ("user_avatars", "login,seed"),
+    (
+        "user_profiles",
+        "login,bio,status,status_expires,website,version,updated",
+    ),
+    (
+        "home_layout_preferences",
+        "login,version,block_order,updated",
+    ),
     ("organization_profiles", "name,avatar_seed"),
     ("email_preferences", "login,email,enabled,verified"),
     (
@@ -38,6 +46,7 @@ const TABLES: &[(&str, &str)] = &[
     ("members", "org,login,team,role"),
     ("org_notification_settings", "org,email_enabled"),
     ("repos", "rowid,id,owner,name,body"),
+    ("pinned_repositories", "login,repo,position"),
     (
         "mapped_users",
         "id,issuer,repo,owner,source_id,user_id,login,match_type",
@@ -61,6 +70,10 @@ const TABLES: &[(&str, &str)] = &[
     ("checks", "rowid,repo,oid,issuer,name,body"),
     ("releases", "rowid,repo,tag,body"),
     ("assets", "rowid,id,repo,tag,name,body"),
+    (
+        "issue_attachments",
+        "id,repo,number,comment,name,size,sha256,content_type,author,created",
+    ),
     ("prefs", "repo,login,star,watch,mute"),
     ("inbox", "login,event,seen"),
     ("ssh_keys", "id,login,fingerprint,title,public_key,created"),
@@ -139,8 +152,9 @@ pub(crate) fn restore_content(src: &Connection, dst: &Connection, repo: &str) ->
         }
         let predicate = match table {
             "items" | "search" | "metadata" | "comments" | "reviews" | "releases" | "assets"
-            | "lfs_objects" | "recycle" | "assignees" | "mr_versions" | "forum_categories"
-            | "forum_topics" | "forum_replies" | "wiki_revisions" | "history_mappings" => "repo=?1",
+            | "issue_attachments" | "lfs_objects" | "recycle" | "assignees" | "mr_versions"
+            | "forum_categories" | "forum_topics" | "forum_replies" | "wiki_revisions"
+            | "history_mappings" => "repo=?1",
             "issue_links" => "repo=?1 AND target=?1",
             _ => continue,
         };
@@ -188,13 +202,12 @@ fn transfer_table(
             | "active"
             | "email_enabled"
             | "require_email_verify" => (key.into(), format!("({value})::boolean")),
-            "size" | "writable" | "other" | "number" | "rowid" | "event" | "created"
-            | "expires" | "last_used" | "version" | "column_id" | "position" | "seq"
-            | "updated" | "updated_at" | "starts" | "ends" | "iteration_id" | "topic"
-            | "answer" | "reply_to" | "source_version" | "original_number" | "failures"
-            | "retry_at" | "rounds" | "port" | "attempts" | "http_status" => {
-                (key.into(), format!("({value})::bigint"))
-            }
+            "size" | "writable" | "other" | "number" | "comment" | "rowid" | "event"
+            | "created" | "expires" | "status_expires" | "last_used" | "version" | "column_id"
+            | "position" | "seq" | "updated" | "updated_at" | "starts" | "ends"
+            | "iteration_id" | "topic" | "answer" | "reply_to" | "source_version"
+            | "original_number" | "failures" | "retry_at" | "rounds" | "port" | "attempts"
+            | "http_status" => (key.into(), format!("({value})::bigint")),
             "id" if matches!(
                 table,
                 "events"

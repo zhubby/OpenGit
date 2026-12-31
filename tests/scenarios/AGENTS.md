@@ -43,7 +43,7 @@
 - queue.rs 验证跨仓进度、排队查询、失败退避、人工重试和权限。
 
 - backup.rs 核对实例备份授权、拒绝覆盖、冻结后写入与撤权和跨库恢复。
-- restore_repo.rs 覆盖单仓预演、恢复、回执占位键、权限、关联、编号与异常重试。
+- restore_repo.rs 覆盖单仓预演、恢复、附件配额、损坏拒绝、回收后下载、回执占位键、权限、关联、编号与异常重试。
 - upkeep.rs 验证定时任务、活跃流保护、故障隔离与持久化监控报告。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

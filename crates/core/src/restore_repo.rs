@@ -1,5 +1,5 @@
 // [INPUT]: 同一实例的便携备份、现行授权、仓库 ID 或当前路径和独占锁
-// [OUTPUT]: 单仓预演或替换、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
+// [OUTPUT]: 单仓预演或替换、Release 与 Issue/评论附件恢复、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
 // [POS]: 停服命令先在独立目录校验，依靠数据库提交标记核对文件切换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -83,29 +83,42 @@ fn stage(
         "fork ancestry changed"
     );
     let mut assets = BTreeSet::new();
+    let mut stage_blob = |key: &str, size: i64| -> R<()> {
+        ensure!(valid(key), "invalid backup attachment id");
+        ensure!(
+            !db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM assets WHERE id=? AND repo<>?
+                 UNION ALL SELECT 1 FROM issue_attachments WHERE id=? AND repo<>?)",
+                params![key, repo.id, key, repo.id],
+                |r| r.get::<_, bool>(0),
+            )?,
+            "attachment belongs to another repository"
+        );
+        let path = Path::new("blobs").join(key);
+        let blob = fs::symlink_metadata(backup.join(&path))?;
+        ensure!(
+            blob.is_file() && i64::try_from(blob.len())? == size,
+            "backup attachment manifest mismatch"
+        );
+        ensure!(assets.insert(path), "duplicate backup attachment id");
+        Ok(())
+    };
     for (key, body) in source.rows("SELECT id,body FROM assets WHERE repo=?", [&repo.id], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
     })? {
         let asset: Asset = decode(&body)?;
         ensure!(
-            valid(&key) && key == asset.id && asset.repo == repo.id,
+            key == asset.id && asset.repo == repo.id,
             "invalid backup asset"
         );
-        ensure!(
-            !db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM assets WHERE id=? AND repo<>?)",
-                params![key, repo.id],
-                |r| r.get::<_, bool>(0)
-            )?,
-            "asset belongs to another repository"
-        );
-        let path = Path::new("blobs").join(key);
-        let blob = fs::symlink_metadata(backup.join(&path))?;
-        ensure!(
-            blob.is_file() && i64::try_from(blob.len())? == asset.size,
-            "backup asset manifest mismatch"
-        );
-        assets.insert(path);
+        stage_blob(&key, asset.size)?;
+    }
+    for (key, size) in source.rows(
+        "SELECT id,size FROM issue_attachments WHERE repo=?",
+        [&repo.id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+    )? {
+        stage_blob(&key, size)?;
     }
     for parent in ["repos", "blobs"] {
         directory(&backup.join(parent))?;
@@ -164,6 +177,7 @@ fn replace_content(source: &Connection, db: &Connection, repo: &str) -> R<()> {
         "comments",
         "checks",
         "releases",
+        "issue_attachments",
         "lfs_objects",
         "recycle",
         "forum_categories",

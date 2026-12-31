@@ -1,5 +1,5 @@
 // [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
-// [OUTPUT]: 在线与停服备份目标隔离、对象图校验与回收、整库和单仓恢复、原管理员优先恢复、邮件与 Webhook 停用、令牌与公钥失效及清理
+// [OUTPUT]: 在线与停服备份目标隔离、仓库及 Release/Issue 附件对象图校验与回收、整库和单仓恢复、原管理员优先恢复、邮件与 Webhook 停用、令牌与公钥失效及清理
 // [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -23,12 +23,13 @@ pub fn size(path: &Path) -> R<i64> {
 }
 fn db_usage(c: &Ctx) -> &'static str {
     c.db.dialect(
-        "SELECT coalesce(sum(json_extract(body,'$.size')),0) FROM assets WHERE repo=?",
-        "SELECT coalesce(sum((body::jsonb->>'size')::bigint),0)::bigint FROM assets WHERE repo=?",
+        "SELECT coalesce((SELECT sum(json_extract(body,'$.size')) FROM assets WHERE repo=?),0) + coalesce((SELECT sum(size) FROM issue_attachments WHERE repo=?),0)",
+        "SELECT (coalesce((SELECT sum((body::jsonb->>'size')::bigint) FROM assets WHERE repo=?),0) + coalesce((SELECT sum(size) FROM issue_attachments WHERE repo=?),0))::bigint",
     )
 }
 pub fn usage(c: &Ctx, r: &Repository) -> R<i64> {
-    let bytes: i64 = c.db.query_row(db_usage(c), [&r.id], |row| row.get(0))?;
+    let bytes: i64 =
+        c.db.query_row(db_usage(c), params![&r.id, &r.id], |row| row.get(0))?;
     Ok(bytes
         .checked_add(size(&git::path(c, r))?)
         .ok_or_else(full)?)
@@ -148,9 +149,33 @@ pub(crate) fn verify_one(root: &Path, db: &Connection, r: &Repository) -> R<()> 
         }
     }
     for asset in jsons::<Asset, _>(db, "SELECT body FROM assets WHERE repo=?", [&r.id])? {
+        let path = root.join("blobs").join(&asset.id);
+        let metadata = fs::symlink_metadata(&path)?;
         ensure!(
-            digest(&root.join("blobs").join(asset.id))? == asset.sha256,
+            metadata.is_file()
+                && i64::try_from(metadata.len())? == asset.size
+                && digest(&path)? == asset.sha256,
             "asset damaged"
+        );
+    }
+    for (id, size, sha256) in db.rows(
+        "SELECT id,size,sha256 FROM issue_attachments WHERE repo=?",
+        [&r.id],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        },
+    )? {
+        let path = root.join("blobs").join(&id);
+        let metadata = fs::symlink_metadata(&path)?;
+        ensure!(
+            metadata.is_file()
+                && i64::try_from(metadata.len())? == size
+                && digest(&path)? == sha256,
+            "issue attachment damaged"
         );
     }
     Ok(())
@@ -348,18 +373,26 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
         }
         "gc" => {
             verify(root, &db)?;
-            for (dir, table) in [("repos", "repos"), ("blobs", "assets")] {
+            for dir in ["repos", "blobs"] {
                 for entry in fs::read_dir(root.join(dir))? {
                     let path = entry?.path();
                     let key = path.file_name().unwrap().to_string_lossy();
                     if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
                         continue;
                     }
-                    let keep: bool = db.query_row(
-                        &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=?)"),
-                        [&key.as_ref()],
-                        |r| r.get(0),
-                    )?;
+                    let keep: bool = if dir == "repos" {
+                        db.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM repos WHERE id=?)",
+                            [&key.as_ref()],
+                            |r| r.get(0),
+                        )?
+                    } else {
+                        db.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM assets WHERE id=? UNION ALL SELECT 1 FROM issue_attachments WHERE id=?)",
+                            params![&key.as_ref(), &key.as_ref()],
+                            |r| r.get(0),
+                        )?
+                    };
                     if !keep {
                         if dir == "repos" {
                             fs::remove_dir_all(path)?;

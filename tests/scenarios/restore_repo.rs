@@ -1,5 +1,5 @@
 // [INPUT]: 两个私有仓库、同实例备份、真实服务和离线维护命令
-// [OUTPUT]: 单仓恢复、授权隔离、关联保护、评审编号、恢复后回执与幂等重试、损坏拒绝与中断恢复回归
+// [OUTPUT]: 单仓恢复、Issue 附件校验和回收、授权隔离、关联保护、评审编号、恢复后回执与幂等重试、损坏拒绝与中断恢复回归
 // [POS]: 只用自建数据目录和回环服务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -70,6 +70,37 @@ async fn repository_point_in_time() {
     };
     call!(c, &a, set_collaborator, access.clone());
     let first = issue(&mut c, &a, &repo, "before").await;
+    let attachment = call!(
+        c,
+        &a,
+        upload_issue_attachment,
+        tokio_stream::iter([
+            IssueAttachmentChunk {
+                meta: Some(IssueAttachmentUpload {
+                    repo: repo.clone(),
+                    name: "issue.txt".into(),
+                    size: 5,
+                    ..Default::default()
+                }),
+                data: vec![],
+            },
+            IssueAttachmentChunk {
+                meta: None,
+                data: b"issue".to_vec()
+            },
+        ])
+    );
+    call!(
+        c,
+        &a,
+        bind_issue_attachments,
+        IssueAttachmentBinding {
+            repo: repo.clone(),
+            number: first.number,
+            ids: vec![attachment.id.clone()],
+            ..Default::default()
+        }
+    );
     let imported = call!(c, &a, import_history, history::batch(&repo));
     forum::seed(&mut c, &a, &repo).await;
     let wiki = WikiEdit {
@@ -215,13 +246,33 @@ async fn repository_point_in_time() {
     fs::write(&broken, b"bad").unwrap();
     assert!(offline(&root, &apply, false).contains("manifest"));
     fs::write(&broken, b"blob").unwrap();
+    let broken = backup.join("blobs").join(&attachment.id);
+    fs::write(&broken, b"wrong").unwrap();
+    assert!(offline(&root, &apply, false).contains("manifest"));
+    fs::write(&broken, b"issue").unwrap();
+    fs::remove_file(root.join("blobs").join(&attachment.id)).unwrap();
     fs::remove_file(root.join("blobs").join(&asset.id)).unwrap();
     fs::remove_dir_all(backup.join("repos").join(&other)).unwrap();
     fs::remove_dir_all(root.join("repos").join(&repo)).unwrap();
     offline(&root, &apply, true);
     offline(&root, &["verify"], true);
+    offline(&root, &["gc"], true);
     let (server, mut c, urls) = launch(&root, true).await;
     assert_eq!(call!(c, &a, get_item, first.clone()).title, "before");
+    let attachments = call!(c, &a, list_issue_attachments, first.clone());
+    assert_eq!(attachments.attachments.len(), 1);
+    assert_eq!(attachments.attachments[0].id, attachment.id);
+    let mut stream = call!(
+        c,
+        &a,
+        download_issue_attachment,
+        IssueAttachmentKey {
+            repo: repo.clone(),
+            id: attachment.id,
+        }
+    );
+    assert_eq!(stream.message().await.unwrap().unwrap().data, b"issue");
+    assert!(stream.message().await.unwrap().is_none());
     let replay = call!(c, &a, import_history, history::batch(&repo));
     assert_eq!(replay.mappings, imported.mappings);
     assert_eq!((replay.imported, replay.skipped), (0, 4));
@@ -282,6 +333,41 @@ async fn repository_point_in_time() {
         .events
         .iter()
         .any(|e| e.action == "repository.recovered")
+    );
+    let peer_repo = call!(
+        c,
+        &a,
+        get_repository,
+        Repo {
+            repo: other.clone()
+        }
+    );
+    call!(
+        c,
+        &a,
+        update_repository,
+        RepoPatch {
+            repo: other.clone(),
+            version: peer_repo.version,
+            quota: Some(1),
+            ..Default::default()
+        }
+    );
+    let upload = tokio_stream::iter([IssueAttachmentChunk {
+        meta: Some(IssueAttachmentUpload {
+            repo: other,
+            name: "excess.txt".into(),
+            size: 2,
+            ..Default::default()
+        }),
+        data: vec![],
+    }]);
+    assert_eq!(
+        c.upload_issue_attachment(req(&a, upload))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::ResourceExhausted
     );
 }
 

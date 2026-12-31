@@ -1,5 +1,5 @@
 // [INPUT]: 使用不同账号邮箱的两个真实用户、受限令牌、顺序迁移与独立恢复实例
-// [OUTPUT]: 只读资料默认值、置顶和布局版本、随机头像、邮箱设置、组织通知、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
+// [OUTPUT]: 只读资料默认值、置顶和布局版本与跨引擎回读、随机头像、邮箱设置、组织通知、本人语言偏好、身份隔离、参数校验、重启与双引擎备份恢复回归
 // [POS]: 仅操作测试自建目录与回环 gRPC 服务，不修改常驻集群
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -224,6 +224,39 @@ async fn preferences_survive_restart_and_restore() {
         .token;
     call!(c, &alice, update_user_preferences, language("zh-CN"));
     call!(c, &bob, update_user_preferences, language("en"));
+    let repo = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "pinned".into(),
+            ..Default::default()
+        }
+    );
+    let profile = call!(
+        c,
+        &alice,
+        update_public_profile,
+        ProfilePatch {
+            bio: Some("restored bio".into()),
+            status: Some("away".into()),
+            status_expires: Some(2_100_000_000),
+            version: 1,
+            ..Default::default()
+        }
+    );
+    let pins = call!(
+        c,
+        &alice,
+        update_pinned_repositories,
+        PinnedRepositories {
+            repositories: vec![repo.id],
+            version: profile.version,
+        }
+    );
+    let mut layout = call!(c, &alice, get_home_layout, Empty {});
+    layout.blocks.reverse();
+    let layout = call!(c, &alice, update_home_layout, layout);
     let org = Org {
         name: "acme".into(),
         ..Default::default()
@@ -307,6 +340,12 @@ async fn preferences_survive_restart_and_restore() {
         call!(c, SECRET, profile, User::default()).avatar_seed,
         avatar
     );
+    let restored = call!(c, SECRET, get_public_profile, ProfileQuery::default());
+    assert_eq!(restored.bio, profile.bio);
+    assert_eq!(restored.status, profile.status);
+    assert_eq!(restored.status_expires, 2_100_000_000);
+    assert_eq!(call!(c, SECRET, get_pinned_repositories, Empty {}), pins);
+    assert_eq!(call!(c, SECRET, get_home_layout, Empty {}), layout);
     let restored = call!(c, SECRET, get_mail_settings, Empty {});
     assert_eq!(
         call!(c, SECRET, get_org_notification_settings, org),

@@ -1,5 +1,5 @@
 // [INPUT]: Issue 或评论附件元数据、分块流和绑定目标
-// [OUTPUT]: 不可变附件上传、下载、查询与原子绑定
+// [OUTPUT]: 按仓库配额校验的不可变附件上传、下载、查询与原子绑定
 // [POS]: 附件内容保存于 blobs 目录，数据库只保存归属、大小和摘要
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -20,46 +20,51 @@ fn valid_name(name: &str) -> R<()> {
     Ok(())
 }
 
+fn attachment(r: &Row) -> R<IssueAttachment> {
+    let number = r.get(2)?;
+    let comment = r.get(3)?;
+    Ok(IssueAttachment {
+        id: r.get(0)?,
+        repo: r.get(1)?,
+        number,
+        comment,
+        name: r.get(4)?,
+        size: r.get(5)?,
+        sha256: r.get(6)?,
+        content_type: r.get(7)?,
+        author: r.get(8)?,
+        created: r.get(9)?,
+        bound: number != 0 || comment != 0,
+    })
+}
+
 fn row(c: &Ctx, id: &str, repo: &str) -> R<IssueAttachment> {
     c.db.query_row(
         "SELECT id,repo,number,comment,name,size,sha256,content_type,author,created
          FROM issue_attachments WHERE id=? AND repo=?",
         params![id, repo],
-        |r| {
-            Ok(IssueAttachment {
-                id: r.get(0)?,
-                repo: r.get(1)?,
-                number: r.get(2)?,
-                comment: r.get(3)?,
-                name: r.get(4)?,
-                size: r.get(5)?,
-                sha256: r.get(6)?,
-                content_type: r.get(7)?,
-                author: r.get(8)?,
-                created: r.get(9)?,
-                bound: r.get::<_, i64>(2)? != 0 || r.get::<_, i64>(3)? != 0,
-            })
-        },
+        attachment,
     )
 }
 
 fn list_for(c: &Ctx, repo: &str, number: i64, comment: i64) -> R<IssueAttachments> {
     let r = c.repo(repo, 1)?;
-    let mut rows: Vec<IssueAttachment> = if number == 0 && comment == 0 {
-        jsons(c.db, c.db.dialect(
-            "SELECT json_object('id',id,'repo',repo,'number',number,'comment',comment,'name',name,'size',size,'sha256',sha256,'content_type',content_type,'author',author,'created',created,'bound',json(CASE WHEN number<>0 OR comment<>0 THEN 'true' ELSE 'false' END)) FROM issue_attachments WHERE repo=? AND (number<>0 OR comment<>0) ORDER BY created,id",
-            "SELECT json_build_object('id',id,'repo',repo,'number',number,'comment',comment,'name',name,'size',size,'sha256',sha256,'content_type',content_type,'author',author,'created',created,'bound',number<>0 OR comment<>0) FROM issue_attachments WHERE repo=$1 AND (number<>0 OR comment<>0) ORDER BY created,id",
-        ), params![r.id])?
+    let attachments = if number == 0 && comment == 0 {
+        c.db.rows(
+            "SELECT id,repo,number,comment,name,size,sha256,content_type,author,created
+             FROM issue_attachments WHERE repo=? AND (number<>0 OR comment<>0) ORDER BY created,id",
+            [&r.id],
+            attachment,
+        )?
     } else {
-        jsons(c.db, c.db.dialect(
-            "SELECT json_object('id',id,'repo',repo,'number',number,'comment',comment,'name',name,'size',size,'sha256',sha256,'content_type',content_type,'author',author,'created',created,'bound',json(CASE WHEN number<>0 OR comment<>0 THEN 'true' ELSE 'false' END)) FROM issue_attachments WHERE repo=? AND number=? AND comment=? ORDER BY created,id",
-            "SELECT json_build_object('id',id,'repo',repo,'number',number,'comment',comment,'name',name,'size',size,'sha256',sha256,'content_type',content_type,'author',author,'created',created,'bound',number<>0 OR comment<>0) FROM issue_attachments WHERE repo=$1 AND number=$2 AND comment=$3 ORDER BY created,id",
-        ), params![r.id, number, comment])?
+        c.db.rows(
+            "SELECT id,repo,number,comment,name,size,sha256,content_type,author,created
+             FROM issue_attachments WHERE repo=? AND number=? AND comment=? ORDER BY created,id",
+            params![r.id, number, comment],
+            attachment,
+        )?
     };
-    for attachment in &mut rows {
-        attachment.bound = attachment.number != 0 || attachment.comment != 0;
-    }
-    Ok(IssueAttachments { attachments: rows })
+    Ok(IssueAttachments { attachments })
 }
 
 pub(crate) fn list_issue_attachments(c: &Ctx, x: ItemKey) -> R<IssueAttachments> {
@@ -170,9 +175,11 @@ pub async fn upload(
         return Err(full());
     }
     let repo = meta.repo.clone();
+    let size = meta.size;
     app.run(digest.clone(), move |c| {
         c.require("issues:write")?;
-        c.repo(&repo, 1)?;
+        let r = c.repo(&repo, 1)?;
+        ensure!(size <= r.quota - crate::maintenance::usage(c, &r)?, full());
         Ok(())
     })
     .await?;
@@ -209,6 +216,7 @@ pub async fn upload(
     app.run(digest, move |c| {
         c.require("issues:write")?;
         let r = c.repo(&repo, 1)?;
+        ensure!(count <= r.quota - crate::maintenance::usage(c, &r)?, full());
         let a = IssueAttachment { id: id_value.clone(), repo: r.id.clone(), number: 0, comment: 0, name: expected.name, size: count, sha256: sum, content_type: if expected.content_type.is_empty() { "application/octet-stream".into() } else { expected.content_type }, author: c.user.clone(), created: now(), bound: false };
         c.db.execute("INSERT INTO issue_attachments(id,repo,number,comment,name,size,sha256,content_type,author,created) VALUES(?,?,?,?,?,?,?,?,?,?)", params![a.id,a.repo,a.number,a.comment,a.name,a.size,a.sha256,a.content_type,a.author,a.created])?;
         tmp.persist_noclobber(c.root.join("blobs").join(&a.id))?;
