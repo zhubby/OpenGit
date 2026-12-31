@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、持久化 Web 会话、多用户令牌和临时故障控制端。
- * [OUTPUT]: 仓库短路由的导航同步状态、真实 SSE 代次恢复、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
+ * [OUTPUT]: 仓库短路由的导航同步状态、真实 SSE 代次恢复、503 等待期间禁止提前重连、上游八流容量、绝对到期、大 ID、撤权和资源释放验收。
  * [POS]: 扩展 live 套件，仅通过一次性 runner 启用，不替代页面自动恢复验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -280,6 +280,27 @@ test.describe("real SSE recovery", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(secondRepository);
       await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
     } finally { await control("grant", { login: "reader", role: "read" }); await context.close(); }
+  });
+
+  test("honors a 503 retry deadline on visibility and reconnects without losing the current page", async ({ browser }) => {
+    const { context, page } = await session(browser);
+    try {
+      const attempts: number[] = [];
+      const stream = `${api}/events`;
+      page.on("request", request => { if (new URL(request.url()).pathname === stream) attempts.push(Date.now()); });
+      await page.route(`**${stream}?*`, route => route.fulfill({
+        status: 503, headers: { "retry-after": "3" }, json: { error: { retryable: true } },
+      }), { times: 1 });
+      await page.goto(`/${repository}?view=recovery`);
+      const reconnect = page.getByRole("button", { name: "Reconnect now" });
+      await expect(reconnect).toBeDisabled();
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE", { timeout: 12_000 });
+      expect(attempts.length).toBeGreaterThanOrEqual(2);
+      expect(attempts[1] - attempts[0]).toBeGreaterThanOrEqual(3000);
+      await expect(reconnect).toHaveCount(0);
+      expect(new URL(page.url()).searchParams.get("view")).toBe("recovery");
+    } finally { await context.close(); }
   });
 
   test("polls real activity during capacity fallback and returns to live when a slot is free", async ({ browser }) => {

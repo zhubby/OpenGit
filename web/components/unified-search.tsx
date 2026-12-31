@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 多仓统一搜索条件、可见仓库、保存查询与地址栏续读位置。
- * [OUTPUT]: 代码、资源和符号结果短链接，互斥筛选、刷新续读、按名称运行和管理保存查询。
+ * [OUTPUT]: 代码、资源和符号结果短链接，续页失败按原游标重试、游标失效后回到首页并丢弃迟到响应。
  * [POS]: 统一搜索页面客户端交互。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -11,10 +11,12 @@ import { repositoryHref } from "@/lib/resource-routes";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { AlertCircle, BookOpen, Building2, CircleDot, FileCode2, GitMerge, LoaderCircle, Package, Search, Trash2, UserRound } from "lucide-react";
+import { BookOpen, Building2, CircleDot, FileCode2, GitMerge, LoaderCircle, Package, Search, Trash2, UserRound } from "lucide-react";
 import type { SearchResource as Resource } from "@/lib/search/resources";
 import type { SearchSymbol } from "@/lib/search/symbols";
 import type { Repo } from "@/lib/fixtures";
+import { asFailure, browserWrite, readFailure, type WriteFailure } from "@/lib/api/browser-write";
+import { RequestFailure } from "@/components/ui/request-failure";
 import { Button } from "@/components/ui/button";
 
 type Position = { cursor: string; after: string };
@@ -25,7 +27,7 @@ type Filters = {
   name: string; language: string; symbolKind: string;
 };
 type Saved = { name: string; version: string; resources?: { query: string; kinds: string[]; repos: string[]; revision: string; path: string } };
-type ResponseBody = { data?: { results?: Resource[]; hits?: Hit[]; symbols?: SearchSymbol[]; next?: string; cursor?: string; truncated?: boolean; partial?: boolean; incomplete?: boolean; indexLag?: boolean }; error?: { message?: string; resyncRequired?: boolean } };
+type ResponseBody = { data?: { results?: Resource[]; hits?: Hit[]; symbols?: SearchSymbol[]; next?: string; cursor?: string; truncated?: boolean; partial?: boolean; incomplete?: boolean; indexLag?: boolean } };
 const kinds = ["repository", "code", "organization", "user", "issue", "merge_request", "release", "wiki", "symbol"] as const;
 export const globalSearchKinds = kinds.filter(kind => kind !== "symbol");
 
@@ -80,7 +82,9 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
   const [filters, setFilters] = useState(initial);
   const [results, setResults] = useState<Results>();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ failure: WriteFailure; from: Position; stale?: boolean }>();
+  const [writing, setWriting] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<WriteFailure>();
   const [saved, setSaved] = useState<Saved[]>([]);
   const [saveName, setSaveName] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
@@ -100,8 +104,9 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
     setResumed(false);
     setResults(undefined);
     setPending(false);
-    setError("");
+    setError(undefined);
     setSaveMessage("");
+    setSaveFailure(undefined);
   }
 
   function toggle(kind: string) {
@@ -112,12 +117,13 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
   }
 
   async function run(criteria: Filters, from = start, previous?: Results) {
+    if ((error?.failure.retryAt ?? 0) > Date.now()) return;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
     setPending(true);
-    setError("");
+    setError(undefined);
     if (!previous) setResults(undefined);
     // API 请求必须保留默认的全局资源类型。地址栏可以省略它们以保持可读。
     const params = searchParams(criteria, "query", false);
@@ -131,20 +137,22 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
           body: JSON.stringify({ cursor: from.cursor, limit: 50 }),
         })
         : await fetch(`/api/search?${params}`, { cache: "no-store", signal });
+      if (!response.ok) throw await readFailure(response);
       const body = await response.json() as ResponseBody;
-      if (!response.ok || !body.data) {
-        if ((from.cursor || from.after) && (response.status === 400 || response.status === 409 || body.error?.resyncRequired)) {
-          throw new Error(t("stale_page"));
-        }
-        throw new Error(body.error?.message ?? t("search_failed"));
-      }
+      if (!body.data || (body.data.truncated && (!body.data.cursor && !body.data.next ||
+        (body.data.cursor ? body.data.cursor === from.cursor : body.data.next === from.after)))) throw new Error();
       if (!signal.aborted) {
         setResults(previous ? appendPage(previous, body.data) : body.data);
         // 仅在成功后记录本页的起始位置，末页也可直接刷新，不用依次重放前页。
         updateLocation(criteria, from);
       }
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t("search_failed"));
+      if (signal.aborted) return;
+      const failure = asFailure(cause);
+      const stale = !!(from.cursor || from.after) && [400, 409].includes(failure.status);
+      if (failure.kind === "forbidden") { setResults(undefined); setSaved([]); }
+      if (stale) setResumed(true);
+      setError({ failure, from, stale });
     } finally {
       if (!signal.aborted) setPending(false);
     }
@@ -174,12 +182,13 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
       // 刷新保存查询时按当前账号重新读取定义，地址栏中的旧筛选条件不能改变保存的范围。
       void fetch(`/api/search/saved/${encodeURIComponent(initial.saved)}`, { cache: "no-store", signal: controller.signal })
         .then(async response => {
+          if (!response.ok) throw await readFailure(response);
           const body = await response.json() as { data?: { search?: Saved } };
           if (!response.ok || !body.data?.search?.resources) throw new Error();
           if (!controller.signal.aborted) restore(body.data.search, position);
         })
-        .catch(() => {
-          if (!controller.signal.aborted) { setPending(false); setError(t("search_failed")); }
+        .catch(cause => {
+          if (!controller.signal.aborted) { setPending(false); setError({ failure: asFailure(cause), from: position }); }
         });
     } else if (initial.query.trim() || (initial.kinds.includes("symbol") && initial.name.trim())) void run(initial, position);
     return () => request.current?.abort();
@@ -188,6 +197,7 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
   }, []);
 
   function search(criteria: Filters) {
+    if ((error?.failure.retryAt ?? 0) > Date.now()) return;
     setResumed(false);
     updateLocation(criteria, start);
     void run(criteria);
@@ -198,39 +208,33 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
     if (canSearch) search(filters);
   }
 
-  async function mutation(pathname: string, method: "POST" | "DELETE", body?: unknown) {
-    const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
-    const proof = await csrf.json() as { data?: { token?: string } };
-    if (!csrf.ok || !proof.data?.token) throw new Error(t("save_failed"));
-    return fetch(pathname, {
-      method, headers: { "content-type": "application/json", "x-csrf-token": proof.data.token },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  }
-
-  async function save() {
-    if (symbolMode || !saveName.trim() || !query.trim()) return;
+  async function updateSaved(remove?: string) {
+    if (writing || (!remove && (symbolMode || !saveName.trim() || !query.trim()))) return;
+    setWriting(true);
+    setSaveFailure(undefined);
+    setSaveMessage("");
     try {
-      const response = await mutation("/api/search/saved", "POST", {
-        name: saveName.trim(), resources: { query: query.trim(), kinds: filters.kinds.length ? filters.kinds : ["code"], repos: selected, revision, path },
-      });
-      const body = await response.json() as ResponseBody;
-      setSaveMessage(response.ok ? t("saved_success") : body.error?.message ?? t("save_failed"));
-      if (response.ok) { setSaveName(""); await loadSaved(); }
-    } catch (cause) { setSaveMessage(cause instanceof Error ? cause.message : t("save_failed")); }
-  }
-
-  async function remove(name: string) {
-    try {
-      const response = await mutation(`/api/search/saved/${encodeURIComponent(name)}`, "DELETE");
-      if (!response.ok) return;
-      if (filters.saved === name) {
-        const criteria = { ...filters, saved: "" };
-        change(criteria);
-        search(criteria);
+      if (remove) {
+        await browserWrite(`/api/search/saved/${encodeURIComponent(remove)}`, "DELETE", undefined);
+        if (filters.saved === remove) {
+          const criteria = { ...filters, saved: "" };
+          change(criteria);
+          search(criteria);
+        }
+      } else {
+        await browserWrite("/api/search/saved", "POST", {
+          name: saveName.trim(), resources: { query: query.trim(), kinds: filters.kinds.length ? filters.kinds : ["code"], repos: selected, revision, path },
+        });
+        setSaveMessage(t("saved_success"));
+        setSaveName("");
       }
       await loadSaved();
-    } catch { /* 保留列表供重试。 */ }
+    } catch (cause) {
+      const problem = asFailure(cause);
+      setSaveFailure(problem);
+      if (problem.kind === "forbidden") setSaved([]);
+      else if (problem.uncertain) await loadSaved();
+    } finally { setWriting(false); }
   }
 
   function restore(item: Saved, from = start) {
@@ -293,21 +297,23 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
       {!symbolMode && <div className="flex flex-wrap gap-2 border-t border-border pt-3">
         <input value={saveName} onChange={event => setSaveName(event.target.value)} placeholder={t("save_name_placeholder")}
           aria-label={t("save_name_label")} className="h-9 min-w-0 flex-1 border border-border bg-background px-3 text-sm" />
-        <Button type="button" variant="outline" onClick={() => void save()} disabled={!saveName.trim() || !query.trim()}>{t("save_search")}</Button>
+        <Button type="button" variant="outline" onClick={() => void updateSaved()} disabled={writing || !saveName.trim() || !query.trim()}>{t("save_search")}</Button>
         {saveMessage && <span role="status" className="self-center text-xs text-primary">{saveMessage}</span>}
       </div>}
     </form>
+    {saveFailure && <RequestFailure failure={saveFailure} message={t("save_failed")} />}
     {saved.length > 0 && <section className="panel p-4" aria-label={t("saved_searches")}>
       <h2 className="mb-3 text-sm font-semibold">{t("saved_searches")}</h2>
       {saved.map(item => <div key={item.name} className="flex items-center gap-2 border-b border-border py-2 last:border-0">
         <button type="button" className="min-w-0 flex-1 text-left text-sm break-all text-primary hover:underline" onClick={() => restore(item)}>
           {item.name}<small className="ml-2 text-muted-foreground">{item.resources?.query}</small>
         </button>
-        <button type="button" aria-label={t("delete_saved", { name: item.name })} onClick={() => void remove(item.name)}><Trash2 size={15} aria-hidden /></button>
+        <button type="button" aria-label={t("delete_saved", { name: item.name })} disabled={writing} onClick={() => void updateSaved(item.name)}><Trash2 size={15} aria-hidden /></button>
       </div>)}
     </section>}
     {resumed && <Button variant="outline" onClick={() => search(filters)} disabled={pending}>{t("first_page")}</Button>}
-    {error && <div role="alert" className="panel flex gap-3 border-red-500/50 p-4 text-sm"><AlertCircle size={18} className="text-red-400" aria-hidden />{error}</div>}
+    {error && <RequestFailure failure={error.failure} message={t(error.stale ? "stale_page" : "search_failed")}
+      onRetry={!error.stale && !pending ? () => void run(filters, error.from, results) : undefined} />}
     {results && <div role="status" className="text-xs text-muted-foreground">
       {t("result_count", { count })}
       {results.indexLag && ` · ${t(symbolMode ? "symbol_fallback" : "index_lag")}`}
@@ -338,7 +344,7 @@ export function UnifiedSearch({ repos, initial, position }: { repos: Repo[]; ini
         <span className="ml-3 text-xs text-muted-foreground">{t("line", { line: hit.line })}</span>
         <pre className="mt-3 overflow-x-auto border border-border bg-background/60 p-3 text-xs text-muted-foreground"><code><Highlight text={hit.snippet} query={query.trim()} /></code></pre>
       </article>)}
-      {results.truncated && <div className="p-4 text-center">
+      {results.truncated && !error && <div className="p-4 text-center">
         <Button variant="outline" onClick={() => more(results)} disabled={pending}>{t("load_more")}</Button>
       </div>}
     </section>}

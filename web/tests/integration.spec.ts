@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、项目续页、建仓与评论幂等及请求标识、主页最新活动与短路由跳转、真实 SSE 与退出的进程验收。
+ * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、项目续页与故障重试、建仓与评论幂等及请求标识、主页最新活动与短路由跳转、真实 SSE 与退出的进程验收。
  * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃实例建仓和添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -217,7 +217,8 @@ test.describe("real OpenGit BFF integration", () => {
     await expect(page).toHaveURL(`${pageRepository}/issues/${issueNumber}`);
   });
 
-  test("continues project queries with the last returned cursor", async ({ request }) => {
+  test("continues project queries with the last returned cursor", async ({ page }) => {
+    const request = page.request;
     requireWritableFixture();
     const { login: owner } = await login(request);
     const headers = await csrfProof(request);
@@ -235,6 +236,20 @@ test.describe("real OpenGit BFF integration", () => {
     const second = await request.get(`/api/projects?owner=${owner}&limit=1&after=${created[0].cursor}`);
     expect(second.status()).toBe(200);
     expect((await second.json()).data).toEqual({ projects: [created[1]], next: created[1].cursor });
+    await page.goto("/projects");
+    const projects = page.getByRole("region", { name: "Projects" });
+    const last = projects.getByRole("heading", { name: created[1].name });
+    await expect(last).toBeVisible();
+    const continuation = `**/api/projects?after=${created[1].cursor}&limit=50`;
+    await page.route(continuation, route => route.fulfill({ status: 503, json: { error: { requestId: "projects-retry" } } }), { times: 1 });
+    await projects.getByRole("button", { name: "Load more projects" }).click();
+    await expect(projects.getByText("projects-retry")).toBeVisible();
+    await expect(last).toBeVisible();
+    const finalPage = page.waitForResponse(continuation);
+    await projects.getByRole("button", { name: "Try again" }).press("Enter");
+    expect((await (await finalPage).json()).data).toEqual({ projects: [], next: "0" });
+    await expect(projects.getByRole("button")).toHaveCount(0);
+    await expect(last).toBeVisible();
     const end = await request.get("/api/projects?after=9223372036854775807");
     expect((await end.json()).data).toEqual({ projects: [], next: "0" });
     for (const query of ["after=9223372036854775808", "limit=201", "after=1&after=2", "closed=2", "owner=x&bad=1"]) {

@@ -1,4 +1,7 @@
 {
+  "readback": "正在核对导入状态…",
+  "check_jobs": "刷新最近导入任务",
+  "verify_preview": "请先核对最近的导入任务，确认是否已创建预检。",
   "title": "导入仓库",
   "credentials": "第三方凭证管理",
   "open_credentials": "打开个人凭证管理",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 演示仓库、保存查询 BFF 和浏览器中可控的分页大小。
- * [OUTPUT]: 顶栏分组、源码和发布短链接直达、跨仓保存重跑、三种模式刷新续读和失效恢复验收。
+ * [OUTPUT]: 顶栏分组、源码和发布直达、保存重跑、续页重试、失效恢复和切换搜索后丢弃迟到响应。
  * [POS]: P4 搜索交互回归，真实签名游标和权限另见 repositories-live.spec.ts。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -106,5 +106,72 @@ test("recovers from a stale position without silently replacing the requested pa
   await expect(page.getByRole("main").getByRole("alert")).toContainText("This page is no longer available");
   await page.getByRole("button", { name: "Back to first page" }).click();
   await expect(page.getByRole("region", { name: "Symbol search results" })).toContainText("Terminal");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+});
+
+test("discards a late search page after the query changes", async ({ page }) => {
+  let release!: () => void;
+  let finished!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const delivered = new Promise<void>(resolve => { finished = resolve; });
+  await page.route("**/api/search?*", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("query") !== "e") return route.continue();
+    url.searchParams.set("limit", "1");
+    const response = await route.fetch({ url: url.href });
+    if (!url.searchParams.has("cursor")) return route.fulfill({ response });
+    await pending;
+    try { await route.fulfill({ response }); }
+    finally { finished(); }
+  });
+  await page.goto("/search?q=e&kind=symbol");
+  const links = page.getByRole("region", { name: "Symbol search results" }).getByRole("link");
+  await expect(links).toHaveCount(1);
+  const nextPage = page.waitForRequest("**/api/search?*cursor=*");
+  await page.getByRole("button", { name: "Load more" }).press("Enter");
+  await nextPage;
+  const input = page.getByRole("searchbox", { name: "Symbol name contains" });
+  await input.fill("Terminal");
+  await input.press("Enter");
+  await expect(links).toHaveText([/Terminal/]);
+  release();
+  await delivered;
+  await expect(links).toHaveText([/Terminal/]);
+  expect(new URL(page.url()).searchParams.get("q")).toBe("Terminal");
+  expect(new URL(page.url()).searchParams.has("cursor")).toBe(false);
+});
+
+test("retains search results on failure, retries the same cursor and drops it when expired", async ({ page }) => {
+  const attempts: string[] = [];
+  await page.route("**/api/search?*", async route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get("cursor");
+    if (cursor) {
+      attempts.push(cursor);
+      if (attempts.length === 1) {
+        await route.fulfill({ status: 503, json: { error: { message: "redacted-internal", requestId: "search-page-503", retryable: true } } });
+      } else {
+        await route.fulfill({ status: 409, json: { error: { code: "CONFLICT" } } });
+      }
+      return;
+    }
+    url.searchParams.set("limit", "1");
+    await route.fulfill({ response: await route.fetch({ url: url.href }) });
+  });
+  await page.goto("/search?q=e&kind=symbol");
+  const results = page.getByRole("region", { name: "Symbol search results" }).getByRole("link");
+  await expect(results).toHaveCount(1);
+  const first = await results.first().getAttribute("href");
+  await page.getByRole("button", { name: "Load more" }).press("Enter");
+  await expect(page.getByText("search-page-503")).toBeVisible();
+  await expect(page.getByText("redacted-internal")).toHaveCount(0);
+  await expect(results).toHaveAttribute("href", first!);
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("This page is no longer available");
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toBe(attempts[1]);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to first page" }).press("Enter");
+  await expect(results).toHaveAttribute("href", first!);
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });

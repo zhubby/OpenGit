@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人任务报告、导入服务可用性和目标组织标记。
- * [OUTPUT]: 预检快照与版本绑定的确认、取消、核验重试、进度和已核验仓库入口。
+ * [OUTPUT]: 按任务版本确认、取消或核验，失败后回读进度并拦截迟到的轮询和重复提交。
  * [POS]: 导入页逐任务轮询；表单与任务按钮复用写入锁，响应丢失后重试相同操作沿用原幂等键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { DisplayTime } from "@/components/localized-data";
 import { Button } from "@/components/ui/button";
-import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
+import { RequestFailure } from "@/components/ui/request-failure";
+import { asFailure, browserWrite, readFailure, type WriteFailure } from "@/lib/api/browser-write";
 import type { JobAction, Report } from "@/lib/imports/jobs";
 import { repositoryHref } from "@/lib/resource-routes";
 
@@ -41,55 +42,69 @@ type TaskProps = { job: Report; enabled: boolean; organization: boolean; onUpdat
 export function ImportTask({ job, enabled, organization, onUpdate }: TaskProps) {
   const t = useTranslations("imports");
   const { pending, send } = useImportWrite();
-  const [error, setError] = useState("");
-  const [syncError, setSyncError] = useState(false);
+  const [error, setError] = useState<WriteFailure>();
+  const [syncError, setSyncError] = useState<WriteFailure>();
+  const deadline = useRef(0);
   const [refresh, setRefresh] = useState(0);
   const url = "/api/imports/" + job.id;
   const active = !["done", "failed", "unknown", "conflict", "cancelled"].includes(job.state);
   const ready = job.state === "ready";
   const snapshot = job.snapshot;
 
+  const blocked = pending || !!refresh || !!syncError;
+  const denied = [error, syncError].find(problem => problem?.kind === "forbidden");
+
   // 同一任务只保留一次在途查询。等待确认的快照也需感知过期或其他页面的操作。
   useEffect(() => {
-    if (!active && !refresh) return;
+    if (pending || denied || (!active && !refresh)) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       if (controller.signal.aborted) return;
+      const remaining = deadline.current - Date.now();
+      if (remaining > 0) { timer = setTimeout(poll, Math.min(remaining, 2_000_000_000)); return; }
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw await readFailure(response);
         const { data } = await response.json() as { data: { job: Report } };
         if (controller.signal.aborted) return;
-        setSyncError(false);
+        if (data.job.id !== job.id || data.job.version < job.version) throw new Error();
+        setSyncError(undefined);
+        if (data.job.version > job.version) setError(undefined);
         onUpdate(data.job);
         if (refresh) setRefresh(0);
         else timer = setTimeout(poll, ready ? 15_000 : 1500);
-      } catch {
+      } catch (cause) {
         if (!controller.signal.aborted) {
-          setSyncError(true);
-          timer = setTimeout(poll, 5000);
+          const failure = asFailure(cause);
+          deadline.current = failure.retryAt ?? 0;
+          setSyncError(failure);
+          if (failure.retryable) timer = setTimeout(poll, 5000);
         }
       }
     }
     timer = setTimeout(poll, refresh ? 0 : ready ? 15_000 : 800);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [url, active, ready, refresh, onUpdate]);
+  }, [url, active, ready, refresh, onUpdate, denied, pending, job.id, job.version]);
 
   async function act(operation: JobAction) {
-    setError("");
+    if (blocked || denied || deadline.current > Date.now()) return;
+    setError(undefined);
     try {
       const data = operation === "confirm" ? { version: job.version, digest: snapshot?.digest } : { version: job.version };
       const next = await send(url + "/" + operation, data);
       if (!next) return;
-      setSyncError(false);
+      setSyncError(undefined);
       onUpdate(next);
     } catch (cause) {
-      setError(cause instanceof WriteFailure ? "request_" + cause.kind : "unavailable");
+      const problem = asFailure(cause);
+      deadline.current = problem.retryAt ?? 0;
+      setError(problem);
       setRefresh(value => value + 1);
     }
   }
 
+  if (denied) return <RequestFailure failure={denied} />;
   return <article aria-label={job.owner + "/" + job.name} className="panel min-w-0 text-xs leading-5 [overflow-wrap:anywhere]">
     <div className="panel-heading">
       <h3 className="min-w-0 text-sm font-semibold">{job.owner}/{job.name}</h3>
@@ -110,14 +125,15 @@ export function ImportTask({ job, enabled, organization, onUpdate }: TaskProps) 
       {job.repoId && !job.gitVerified && <p>{t("retained", { id: job.repoId })}</p>}
       {job.gitVerified && <p>{t("verified")} <Link prefetch={false} className="terminal-link" href={repositoryHref(job.owner, job.name)}>{t("open_repo")}</Link></p>}
       {job.error && <p className="text-destructive">{t("error_" + job.error)}</p>}
-      {syncError && <p role="alert" className="text-destructive">{t("sync_error")}</p>}
-      {error && <p role="alert" className="text-destructive">{t(error)}</p>}
+      {syncError && <RequestFailure failure={syncError} message={t("sync_error")} onRetry={() => setRefresh(value => value + 1)} />}
+      {error && <RequestFailure failure={error} message={t("request_" + error.kind)} />}
+      {!!refresh && !syncError && <p role="status">{t("readback")}</p>}
       {(active || job.state === "failed" || job.state === "unknown") && <div className="flex flex-wrap gap-2">
-        {ready && <Button disabled={pending || !enabled || !snapshot} onClick={() => void act("confirm")}>{t("confirm")}</Button>}
-        {(job.state === "failed" || job.state === "unknown") && <Button disabled={pending || !enabled} onClick={() => void act("retry")}>
+        {ready && <Button disabled={blocked || !enabled || !snapshot} onClick={() => void act("confirm")}>{t("confirm")}</Button>}
+        {(job.state === "failed" || job.state === "unknown") && <Button disabled={blocked || !enabled} onClick={() => void act("retry")}>
           {t(job.state === "unknown" ? "verify" : "retry")}
         </Button>}
-        {active && <Button variant="outline" disabled={pending} onClick={() => void act("cancel")}>{t("cancel")}</Button>}
+        {active && <Button variant="outline" disabled={blocked} onClick={() => void act("cancel")}>{t("cancel")}</Button>}
       </div>}
     </div>
   </article>;

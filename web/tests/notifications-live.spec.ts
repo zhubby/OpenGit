@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 未读摘要、分页、轮询、单条已读、来源类型与短链接、来源解析失败保留未读和首次刷新恢复。
+ * [OUTPUT]: 未读摘要、分页、轮询、单条已读、来源类型与短链接、来源解析失败保留未读、首次刷新恢复及续页失败时保留前页。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -125,6 +125,27 @@ test.describe("real OpenGit notifications", () => {
     await visibleRefresh(page);
     await expect(inbox.locator("[data-notification-id]")).toHaveCount(before + 2);
     await expect(inbox.getByRole("button", { name: "Previous notifications", exact: true })).toBeEnabled();
+  });
+
+  test("keeps the confirmed inbox page and retries the exact cursor with the keyboard", async ({ page }) => {
+    await show(page);
+    const inbox = page.getByRole("region", { name: "Inbox" });
+    const ids = () => inbox.locator("[data-notification-id]").evaluateAll(rows => rows.map(row => row.getAttribute("data-notification-id")));
+    const first = await ids();
+    expect(first).toHaveLength(50);
+    const marker = "notifications-page-503";
+    const path = `**/api/notifications?after=${first.at(-1)}&limit=50&unread=false`;
+    await page.route(path, route => route.fulfill({ status: 503, json: { error: { requestId: marker, retryable: true } } }), { times: 1 });
+    await inbox.getByRole("button", { name: "Next notifications" }).press("Enter");
+    await expect(inbox.getByText(marker)).toBeVisible();
+    expect(await ids()).toEqual(first);
+    const retry = inbox.getByRole("button", { name: /Retry|Try again/ });
+    const response = page.waitForResponse(path);
+    await retry.press("Enter");
+    const expected = (await (await response).json()).data.notifications.map((item: Notice) => item.event.id);
+    await expect.poll(ids).toEqual(expected);
+    await inbox.getByRole("button", { name: "Previous notifications" }).press("Enter");
+    await expect.poll(ids).toEqual(first);
   });
 
   test("persists one browser read and resolves its stable repository source", async ({ page }) => {

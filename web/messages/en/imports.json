@@ -1,4 +1,7 @@
 {
+  "readback": "Checking the current import status…",
+  "check_jobs": "Refresh recent imports",
+  "verify_preview": "Check recent imports for an existing task before starting another preview.",
   "title": "Import repository",
   "credentials": "Third-party credentials",
   "open_credentials": "Manage credentials in account settings",

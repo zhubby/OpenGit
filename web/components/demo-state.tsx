@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 初始通知、仓库偏好、数据源模式和跨页面的单条操作。
- * [OUTPUT]: 演示状态或真实星标与通知写入、轮询及共享摘要。
+ * [OUTPUT]: 演示状态或真实星标与通知写入、轮询及共享摘要，会话过期时移除受保护界面并保留错误标识。
  * [POS]: 按账号隔离的客户端状态层，远端星标按仓库 ID 共享已确认的变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { notifications as fixtureNotifications, type Repo } from "@/lib/fixtures";
-import { browserWrite } from "@/lib/api/browser-write";
+import { RequestFailure } from "./ui/request-failure";
+import { browserWrite, readFailure, WriteFailure } from "@/lib/api/browser-write";
 import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
 
 type DemoState = {
@@ -37,13 +38,13 @@ export class NotificationFailure extends Error {
 
 export async function notificationPage(after = "0", unread = false, signal?: AbortSignal): Promise<{ items: NotificationRecord[]; nextAfter?: string }> {
   const response = await fetch(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: String(unread) })}`, { cache: "no-store", signal });
-  if (response.status === 401) { window.location.assign("/login"); throw new NotificationFailure("session_ended"); }
-  if (!response.ok) throw new NotificationFailure("notifications_could_not_be_refreshed");
+  if (!response.ok) throw await readFailure(response);
   const result = await response.json() as { data: { notifications: RemoteNotice[] }; meta?: { nextAfter?: string } };
   return { items: result.data.notifications.map(notificationFromRemote), nextAfter: result.meta?.nextAfter };
 }
 
 export function DemoProvider({ children, initialNotifications = fixtureNotifications, remote = false }: { children: ReactNode; initialNotifications?: NotificationRecord[]; remote?: boolean }) {
+  const [expired, setExpired] = useState<WriteFailure>();
   const [notifications, setNotifications] = useState(initialNotifications);
   const [revision, setRevision] = useState(0);
   const sequence = useRef(0);
@@ -94,7 +95,13 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
     const items: NotificationRecord[] = [];
     let after = "0";
     while (mounted.current && ticket === sequence.current) {
-      const page = await notificationPage(after, true);
+      const page = await notificationPage(after, true).catch(cause => {
+        if (mounted.current && ticket === sequence.current && cause instanceof WriteFailure && cause.status === 401) {
+          setNotifications([]);
+          setExpired(cause);
+        }
+        throw cause;
+      });
       if (!mounted.current || ticket !== sequence.current) return;
       items.push(...page.items);
       const next = notificationCursor(page.items, after, page.nextAfter);
@@ -105,13 +112,13 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
   }, [remote]);
 
   useEffect(() => {
-    if (!remote) return;
+    if (!remote || expired) return;
     let disposed = false;
     const refresh = () => { if (!disposed && document.visibilityState === "visible") void refreshNotifications().catch(() => {}); };
     const timer = setInterval(refresh, 30_000);
     document.addEventListener("visibilitychange", refresh);
     return () => { disposed = true; sequence.current += 1; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [remote, refreshNotifications]);
+  }, [remote, refreshNotifications, expired]);
 
   async function markRead(id: string) {
     if (remote) {
@@ -146,6 +153,7 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
     setRevision(value => value + 1);
   }
   const unread = notifications.filter(item => item.unread).map(item => item.id);
+  if (expired) return <main className="mx-auto my-6 w-full max-w-lg px-3"><RequestFailure failure={expired} /></main>;
   return <DemoContext.Provider value={{ remote, notifications, unread, revision, markRead, markAllRead, refreshNotifications, removeNotification, isStarred, setStar, isWatched, setWatch, isMuted, setMute }}>
     {children}
   </DemoContext.Provider>;

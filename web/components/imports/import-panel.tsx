@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人可用的第三方凭证、来源仓库列表、目标所有者和最近导入任务。
- * [OUTPUT]: 凭证优先的仓库导入表单与可恢复的预检、确认、取消和重试列表。
+ * [OUTPUT]: 凭证优先的仓库导入表单与可恢复的预检、确认、取消和重试列表，预检响应丢失后先核对本人最近任务。
  * [POS]: 导入页面主交互，凭证由 BFF 保管，浏览器只接收仓库和本人任务摘要。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,8 @@ import Link from "next/link";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { WriteFailure } from "@/lib/api/browser-write";
+import { RequestFailure, useRetrySeconds } from "@/components/ui/request-failure";
+import { asFailure, readFailure, type WriteFailure } from "@/lib/api/browser-write";
 import { Select } from "@/components/ui/select";
 import { pathPart } from "@/lib/resource-routes";
 import type { dashboard } from "@/lib/imports/api";
@@ -42,6 +43,10 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const [jobs, setJobs] = useState(initial.jobs);
   const { pending: pendingForm, send } = useImportWrite();
   const [error, setError] = useState("");
+  const [failure, setFailure] = useState<WriteFailure>();
+  const { waiting } = useRetrySeconds(failure?.retryAt);
+  const [checking, setChecking] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
   const [notice, setNotice] = useState("");
   const repositoryRequest = useRef<AbortController | null>(null);
   const selected = repositories.find(row => row.id === repositoryId);
@@ -92,9 +97,25 @@ export function ImportPanel({ initial }: { initial: Initial }) {
     setNotice("");
   }
 
+  async function checkJobs() {
+    if (checking || (failure?.retryAt ?? 0) > Date.now()) return;
+    setChecking(true);
+    try {
+      const response = await fetch("/api/imports", { cache: "no-store" });
+      if (!response.ok) throw await readFailure(response);
+      const { data } = await response.json() as { data: Initial };
+      for (const job of data.jobs.slice().reverse()) update(job);
+      setFailure(undefined);
+      setNeedsCheck(false);
+      setNotice("verify_preview");
+    } catch (cause) { setFailure(asFailure(cause)); }
+    finally { setChecking(false); }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pendingForm || !selected || !credentialId) return;
+    if (pendingForm || !selected || !credentialId || needsCheck || (failure?.retryAt ?? 0) > Date.now()) return;
+    setFailure(undefined);
     setNotice("");
     if (!pathPart(name)) {
       setError("name_invalid");
@@ -109,10 +130,17 @@ export function ImportPanel({ initial }: { initial: Initial }) {
       update(job);
       setNotice("import_started");
     } catch (cause) {
-      setError(cause instanceof WriteFailure ? validationMessages.get(cause.code ?? "") ?? "request_" + cause.kind : "unavailable");
+      const problem = asFailure(cause);
+      const validation = validationMessages.get(problem.code ?? "");
+      if (validation) setError(validation);
+      else {
+        setFailure(problem);
+        setNeedsCheck(problem.uncertain);
+      }
     }
   }
 
+  if (failure?.kind === "forbidden") return <RequestFailure failure={failure} />;
   return <>
     {!initial.enabled ? <p role="alert" className="panel p-4 text-sm">{t("disabled")}</p> :
       <form className="panel grid min-w-0 gap-5 p-4 text-xs sm:p-6" method="post" noValidate onSubmit={submit}>
@@ -145,8 +173,11 @@ export function ImportPanel({ initial }: { initial: Initial }) {
         <label className="flex items-start gap-3 text-sm"><input className="mt-1" type="checkbox" name="history" disabled={pendingForm} checked={history} onChange={event => setHistory(event.target.checked)} />{t("history")}</label>
         <p className="leading-5 text-muted-foreground">{t("history_help")}</p>
         {error && error !== "name_invalid" && <p role="alert" className="text-destructive">{t(error)}</p>}
+        {failure && <RequestFailure failure={failure} message={failure.uncertain ? t("verify_preview") : undefined}
+          onRetry={needsCheck && !checking ? checkJobs : undefined} />}
+        {needsCheck && failure?.uncertain && <Button type="button" variant="outline" disabled={checking || waiting} onClick={checkJobs}>{t("check_jobs")}</Button>}
         {notice && <p role="status" className="text-primary">{t(notice)}</p>}
-        <div><Button type="submit" disabled={!selected || !credentialId || pendingForm || loadingRepositories}>{t("preview")}</Button></div>
+        <div><Button type="submit" disabled={!selected || !credentialId || pendingForm || loadingRepositories || needsCheck || waiting}>{t("preview")}</Button></div>
       </form>}
     <section aria-label={t("recent")} className="mt-6 grid min-w-0 gap-4">
       <h2 className="section-label">{t("recent")}</h2>

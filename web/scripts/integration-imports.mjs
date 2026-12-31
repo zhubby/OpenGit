@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 一次性 TLS、临时平台任务库、临时账号、本地 Git、导入进程和生产 Web。
+ * [INPUT]: 一次性 TLS、临时 SQLite 或 PostgreSQL 平台任务库、临时账号、本地 Git、导入进程和生产 Web。
  * [OUTPUT]: 四类凭证、浏览器快照确认、执行中取消、预检过期、重试耗尽、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
  * [POS]: 回环 HTTP 与 HTTPS 来源和协议不一致的克隆地址，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -58,7 +58,7 @@ export async function checkCustomCredentialDialog(origin, token) {
   } finally { await browser.close(); }
 }
 
-export async function importFixture({ tls, temporary, daemon, binary, ready, env, host, git, secrets }) {
+export async function importFixture({ tls, temporary, coreDatabase, daemon, binary, ready, env, host, git, secrets }) {
   const token = randomBytes(32).toString("hex");
   const httpToken = randomBytes(32).toString("hex");
   const ghesToken = randomBytes(32).toString("hex");
@@ -198,7 +198,7 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   return {
     worker, config, ready: () => ready(async () => (await stat(config.WEB_IMPORT_SOCKET)).isSocket(), worker,"Import worker"),
     test: async args => {
-      try { return await test({ ...args, token, base, httpBase, httpToken, ghes, ghesToken, seen, oid, temporary, previewGate }); }
+      try { return await test({ ...args, token, base, httpBase, httpToken, ghes, ghesToken, seen, oid, temporary, coreDatabase, previewGate }); }
       catch (e) { console.error("Import fixture requests", seen); throw e; }
     },
     async close() {
@@ -211,7 +211,7 @@ export async function importFixture({ tls, temporary, daemon, binary, ready, env
   };
 }
 
-async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken, seen, oid, temporary, alice, reader, restartWeb, previewGate }) {
+async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken, seen, oid, temporary, coreDatabase, alice, reader, restartWeb, previewGate }) {
   const browser = await chromium.launch();
   try {
     const sensitive = [token, httpToken, ghesToken, alice, reader];
@@ -482,12 +482,11 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     const expiring = await login(alice);
     const peerCredential = (await other(credentials, { provider: "gitlab-self-managed", instance: base, label: "reader-source", token }, 201)).credentials[0];
     const db = new DatabaseSync(path.join(temporary, "session.sqlite.imports"));
-    const platform = new DatabaseSync(path.join(temporary, "data", "meta.db"));
+    const platform = coreDatabase.open();
     const blockers = [randomUUID(), randomUUID()];
     let queued, expired, legacy, peer;
     try {
       db.exec("PRAGMA busy_timeout=5000");
-      platform.exec("PRAGMA busy_timeout=5000");
       const stored = db.prepare("SELECT state, lease FROM imports WHERE id=?");
       const taskState = platform.prepare("SELECT state FROM platform_tasks WHERE id=?");
       previewGate.paused = true;
