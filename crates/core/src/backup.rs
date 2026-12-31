@@ -1,6 +1,6 @@
 // [INPUT]: 完整管理员凭据、核对实际挂载位置的外置目录、数据库读视图和实例内仓库文件
 // [OUTPUT]: 带清单的独立在线快照，发布前复核权限并记录审计
-// [POS]: 全局写事务只覆盖冻结和最终发布，校验、导出和复制在其间执行
+// [POS]: 全局写事务内等待引用日志清理后冻结，在事务外校验、导出和复制，再用写事务发布
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{database::Mode, maintenance, security, store::*};
@@ -126,9 +126,9 @@ fn create(app: &App, token: &str, name: String) -> R<BackupResult> {
         app.writes.lock().unwrap().is_empty(),
         blocked("push active")
     );
+    app.journals.ensure_clean(root)?;
     ensure!(
-        fs::read_dir(root.join("pending"))?.next().is_none()
-            && !root.join("restore-repo.pending").try_exists()?,
+        !root.join("restore-repo.pending").try_exists()?,
         blocked("recovery required")
     );
     let view = reader.begin(Mode::Read)?;

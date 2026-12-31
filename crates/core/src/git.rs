@@ -1,6 +1,6 @@
 // [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图
 // [OUTPUT]: 引用读取、发布标签锁定、按批复用写入规则、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
-// [POS]: 协议推送与业务写入共享一次路径检查，取得审计顺序锁后复核传输取消信号
+// [POS]: 协议推送与业务写入共享路径检查，取得审计顺序锁后复核传输取消信号，业务写入与在线备份协调日志清理
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -69,6 +69,33 @@ struct Pending {
     changes: Vec<Change>,
     merge: i64,
 }
+
+// 原生推送由 Session 持有 app.writes 直至清理完成。业务事务没有 Session，
+// 提交会释放数据库屏障，需让备份等到这些事务清理完日志再检查目录。
+#[derive(Default)]
+pub(crate) struct RefJournals(std::sync::RwLock<()>);
+
+impl RefJournals {
+    pub(crate) fn commit(&self, root: &Path, repo: &str, commit: impl FnOnce() -> R<()>) -> R<()> {
+        // 双方都先取数据库锁。不同仓库可并行清理，提交失败则保留日志供恢复。
+        let _cleanup = self.0.read().map_err(|_| full())?;
+        commit()?;
+        // 事务已提交，删除失败时继续让后续写入和备份拒绝未决日志。
+        let _ = fs::remove_file(root.join("pending").join(repo));
+        Ok(())
+    }
+
+    // 调用者已持有数据库全局写屏障，不会再有新的引用事务进入提交。
+    pub(crate) fn ensure_clean(&self, root: &Path) -> R<()> {
+        let _scan = self.0.write().map_err(|_| full())?;
+        ensure!(
+            fs::read_dir(root.join("pending"))?.next().is_none(),
+            blocked("recovery required")
+        );
+        Ok(())
+    }
+}
+
 fn intent(c: &Ctx, r: &Repository, changes: Vec<Change>, merge: i64) -> R<()> {
     let mut f = tempfile::NamedTempFile::new_in(c.root.join("tmp"))?;
     serde_json::to_writer(
@@ -353,4 +380,65 @@ pub fn check_revocation(c: &Ctx, login: &str) -> R<()> {
         ensure!(p.actor != login, Status::aborted("retry after ref update"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+    use std::sync::{Barrier, TryLockError};
+
+    #[test]
+    fn backup_waits_for_commit_cleanup() -> R<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        fs::create_dir(root.join("pending"))?;
+        let marker = root.join("pending/repo");
+        fs::write(&marker, b"intent")?;
+        let journals = RefJournals::default();
+        let committed = Barrier::new(2);
+        std::thread::scope(|scope| {
+            let backup = scope.spawn(|| {
+                committed.wait();
+                journals.ensure_clean(root)
+            });
+            journals.commit(root, "repo", || {
+                // 模拟数据库已经释放写屏障，提交调用尚未返回。此时日志必然还在，
+                // 备份必须等到清理结束，不能把它判作中断的写入。
+                committed.wait();
+                assert!(marker.exists());
+                assert!(matches!(
+                    journals.0.try_write(),
+                    Err(TryLockError::WouldBlock)
+                ));
+                Ok(())
+            })?;
+            backup.join().unwrap()
+        })?;
+        assert!(!marker.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn backup_rejects_failed_commit_or_cleanup() -> R<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        fs::create_dir(root.join("pending"))?;
+        let marker = root.join("pending/repo");
+        let journals = RefJournals::default();
+        fs::write(&marker, b"intent")?;
+        assert!(journals.commit(root, "repo", || Err(stale())).is_err());
+        assert_eq!(fs::read(&marker)?, b"intent");
+        let rejected = || {
+            let error = status(journals.ensure_clean(root).unwrap_err());
+            assert_eq!(error.code(), tonic::Code::FailedPrecondition);
+            assert_eq!(error.message(), "recovery required");
+        };
+        rejected();
+        fs::remove_file(&marker)?;
+        // 用目录模拟 remove_file 失败，不依赖当前进程的文件权限。
+        fs::create_dir(&marker)?;
+        journals.commit(root, "repo", || Ok(()))?;
+        rejected();
+        Ok(())
+    }
 }

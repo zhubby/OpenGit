@@ -1,6 +1,6 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与委托映射、SSH 登记 ID 和数据根目录
 // [OUTPUT]: 实例与格式检查、连接复用、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
-// [POS]: 业务 RPC 在阻塞线程池访问存储，搜索和任务心跳使用独立事务，外部心跳以令牌行锁协调撤权
+// [POS]: 业务 RPC 在阻塞线程池访问存储，引用事务提交后先清理写入日志再唤醒投递，搜索和任务心跳使用独立事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
@@ -164,6 +164,7 @@ pub struct App {
     pub(crate) search_cursor_key: Arc<ring::hmac::Key>,
     pub(crate) lfs_key: Arc<ring::hmac::Key>,
     pub writes: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    pub(crate) journals: Arc<crate::git::RefJournals>,
     pub(crate) home_stats_cache:
         Arc<std::sync::Mutex<std::collections::HashMap<String, (i64, HomeStats)>>>,
 }
@@ -449,6 +450,7 @@ impl App {
             ),
             imports: Arc::default(),
             writes: Default::default(),
+            journals: Arc::default(),
             home_stats_cache: Default::default(),
         })
     }
@@ -572,16 +574,17 @@ impl App {
             let mail = c.mail_queued.get() || !repo.is_empty();
             let wake = c.webhook_queued.get() || !repo.is_empty();
             drop(c);
-            tx.commit()?;
+            if repo.is_empty() {
+                tx.commit()?;
+            } else {
+                app.journals.commit(&app.root, &repo, || tx.commit())?;
+            }
             app.connections.put(db);
             if mail {
                 app.mail_wake.notify_one();
             }
             if wake {
                 app.webhook_wake.notify_one();
-            }
-            if !repo.is_empty() {
-                let _ = fs::remove_file(app.root.join("pending").join(repo));
             }
             Ok(out)
         })
