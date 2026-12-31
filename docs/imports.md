@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Web 个人来源凭证、GitHub 与 GitLab 项目、自建 GitLab 的 HTTP 或 HTTPS 根地址、导入进程和目标权限。
-[OUTPUT]: Web 导入入口、单仓预检、平台排队、心跳、预检名额与平台终态核对、Git 与 LFS 核验、可选协作历史、故障恢复、导入镜像权限检查和部署指南。
+[OUTPUT]: Web 导入入口、单仓预检、平台排队、心跳、预检名额与平台终态核对、Git 与 LFS 核验、可选协作历史、故障恢复、1.18.5 导入镜像权限检查和部署指南。
 [POS]: 面向仓库所有者与管理员。命令行离线操作、LFS 日常使用和协议另见各自指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -112,7 +112,7 @@ opengit:
   tls: true
 imports:
   enabled: true
-  image: registry.example.org/opengit-import:1.14.11
+  image: registry.example.org/opengit-import:1.18.5
   lfsOrigin: https://opengit.opengit.svc.cluster.local:8443
   gitlabCaSecret: gitlab-ca
   ghesCaSecret: ghes-ca

@@ -1,12 +1,17 @@
-# [INPUT]: web/ Next.js application, lockfile, repository proto files and checked mdBook output.
-# [OUTPUT]: Non-root production image for the OpenGit Web BFF.
-# [POS]: Independent Web workload. OpenGit remains a separate gRPC service.
+# [INPUT]: Next.js 源码和锁文件、仓库协议与已校验的 mdBook 手册。
+# [OUTPUT]: 验证原生 CSS 依赖可加载的非特权 Web 生产镜像。
+# [POS]: Web BFF 独立构建，OpenGit 核心通过 gRPC 提供服务。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 
 FROM node:22-alpine AS dependencies
 WORKDIR /workspace/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci
+# npm 可能跳过下载失败的可选原生模块。安装与加载检查必须一起通过才缓存此层。
+RUN install_web_dependencies() { \
+      npm ci --include=optional --prefer-offline && \
+      node -e "require('lightningcss'); require('@tailwindcss/oxide')"; \
+    }; \
+    install_web_dependencies || install_web_dependencies
 
 FROM node:22-alpine AS builder
 WORKDIR /workspace

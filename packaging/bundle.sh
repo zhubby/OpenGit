@@ -1,11 +1,11 @@
 #!/bin/sh
-# [INPUT]: 目标平台的 release 输出、含公开导入的协议、protoc、Go SDK 与 Web 指南、OpenGit 标志和离线使用文档
+# [INPUT]: 目标平台的 release 输出（支持 CARGO_TARGET_DIR）、含公开导入的协议、protoc、Go SDK 与 Web 指南、OpenGit 标志和离线使用文档
 # [OUTPUT]: 含 README 配图、独立导入进程、协议、协作与运维文档、部署模板、告警规则、Grafana 仪表盘及 SHA-256 校验清单的离线包
 # [POS]: 从项目根目录执行，排除运行数据与用户凭证
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -eu
 platform=${1:?provide target triple}
-dir=target/$platform/release
+dir=${CARGO_TARGET_DIR:-target}/$platform/release
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 name="opengit-$version-$platform"
 tmp=$(mktemp -d)
