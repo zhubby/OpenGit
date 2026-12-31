@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
- * [OUTPUT]: 首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、原文和三视口布局回归。
+ * [OUTPUT]: 项目目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,7 +16,7 @@ function translated(locale: string, domain: string, key: string, values: Record<
 }
 const routeHeadings: Record<string, [string, string]> = {
   "/": ["home", "welcome_back"], "/explore": ["repository", "repositories"], "/search": ["search", "page_title"],
-  "/stars": ["common", "stars"],
+  "/stars": ["common", "stars"], "/projects": ["directory", "projects_heading"],
   "/alice/demo/stats": ["repository", "code_statistics"],
   "/alice/demo/tags": ["repository", "tags_title"],
   "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
@@ -33,7 +33,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/forgot-password": ["auth", "forgotTitle"], "/reset-password": ["auth", "resetTitle"], "/verify-email": ["auth", "verifyEmailTitle"],
 };
 const fixtureHeadings: Record<string, string> = {
-  "/admin/operations": "Operations", "/admin/users": "Users", "/projects": "Projects", "/projects/00000000000040008000000000000001": "Roadmap",
+  "/admin/operations": "Operations", "/admin/users": "Users", "/projects/00000000000040008000000000000001": "Roadmap",
   "/alice/demo/forum": "Discussion", "/alice/demo/forum/1": "Discussion", "/alice/demo/wiki": "Wiki", "/alice/demo/wiki/Home": "Home", "/account/tokens": "Access tokens",
 };
 function expectedTitle(locale: string, route: string): string {
@@ -66,7 +66,7 @@ function expectedTitle(locale: string, route: string): string {
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
-    "/account/tokens": ["common", "home"], "/projects": ["common", "home"], "/projects/00000000000040008000000000000001": ["common", "home"],
+    "/account/tokens": ["common", "home"], "/projects": ["directory", "projects_heading"], "/projects/00000000000040008000000000000001": ["common", "home"],
     "/alice/demo/forum": ["common", "home"], "/alice/demo/forum/1": ["common", "home"], "/alice/demo/wiki": ["common", "home"], "/alice/demo/wiki/Home": ["common", "home"],
     "/forgot-password": ["common", "home"], "/reset-password": ["common", "home"], "/verify-email": ["common", "home"],
   };

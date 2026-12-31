@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 HTTPS 实例、真实生产构建、临时测试令牌和只控制本次进程的重启钩子。
- * [OUTPUT]: 浏览器导航、BFF 全响应、SSE 送达与重播的分位数，以及重启和上游回收证据。
+ * [OUTPUT]: 浏览器导航、BFF 全响应、SSE 送达与重播的分位数、代次和末条事件 ID，以及重启和上游回收证据。
  * [POS]: 仅由 test-integration.mjs 在性能模式下调用，测量失败立即中止，不筛选失败样本。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -159,7 +159,8 @@ export async function measurePerformance({ origin, repository, token, waitForRel
     console.table(latencyMs);
     return {
       node: process.version, chromium: browser.version(), os: process.platform, arch: process.arch, latencyMs, cold,
-      historySize: history.length, eventsVerified: 42, activeStreamsAfterCancel: 0, restarts, elapsedMs: performance.now() - start,
+      historySize: history.length, epoch: history.epoch, lastEventId: history.after,
+      eventsVerified: 42, activeStreamsAfterCancel: 0, restarts, elapsedMs: performance.now() - start,
     };
   } finally { await browser.close(); }
 }

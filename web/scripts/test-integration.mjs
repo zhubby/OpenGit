@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: 可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
+ * [INPUT]: 本机 Rust/Node 工具链、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { acceptanceDatabase } from "./integration-database.mjs";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
@@ -35,6 +35,8 @@ let proxy, fixture, receiver;
 let ownerEnv;
 let server;
 let serverEnvironment;
+const postgres = process.argv.includes("--postgres");
+let coreDatabase;
 let next;
 const mintedTokens = [];
 const userEnvironments = new Map();
@@ -175,8 +177,10 @@ try {
   });
   await new Promise((resolve, reject) => { receiver.once("error", reject); receiver.listen(0, "127.0.0.1", resolve); });
   const webhookOrigin = `https://localhost:${receiver.address().port}`;
+  coreDatabase = acceptanceDatabase(temporary, env, postgres);
+  report.database = coreDatabase.config.OPENGIT_DATABASE;
   serverEnvironment = {
-    ...env, OPENGIT_DATABASE: "sqlite", OPENGIT_DATA: path.join(temporary, "data"),
+    ...env, ...coreDatabase.config,
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_GIT_HTTP_LISTEN: `127.0.0.1:${await port()}`,
     OPENGIT_GIT_SSH_LISTEN: `127.0.0.1:${await port()}`,
@@ -273,7 +277,7 @@ try {
   await new Promise((resolve, reject) => { proxy.once("error", reject); proxy.listen(0, "127.0.0.1", resolve); });
   const origin = `https://127.0.0.1:${proxy.address().port}`;
   if (!performanceRun) {
-    fixture = await importFixture({ tls, temporary, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
+    fixture = await importFixture({ tls, temporary, coreDatabase, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
     logs.push(["worker.log", fixture.worker]);
     await fixture.ready();
   }
@@ -291,10 +295,14 @@ try {
     HOSTNAME: "127.0.0.1", PORT: String(backendPort),
   };
   const build = performanceRun && process.env.OPENGIT_PERF_WEB_DIR ? path.resolve(process.env.OPENGIT_PERF_WEB_DIR) : web;
-  const standalone = performanceRun ? path.join(temporary, "standalone") : path.join(web, ".next", "standalone");
-  if (performanceRun) await cp(path.join(build, ".next", "standalone"), standalone, { recursive: true });
+  const standalone = path.join(temporary, "standalone");
+  await cp(path.join(build, ".next", "standalone"), standalone, { recursive: true });
   await cp(path.join(build, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true, force: true });
   await cp(path.join(build, "public"), path.join(standalone, "public"), { recursive: true, force: true });
+  report.artifacts = {
+    coreSha256: createHash("sha256").update(await readFile(binary("opengit"))).digest("hex"),
+    webBuildId: (await readFile(path.join(standalone, ".next", "BUILD_ID"), "utf8")).trim(),
+  };
   const nextArguments = [path.join(standalone, "server.js")];
   const startWeb = environment => daemon(process.execPath, nextArguments, environment, path.dirname(nextArguments[0]));
   next = startWeb(webEnv);
@@ -336,10 +344,6 @@ try {
   };
   if (performanceRun) {
     report.probes = { live: true, ready: true };
-    report.artifacts = {
-      coreSha256: createHash("sha256").update(await readFile(binary("opengit"))).digest("hex"),
-      webBuildId: (await readFile(path.join(standalone, ".next", "BUILD_ID"), "utf8")).trim(),
-    };
     const { measurePerformance } = await import("./integration-performance.mjs");
     const connection = {
       target: host, caFile: path.join(tls, "ca.crt"), protoFile: path.join(root, "proto", "opengit.proto"),
@@ -378,14 +382,9 @@ try {
     await runSlowConsumer();
     // 慢读仓库只用于故障证据。删除它的全局事件后再跑审计分页，避免验收数据互相污染。
     await stopDaemon(server);
-    const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+    const database = coreDatabase.open();
     try {
-      database.exec("BEGIN IMMEDIATE");
       database.prepare("DELETE FROM events WHERE repo=(SELECT id FROM repos WHERE owner=? AND name=?)").run("alice", "web-slow-consumer");
-      database.exec("COMMIT");
-    } catch (error) {
-      try { database.exec("ROLLBACK"); } catch { /* 事务可能已经回滚。 */ }
-      throw error;
     } finally { database.close(); }
     delete serverEnvironment.OPENGIT_RATE_PER_MINUTE;
     server = daemon(binary("opengit"), [], serverEnvironment);
@@ -397,11 +396,11 @@ try {
     og, userEnvironments, repository: report.repository, secondRepository, sessionDatabase: webEnv.WEB_SESSION_DB, upstreamStreams,
     restartWeb,
     restartOpenGit: restartCore,
+    stopOpenGit: async () => { await stopDaemon(server); server = undefined; },
     rotateOpenGitEpoch: async () => {
       await stopDaemon(server);
-      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      const database = coreDatabase.open();
       try {
-        database.exec("PRAGMA busy_timeout=5000");
         const changed = database.prepare("UPDATE settings SET value=? WHERE key='epoch'").run(randomBytes(16).toString("hex"));
         if (changed.changes !== 1) throw new Error("The disposable OpenGit epoch setting was not updated.");
       } finally { database.close(); }
@@ -411,11 +410,11 @@ try {
     },
     advanceEventSequence: async () => {
       await stopDaemon(server);
-      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      const database = coreDatabase.open();
       const sequence = "9223372036854775700";
       try {
-        database.exec("PRAGMA busy_timeout=5000");
-        const changed = database.prepare("UPDATE sqlite_sequence SET seq=CAST(? AS INTEGER) WHERE name='events'").run(sequence);
+        const changed = postgres ? { changes: Number(database.get("SELECT setval(pg_get_serial_sequence('events','id'), ?, true)", sequence) === sequence) }
+          : database.prepare("UPDATE sqlite_sequence SET seq=CAST(? AS INTEGER) WHERE name='events'").run(sequence);
         if (changed.changes !== 1) throw new Error("The disposable event sequence was not updated.");
       } finally { database.close(); }
       server = daemon(binary("opengit"), [], serverEnvironment);
@@ -424,11 +423,10 @@ try {
       return { sequence };
     },
     setPreferencesAvailable: async available => {
-      // 仅重命名本 runner 自有 SQLite 表，保留真实账号数据并在 finally 中恢复。
-      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      // 仅重命名本 runner 自有临时表，保留真实账号数据并在 finally 中恢复。
+      const database = coreDatabase.open();
       try {
-        database.exec("PRAGMA busy_timeout=5000");
-        const present = database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_preferences'").get();
+        const present = postgres ? database.get("SELECT to_regclass('user_preferences')") : database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_preferences'").get();
         if (available && !present) database.exec("ALTER TABLE acceptance_unavailable_preferences RENAME TO user_preferences");
         if (!available && present) database.exec("ALTER TABLE user_preferences RENAME TO acceptance_unavailable_preferences");
       } finally { database.close(); }
@@ -437,10 +435,9 @@ try {
     setSeedAdmin: async admin => {
       // 仅修改 runner 自建临时库，保留现有 Web 会话以检查管理员撤权。
       await stopDaemon(server);
-      const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+      const database = coreDatabase.open();
       try {
-        database.exec("PRAGMA busy_timeout=5000");
-        const changed = database.prepare("UPDATE principals SET admin=? WHERE name='opengit' AND kind='user'").run(admin ? 1 : 0);
+        const changed = database.prepare("UPDATE principals SET admin=? WHERE name='opengit' AND kind='user'").run(postgres ? admin : admin ? 1 : 0);
         if (changed.changes !== 1) throw new Error("The disposable seed administrator was not updated.");
       } finally { database.close(); }
       server = daemon(binary("opengit"), [], serverEnvironment);
@@ -487,16 +484,16 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
-    "repositories-live.spec.ts": 15, "issues-live.spec.ts": 10, "mr-live.spec.ts": 14, "access-live.spec.ts": 11, "releases-live.spec.ts": 5,
+    "interaction-live.spec.ts": 14, "repositories-live.spec.ts": 15, "issues-live.spec.ts": 12, "mr-live.spec.ts": 16, "access-live.spec.ts": 13, "releases-live.spec.ts": 6,
     "auth-live.spec.ts": 6, "admin-live.spec.ts": 9, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
-    "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 6, "sse-recovery-live.spec.ts": 17,
+    "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 7, "sse-recovery-live.spec.ts": 18,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };
   const expectedSuites = Object.keys(minimumBySuite).sort();
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 122) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < Object.values(minimumBySuite).reduce((sum, count) => sum + count, 0)) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {
@@ -546,19 +543,15 @@ try {
       try {
         await stopDaemon(server);
         server = undefined;
-        const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
+        const database = coreDatabase.open();
         try {
-          database.exec("BEGIN IMMEDIATE");
-          for (const { minted } of pendingRevocations) database.prepare("DELETE FROM tokens WHERE id=?").run(minted.id);
-          database.exec("COMMIT");
+          const ids = pendingRevocations.map(({ minted }) => minted.id);
+          database.prepare(`DELETE FROM tokens WHERE id IN (${ids.map(() => "?").join(",")})`).run(...ids);
           const remaining = pendingRevocations.filter(({ minted }) => database.prepare("SELECT 1 FROM tokens WHERE id=?").get(minted.id));
           if (remaining.length) throw new Error("Temporary token cleanup left active credentials.");
-        } catch (error) {
-          try { database.exec("ROLLBACK"); } catch { /* 事务可能已经提交。 */ }
-          throw error;
         } finally { database.close(); }
         report.tokensRevoked += pendingRevocations.length;
-        report.cleanupTokenFallback = "temporary SQLite cleanup after bounded CLI retries";
+        report.cleanupTokenFallback = "temporary database cleanup after bounded CLI retries";
       } catch (error) { cleanupFailure(error); }
     }
     report.tokenRevoked = report.tokensRevoked === mintedTokens.length;
@@ -573,6 +566,7 @@ try {
   } catch (error) {
     cleanupFailure(error);
   } finally {
+    try { coreDatabase?.close(); } catch (error) { cleanupFailure(error); }
     try { await rm(temporary, { recursive: true, force: true }); report.cleanup = true; }
     catch (error) { cleanupFailure(error); }
     report.finishedAt = new Date().toISOString();
