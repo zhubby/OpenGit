@@ -1,5 +1,5 @@
 // [INPUT]: 登录、账号邮箱、邀请、账号认证与令牌请求
-// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和单仓委托
+// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和站点身份与操作凭据
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -2980,26 +2980,18 @@ func (x *MailSettings) GetHasPassword() bool {
 	return false
 }
 
-// 受信平台以不变的源标识和用户标识管理映射。指定 login 仅用于管理员已确认的账号。
-// unlink 必须带上预期 login。自动匹配只能提交已核实的邮箱。
-type MappedUserRequest struct {
+// 管理凭据绑定一个不可由调用方替换的站点。映射独立于仓库和签发人。
+type SiteIntegration struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	SourceId    string `protobuf:"bytes,1,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	UserId      string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Email       string `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
-	Login       string `protobuf:"bytes,4,opt,name=login,proto3" json:"login,omitempty"`
-	DisplayName string `protobuf:"bytes,5,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Repo        string `protobuf:"bytes,6,opt,name=repo,proto3" json:"repo,omitempty"`
-	Owner       string `protobuf:"bytes,7,opt,name=owner,proto3" json:"owner,omitempty"`
-	Provision   bool   `protobuf:"varint,8,opt,name=provision,proto3" json:"provision,omitempty"`
-	Unlink      bool   `protobuf:"varint,9,opt,name=unlink,proto3" json:"unlink,omitempty"`
+	Id                  string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	InstanceFingerprint string `protobuf:"bytes,2,opt,name=instance_fingerprint,json=instanceFingerprint,proto3" json:"instance_fingerprint,omitempty"`
 }
 
-func (x *MappedUserRequest) Reset() {
-	*x = MappedUserRequest{}
+func (x *SiteIntegration) Reset() {
+	*x = SiteIntegration{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_identity_proto_msgTypes[44]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3007,13 +2999,13 @@ func (x *MappedUserRequest) Reset() {
 	}
 }
 
-func (x *MappedUserRequest) String() string {
+func (x *SiteIntegration) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MappedUserRequest) ProtoMessage() {}
+func (*SiteIntegration) ProtoMessage() {}
 
-func (x *MappedUserRequest) ProtoReflect() protoreflect.Message {
+func (x *SiteIntegration) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_proto_msgTypes[44]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3025,85 +3017,38 @@ func (x *MappedUserRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MappedUserRequest.ProtoReflect.Descriptor instead.
-func (*MappedUserRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use SiteIntegration.ProtoReflect.Descriptor instead.
+func (*SiteIntegration) Descriptor() ([]byte, []int) {
 	return file_identity_proto_rawDescGZIP(), []int{44}
 }
 
-func (x *MappedUserRequest) GetSourceId() string {
+func (x *SiteIntegration) GetId() string {
 	if x != nil {
-		return x.SourceId
+		return x.Id
 	}
 	return ""
 }
 
-func (x *MappedUserRequest) GetUserId() string {
+func (x *SiteIntegration) GetInstanceFingerprint() string {
 	if x != nil {
-		return x.UserId
+		return x.InstanceFingerprint
 	}
 	return ""
 }
 
-func (x *MappedUserRequest) GetEmail() string {
-	if x != nil {
-		return x.Email
-	}
-	return ""
-}
-
-func (x *MappedUserRequest) GetLogin() string {
-	if x != nil {
-		return x.Login
-	}
-	return ""
-}
-
-func (x *MappedUserRequest) GetDisplayName() string {
-	if x != nil {
-		return x.DisplayName
-	}
-	return ""
-}
-
-func (x *MappedUserRequest) GetRepo() string {
-	if x != nil {
-		return x.Repo
-	}
-	return ""
-}
-
-func (x *MappedUserRequest) GetOwner() string {
-	if x != nil {
-		return x.Owner
-	}
-	return ""
-}
-
-func (x *MappedUserRequest) GetProvision() bool {
-	if x != nil {
-		return x.Provision
-	}
-	return false
-}
-
-func (x *MappedUserRequest) GetUnlink() bool {
-	if x != nil {
-		return x.Unlink
-	}
-	return false
-}
-
-type MappedUser struct {
+type SiteUserRequest struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	Login     string `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
-	MatchType string `protobuf:"bytes,2,opt,name=match_type,json=matchType,proto3" json:"match_type,omitempty"`
+	UserId      string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Email       string `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"` // 只允许自动匹配时提交已验证邮箱
+	Login       string `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"` // 仅管理员确认、解除时提供
+	DisplayName string `protobuf:"bytes,4,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 }
 
-func (x *MappedUser) Reset() {
-	*x = MappedUser{}
+func (x *SiteUserRequest) Reset() {
+	*x = SiteUserRequest{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_identity_proto_msgTypes[45]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3111,13 +3056,13 @@ func (x *MappedUser) Reset() {
 	}
 }
 
-func (x *MappedUser) String() string {
+func (x *SiteUserRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MappedUser) ProtoMessage() {}
+func (*SiteUserRequest) ProtoMessage() {}
 
-func (x *MappedUser) ProtoReflect() protoreflect.Message {
+func (x *SiteUserRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_proto_msgTypes[45]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3129,42 +3074,51 @@ func (x *MappedUser) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MappedUser.ProtoReflect.Descriptor instead.
-func (*MappedUser) Descriptor() ([]byte, []int) {
+// Deprecated: Use SiteUserRequest.ProtoReflect.Descriptor instead.
+func (*SiteUserRequest) Descriptor() ([]byte, []int) {
 	return file_identity_proto_rawDescGZIP(), []int{45}
 }
 
-func (x *MappedUser) GetLogin() string {
+func (x *SiteUserRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SiteUserRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *SiteUserRequest) GetLogin() string {
 	if x != nil {
 		return x.Login
 	}
 	return ""
 }
 
-func (x *MappedUser) GetMatchType() string {
+func (x *SiteUserRequest) GetDisplayName() string {
 	if x != nil {
-		return x.MatchType
+		return x.DisplayName
 	}
 	return ""
 }
 
-// 每次换发只允许当前仓库和本次操作所需的权限，不改变原生协作者。
-type MappedTokenRequest struct {
+type SiteUser struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	SourceId string   `protobuf:"bytes,1,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	UserId   string   `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Login    string   `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`
-	Repo     string   `protobuf:"bytes,4,opt,name=repo,proto3" json:"repo,omitempty"`
-	Owner    string   `protobuf:"bytes,5,opt,name=owner,proto3" json:"owner,omitempty"`
-	Role     int64    `protobuf:"varint,6,opt,name=role,proto3" json:"role,omitempty"`
-	Scopes   []string `protobuf:"bytes,7,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	UserId    string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Login     string `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
+	MatchType string `protobuf:"bytes,3,opt,name=match_type,json=matchType,proto3" json:"match_type,omitempty"`
 }
 
-func (x *MappedTokenRequest) Reset() {
-	*x = MappedTokenRequest{}
+func (x *SiteUser) Reset() {
+	*x = SiteUser{}
 	if protoimpl.UnsafeEnabled {
 		mi := &file_identity_proto_msgTypes[46]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3172,13 +3126,13 @@ func (x *MappedTokenRequest) Reset() {
 	}
 }
 
-func (x *MappedTokenRequest) String() string {
+func (x *SiteUser) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MappedTokenRequest) ProtoMessage() {}
+func (*SiteUser) ProtoMessage() {}
 
-func (x *MappedTokenRequest) ProtoReflect() protoreflect.Message {
+func (x *SiteUser) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_proto_msgTypes[46]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -3190,58 +3144,307 @@ func (x *MappedTokenRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MappedTokenRequest.ProtoReflect.Descriptor instead.
-func (*MappedTokenRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use SiteUser.ProtoReflect.Descriptor instead.
+func (*SiteUser) Descriptor() ([]byte, []int) {
 	return file_identity_proto_rawDescGZIP(), []int{46}
 }
 
-func (x *MappedTokenRequest) GetSourceId() string {
-	if x != nil {
-		return x.SourceId
-	}
-	return ""
-}
-
-func (x *MappedTokenRequest) GetUserId() string {
+func (x *SiteUser) GetUserId() string {
 	if x != nil {
 		return x.UserId
 	}
 	return ""
 }
 
-func (x *MappedTokenRequest) GetLogin() string {
+func (x *SiteUser) GetLogin() string {
 	if x != nil {
 		return x.Login
 	}
 	return ""
 }
 
-func (x *MappedTokenRequest) GetRepo() string {
+func (x *SiteUser) GetMatchType() string {
+	if x != nil {
+		return x.MatchType
+	}
+	return ""
+}
+
+type SiteUserQuery struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	After string `protobuf:"bytes,1,opt,name=after,proto3" json:"after,omitempty"`
+	Limit int64  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+}
+
+func (x *SiteUserQuery) Reset() {
+	*x = SiteUserQuery{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_identity_proto_msgTypes[47]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *SiteUserQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteUserQuery) ProtoMessage() {}
+
+func (x *SiteUserQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_proto_msgTypes[47]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteUserQuery.ProtoReflect.Descriptor instead.
+func (*SiteUserQuery) Descriptor() ([]byte, []int) {
+	return file_identity_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *SiteUserQuery) GetAfter() string {
+	if x != nil {
+		return x.After
+	}
+	return ""
+}
+
+func (x *SiteUserQuery) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type SiteUsers struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Users      []*SiteUser `protobuf:"bytes,1,rep,name=users,proto3" json:"users,omitempty"`
+	NextCursor string      `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+}
+
+func (x *SiteUsers) Reset() {
+	*x = SiteUsers{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_identity_proto_msgTypes[48]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *SiteUsers) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteUsers) ProtoMessage() {}
+
+func (x *SiteUsers) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_proto_msgTypes[48]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteUsers.ProtoReflect.Descriptor instead.
+func (*SiteUsers) Descriptor() ([]byte, []int) {
+	return file_identity_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *SiteUsers) GetUsers() []*SiteUser {
+	if x != nil {
+		return x.Users
+	}
+	return nil
+}
+
+func (x *SiteUsers) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+// 仅限目标仓库和本次操作。新建仓库仅指定 owner，权限为 repository:create。
+type UserTokenRequest struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	UserId string   `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Login  string   `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
+	Repo   string   `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
+	Owner  string   `protobuf:"bytes,4,opt,name=owner,proto3" json:"owner,omitempty"`
+	Role   int64    `protobuf:"varint,5,opt,name=role,proto3" json:"role,omitempty"`
+	Scopes []string `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`
+}
+
+func (x *UserTokenRequest) Reset() {
+	*x = UserTokenRequest{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_identity_proto_msgTypes[49]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *UserTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserTokenRequest) ProtoMessage() {}
+
+func (x *UserTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_proto_msgTypes[49]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserTokenRequest.ProtoReflect.Descriptor instead.
+func (*UserTokenRequest) Descriptor() ([]byte, []int) {
+	return file_identity_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *UserTokenRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *UserTokenRequest) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *UserTokenRequest) GetRepo() string {
 	if x != nil {
 		return x.Repo
 	}
 	return ""
 }
 
-func (x *MappedTokenRequest) GetOwner() string {
+func (x *UserTokenRequest) GetOwner() string {
 	if x != nil {
 		return x.Owner
 	}
 	return ""
 }
 
-func (x *MappedTokenRequest) GetRole() int64 {
+func (x *UserTokenRequest) GetRole() int64 {
 	if x != nil {
 		return x.Role
 	}
 	return 0
 }
 
-func (x *MappedTokenRequest) GetScopes() []string {
+func (x *UserTokenRequest) GetScopes() []string {
 	if x != nil {
 		return x.Scopes
 	}
 	return nil
+}
+
+type SiteProjectMember struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Login  string `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
+	Repo   string `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
+	Owner  string `protobuf:"bytes,4,opt,name=owner,proto3" json:"owner,omitempty"`
+	Role   int64  `protobuf:"varint,5,opt,name=role,proto3" json:"role,omitempty"` // 0 撤销，1 至 5 设置此站点管理的授权
+}
+
+func (x *SiteProjectMember) Reset() {
+	*x = SiteProjectMember{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_identity_proto_msgTypes[50]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *SiteProjectMember) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteProjectMember) ProtoMessage() {}
+
+func (x *SiteProjectMember) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_proto_msgTypes[50]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteProjectMember.ProtoReflect.Descriptor instead.
+func (*SiteProjectMember) Descriptor() ([]byte, []int) {
+	return file_identity_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *SiteProjectMember) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SiteProjectMember) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *SiteProjectMember) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *SiteProjectMember) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *SiteProjectMember) GetRole() int64 {
+	if x != nil {
+		return x.Role
+	}
+	return 0
 }
 
 var File_identity_proto protoreflect.FileDescriptor
@@ -3582,39 +3785,53 @@ var file_identity_proto_rawDesc = []byte{
 	0x06, 0x73, 0x65, 0x6e, 0x64, 0x65, 0x72, 0x18, 0x07, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x73,
 	0x65, 0x6e, 0x64, 0x65, 0x72, 0x12, 0x21, 0x0a, 0x0c, 0x68, 0x61, 0x73, 0x5f, 0x70, 0x61, 0x73,
 	0x73, 0x77, 0x6f, 0x72, 0x64, 0x18, 0x08, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0b, 0x68, 0x61, 0x73,
-	0x50, 0x61, 0x73, 0x73, 0x77, 0x6f, 0x72, 0x64, 0x22, 0xf8, 0x01, 0x0a, 0x11, 0x4d, 0x61, 0x70,
-	0x70, 0x65, 0x64, 0x55, 0x73, 0x65, 0x72, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x1b,
-	0x0a, 0x09, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x09, 0x52, 0x08, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x49, 0x64, 0x12, 0x17, 0x0a, 0x07, 0x75,
-	0x73, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x75, 0x73,
-	0x65, 0x72, 0x49, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x65, 0x6d, 0x61, 0x69, 0x6c, 0x18, 0x03, 0x20,
-	0x01, 0x28, 0x09, 0x52, 0x05, 0x65, 0x6d, 0x61, 0x69, 0x6c, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x6f,
-	0x67, 0x69, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e,
-	0x12, 0x21, 0x0a, 0x0c, 0x64, 0x69, 0x73, 0x70, 0x6c, 0x61, 0x79, 0x5f, 0x6e, 0x61, 0x6d, 0x65,
-	0x18, 0x05, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x69, 0x73, 0x70, 0x6c, 0x61, 0x79, 0x4e,
-	0x61, 0x6d, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x72, 0x65, 0x70, 0x6f, 0x18, 0x06, 0x20, 0x01, 0x28,
-	0x09, 0x52, 0x04, 0x72, 0x65, 0x70, 0x6f, 0x12, 0x14, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72,
-	0x18, 0x07, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x1c, 0x0a,
-	0x09, 0x70, 0x72, 0x6f, 0x76, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x08, 0x20, 0x01, 0x28, 0x08,
-	0x52, 0x09, 0x70, 0x72, 0x6f, 0x76, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x16, 0x0a, 0x06, 0x75,
-	0x6e, 0x6c, 0x69, 0x6e, 0x6b, 0x18, 0x09, 0x20, 0x01, 0x28, 0x08, 0x52, 0x06, 0x75, 0x6e, 0x6c,
-	0x69, 0x6e, 0x6b, 0x22, 0x41, 0x0a, 0x0a, 0x4d, 0x61, 0x70, 0x70, 0x65, 0x64, 0x55, 0x73, 0x65,
-	0x72, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
-	0x52, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x6d, 0x61, 0x74, 0x63, 0x68,
-	0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x6d, 0x61, 0x74,
-	0x63, 0x68, 0x54, 0x79, 0x70, 0x65, 0x22, 0xb6, 0x01, 0x0a, 0x12, 0x4d, 0x61, 0x70, 0x70, 0x65,
-	0x64, 0x54, 0x6f, 0x6b, 0x65, 0x6e, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x1b, 0x0a,
-	0x09, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
-	0x52, 0x08, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x49, 0x64, 0x12, 0x17, 0x0a, 0x07, 0x75, 0x73,
-	0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x75, 0x73, 0x65,
-	0x72, 0x49, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x18, 0x03, 0x20, 0x01,
+	0x50, 0x61, 0x73, 0x73, 0x77, 0x6f, 0x72, 0x64, 0x22, 0x54, 0x0a, 0x0f, 0x53, 0x69, 0x74, 0x65,
+	0x49, 0x6e, 0x74, 0x65, 0x67, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x0e, 0x0a, 0x02, 0x69,
+	0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x31, 0x0a, 0x14, 0x69,
+	0x6e, 0x73, 0x74, 0x61, 0x6e, 0x63, 0x65, 0x5f, 0x66, 0x69, 0x6e, 0x67, 0x65, 0x72, 0x70, 0x72,
+	0x69, 0x6e, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x13, 0x69, 0x6e, 0x73, 0x74, 0x61,
+	0x6e, 0x63, 0x65, 0x46, 0x69, 0x6e, 0x67, 0x65, 0x72, 0x70, 0x72, 0x69, 0x6e, 0x74, 0x22, 0x79,
+	0x0a, 0x0f, 0x53, 0x69, 0x74, 0x65, 0x55, 0x73, 0x65, 0x72, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73,
+	0x74, 0x12, 0x17, 0x0a, 0x07, 0x75, 0x73, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x06, 0x75, 0x73, 0x65, 0x72, 0x49, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x65, 0x6d,
+	0x61, 0x69, 0x6c, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x65, 0x6d, 0x61, 0x69, 0x6c,
+	0x12, 0x14, 0x0a, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x12, 0x21, 0x0a, 0x0c, 0x64, 0x69, 0x73, 0x70, 0x6c, 0x61,
+	0x79, 0x5f, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x64, 0x69,
+	0x73, 0x70, 0x6c, 0x61, 0x79, 0x4e, 0x61, 0x6d, 0x65, 0x22, 0x58, 0x0a, 0x08, 0x53, 0x69, 0x74,
+	0x65, 0x55, 0x73, 0x65, 0x72, 0x12, 0x17, 0x0a, 0x07, 0x75, 0x73, 0x65, 0x72, 0x5f, 0x69, 0x64,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x75, 0x73, 0x65, 0x72, 0x49, 0x64, 0x12, 0x14,
+	0x0a, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x6c,
+	0x6f, 0x67, 0x69, 0x6e, 0x12, 0x1d, 0x0a, 0x0a, 0x6d, 0x61, 0x74, 0x63, 0x68, 0x5f, 0x74, 0x79,
+	0x70, 0x65, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x09, 0x6d, 0x61, 0x74, 0x63, 0x68, 0x54,
+	0x79, 0x70, 0x65, 0x22, 0x3b, 0x0a, 0x0d, 0x53, 0x69, 0x74, 0x65, 0x55, 0x73, 0x65, 0x72, 0x51,
+	0x75, 0x65, 0x72, 0x79, 0x12, 0x14, 0x0a, 0x05, 0x61, 0x66, 0x74, 0x65, 0x72, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x05, 0x61, 0x66, 0x74, 0x65, 0x72, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x69,
+	0x6d, 0x69, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x6c, 0x69, 0x6d, 0x69, 0x74,
+	0x22, 0x58, 0x0a, 0x09, 0x53, 0x69, 0x74, 0x65, 0x55, 0x73, 0x65, 0x72, 0x73, 0x12, 0x2a, 0x0a,
+	0x05, 0x75, 0x73, 0x65, 0x72, 0x73, 0x18, 0x01, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x14, 0x2e, 0x6f,
+	0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x69, 0x74, 0x65, 0x55, 0x73,
+	0x65, 0x72, 0x52, 0x05, 0x75, 0x73, 0x65, 0x72, 0x73, 0x12, 0x1f, 0x0a, 0x0b, 0x6e, 0x65, 0x78,
+	0x74, 0x5f, 0x63, 0x75, 0x72, 0x73, 0x6f, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0a,
+	0x6e, 0x65, 0x78, 0x74, 0x43, 0x75, 0x72, 0x73, 0x6f, 0x72, 0x22, 0x97, 0x01, 0x0a, 0x10, 0x55,
+	0x73, 0x65, 0x72, 0x54, 0x6f, 0x6b, 0x65, 0x6e, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12,
+	0x17, 0x0a, 0x07, 0x75, 0x73, 0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09,
+	0x52, 0x06, 0x75, 0x73, 0x65, 0x72, 0x49, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x6f, 0x67, 0x69,
+	0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x12, 0x12,
+	0x0a, 0x04, 0x72, 0x65, 0x70, 0x6f, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x72, 0x65,
+	0x70, 0x6f, 0x12, 0x14, 0x0a, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x04, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x12, 0x12, 0x0a, 0x04, 0x72, 0x6f, 0x6c, 0x65,
+	0x18, 0x05, 0x20, 0x01, 0x28, 0x03, 0x52, 0x04, 0x72, 0x6f, 0x6c, 0x65, 0x12, 0x16, 0x0a, 0x06,
+	0x73, 0x63, 0x6f, 0x70, 0x65, 0x73, 0x18, 0x06, 0x20, 0x03, 0x28, 0x09, 0x52, 0x06, 0x73, 0x63,
+	0x6f, 0x70, 0x65, 0x73, 0x22, 0x80, 0x01, 0x0a, 0x11, 0x53, 0x69, 0x74, 0x65, 0x50, 0x72, 0x6f,
+	0x6a, 0x65, 0x63, 0x74, 0x4d, 0x65, 0x6d, 0x62, 0x65, 0x72, 0x12, 0x17, 0x0a, 0x07, 0x75, 0x73,
+	0x65, 0x72, 0x5f, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x75, 0x73, 0x65,
+	0x72, 0x49, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x18, 0x02, 0x20, 0x01,
 	0x28, 0x09, 0x52, 0x05, 0x6c, 0x6f, 0x67, 0x69, 0x6e, 0x12, 0x12, 0x0a, 0x04, 0x72, 0x65, 0x70,
-	0x6f, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x72, 0x65, 0x70, 0x6f, 0x12, 0x14, 0x0a,
-	0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x05, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x6f, 0x77,
-	0x6e, 0x65, 0x72, 0x12, 0x12, 0x0a, 0x04, 0x72, 0x6f, 0x6c, 0x65, 0x18, 0x06, 0x20, 0x01, 0x28,
-	0x03, 0x52, 0x04, 0x72, 0x6f, 0x6c, 0x65, 0x12, 0x16, 0x0a, 0x06, 0x73, 0x63, 0x6f, 0x70, 0x65,
-	0x73, 0x18, 0x07, 0x20, 0x03, 0x28, 0x09, 0x52, 0x06, 0x73, 0x63, 0x6f, 0x70, 0x65, 0x73, 0x62,
-	0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x6f, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x72, 0x65, 0x70, 0x6f, 0x12, 0x14, 0x0a,
+	0x05, 0x6f, 0x77, 0x6e, 0x65, 0x72, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x6f, 0x77,
+	0x6e, 0x65, 0x72, 0x12, 0x12, 0x0a, 0x04, 0x72, 0x6f, 0x6c, 0x65, 0x18, 0x05, 0x20, 0x01, 0x28,
+	0x03, 0x52, 0x04, 0x72, 0x6f, 0x6c, 0x65, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -3629,7 +3846,7 @@ func file_identity_proto_rawDescGZIP() []byte {
 	return file_identity_proto_rawDescData
 }
 
-var file_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_identity_proto_goTypes = []interface{}{
 	(*Login)(nil),                   // 0: opengit.v1.Login
 	(*Signup)(nil),                  // 1: opengit.v1.Signup
@@ -3675,10 +3892,14 @@ var file_identity_proto_goTypes = []interface{}{
 	(*EmailPreferences)(nil),        // 41: opengit.v1.EmailPreferences
 	(*EmailVerification)(nil),       // 42: opengit.v1.EmailVerification
 	(*MailSettings)(nil),            // 43: opengit.v1.MailSettings
-	(*MappedUserRequest)(nil),       // 44: opengit.v1.MappedUserRequest
-	(*MappedUser)(nil),              // 45: opengit.v1.MappedUser
-	(*MappedTokenRequest)(nil),      // 46: opengit.v1.MappedTokenRequest
-	nil,                             // 47: opengit.v1.AvatarSeeds.SeedsEntry
+	(*SiteIntegration)(nil),         // 44: opengit.v1.SiteIntegration
+	(*SiteUserRequest)(nil),         // 45: opengit.v1.SiteUserRequest
+	(*SiteUser)(nil),                // 46: opengit.v1.SiteUser
+	(*SiteUserQuery)(nil),           // 47: opengit.v1.SiteUserQuery
+	(*SiteUsers)(nil),               // 48: opengit.v1.SiteUsers
+	(*UserTokenRequest)(nil),        // 49: opengit.v1.UserTokenRequest
+	(*SiteProjectMember)(nil),       // 50: opengit.v1.SiteProjectMember
+	nil,                             // 51: opengit.v1.AvatarSeeds.SeedsEntry
 }
 var file_identity_proto_depIdxs = []int32{
 	19, // 0: opengit.v1.PasswordLoginResult.credential:type_name -> opengit.v1.Credential
@@ -3689,12 +3910,13 @@ var file_identity_proto_depIdxs = []int32{
 	31, // 5: opengit.v1.PublicProfile.pinned:type_name -> opengit.v1.ProfileRepository
 	36, // 6: opengit.v1.HomeStats.commit_trend:type_name -> opengit.v1.HomeStatsBucket
 	37, // 7: opengit.v1.HomeStats.languages:type_name -> opengit.v1.HomeLanguageStat
-	47, // 8: opengit.v1.AvatarSeeds.seeds:type_name -> opengit.v1.AvatarSeeds.SeedsEntry
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	51, // 8: opengit.v1.AvatarSeeds.seeds:type_name -> opengit.v1.AvatarSeeds.SeedsEntry
+	46, // 9: opengit.v1.SiteUsers.users:type_name -> opengit.v1.SiteUser
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_identity_proto_init() }
@@ -4232,7 +4454,7 @@ func file_identity_proto_init() {
 			}
 		}
 		file_identity_proto_msgTypes[44].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MappedUserRequest); i {
+			switch v := v.(*SiteIntegration); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -4244,7 +4466,7 @@ func file_identity_proto_init() {
 			}
 		}
 		file_identity_proto_msgTypes[45].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MappedUser); i {
+			switch v := v.(*SiteUserRequest); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -4256,7 +4478,55 @@ func file_identity_proto_init() {
 			}
 		}
 		file_identity_proto_msgTypes[46].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*MappedTokenRequest); i {
+			switch v := v.(*SiteUser); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_identity_proto_msgTypes[47].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*SiteUserQuery); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_identity_proto_msgTypes[48].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*SiteUsers); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_identity_proto_msgTypes[49].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*UserTokenRequest); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_identity_proto_msgTypes[50].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*SiteProjectMember); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -4275,7 +4545,7 @@ func file_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_identity_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   48,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

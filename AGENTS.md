@@ -11,7 +11,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 
 ## 项目地图
 
-- [候选检查](packaging/check-candidate.py) 固定 237 个 RPC 与格式 35，核对离线包、协议和镜像。[双库升级](deploy/test-upgrade.py)、[Compose 回滚](deploy/test-compose-upgrade.py)、[账号验收](web/tests/security-live.spec.ts)和 [Linux 预算](tests/linux-budget.sh) 的证据见[验收记录](docs/validation.md)。[长测检查](tests/check-soak.py)汇总[持续负载](tests/soak.py)与[浏览器 SSE](web/scripts/integration-performance.mjs) 的四份报告。
+- [候选检查](packaging/check-candidate.py) 固定 242 个 RPC 与格式 36，核对离线包、协议和镜像。[双库升级](deploy/test-upgrade.py)、[Compose 回滚](deploy/test-compose-upgrade.py)、[账号验收](web/tests/security-live.spec.ts)和 [Linux 预算](tests/linux-budget.sh) 的证据见[验收记录](docs/validation.md)。[长测检查](tests/check-soak.py)汇总[持续负载](tests/soak.py)与[浏览器 SSE](web/scripts/integration-performance.mjs) 的四份报告。
 
 - [src/](src/AGENTS.md) 装配服务、Webhook 后台投递、og 与 Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。
@@ -22,7 +22,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [代码统计](web/app/(app)/%5Bowner%5D/%5Brepo%5D/stats/page.tsx)是仓库导航中的独立标签页，打开时读取默认分支的统计，概览不发起统计查询。
 - [议题](docs/relations.md)支持富文本和 Markdown 编辑、可搜索的标签与指派人多选、可选里程碑和[标签管理弹窗](web/components/issues/label-manager.tsx)。[核心](crates/core/src/issues.rs)校验指派候选权限及标签写入条件，[真实回归](web/tests/issues-live.spec.ts)覆盖新建、编辑、格式回读、权限和窄屏操作。
 - [提交历史与差异](web/README.md#提交历史与差异)从仓库概览、目录或文件页进入。[代码查询](crates/core/src/code.rs)核对仓库、提交可达性与路径权限。[Git 读取层](crates/git/src/read.rs)生成相对空树或直接父提交的有界补丁，[差异视图](web/components/commits/commit-diff.tsx)用 react-diff-view 展示统一及并排布局。协议细节见 [ReadCode](docs/compatibility.md#提交历史与差异)。
-- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，格式 22 增加组织通知配置，格式 23 增加[个人主页资料与置顶仓库](crates/core/src/personal_profile.sql)，格式 24 增加[持久搜索索引](crates/core/src/search_index.sql)，格式 25 记录 Wiki 与历史片段索引约束，格式 26 增加[轻量代码符号索引](crates/core/src/search_index_symbols.sql)，格式 27 增加公开/私有仓库可见性，格式 28 增加组织像素头像与组织详情更新，格式 29 增加[账号邮箱](crates/core/src/account_emails.sql)并为既有个人账号回填随机占位地址，格式 30 至 32 依次增加注册策略、TOTP 和邮箱验证与密码找回，格式 33 增加 Issue 与评论附件元数据及分块对象登记，格式 34 增加[单仓用户映射](docs/auth.md#codehub-单仓用户映射)、账号供给与短期凭据关联，格式 35 清理已下线的片段表和索引类型。升级与恢复见[数据库指南](docs/database.md)。
+- [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，格式 22 增加组织通知配置，格式 23 增加[个人主页资料与置顶仓库](crates/core/src/personal_profile.sql)，格式 24 增加[持久搜索索引](crates/core/src/search_index.sql)，格式 25 记录 Wiki 与历史片段索引约束，格式 26 增加[轻量代码符号索引](crates/core/src/search_index_symbols.sql)，格式 27 增加公开/私有仓库可见性，格式 28 增加组织像素头像与组织详情更新，格式 29 增加[账号邮箱](crates/core/src/account_emails.sql)并为既有个人账号回填随机占位地址，格式 30 至 32 依次增加注册策略、TOTP 和邮箱验证与密码找回，格式 33 增加 Issue 与评论附件元数据及分块对象登记，格式 34 的映射已下线，格式 35 清理已下线的片段表和索引类型，格式 36 引入 [CodeHub 站点用户映射](docs/auth.md#codehub-站点用户映射)、项目成员和按需换发。升级与恢复见[数据库指南](docs/database.md)。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
 - [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)和 [1.18.5 生产验收](docs/cluster.md#1185-生产迁移与验收)。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。

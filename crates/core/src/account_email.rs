@@ -223,10 +223,7 @@ mod tests {
              DROP TABLE two_factor_challenges;
              DROP TABLE account_email_deliveries;
              DROP TABLE account_email_actions;
-             DROP INDEX mapped_token_expiry;
-             DROP TABLE mapped_tokens;
-             DROP TABLE mapped_users;
-             DROP TABLE provisioned_users;
+             DROP INDEX site_token_expiry; DROP TABLE site_user_tokens; DROP TABLE site_project_members; DROP TABLE site_projects; DROP TABLE site_accounts; DROP TABLE site_user_mappings; DROP TABLE site_integrations;
              DROP TABLE issue_attachments;
              DELETE FROM schema_migrations WHERE version>=29;
              PRAGMA user_version=28;

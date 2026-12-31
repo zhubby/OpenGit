@@ -80,10 +80,10 @@ def prepare(work, old, candidate):
     vol.history(33)
     vol.offline(old, "verify")
     vol.offline(candidate, "migrate")
-    vol.history(35)
+    vol.history(36)
     vol.offline(candidate, "verify")
-    with vol.start(candidate, item, stub, 35):
-        item.check(35)
+    with vol.start(candidate, item, stub, 36):
+        item.check(36)
     snapshot = work / "snapshot"
     vol.offline(candidate, "backup", snapshot)
     manifest = UPGRADE["manifest_check"](snapshot)
@@ -121,7 +121,7 @@ def check_output(work, item):
         require(repo["id"] == item.repo and repo["branch"] == "main", "repository")
         stats = read("stats")
         require(
-            stats["version"] == VERSION and stats["schema_version"] == 35, "version"
+            stats["version"] == VERSION and stats["schema_version"] == 36, "version"
         )
         require(stats["epoch"] != item.cursor["epoch"], "epoch did not rotate")
         for branch, oid in (("main", item.oid), ("topic", item.tip)):
@@ -265,7 +265,7 @@ def main():
                     source=f"{platform.system()}-{platform.machine()}",
                     sourceSha256=source_digest,
                     legacySchema=33,
-                    restoredSchema=35,
+                    restoredSchema=36,
                     target="linux/" + arch,
                     image=ident,
                     targetSha256=digest,

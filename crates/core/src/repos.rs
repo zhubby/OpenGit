@@ -1,5 +1,5 @@
 // [INPUT]: 用户、组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 按 ID 或所有者与名称定位仓库、原生和单仓委托授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
+// [OUTPUT]: 按 ID 或所有者与名称定位仓库、原生和站点项目授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -36,6 +36,16 @@ impl Ctx<'_> {
         }
     }
     pub fn access(&self, r: &mut Repository) -> R<()> {
+        // Only an authenticated, project-scoped site credential can use the
+        // managed role. Native credentials never inherit it by login.
+        let site_role = if self.mapped() && self.scope == r.id && !self.scope.is_empty() {
+            self.cap
+        } else {
+            0
+        };
+        self.access_with_site_role(r, site_role)
+    }
+    pub(crate) fn access_with_site_role(&self, r: &mut Repository, site_role: i64) -> R<()> {
         r.role = 0;
         r.sources.clear();
         if !self.scope.is_empty() && self.scope != r.id {
@@ -52,6 +62,15 @@ impl Ctx<'_> {
             if parent.deleted > 0 || parent.role == 0 {
                 return Ok(());
             }
+        }
+        if site_role > 0 {
+            r.role = site_role.min(self.cap);
+            r.sources.push("site".into());
+            return Ok(());
+        }
+        if crate::site_users::created_by_site(self, &r.id)? {
+            r.role = 1;
+            r.sources.push("site".into());
         }
         if r.public {
             r.role = 1;
@@ -70,10 +89,6 @@ impl Ctx<'_> {
             } else {
                 format!("team/{team}")
             });
-        }
-        if self.mapped() {
-            r.sources.push("delegated".into());
-            r.role = self.cap;
         }
         r.role = r.role.min(self.cap);
         Ok(())
@@ -121,13 +136,17 @@ fn reserve(c: &Ctx, r: &Repository) -> R<()> {
     Ok(())
 }
 pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
-    c.require("repository:write")?;
     ensure!(c.scope.is_empty() && c.cap >= 5 && !c.service, denied());
     let owner = if x.owner.is_empty() {
         c.user.clone()
     } else {
         name(&x.owner)?
     };
+    if c.mapped() {
+        crate::site_users::check_create(c, &owner)?;
+    } else {
+        c.require("repository:write")?;
+    }
     ensure!(owns(c, &owner)?, denied());
     let mut r = Repository {
         id: id(),
@@ -151,6 +170,7 @@ pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
         params![r.id, r.owner, r.name, "{}"],
         |row| row.get(0),
     )?;
+    crate::site_users::record_project(c, &r.id)?;
     git::init(c, &r, x.readme)?;
     if x.readme {
         git::mark_initialized(c, &r.id)?;
@@ -269,7 +289,8 @@ pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
         r.owner = target;
         r.transfer_to.clear();
         reserve(c, &r)?;
-        c.db.execute("DELETE FROM mapped_users WHERE repo=?", [&r.id])?;
+        c.db.execute("DELETE FROM site_project_members WHERE repo=?", [&r.id])?;
+        c.db.execute("DELETE FROM site_projects WHERE repo=?", [&r.id])?;
         c.db.execute("DELETE FROM grants WHERE repo=?", [&r.id])?;
         c.db.execute("DELETE FROM tokens WHERE repo=?", [&r.id])?;
         r.public = false;
@@ -319,7 +340,11 @@ pub fn list_collaborators(c: &Ctx, x: Repo) -> R<Grants> {
     Ok(Grants {
         grants: list(
             c.db,
-            "SELECT login,team,role FROM grants WHERE repo=?",
+            "SELECT login,team,max(role) FROM (
+                SELECT login,team,role FROM grants WHERE repo=?1
+                UNION ALL SELECT m.login,'',s.role FROM site_project_members s
+                  JOIN site_user_mappings m ON m.id=s.mapping WHERE s.repo=?1
+            ) all_grants GROUP BY login,team",
             [&repo],
             |row| {
                 Ok(Grant {

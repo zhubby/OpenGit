@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包、候选清单与镜像发布前交叉校验、双库 TLS 及格式 35 升级与回滚说明
+# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包、候选清单与镜像发布前交叉校验、双库 TLS 及格式 36 升级与回滚说明
 # [POS]: 编译和测试仅有读权限。浏览器安装分阶段限时，只有标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -306,7 +306,7 @@ jobs:
             (map(.source) | unique | length == 1) and
             (map(.contract) | unique | length == 1) and
             all(.[]; .commit == $sha and .version == $version and .dirty == false and
-                (.source | test("^[a-f0-9]{64}$")) and .contract.rpc == 237 and .contract.schema == 35 and
+                (.source | test("^[a-f0-9]{64}$")) and .contract.rpc == 242 and .contract.schema == 36 and
                 all(.core,.web,.importer; .source == $source and (.id | test("^sha256:[a-f0-9]{64}$"))))' \
             candidate-amd64.json candidate-arm64.json
           for arch in amd64 arm64; do
@@ -350,9 +350,9 @@ jobs:
 
           本版包含邮箱验证、密码找回、TOTP、在线编辑和上传、Issue 附件、匿名公开读取、请求追踪及失败恢复。保留 opengit.v1，客户端按能力协商。
 
-          ## 升级至格式 35
+          ## 升级至格式 36
 
-          1. v1.14.11（格式 28）与 1.17 源码基线（格式 33）都可顺序迁移至 35。两个起点的程序版本字符串相同，先核对提交与数据库格式。格式 35 会清理历史代码片段和索引，请提前导出要保留的内容。
+          1. v1.14.11（格式 28）与 1.17 源码基线（格式 33）都可顺序迁移至 36。两个起点的程序版本字符串相同，先核对提交与数据库格式。格式 35 会清理历史代码片段和索引，请提前导出要保留的内容。格式 36 删除单仓委托、旧映射与凭据，使用新协议重新接入 CodeHub 站点。
           2. 停止写入和导入，验证同一停写点的原生数据库、应用卷、Web 会话卷、配置与全部密钥。1.17 的 PostgreSQL 便携备份缺少部分附件元数据、资料、置顶和布局，必须验证原生备份可启动。
           3. 在副本上先运行 opengit migrate，再次执行确认无新增迁移，执行 opengit verify。按 Core、Web、导入进程的顺序启用，执行 og search index rebuild --all --wait 补齐既有索引，核对 Health、登录、Git、附件与权限。格式 28 的旧账号会获得占位邮箱，仍可用用户名登录。
           4. 回滚时使用旧程序和配套旧备份，禁止旧程序打开新版卷。切换后有写入须先停写保存增量并核对。便携整库恢复后仅本地开放，重新核对授权，重建令牌、SSH 公钥、TOTP、Webhook 和邮件凭据。

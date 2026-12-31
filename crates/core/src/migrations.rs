@@ -1,4 +1,4 @@
-// [INPUT]: OGIT 基线、含 Webhook、随机头像、账号邮箱、邮箱配置、组织通知、本人语言偏好、账号密码、单仓身份映射、项目、查询、知识协作、历史导入和搜索索引的顺序 SQL 与数据卷身份
+// [INPUT]: OGIT 基线、含 Webhook、随机头像、账号邮箱、邮箱配置、组织通知、本人语言偏好、账号密码、站点身份映射、项目、查询、知识协作、历史导入和搜索索引的顺序 SQL 与数据卷身份
 // [OUTPUT]: 同一事务内的初始化、升级与历史摘要校验，PostgreSQL 迁移独立设置语句时限
 // [POS]: 启动、离线维护和恢复在业务写入之前调用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -42,6 +42,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("issue_attachments.sql"),
     include_str!("mapped_users.sql"),
     include_str!("snippets_cleanup.sql"),
+    include_str!("site_integrations.sql"),
 ];
 pub(crate) const CURRENT: i64 = STEPS.len() as i64 + 1;
 fn baseline(db: &Connection) -> &'static str {
@@ -327,6 +328,67 @@ mod tests {
     }
 
     #[test]
+    fn site_cutover_removes_repo_mappings_and_credentials_only() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Connection::local(root.path())?;
+        prepare(root.path(), &mut db, Some(id()))?;
+        db.execute_batch(
+            "DROP INDEX site_token_expiry;
+             DROP TABLE site_user_tokens;
+             DROP TABLE site_project_members;
+             DROP TABLE site_projects;
+             DROP TABLE site_accounts;
+             DROP TABLE site_user_mappings;
+             DROP TABLE site_integrations;
+             DELETE FROM schema_migrations WHERE version=36;
+             PRAGMA user_version=35;",
+        )?;
+        db.execute_batch(include_str!("mapped_users.sql"))?;
+        db.execute_batch(
+            "INSERT INTO principals(name,kind) VALUES('alice','user'),('bob','user');
+             INSERT INTO repos(id,owner,name,body) VALUES('repo','alice','demo','{}');
+             INSERT INTO grants VALUES('repo','bob','',3);
+             INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES
+             ('native','na','bob','',5,600,FALSE,'native'),
+             ('delegate','da','alice','repo',1,600,TRUE,'issuer'),
+             ('mapped:one','ma','bob','repo',3,600,FALSE,'mapped');
+             INSERT INTO token_scopes VALUES('delegate','identity:delegate,code:read');
+             INSERT INTO mapped_users VALUES('m','alice','repo','alice','source','user','bob','confirmed');
+             INSERT INTO mapped_tokens VALUES('mapped:one','delegate','m');
+             INSERT INTO provisioned_users VALUES('subject','bob');"
+        )?;
+        for _ in 0..2 {
+            prepare(root.path(), &mut db, None)?;
+            assert_eq!(version(&db)?, CURRENT);
+            for (sql, expected) in [
+                ("SELECT count(*) FROM tokens", 1),
+                ("SELECT count(*) FROM tokens WHERE id='native'", 1),
+                (
+                    "SELECT count(*) FROM principals WHERE name IN ('alice','bob')",
+                    2,
+                ),
+                (
+                    "SELECT count(*) FROM grants WHERE login='bob' AND role=3",
+                    1,
+                ),
+                ("SELECT count(*) FROM site_user_mappings", 0),
+                ("SELECT count(*) FROM site_accounts", 0),
+                (
+                    "SELECT count(*) FROM sqlite_master WHERE name IN ('mapped_users','mapped_tokens','provisioned_users','mapped_token_expiry')",
+                    0,
+                ),
+            ] {
+                assert_eq!(
+                    db.query_row(sql, [], |r| r.get::<_, i64>(0))?,
+                    expected,
+                    "{sql}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn snippets_cleanup_removes_legacy_tables_and_search_documents() -> Result<()> {
         let root = tempfile::tempdir()?;
         let mut db = Connection::local(root.path())?;
@@ -363,10 +425,16 @@ mod tests {
              INSERT INTO snippet_versions VALUES('s',1,'old','alice',1,'legacy');
              INSERT INTO search_documents(repo,revision,kind,path,number,oid,title,summary,content,updated)
                  VALUES('repo','HEAD','snippet','',0,'','old','','legacy',1);
-             DELETE FROM schema_migrations WHERE version=35;
+             DROP INDEX site_token_expiry; DROP TABLE site_user_tokens;
+             DROP TABLE site_project_members; DROP TABLE site_projects;
+             DROP TABLE site_accounts;
+             DROP TABLE site_user_mappings;
+             DROP TABLE site_integrations;
+             DELETE FROM schema_migrations WHERE version>=35;
              PRAGMA user_version=34;",
         )?;
 
+        db.execute_batch(include_str!("mapped_users.sql"))?;
         prepare(root.path(), &mut db, None)?;
         for table in ["snippets", "snippet_versions"] {
             assert!(!db.query_row(

@@ -1,5 +1,5 @@
 // [INPUT]: 议题指派候选、评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查和单仓委托、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查和站点映射、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -127,7 +127,8 @@ const SCOPES: &[&str] = &[
     "lfs:write",
     "search:read",
     "audit:read",
-    "identity:delegate",
+    "site:manage",
+    "repository:create",
 ];
 pub(crate) fn validate(scopes: &[String]) -> R<()> {
     ensure!(
@@ -155,6 +156,10 @@ impl Ctx<'_> {
     }
     pub(crate) fn require(&self, permission: &str) -> R<()> {
         ensure!(
+            !crate::site_users::is_manager(self) || permission == "site:manage",
+            denied()
+        );
+        ensure!(
             self.token.is_empty() || self.token_expires > now(),
             unauth()
         );
@@ -164,6 +169,7 @@ impl Ctx<'_> {
         Ok(())
     }
     pub(crate) fn require_any(&self, permissions: &[&str]) -> R<()> {
+        ensure!(!crate::site_users::is_manager(self), denied());
         ensure!(
             self.token.is_empty() || self.token_expires > now(),
             unauth()
@@ -201,11 +207,37 @@ impl Ctx<'_> {
         if self.permissions.is_empty() {
             return Ok(());
         }
+        if crate::site_users::is_manager(self) {
+            ensure!(
+                matches!(
+                    method,
+                    "get_token_identity"
+                        | "get_capabilities"
+                        | "list_repositories"
+                        | "get_repository"
+                        | "get_site_integration"
+                        | "resolve_site_user"
+                        | "bind_site_user"
+                        | "unbind_site_user"
+                        | "list_site_user_mappings"
+                        | "exchange_user_token"
+                        | "sync_project_member"
+                ),
+                denied()
+            );
+        }
         if self.mapped() {
-            crate::mapped_users::authorize_method(method)?;
+            crate::site_users::authorize_method(self, method)?;
         }
         let permission = match method {
-            "resolve_mapped_user" | "exchange_mapped_token" => "identity:delegate",
+            "get_site_integration"
+            | "resolve_site_user"
+            | "bind_site_user"
+            | "unbind_site_user"
+            | "list_site_user_mappings"
+            | "exchange_user_token"
+            | "sync_project_member" => "site:manage",
+            "create_repository" if self.mapped() => "repository:create",
             "get_token_identity"
             | "get_two_factor_status"
             | "begin_two_factor_setup"
@@ -353,6 +385,16 @@ pub(crate) fn capabilities(c: &Ctx<'_>, repo_role: i64, instance_level: bool) ->
         instance_level && authenticated && c.scope.is_empty() && !c.service;
     let repository_capabilities = !instance_level || !organization_capabilities;
     let mut out = Vec::new();
+    if crate::site_users::is_manager(c) {
+        out.push("repository.read".to_owned());
+        if instance_level {
+            out.push("site.manage".to_owned());
+        }
+        return out;
+    }
+    if instance_level && c.mapped() && c.scope.is_empty() && allowed("repository:create") {
+        out.push("repository.create".to_owned());
+    }
     if repo_role >= 1 && (read("repository:read") || read("code:read")) {
         out.push("repository.read".to_owned());
     }

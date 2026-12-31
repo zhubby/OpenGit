@@ -126,7 +126,7 @@ exercise() {
     compose exec -T opengit og health --host localhost:50051 --json > "$tmp/health.json"
     version=$(compose exec -T opengit og --version | awk '{print $2}')
     jq -e --arg mode "$mode" --arg version "$version" \
-        '.ready and .database == $mode and .schema_version == 35 and .version == $version' "$tmp/health.json"
+        '.ready and .database == $mode and .schema_version == 36 and .version == $version' "$tmp/health.json"
     compose exec -T opengit test -d /var/lib/opengit/data/repos
     if [ "$mode" = postgres ]; then
         compose exec -T opengit test -s /var/lib/opengit/data/postgres.id

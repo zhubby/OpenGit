@@ -1,5 +1,5 @@
 // [INPUT]: 临时 OpenGit、真实合并请求、旧版评审数据和带幂等键的写请求
-// [OUTPUT]: 评论权限、解决与撤回、CLI 撤回标记、合并门槛、升级到格式 35 的兼容性和操作回执的端到端断言
+// [OUTPUT]: 评论权限、解决与撤回、CLI 撤回标记、合并门槛、升级到格式 36 的兼容性和操作回执的端到端断言
 // [POS]: reviews 的写入场景，在回环服务和独立数据卷执行
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -436,7 +436,7 @@ async fn upgrade_v28_preserves_approval_and_review_history() {
         tmp.path(),
         28,
         &format!(
-            "{remove} DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DROP INDEX mapped_token_expiry; DROP TABLE mapped_tokens; DROP TABLE mapped_users; DROP TABLE provisioned_users; DROP TABLE issue_attachments; DELETE FROM schema_migrations WHERE version>=29;"
+            "{remove} DROP TABLE account_emails; DROP TABLE registration_settings; DROP TABLE two_factor_methods; DROP TABLE two_factor_recovery_codes; DROP TABLE two_factor_challenges; DROP TABLE account_email_deliveries; DROP TABLE account_email_actions; DROP INDEX site_token_expiry; DROP TABLE site_user_tokens; DROP TABLE site_project_members; DROP TABLE site_projects; DROP TABLE site_accounts; DROP TABLE site_user_mappings; DROP TABLE site_integrations; DROP TABLE issue_attachments; DELETE FROM schema_migrations WHERE version>=29;"
         ),
     )
     .await;

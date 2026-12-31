@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
-// [OUTPUT]: 在线备份、实例监控、指标导出与维护、统计、审计、账号与仓库管理、私有令牌文件和部署密钥轮换
+// [OUTPUT]: 在线备份、实例监控、指标导出与维护、统计、审计、账号与仓库管理、私有令牌文件、站点集成和部署密钥轮换
 // [POS]: 令牌仅落入新文件，服务令牌持久化后才激活并迁移 CI 规则
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -176,7 +176,7 @@ pub(super) async fn run(cx: &mut Client, action: Action) -> Result<()> {
 pub(super) enum Token {
     /// 查看令牌范围和最近使用时间
     List,
-    /// 创建新令牌，加 -R 限定仓库
+    /// 创建新令牌。站点集成使用稳定名称和 --service --scope code:read,site:manage，省略 -R
     Create {
         name: String,
         #[arg(long, short = 'o')]
@@ -190,7 +190,7 @@ pub(super) enum Token {
         #[arg(long = "scope", value_delimiter = ',')]
         scopes: Vec<String>,
     },
-    /// 按原授权轮换，服务令牌同时迁移必需检查，CI 须重跑
+    /// 按原授权轮换。站点令牌保留映射，仓库服务令牌同时迁移必需检查，CI 须重跑
     Rotate {
         id: String,
         #[arg(long, short = 'o')]

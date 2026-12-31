@@ -1,12 +1,12 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、委托凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
-// [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权与单仓委托能力
+// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、站点凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权与站点管理能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
 use ring::hmac;
 
-fn instance_fingerprint(c: &Ctx) -> R<String> {
+pub(crate) fn instance_fingerprint(c: &Ctx) -> R<String> {
     Ok(hash(format!("opengit.v1:{}", setting(c.db, "epoch")?)))
 }
 
@@ -35,17 +35,13 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
 }
 
 pub fn get_capabilities(c: &Ctx, x: CapabilityQuery) -> R<CapabilitySet> {
-    let (repo, role, delegate) = if x.repo.trim().is_empty() {
-        (String::new(), c.cap, false)
+    let (repo, role) = if x.repo.trim().is_empty() {
+        (String::new(), c.cap)
     } else {
         let target = c.repo(&x.repo, 1)?;
-        let delegate = crate::mapped_users::can_delegate(c, &target)?;
-        (target.id, target.role, delegate)
+        (target.id, target.role)
     };
-    let mut capabilities = crate::security::capabilities(c, role, repo.is_empty());
-    if delegate {
-        capabilities.push("identity.delegate".into());
-    }
+    let capabilities = crate::security::capabilities(c, role, repo.is_empty());
     Ok(CapabilitySet {
         protocol_version: "opengit.v1".into(),
         instance_fingerprint: instance_fingerprint(c)?,
@@ -261,7 +257,7 @@ pub fn mint_token(c: &Ctx, mut x: TokenSpec) -> R<Credential> {
     if !x.repo.is_empty() {
         x.repo = c.repo(&x.repo, if x.service { 5 } else { x.role })?.id;
     }
-    crate::mapped_users::validate_mint(c, &x)?;
+    crate::site_users::register_integration(c, &x)?;
     let out = issue(c.db, &c.user, x)?;
     c.event("", "token.created", &out.id, 0)?;
     Ok(out)
@@ -271,7 +267,7 @@ pub fn list_tokens(c: &Ctx, _: Empty) -> R<Tokens> {
     Ok(Tokens {
         tokens: list(
             c.db,
-            "SELECT t.id,repo,role,expires,service,name,last_used,coalesce(scopes,'') FROM tokens t LEFT JOIN token_scopes s ON t.id=s.id WHERE login=? AND t.id NOT LIKE 'mapped:%'",
+            "SELECT t.id,repo,role,expires,service,name,last_used,coalesce(scopes,'') FROM tokens t LEFT JOIN token_scopes s ON t.id=s.id WHERE login=? AND t.id NOT LIKE 'site:%'",
             [&c.user],
             |r| {
                 Ok(CredentialInfo {
@@ -311,17 +307,23 @@ pub fn revoke_token(c: &Ctx, x: Key) -> R<Empty> {
     Ok(Empty {})
 }
 
-fn rotation_repo(c: &Ctx, previous: &str) -> R<Repository> {
+fn rotation_repo(c: &Ctx, previous: &str) -> R<Option<Repository>> {
     c.unrestricted()?;
     let repo: String = c.db.query_row(
         "SELECT repo FROM tokens WHERE id=? AND login=? AND service",
         params![previous, c.user],
         |row| row.get(0),
     )?;
-    crate::mapped_users::validate_rotation(c, previous)?;
+    if repo.is_empty() {
+        ensure!(
+            c.admin && crate::site_users::site_id(c, previous)?.is_some(),
+            denied()
+        );
+        return Ok(None);
+    }
     let repo = c.repo(&repo, 5)?;
     c.writable(&repo.id)?;
-    Ok(repo)
+    Ok(Some(repo))
 }
 
 // 预签发只返回一次密钥。确认前不写入令牌表，不能提前上报 CI 结果。
@@ -396,6 +398,7 @@ pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
     hmac::verify(key, encode(&x)?.as_bytes(), &proof).map_err(|_| denied())?;
     ensure!(x.confirm_before > now(), blocked("rotation expired"));
     let repo = rotation_repo(c, &x.previous_id)?;
+    let repo_id = repo.as_ref().map_or("", |r| r.id.as_str());
     // 直接从旧记录复制授权。新 ID 和摘要均须唯一，并拒绝历史检查记录。
     ensure!(
         c.db.execute(
@@ -409,8 +412,8 @@ pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
                 x.expires,
                 x.previous_id,
                 c.user,
-                repo.id,
-                repo.id,
+                repo_id,
+                repo_id,
                 x.id
             ],
         )? == 1,
@@ -422,12 +425,14 @@ pub fn rotate_service_token(c: &Ctx, mut x: ServiceTokenRotation) -> R<Empty> {
     )?;
     c.event("", "token.created", &x.id, 0)?;
     c.event(
-        &repo.id,
+        repo_id,
         "token.rotated",
         &format!("{} -> {}", x.previous_id, x.id),
         0,
     )?;
-    migrate_rules(c, repo, &x)?;
+    if let Some(repo) = repo {
+        migrate_rules(c, repo, &x)?;
+    }
     revoke_token(c, Key { id: x.previous_id })
 }
 
@@ -565,6 +570,10 @@ fn member(c: &Ctx, x: Member) -> R<Empty> {
             params![x.org, x.login, x.team],
         )?;
         if x.team.is_empty() {
+            c.db.execute(
+                "DELETE FROM site_project_members WHERE mapping IN (SELECT id FROM site_user_mappings WHERE login=?) AND repo IN (SELECT id FROM repos WHERE owner=?)",
+                params![x.login, x.org],
+            )?;
             c.db.execute(
                 "DELETE FROM grants WHERE login=? AND repo IN (SELECT id FROM repos WHERE owner=?)",
                 params![x.login, x.org],

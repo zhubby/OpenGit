@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # [INPUT]: 完整 Git 历史、Cargo 清单、protoc、部署模板和可选的本地制品。
 # [OUTPUT]: 版本、源码、协议、格式、四程序、镜像来源、离线包和 Docker 归档的可复核 JSON 清单。
-# [POS]: 在源码根目录执行。冻结 1.18.4 公开接口和格式 35，独立于发布操作。
+# [POS]: 在源码根目录执行。冻结站点协议与格式 36，保留已发布迁移校验，独立于发布操作。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
 import hashlib
@@ -15,6 +15,11 @@ import tempfile
 import tomllib
 
 BASE = "3c393d899a50b675cfbbffce410706d03632a5e0"
+SITE_DESCRIPTOR = "6801e323fc91788f685e7894c9ca901e336f6ce3002aec6e1fae6a40ba3931da"
+SITE_MIGRATION = [
+    "site_integrations.sql",
+    "bf5688159694af388dcdb2c3cb70e21b8e5b1f029401fadd68dd1c8cc97c065c",
+]
 PROGRAMS = ("opengit", "og", "git-remote-opengit", "opengit-import")
 PROTOCOLS = ("opengit.proto", "opengit.protoset")
 
@@ -115,7 +120,7 @@ def versions():
     return version
 
 
-def contract(root, output):
+def contract(root, output, schema):
     proto = root / "proto"
     run(
         "protoc",
@@ -130,10 +135,10 @@ def contract(root, output):
     steps = source.split("const STEPS:", 1)[1].split("];", 1)[0]
     files = re.findall(r'include_str!\("([^"]+[.]sql)"\)', steps)
     require(
-        len(files) == 34
-        and len(set(files)) == 34
+        len(files) == schema - 1
+        and len(set(files)) == schema - 1
         and "const CURRENT: i64 = STEPS.len() as i64 + 1;" in source,
-        "格式应为 35",
+        f"格式应为 {schema}",
     )
     return {
         "rpc": len(
@@ -149,10 +154,13 @@ def contract(root, output):
 
 def compare(current, frozen):
     require(
-        current["rpc"] == 237 and current["descriptor"] == frozen["descriptor"],
+        current["rpc"] == 242 and current["descriptor"] == SITE_DESCRIPTOR,
         "协议已变更",
     )
-    require(current["migrations"] == frozen["migrations"], "迁移内容或顺序已变更")
+    require(
+        current["migrations"] == [*frozen["migrations"], SITE_MIGRATION],
+        "迁移内容或顺序已变更",
+    )
 
 
 def image_metadata(info, arch, version, commit):
@@ -263,7 +271,7 @@ def check_bundle_cases(temp, version):
             require(not fault, f"错误离线包通过检查 {fault}")
 
 
-def check_negative_cases(frozen):
+def check_negative_cases(frozen, current):
     item = {
         "Os": "linux",
         "Architecture": "arm64",
@@ -295,10 +303,11 @@ def check_negative_cases(frozen):
             BASE,
         ),
         lambda: image_metadata(dict(item, Id=""), "arm64", "1.18.5", BASE),
-        lambda: compare(dict(frozen, descriptor="0" * 64), frozen),
+        lambda: compare(dict(current, descriptor="0" * 64), frozen),
         lambda: compare(
             dict(
-                frozen, migrations=[["schema.sql", "0" * 64], *frozen["migrations"][1:]]
+                current,
+                migrations=[["schema.sql", "0" * 64], *current["migrations"][1:]],
             ),
             frozen,
         ),
@@ -337,11 +346,11 @@ def main():
             ]
         )
         subprocess.run(["tar", "-xf", "-", "-C", temp], input=archive, check=True)
-        frozen = contract(temp, temp / "old.pb")
-        current = contract(Path("."), temp / "candidate.pb")
+        frozen = contract(temp, temp / "old.pb", 35)
+        current = contract(Path("."), temp / "candidate.pb", 36)
         compare(current, frozen)
         if args.self_test:
-            check_negative_cases(frozen)
+            check_negative_cases(frozen, current)
             check_bundle_cases(temp, version)
     report = dict(
         version=version,

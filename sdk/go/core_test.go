@@ -1,7 +1,7 @@
 //go:build integration
 
 // [INPUT]: 本地编译的 OpenGit 服务和 Go 生成客户端。
-// [OUTPUT]: 跨语言验证元数据、身份、能力、幂等回执和 Raw 流。
+// [OUTPUT]: 跨语言验证元数据、身份、能力、零项目站点映射、按人读写、撤权、幂等回执和 Raw 流。
 // [POS]: 独立临时 SQLite 与回环端口，不读取开发机实例配置。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 package opengit_test
@@ -101,6 +101,24 @@ func TestCoreProtocol(t *testing.T) {
 		t.Fatalf("identity mismatch: %v", err)
 	}
 
+	site, err := client.MintToken(auth, &v1.TokenSpec{Name: "codehub", Role: 1, Service: true, Scopes: []string{"site:manage", "code:read"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := opengit.WithToken(ctx, site.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := client.GetSiteIntegration(manager, &v1.Empty{})
+	if err != nil || info.GetId() != "codehub" || info.GetInstanceFingerprint() != health.InstanceFingerprint {
+		t.Fatalf("site identity mismatch: %v", err)
+	}
+	subject := &v1.SiteUserRequest{UserId: "subject", DisplayName: "Developer"}
+	user, err := client.ResolveSiteUser(manager, subject)
+	if err != nil || user.GetMatchType() != "provisioned" || user.GetLogin() == "" {
+		t.Fatalf("site account missing: %v", err)
+	}
+
 	write := metadata.AppendToOutgoingContext(auth, "idempotency-key", "sdk-create")
 	input := &v1.NewRepo{Name: "contract", Readme: true}
 	repo, err := client.CreateRepository(write, input)
@@ -123,6 +141,29 @@ func TestCoreProtocol(t *testing.T) {
 	if err != nil || caps.GetProtocolVersion() != "opengit.v1" || caps.GetRepo() != repo.Id ||
 		caps.GetInstanceFingerprint() != health.InstanceFingerprint || !slices.Contains(caps.GetCapabilities(), "code.read") {
 		t.Fatalf("repository capability mismatch: %v", err)
+	}
+
+	member := &v1.SiteProjectMember{Repo: repo.Id, Owner: repo.Owner, UserId: subject.UserId, Login: user.Login, Role: 3}
+	if _, err := client.SyncProjectMember(manager, member); err != nil {
+		t.Fatal(err)
+	}
+	token, err := client.ExchangeUserToken(manager, &v1.UserTokenRequest{Repo: repo.Id, Owner: repo.Owner, UserId: subject.UserId, Login: user.Login, Role: 3, Scopes: []string{"code:read", "issues:write"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal, err := opengit.WithToken(ctx, token.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue, err := client.CreateIssue(personal, &v1.NewItem{Repo: repo.Id, Title: "site test"})
+	if err != nil || issue.GetAuthor() != user.Login {
+		t.Fatalf("unexpected issue author: %v", err)
+	}
+	if _, err = client.UnbindSiteUser(manager, &v1.SiteUserRequest{UserId: subject.UserId, Login: user.Login}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = client.GetTokenIdentity(personal, &v1.Empty{}); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("site token still active: %v", err)
 	}
 
 	file, err := client.ReadCode(auth, &v1.CodeQuery{Repo: repo.Id, Action: "file", Revision: repo.Branch, Path: "README.md"})

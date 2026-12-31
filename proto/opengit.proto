@@ -1,5 +1,5 @@
 // [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
-// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -59,10 +59,14 @@ service OpenGit {
   rpc GetHomeStats(HomeStatsQuery) returns (HomeStats);
   // 所有已认证令牌均可查询自身身份，不能指定其他账号。
   rpc GetTokenIdentity(Empty) returns (TokenIdentity);
-  // 以下两个委托方法要求单仓服务凭据。先在目标仓库查询 identity.delegate 能力。
-  // 缺少能力或返回 UNIMPLEMENTED 时停止委托，不能回退到其他身份。
-  rpc ResolveMappedUser(MappedUserRequest) returns (MappedUser);
-  rpc ExchangeMappedToken(MappedTokenRequest) returns (Credential);
+  // 仅限实例管理员签发的站点服务凭据。站点身份不绑定任何仓库。
+  rpc GetSiteIntegration(Empty) returns (SiteIntegration);
+  rpc ResolveSiteUser(SiteUserRequest) returns (SiteUser);
+  rpc BindSiteUser(SiteUserRequest) returns (SiteUser);
+  rpc UnbindSiteUser(SiteUserRequest) returns (SiteUser);
+  rpc ListSiteUserMappings(SiteUserQuery) returns (SiteUsers);
+  rpc ExchangeUserToken(UserTokenRequest) returns (Credential);
+  rpc SyncProjectMember(SiteProjectMember) returns (Empty);
   // 仅完整个人身份可读写本人设置，不接受其他账号标识。
   rpc GetUserPreferences(Empty) returns (UserPreferences);
   rpc UpdateUserPreferences(UserPreferences) returns (UserPreferences);

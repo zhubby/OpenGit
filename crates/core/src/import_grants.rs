@@ -1,4 +1,4 @@
-// [INPUT]: 完整个人会话、仓库版本、组织默认角色、已确认的 Git 引用摘要与 LFS 清单
+// [INPUT]: 完整个人会话、仓库版本、站点授权、组织默认角色、已确认的 Git 引用摘要与 LFS 清单
 // [OUTPUT]: 只在当前进程有效的导入授权、撤销、提交前复核和任务审计
 // [POS]: 外部凭证不进入核心。临时授权只在 Git 与 LFS 入口解析，不可用作管理 RPC 的令牌
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -105,7 +105,7 @@ fn target(c: &Ctx, r: &Repository, x: &RepositoryImportRequest, write: bool) -> 
             .optional()?
             .unwrap_or(0);
         let extra: bool = c.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM grants WHERE repo=?)",
+            "SELECT EXISTS(SELECT 1 FROM grants WHERE repo=?1 UNION ALL SELECT 1 FROM site_project_members WHERE repo=?1)",
             [&r.id],
             |row| row.get(0),
         )?;

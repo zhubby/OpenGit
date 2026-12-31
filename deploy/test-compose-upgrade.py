@@ -86,7 +86,7 @@ def image(tag, schema=None):
     labels = info["Config"].get("Labels") or {}
     revision = labels.get("org.opencontainers.image.revision")
     if schema is not None:
-        version = "1.18.5" if schema == 35 else "1.14.11"
+        version = "1.18.5" if schema == 36 else "1.14.11"
         require(
             labels.get("org.opencontainers.image.version") == version, "image version"
         )
@@ -299,7 +299,7 @@ class Project:
             OPENGIT_IMAGE=self.core,
             OPENGIT_WEB_IMAGE=images[str(schema)]["web"]["id"],
             TEST_POSTGRES=images["postgres"]["id"],
-            OPENGIT_COMPATIBLE_VERSION="1.18.5" if schema == 35 else "1.14.11",
+            OPENGIT_COMPATIBLE_VERSION="1.18.5" if schema == 36 else "1.14.11",
         )
 
     def compose(self, *args, init=False, **options):
@@ -416,7 +416,7 @@ class Project:
         if self.postgres:
             self.compose("up", "--wait", "--wait-timeout", "90", "db")
         for action in (
-            ["migrate", "migrate", "verify"] if self.schema == 35 else ["verify"]
+            ["migrate", "migrate", "verify"] if self.schema == 36 else ["verify"]
         ):
             self.compose("run", "--rm", "--no-deps", "-T", "opengit", action)
 
@@ -512,7 +512,7 @@ def exercise(work, schema, engine, images):
         (config / "keys/bootstrap").unlink()
         result["stopped_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         result["snapshot"] = source.manifest()
-        for stage, version in [("upgrade", 35), ("rollback", schema)]:
+        for stage, version in [("upgrade", 36), ("rollback", schema)]:
             print(schema, engine, stage, flush=True)
             started = time.monotonic()
             copy = shutil.copytree(config, work / stage)
@@ -563,7 +563,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="验证旧版 Compose 停写、升级和独立副本回滚"
     )
-    for schema in [28, 33, 35]:
+    for schema in [28, 33, 36]:
         for service in ["core", "web"]:
             parser.add_argument(f"--{service}{schema}", required=True)
     parser.add_argument("--postgres", required=True)
@@ -585,7 +585,7 @@ def main():
     require(endpoint.startswith("unix:///"), "local Docker socket required")
     os.umask(0o077)
     images = {"postgres": image(args.postgres)}
-    for schema in [28, 33, 35]:
+    for schema in [28, 33, 36]:
         pair = {
             service: image(getattr(args, f"{service}{schema}"), schema)
             for service in ["core", "web"]

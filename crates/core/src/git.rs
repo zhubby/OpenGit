@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图
-// [OUTPUT]: 引用读取、发布标签锁定、按批复用写入规则、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
+// [OUTPUT]: 引用读取、站点身份快进校验、发布标签锁定、按批复用写入规则、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
 // [POS]: 协议推送与业务写入共享路径检查，取得审计顺序锁后复核传输取消信号，业务写入与在线备份协调日志清理
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -130,6 +130,15 @@ fn policy(c: &Ctx, r: &Repository, v: &Change, objects: &Bare) -> R<()> {
     reference(&v.key)?;
     ensure!(oid(&v.old) && oid(&v.new), bad("oid"));
     crate::policy::direct(c, r, v, objects)?;
+    // receive-pack does not transmit the client's --force flag. Check the
+    // object graph including the quarantined pack before publishing any refs.
+    if c.mapped() && v.old != ZERO && v.new != ZERO && v.old != v.new {
+        ensure!(
+            !v.key.starts_with("refs/tags/")
+                && objects.graph_descendant_of(Oid::from_str(&v.new)?, Oid::from_str(&v.old)?)?,
+            blocked("site push requires fast-forward")
+        );
+    }
     let rules = r.rules.as_ref().unwrap();
     if let Some(tag) = v.key.strip_prefix("refs/tags/") {
         ensure!(!rules.protect_tags || r.role >= 4, denied());

@@ -127,7 +127,7 @@ class Fixture:
         self.attachments[item.id] = (comment, body)
         if self.defer_bind:
             # 6a714a9 的 json_build_object 不能按 TEXT 反序列化。旧版上传成功，
-            # 绑定事务会回滚，待格式 35 再绑定同一附件，禁止直接改旧库。
+            # 绑定事务会回滚，待格式 36 再绑定同一附件，禁止直接改旧库。
             check_rejected(
                 lambda: self.bind(item.id, comment), grpc.StatusCode.INTERNAL
             )
@@ -501,7 +501,7 @@ class Fixture:
                 require(
                     b"".join(chunk.data for chunk in chunks) == body, "attachment bytes"
                 )
-        if schema == 35:
+        if schema == 36:
             if restored or after_repo_restore:
                 rebuilt = self.owner(
                     "RebuildSearchIndex", "SearchIndexRebuild", repo=self.repo

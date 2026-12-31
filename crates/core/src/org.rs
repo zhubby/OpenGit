@@ -1,5 +1,5 @@
 // [INPUT]: 组织名称、成员关系、仓库所有权和历史 Git 路径
-// [OUTPUT]: 组织通知设置读写、组织改名时更新单仓用户映射、组织删除及关联权限的事务性变更
+// [OUTPUT]: 组织通知设置读写、组织改名与仓库归属、组织删除及关联权限的事务性变更
 // [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库、项目或未决转移的组织
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -126,11 +126,6 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
     )?;
     c.db.execute(
         "UPDATE org_notification_settings SET org=? WHERE org=?",
-        params![target, old],
-    )?;
-    // 改名不改变仓库归属，已有映射随之更新。旧 owner 的新请求将被拒绝。
-    c.db.execute(
-        "UPDATE mapped_users SET owner=? WHERE owner=?",
         params![target, old],
     )?;
     for (id, mut repo) in owned {

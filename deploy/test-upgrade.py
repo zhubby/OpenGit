@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# [INPUT]: 格式 28、33 的历史二进制及格式 35 的候选，Git 和 PostgreSQL 客户端与服务工具。
+# [INPUT]: 格式 28、33 的历史二进制及格式 36 的候选，Git 和 PostgreSQL 客户端与服务工具。
 # [OUTPUT]: 双库旧版造数、原生回滚、迁移、恢复、撤权复核与损坏拒绝的逐组脱敏 JSON。
 # [POS]: 仅在私有临时目录运行，PostgreSQL 仅绑定本轮 Unix socket，从不读取现有实例配置。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -303,7 +303,7 @@ class Volume:
                     health = fixture.call("Health", fixture.msg("Empty"))
                     require(
                         health.ready
-                        and health.version == ("1.18.5" if schema == 35 else "1.14.11"),
+                        and health.version == ("1.18.5" if schema == 36 else "1.14.11"),
                         "unexpected running version",
                     )
                     yield
@@ -409,12 +409,12 @@ def test_rejection(vol, source, fmt, binary):
     # 在最后一步制造 DDL 冲突，验证此前全部迁移和邮箱回填一起回滚。
     digest = history[1].split("|")[1]
     vol.sql(f"INSERT INTO schema_migrations VALUES(2,'{digest}',0)")
-    vol.sql("CREATE TABLE search_documents_legacy (id BIGINT)")
-    vol.offline(binary, "migrate", expect_error="migration 35")
+    vol.sql("CREATE TABLE site_integrations (id BIGINT)")
+    vol.offline(binary, "migrate", expect_error="migration 36")
     vol.history(fmt)
-    vol.sql("DROP TABLE search_documents_legacy")
+    vol.sql("DROP TABLE site_integrations")
     vol.offline(binary, "migrate")
-    vol.history(35)
+    vol.history(36)
 
 
 def manifest_check(snapshot):
@@ -493,7 +493,7 @@ def repo_restore(vol, snapshot, fixture, binary, stub):
             expect_error="attachment belongs to another repository",
         )
         vol.sql(f"UPDATE issue_attachments SET repo='{fixture.repo}' WHERE id='{item}'")
-    with vol.start(binary, fixture, stub, 35):
+    with vol.start(binary, fixture, stub, 36):
         fixture.owner(
             "SetCollaborator", "Grant", repo=fixture.repo, login="bob", role=1
         )
@@ -525,8 +525,8 @@ def repo_restore(vol, snapshot, fixture, binary, stub):
     require(vol.sql("SELECT count(*) FROM comments") == ["2"], "preview wrote comments")
     vol.offline(binary, "restore-repo", snapshot, fixture.repo, "--replace")
     vol.offline(binary, "verify")
-    with vol.start(binary, fixture, stub, 35):
-        fixture.check(35, after_repo_restore=True)
+    with vol.start(binary, fixture, stub, 36):
+        fixture.check(36, after_repo_restore=True)
 
 
 def portable_restore(target, snapshot, fixture, binary, stub, epoch):
@@ -534,7 +534,7 @@ def portable_restore(target, snapshot, fixture, binary, stub, epoch):
     recovery = secrets.token_hex(32)
     target.offline(binary, "restore", snapshot, OPENGIT_RECOVERY_TOKEN=recovery)
     target.offline(binary, "verify")
-    target.history(35)
+    target.history(36)
     require((target.path / "local-only").is_file(), "missing local-only")
     require(
         target.sql("SELECT value FROM settings WHERE key='epoch'") != epoch,
@@ -547,7 +547,7 @@ def portable_restore(target, snapshot, fixture, binary, stub, epoch):
         "two_factor_recovery_codes",
     ]:
         require(target.sql(f"SELECT count(*) FROM {table}") == ["0"], "stale " + table)
-    with target.start(binary, fixture, stub, 35):
+    with target.start(binary, fixture, stub, 36):
         fixture.token = recovery
         fresh = fixture.owner(
             "MintToken", "TokenSpec", name="restored", role=5, ttl=3600
@@ -557,7 +557,7 @@ def portable_restore(target, snapshot, fixture, binary, stub, epoch):
         )
         fixture.token = fresh.token
         fixture.owner("RevokeToken", "Key", id=recovery_id)
-        fixture.check(35, restored=True)
+        fixture.check(36, restored=True)
     target.offline(binary, "allow-remote")
     require(not (target.path / "local-only").exists(), "remote gate")
     return round(time.monotonic() - started, 3)
@@ -626,7 +626,7 @@ def exercise(work, engine, fmt, old, binary, stub, msg):
     live = Volume(work, "upgrade", engine)
     live.copy_from(native)
     live.offline(binary, "migrate")
-    migration = live.history(35)
+    migration = live.history(36)
     require(
         live.sql("SELECT count(*) FROM search_documents WHERE kind='snippet'") == ["0"],
         "stale snippets",
@@ -641,7 +641,7 @@ def exercise(work, engine, fmt, old, binary, stub, msg):
         "legacy tables",
     )
     live.offline(binary, "migrate")
-    require(live.history(35) == migration, "non-idempotent migration")
+    require(live.history(36) == migration, "non-idempotent migration")
     live.offline(binary, "verify")
     require(
         live.sql("SELECT value FROM settings WHERE key='epoch'") == old_epoch,
@@ -649,7 +649,7 @@ def exercise(work, engine, fmt, old, binary, stub, msg):
     )
     interrupt_start(live, binary)
     for _ in range(2):
-        with live.start(binary, fixture, stub, 35):
+        with live.start(binary, fixture, stub, 36):
             if fixture.defer_bind:
                 for key, (comment, _) in fixture.attachments.items():
                     fixture.bind(key, comment)
@@ -660,9 +660,9 @@ def exercise(work, engine, fmt, old, binary, stub, msg):
                 report["candidateAttachmentSha256"] = [
                     sha(body) for _, body in fixture.attachments.values()
                 ]
-            fixture.check(35)
+            fixture.check(36)
     report["stopToVerifiedSeconds"] = round(time.monotonic() - stopped, 3)
-    report["schema"] = 35
+    report["schema"] = 36
     report["migrationSha256"] = sha("\n".join(migration).encode())
     test_rejection(Volume(work, "broken", engine), native, fmt, binary)
     # 等待备份暂存目录中确实生成 meta.db，发布前中断并用相同目标重试。
@@ -757,7 +757,7 @@ def main():
         for fmt in formats:
             old = legacy / f"bin{fmt}"
             for engine in [args.engine] if args.engine else ENGINES:
-                print(f"Testing {fmt} → 35 on {engine}", flush=True)
+                print(f"Testing {fmt} → 36 on {engine}", flush=True)
                 with tempfile.TemporaryDirectory(prefix="og-case-", dir="/tmp") as case:
                     work = Path(case)
                     with cluster(work):
@@ -770,7 +770,7 @@ def main():
                     "candidate binaries changed during test",
                 )
                 reports.append(result)
-                print(f"Passed {fmt} → 35 on {engine}", flush=True)
+                print(f"Passed {fmt} → 36 on {engine}", flush=True)
     with args.output.open("x") as out:
         json.dump(reports, out, indent=2)
         out.write("\n")

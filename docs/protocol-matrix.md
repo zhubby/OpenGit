@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 的固定基线描述符、当前 Protobuf、Rust 服务、Go SDK、og 与 Web BFF。
-[OUTPUT]: 1.18.1 至 1.18.5 的兼容范围、错误、能力、分页、幂等、事件恢复和可复跑的验收入口。
+[OUTPUT]: 已发布基线与站点协议的适用范围、错误、能力、分页、幂等、事件恢复和可复跑的验收入口。
 [POS]: 客户端接入与版本回归共用，字段定义以 proto/ 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,13 +9,13 @@
 
 ## 版本和证据
 
-1.18.1 继续使用 [opengit.v1.OpenGit](../proto/opengit.proto)。仓库没有正式的 1.17 标签，选取自托管验收后的提交 `6a714a95d4eb644fbff2d53aaaf2f8af9c02f6e4` 作为 1.17 源码基线。该提交的 Go 绑定目录 `sdk/go/opengit/v1` 对应 Git tree `6296e3e5563050dd6665ce710d432ce14754eb4a`。基线的 Cargo 版本为 `1.14.11`，格式 33。候选 `1.18.5` 使用格式 35。运行 `python3 packaging/check-candidate.py --self-test` 可按同一 protoc 比对 1.18.4 的 237 个 RPC、完整描述符和两库迁移摘要。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
+1.18.1 继续使用 [opengit.v1.OpenGit](../proto/opengit.proto)。仓库没有正式的 1.17 标签，选取自托管验收后的提交 `6a714a95d4eb644fbff2d53aaaf2f8af9c02f6e4` 作为 1.17 源码基线。该提交的 Go 绑定目录 `sdk/go/opengit/v1` 对应 Git tree `6296e3e5563050dd6665ce710d432ce14754eb4a`。基线的 Cargo 版本为 `1.14.11`，格式 33。正式版 `1.18.5` 使用格式 35。当前主线使用格式 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 242 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
 
 | 客户端或检查 | 对端 | 实际覆盖 | 回归入口 |
 | --- | --- | --- | --- |
 | 1.17 描述符 | 当前 Rust 生成描述符 | 235 个原有 RPC、264 个顶层消息、1188 个顶层字段，另递归核对嵌套声明 | [compatibility.rs](../crates/proto/src/compatibility.rs) |
 | 1.17 的 og 与配套 Git 适配器 | 当前 Core | 激活与身份、仓库与组织、克隆、推送、拉取后核对文件、Issue、MR、评审与撤权、Release 附件 | [双向进程测试](../tests/scenarios/protocol_matrix.rs) |
-| 当前 og、Git 适配器与生成客户端 | 1.17 Core | 同一条[协作流程](../tests/scenarios/og.rs)，另检查旧服务缺少元数据及两个委托 RPC | [双版本脚本](../tests/protocol-compat.sh) |
+| 当前 og、Git 适配器与生成客户端 | 1.17 Core | 同一条[协作流程](../tests/scenarios/og.rs)，另检查旧服务缺少元数据及站点映射与换发 RPC | [双版本脚本](../tests/protocol-compat.sh) |
 | 当前 Rust 客户端 | 当前 Core，SQLite 和 PostgreSQL | 请求与错误元数据、权限、事件与回执，另测分页、恢复、降权和跨仓回放 | [journeys](../tests/journeys.rs)、[PostgreSQL 门禁](../packaging/check-postgres.sh) |
 | 当前 Go SDK | 当前 Core | 生成检查、ProtoJSON 往返、身份与能力、回执、文件与 Raw 流逐字节比较 | [SDK 联调](../sdk/go/core_test.go) |
 | 当前 Web BFF | 当前 TLS Core | 项目续页、建仓和评论重试、角色、事件回放与慢读恢复 | [真实套件](../web/scripts/test-integration.mjs) |
@@ -27,7 +27,7 @@
 
 1. 匿名调用 `Health` 检查 `ready`、`version` 和 `instance_fingerprint`。已登录客户端用 `GetTokenIdentity` 核对令牌身份、状态和到期时间。过期令牌仅能自查且能力为空，撤销或账号禁用后自查也会失败。
 2. 调用 `GetCapabilities` 核对 `protocol_version=opengit.v1` 和实例指纹。访问仓库时传 `repo` 并检查返回的稳定 ID、角色、scope 和能力。实例级结果不能替代仓库授权。服务逐次校验，缓存的能力不会延长授权。
-3. 当前共 237 个 RPC。相对基线新增的 `ResolveMappedUser` 和 `ExchangeMappedToken` 仅在目标仓库声明 `identity.delegate` 时使用。单仓服务凭据须为角色 1，scope 恰为 `code:read` 与 `identity:delegate`，签发人仍须具备实例和仓库管理权。普通账号不声明此能力。能力缺失、探测失败或返回 `UNIMPLEMENTED` 时停止委托，不切换身份继续写入。
+3. 当前共 242 个 RPC。CodeHub 接入需要 `site.manage`、`GetSiteIntegration` 与[站点用户映射](auth.md#codehub-站点用户映射)协议。站点凭据必须为角色 1、服务身份、不限仓库且仅含 `code:read` 与 `site:manage`。旧的单仓协议已移除，能力缺失或返回 `UNIMPLEMENTED` 时拒绝接入。
 
 ## 请求和错误
 
@@ -84,7 +84,7 @@
 
 ## 幂等写入与回执
 
-支持的方法以 [receipts.rs](../crates/core/src/receipts.rs) 为准。传入非空、最多 128 字节的 ASCII metadata `idempotency-key`。普通身份按令牌 ID、方法和键隔离。单仓委托按映射 ID、角色和排序后的 scopes 确定身份，因此同一授权的短期令牌换发后可以取回原回执。仓库不单独分隔键空间。
+支持的方法以 [receipts.rs](../crates/core/src/receipts.rs) 为准。传入非空、最多 128 字节的 ASCII metadata `idempotency-key`。普通身份按令牌 ID、方法和键隔离。站点用户按映射 ID、所有者、仓库、角色和排序后的 scopes 确定身份。同一授权的短期令牌换发后可以取回原回执，不同仓库的回执相互隔离。
 
 - 首次成功时，写入和原响应在同一事务中保存。同一身份、方法和键再次提交相同请求返回原响应，不重复产生副作用。请求摘要变化返回 `ABORTED`，包括同键换仓。
 - 结果未知时，以原身份调用 `GetOperationReceipt`，`method` 使用 snake_case，例如 `create_repository`。核对 `state=committed`、`repo` 和 `result_type`，按完整消息名解码 `result`。缺少回执时先核对资源状态，不能推定写入失败。

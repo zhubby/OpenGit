@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的 Protocol 元数据、权限、回执与事件续读、单仓用户映射、旧账号邮箱回填、两种密码登录入口共享限频、本人偏好及跨引擎设置恢复、CLI 激活与账号邮箱管理、跨引擎恢复后的用户名与邮箱登录、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、旧评审升级、撤回后合并门槛和幂等回执、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、跨仓检索与保存查询、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的 Protocol 元数据、权限、回执与事件续读、站点用户映射、旧账号邮箱回填、两种密码登录入口共享限频、本人偏好及跨引擎设置恢复、CLI 激活与账号邮箱管理、跨引擎恢复后的用户名与邮箱登录、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、旧评审升级、撤回后合并门槛和幂等回执、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、跨仓检索与保存查询、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -24,8 +24,8 @@ for case_name in protocol_matrix::request_metadata_and_error_contract_are_stable
     user_preferences::profile_reads_need_no_writes user_preferences::own_preferences_and_restricted_tokens \
     user_preferences::preferences_survive_restart_and_restore user_preferences::repository_restore_preserves_current_account_preferences \
     from_sqlite:user_preferences::preferences_survive_restart_and_restore to_sqlite:user_preferences::preferences_survive_restart_and_restore \
-    mapped_users::mapped_backup_rotation_and_rename to_sqlite:mapped_users::mapped_backup_rotation_and_rename from_sqlite:mapped_users::mapped_backup_rotation_and_rename \
-    mapped_users::mapped_provision_and_revoke mapped_users::mapped_confirmation_is_unique_and_independent_of_native_access \
+    site_users::site_backup_rotation_and_rename to_sqlite:site_users::site_backup_rotation_and_rename from_sqlite:site_users::site_backup_rotation_and_rename \
+    site_users::site_cross_repo_git_membership_and_create site_users::site_provision_and_revoke site_users::site_confirmation_is_unique_and_independent_of_native_access \
     account_email::upgrade_v28_preserves_credentials_and_assigns_stable_placeholders \
     account_email::both_password_entrypoints_share_one_account_budget \
     account_email::unique_email_and_credentials account_email::git_author_is_resolved_from_current_email \

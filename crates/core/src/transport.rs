@@ -1,4 +1,4 @@
-// [INPUT]: gRPC、HTTP 或 SSH 输入流与认证身份
+// [INPUT]: gRPC 双向或无状态 Git 帧、HTTP 或 SSH 输入流与认证身份
 // [OUTPUT]: 与维护互斥且按仓登记的 Git 会话、传输期间的只读授权复核与有界输出流
 // [POS]: 阻塞线程运行协议，异步任务负责取消与撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -102,12 +102,19 @@ pub async fn open(
         .map_err(|_| Status::deadline_exceeded("handshake"))??
         .ok_or_else(|| Status::invalid_argument("missing handshake"))?;
     use tokio_stream::StreamExt;
-    if !first.data.is_empty() || first.ready {
+    if !first.data.is_empty() || first.ready || (first.advertise && !first.stateless) {
         return Err(Status::invalid_argument("invalid handshake"));
     }
     let frames = input.map(|result| {
         let frame = result.map_err(std::io::Error::other)?;
-        if frame.data.len() > 65536 || !frame.repo.is_empty() || frame.push || frame.ready {
+        if frame.data.len() > 65536
+            || !frame.repo.is_empty()
+            || frame.push
+            || frame.ready
+            || frame.stateless
+            || frame.advertise
+            || frame.protocol_v2
+        {
             return Err(std::io::Error::other("invalid Git frame"));
         }
         Ok(std::io::Cursor::new(frame.data))
@@ -117,20 +124,38 @@ pub async fn open(
         digest,
         login: None,
     };
-    pack(
-        app,
-        access,
-        first.repo,
-        first.push,
-        if first.protocol_v2 && !first.push {
-            Protocol::GrpcV2
-        } else {
-            Protocol::Grpc
-        },
-        reader,
-    )
-    .await
-    .map(Response::new)
+    let protocol = match (
+        first.stateless,
+        first.advertise,
+        first.protocol_v2 && !first.push,
+    ) {
+        (true, true, true) => Protocol::AdvertiseV2,
+        (true, true, false) => Protocol::Advertise,
+        (true, false, true) => Protocol::HttpV2,
+        (true, false, false) => Protocol::Http,
+        (false, _, true) => Protocol::GrpcV2,
+        (false, _, false) => Protocol::Grpc,
+    };
+    let mut stream = pack(app, access, first.repo, first.push, protocol, reader).await?;
+    if !first.stateless {
+        return Ok(Response::new(stream));
+    }
+    // HTTP mode omits the native gRPC handshake. Signal successful
+    // authorization before the gateway starts sending the request body.
+    Ok(pipe(move |tx| async move {
+        tx.send(Ok(Frame {
+            ready: true,
+            ..Default::default()
+        }))
+        .await
+        .map_err(|_| blocked("cancelled"))?;
+        while let Some(frame) = stream.next().await {
+            if tx.send(frame).await.is_err() {
+                break;
+            }
+        }
+        Ok(())
+    }))
 }
 
 pub async fn pack(

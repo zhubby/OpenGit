@@ -334,13 +334,13 @@ async fn cross_version() {
         if old_core {
             assert_eq!(health.get_ref().schema_version, 33);
             let missing = client
-                .resolve_mapped_user(MappedUserRequest::default())
+                .resolve_site_user(SiteUserRequest::default())
                 .await
                 .unwrap_err();
             assert_eq!(missing.code(), Code::Unimplemented);
             assert!(!missing.metadata().contains_key("x-opengit-error-code"));
             let exchange = client
-                .exchange_mapped_token(MappedTokenRequest::default())
+                .exchange_user_token(UserTokenRequest::default())
                 .await
                 .unwrap_err();
             assert_eq!(exchange.code(), Code::Unimplemented);

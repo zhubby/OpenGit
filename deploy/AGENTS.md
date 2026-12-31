@@ -5,7 +5,7 @@
 - compose.import.yaml 启用 Web、私有套接字和独立 Git 导入进程，向 Web 传入可选克隆入口和宿主机 Git 端口，向两个进程同步传入 GitLab 和 GHES 的可选 CA 路径，凭证库只挂载到 Web。
 - compose.yaml 默认启动带 TLS、Core/Web 健康检查与独立数据目录的 SQLite 单实例，可指定宿主机目录、Web 会话卷和维护间隔。
 - [test-compose-https.sh](test-compose-https.sh) 在回环 HTTPS 入口验证安全会话、管理员手册权限与构建内容、Git 读写、导入进程重启、附件、事件与版本就绪门禁。
-- [test-compose-upgrade.py](test-compose-upgrade.py) 从格式 28、33 的历史 Core 和 Web 镜像启动双库实例，复制停写后的原生卷，分别用候选升级和旧版回滚，核对实例指纹、会话、登录与 Git HEAD。
+- [test-compose-upgrade.py](test-compose-upgrade.py) 从格式 28、33 的历史 Core 和 Web 镜像启动双库实例，复制停写后的原生卷，分别用格式 36 候选升级和旧版回滚，核对实例指纹、会话、登录与 Git HEAD。
 - test-compose-stability.sh 在一次性 Compose 项目中验证 Core/Web ready、初始化、重启持久化、迁移幂等、整库备份恢复和损坏快照拒绝，不连接常驻环境。
 - compose.backup.yaml 挂载独立的现有宿主机目录，启用在线备份。
 - compose.init.yaml 首次启动时额外挂载激活密钥。

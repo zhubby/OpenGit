@@ -1,5 +1,5 @@
 // [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
-// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -55,8 +55,13 @@ const (
 	OpenGit_UpdateHomeLayout_FullMethodName                = "/opengit.v1.OpenGit/UpdateHomeLayout"
 	OpenGit_GetHomeStats_FullMethodName                    = "/opengit.v1.OpenGit/GetHomeStats"
 	OpenGit_GetTokenIdentity_FullMethodName                = "/opengit.v1.OpenGit/GetTokenIdentity"
-	OpenGit_ResolveMappedUser_FullMethodName               = "/opengit.v1.OpenGit/ResolveMappedUser"
-	OpenGit_ExchangeMappedToken_FullMethodName             = "/opengit.v1.OpenGit/ExchangeMappedToken"
+	OpenGit_GetSiteIntegration_FullMethodName              = "/opengit.v1.OpenGit/GetSiteIntegration"
+	OpenGit_ResolveSiteUser_FullMethodName                 = "/opengit.v1.OpenGit/ResolveSiteUser"
+	OpenGit_BindSiteUser_FullMethodName                    = "/opengit.v1.OpenGit/BindSiteUser"
+	OpenGit_UnbindSiteUser_FullMethodName                  = "/opengit.v1.OpenGit/UnbindSiteUser"
+	OpenGit_ListSiteUserMappings_FullMethodName            = "/opengit.v1.OpenGit/ListSiteUserMappings"
+	OpenGit_ExchangeUserToken_FullMethodName               = "/opengit.v1.OpenGit/ExchangeUserToken"
+	OpenGit_SyncProjectMember_FullMethodName               = "/opengit.v1.OpenGit/SyncProjectMember"
 	OpenGit_GetUserPreferences_FullMethodName              = "/opengit.v1.OpenGit/GetUserPreferences"
 	OpenGit_UpdateUserPreferences_FullMethodName           = "/opengit.v1.OpenGit/UpdateUserPreferences"
 	OpenGit_RandomizeAvatar_FullMethodName                 = "/opengit.v1.OpenGit/RandomizeAvatar"
@@ -307,10 +312,14 @@ type OpenGitClient interface {
 	GetHomeStats(ctx context.Context, in *HomeStatsQuery, opts ...grpc.CallOption) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TokenIdentity, error)
-	// 以下两个委托方法要求单仓服务凭据。先在目标仓库查询 identity.delegate 能力。
-	// 缺少能力或返回 UNIMPLEMENTED 时停止委托，不能回退到其他身份。
-	ResolveMappedUser(ctx context.Context, in *MappedUserRequest, opts ...grpc.CallOption) (*MappedUser, error)
-	ExchangeMappedToken(ctx context.Context, in *MappedTokenRequest, opts ...grpc.CallOption) (*Credential, error)
+	// 仅限实例管理员签发的站点服务凭据。站点身份不绑定任何仓库。
+	GetSiteIntegration(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*SiteIntegration, error)
+	ResolveSiteUser(ctx context.Context, in *SiteUserRequest, opts ...grpc.CallOption) (*SiteUser, error)
+	BindSiteUser(ctx context.Context, in *SiteUserRequest, opts ...grpc.CallOption) (*SiteUser, error)
+	UnbindSiteUser(ctx context.Context, in *SiteUserRequest, opts ...grpc.CallOption) (*SiteUser, error)
+	ListSiteUserMappings(ctx context.Context, in *SiteUserQuery, opts ...grpc.CallOption) (*SiteUsers, error)
+	ExchangeUserToken(ctx context.Context, in *UserTokenRequest, opts ...grpc.CallOption) (*Credential, error)
+	SyncProjectMember(ctx context.Context, in *SiteProjectMember, opts ...grpc.CallOption) (*Empty, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
 	GetUserPreferences(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UserPreferences, error)
 	UpdateUserPreferences(ctx context.Context, in *UserPreferences, opts ...grpc.CallOption) (*UserPreferences, error)
@@ -847,20 +856,70 @@ func (c *openGitClient) GetTokenIdentity(ctx context.Context, in *Empty, opts ..
 	return out, nil
 }
 
-func (c *openGitClient) ResolveMappedUser(ctx context.Context, in *MappedUserRequest, opts ...grpc.CallOption) (*MappedUser, error) {
+func (c *openGitClient) GetSiteIntegration(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*SiteIntegration, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MappedUser)
-	err := c.cc.Invoke(ctx, OpenGit_ResolveMappedUser_FullMethodName, in, out, cOpts...)
+	out := new(SiteIntegration)
+	err := c.cc.Invoke(ctx, OpenGit_GetSiteIntegration_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *openGitClient) ExchangeMappedToken(ctx context.Context, in *MappedTokenRequest, opts ...grpc.CallOption) (*Credential, error) {
+func (c *openGitClient) ResolveSiteUser(ctx context.Context, in *SiteUserRequest, opts ...grpc.CallOption) (*SiteUser, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteUser)
+	err := c.cc.Invoke(ctx, OpenGit_ResolveSiteUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) BindSiteUser(ctx context.Context, in *SiteUserRequest, opts ...grpc.CallOption) (*SiteUser, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteUser)
+	err := c.cc.Invoke(ctx, OpenGit_BindSiteUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UnbindSiteUser(ctx context.Context, in *SiteUserRequest, opts ...grpc.CallOption) (*SiteUser, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteUser)
+	err := c.cc.Invoke(ctx, OpenGit_UnbindSiteUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ListSiteUserMappings(ctx context.Context, in *SiteUserQuery, opts ...grpc.CallOption) (*SiteUsers, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SiteUsers)
+	err := c.cc.Invoke(ctx, OpenGit_ListSiteUserMappings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) ExchangeUserToken(ctx context.Context, in *UserTokenRequest, opts ...grpc.CallOption) (*Credential, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Credential)
-	err := c.cc.Invoke(ctx, OpenGit_ExchangeMappedToken_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, OpenGit_ExchangeUserToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) SyncProjectMember(ctx context.Context, in *SiteProjectMember, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_SyncProjectMember_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3023,10 +3082,14 @@ type OpenGitServer interface {
 	GetHomeStats(context.Context, *HomeStatsQuery) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error)
-	// 以下两个委托方法要求单仓服务凭据。先在目标仓库查询 identity.delegate 能力。
-	// 缺少能力或返回 UNIMPLEMENTED 时停止委托，不能回退到其他身份。
-	ResolveMappedUser(context.Context, *MappedUserRequest) (*MappedUser, error)
-	ExchangeMappedToken(context.Context, *MappedTokenRequest) (*Credential, error)
+	// 仅限实例管理员签发的站点服务凭据。站点身份不绑定任何仓库。
+	GetSiteIntegration(context.Context, *Empty) (*SiteIntegration, error)
+	ResolveSiteUser(context.Context, *SiteUserRequest) (*SiteUser, error)
+	BindSiteUser(context.Context, *SiteUserRequest) (*SiteUser, error)
+	UnbindSiteUser(context.Context, *SiteUserRequest) (*SiteUser, error)
+	ListSiteUserMappings(context.Context, *SiteUserQuery) (*SiteUsers, error)
+	ExchangeUserToken(context.Context, *UserTokenRequest) (*Credential, error)
+	SyncProjectMember(context.Context, *SiteProjectMember) (*Empty, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
 	GetUserPreferences(context.Context, *Empty) (*UserPreferences, error)
 	UpdateUserPreferences(context.Context, *UserPreferences) (*UserPreferences, error)
@@ -3346,11 +3409,26 @@ func (UnimplementedOpenGitServer) GetHomeStats(context.Context, *HomeStatsQuery)
 func (UnimplementedOpenGitServer) GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTokenIdentity not implemented")
 }
-func (UnimplementedOpenGitServer) ResolveMappedUser(context.Context, *MappedUserRequest) (*MappedUser, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ResolveMappedUser not implemented")
+func (UnimplementedOpenGitServer) GetSiteIntegration(context.Context, *Empty) (*SiteIntegration, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSiteIntegration not implemented")
 }
-func (UnimplementedOpenGitServer) ExchangeMappedToken(context.Context, *MappedTokenRequest) (*Credential, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ExchangeMappedToken not implemented")
+func (UnimplementedOpenGitServer) ResolveSiteUser(context.Context, *SiteUserRequest) (*SiteUser, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResolveSiteUser not implemented")
+}
+func (UnimplementedOpenGitServer) BindSiteUser(context.Context, *SiteUserRequest) (*SiteUser, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method BindSiteUser not implemented")
+}
+func (UnimplementedOpenGitServer) UnbindSiteUser(context.Context, *SiteUserRequest) (*SiteUser, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnbindSiteUser not implemented")
+}
+func (UnimplementedOpenGitServer) ListSiteUserMappings(context.Context, *SiteUserQuery) (*SiteUsers, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSiteUserMappings not implemented")
+}
+func (UnimplementedOpenGitServer) ExchangeUserToken(context.Context, *UserTokenRequest) (*Credential, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ExchangeUserToken not implemented")
+}
+func (UnimplementedOpenGitServer) SyncProjectMember(context.Context, *SiteProjectMember) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SyncProjectMember not implemented")
 }
 func (UnimplementedOpenGitServer) GetUserPreferences(context.Context, *Empty) (*UserPreferences, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUserPreferences not implemented")
@@ -4543,38 +4621,128 @@ func _OpenGit_GetTokenIdentity_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
-func _OpenGit_ResolveMappedUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MappedUserRequest)
+func _OpenGit_GetSiteIntegration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(OpenGitServer).ResolveMappedUser(ctx, in)
+		return srv.(OpenGitServer).GetSiteIntegration(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: OpenGit_ResolveMappedUser_FullMethodName,
+		FullMethod: OpenGit_GetSiteIntegration_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).ResolveMappedUser(ctx, req.(*MappedUserRequest))
+		return srv.(OpenGitServer).GetSiteIntegration(ctx, req.(*Empty))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _OpenGit_ExchangeMappedToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MappedTokenRequest)
+func _OpenGit_ResolveSiteUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteUserRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(OpenGitServer).ExchangeMappedToken(ctx, in)
+		return srv.(OpenGitServer).ResolveSiteUser(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: OpenGit_ExchangeMappedToken_FullMethodName,
+		FullMethod: OpenGit_ResolveSiteUser_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OpenGitServer).ExchangeMappedToken(ctx, req.(*MappedTokenRequest))
+		return srv.(OpenGitServer).ResolveSiteUser(ctx, req.(*SiteUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_BindSiteUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).BindSiteUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_BindSiteUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).BindSiteUser(ctx, req.(*SiteUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UnbindSiteUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UnbindSiteUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UnbindSiteUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UnbindSiteUser(ctx, req.(*SiteUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ListSiteUserMappings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteUserQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ListSiteUserMappings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ListSiteUserMappings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ListSiteUserMappings(ctx, req.(*SiteUserQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_ExchangeUserToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UserTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).ExchangeUserToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_ExchangeUserToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).ExchangeUserToken(ctx, req.(*UserTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_SyncProjectMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SiteProjectMember)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).SyncProjectMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_SyncProjectMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).SyncProjectMember(ctx, req.(*SiteProjectMember))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -8301,12 +8469,32 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _OpenGit_GetTokenIdentity_Handler,
 		},
 		{
-			MethodName: "ResolveMappedUser",
-			Handler:    _OpenGit_ResolveMappedUser_Handler,
+			MethodName: "GetSiteIntegration",
+			Handler:    _OpenGit_GetSiteIntegration_Handler,
 		},
 		{
-			MethodName: "ExchangeMappedToken",
-			Handler:    _OpenGit_ExchangeMappedToken_Handler,
+			MethodName: "ResolveSiteUser",
+			Handler:    _OpenGit_ResolveSiteUser_Handler,
+		},
+		{
+			MethodName: "BindSiteUser",
+			Handler:    _OpenGit_BindSiteUser_Handler,
+		},
+		{
+			MethodName: "UnbindSiteUser",
+			Handler:    _OpenGit_UnbindSiteUser_Handler,
+		},
+		{
+			MethodName: "ListSiteUserMappings",
+			Handler:    _OpenGit_ListSiteUserMappings_Handler,
+		},
+		{
+			MethodName: "ExchangeUserToken",
+			Handler:    _OpenGit_ExchangeUserToken_Handler,
+		},
+		{
+			MethodName: "SyncProjectMember",
+			Handler:    _OpenGit_SyncProjectMember_Handler,
 		},
 		{
 			MethodName: "GetUserPreferences",
