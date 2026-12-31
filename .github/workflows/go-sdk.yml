@@ -1,9 +1,10 @@
 # [INPUT]: OpenGit 完整协议、独立 Go 模块、固定版本的 protoc 与 Go 插件。
 # [OUTPUT]: 比对已提交的协议绑定并执行 SDK 测试。
-# [POS]: 只读验证独立 SDK 标签、主分支和拉取请求，无发布权限。
+# [POS]: 供候选 CI 复用，只读验证独立 SDK 标签、主分支和拉取请求，无发布权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: Go SDK
 on:
+  workflow_call:
   pull_request:
     paths: ['proto/**', 'sdk/go/**', '.github/workflows/go-sdk.yml']
   push:

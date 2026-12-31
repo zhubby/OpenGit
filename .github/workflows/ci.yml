@@ -1,6 +1,6 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、账号邮箱与格式 29 升级说明
-# [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
+# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包、候选清单与镜像发布前交叉校验、双库 TLS 及格式 35 升级与回滚说明
+# [POS]: 编译和测试仅有读权限。浏览器安装分阶段限时，只有标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
 on:
@@ -13,10 +13,13 @@ permissions:
   contents: read
 
 jobs:
+  go-bindings:
+    uses: ./.github/workflows/go-sdk.yml
+
   web:
     name: Web
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -26,9 +29,18 @@ jobs:
       - &build-handbook
         name: Build and check the handbook
         run: |
+          case "$(uname -m)" in
+            x86_64)
+              platform=x86_64-unknown-linux-gnu
+              sha=3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7 ;;
+            aarch64)
+              platform=aarch64-unknown-linux-musl
+              sha=753e5c5c363ee8a56972344dcf91466f005a51db84a7aeffe427ae3ef83d6d44 ;;
+            *) exit 1 ;;
+          esac
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/mdbook.tar.gz" \
-            https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz
-          echo "3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7  $RUNNER_TEMP/mdbook.tar.gz" | sha256sum -c -
+            "https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-$platform.tar.gz"
+          echo "$sha  $RUNNER_TEMP/mdbook.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$RUNNER_TEMP" mdbook
           "$RUNNER_TEMP/mdbook" build
           python3 packaging/check-mdbook.py
@@ -52,9 +64,20 @@ jobs:
       - name: Run Web probe failure regression
         working-directory: web
         run: npm run test:probes
-      - name: Install Playwright browser
+      - name: Install Playwright system dependencies
+        timeout-minutes: 5
         working-directory: web
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: ./node_modules/.bin/playwright install-deps chromium firefox webkit
+      - name: Install browsers for fixtures and font checks
+        working-directory: web
+        env:
+          BROWSERS: chromium firefox webkit
+        run: &install-browsers |
+          read -ra browsers <<< "$BROWSERS"
+          install_browsers() {
+            timeout --kill-after=15s 5m ./node_modules/.bin/playwright install "${browsers[@]}"
+          }
+          install_browsers || install_browsers
       - name: Run Web fixture regression
         working-directory: web
         run: npm test -- --workers=2
@@ -84,7 +107,7 @@ jobs:
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       ARCH: ${{ matrix.arch }}
       TARGET: ${{ matrix.target }}
@@ -93,11 +116,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.arch == 'amd64' && '0' || '1' }}
+          fetch-depth: 0
       - name: Prepare build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y protobuf-compiler openssh-client git-lfs postgresql
+          sudo apt-get install -y protobuf-compiler openssh-client git-lfs postgresql nginx
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
           rustc --version
           protoc --version
@@ -107,6 +130,8 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$version"
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Check candidate version, frozen RPCs and migration history
+        run: python3 packaging/check-candidate.py --self-test
       - name: Check and test
         run: |
           cargo fmt --all -- --check
@@ -136,6 +161,7 @@ jobs:
           if [[ "$ARCH" == amd64 ]]; then
             cp "$name"/proto/opengit.{proto,protoset} dist/
           fi
+      - *build-handbook
       - name: Build and smoke-test native image
         run: |
           name="opengit-$VERSION-$TARGET"
@@ -146,8 +172,26 @@ jobs:
             --label "org.opencontainers.image.version=$VERSION" \
             -f "$name/Containerfile" -t "$image" "$name"
           sh packaging/smoke.sh "$image" "$ARCH"
-          (cd "$name" && sh ../packaging/check-deploy.sh "$image")
-          docker save "$image" | gzip -1 > "dist/opengit-$VERSION-linux-$ARCH.docker.tar.gz"
+          export OPENGIT_IMAGE="$image" OPENGIT_WEB_IMAGE="opengit-web:$VERSION-$ARCH"
+          export OPENGIT_IMPORT_IMAGE="opengit-import:$VERSION-$ARCH"
+          labels=(--label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+            --label "org.opencontainers.image.version=$VERSION")
+          docker build --platform "linux/$ARCH" --provenance=false "${labels[@]}" \
+            -f web/Dockerfile -t "$OPENGIT_WEB_IMAGE" .
+          docker build --platform "linux/$ARCH" --provenance=false "${labels[@]}" \
+            -f "$name/Containerfile.import" -t "$OPENGIT_IMPORT_IMAGE" "$name"
+          pg=postgres:17.7-bookworm
+          docker pull "$pg"
+          (cd "$name" && sh ../packaging/check-deploy.sh "$image" "$pg")
+          DEPLOY_DIR="$PWD/$name/deploy" OG_BIN="$PWD/$name/bin/og" bash deploy/test-compose-https.sh
+          archive="dist/opengit-$VERSION-linux-$ARCH.docker.tar.gz"
+          docker save "$image" | gzip -1 > "$archive"
+          args=(--bin "$name/bin" --arch "$ARCH" --image "$image" --web-image "$OPENGIT_WEB_IMAGE"
+            --import-image "$OPENGIT_IMPORT_IMAGE" --artifact "$archive" --artifact "dist/$name.tar.gz"
+            --artifact "$name/proto/opengit.protoset" --artifact "$name/proto/opengit.proto")
+          python3 packaging/check-candidate.py "${args[@]}" > "dist/candidate-$ARCH.json"
+          python3 packaging/check-candidate.py "${args[@]}" --verify "dist/candidate-$ARCH.json" >/dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
@@ -161,7 +205,7 @@ jobs:
     name: Web live integration
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -204,10 +248,26 @@ jobs:
           npm ci
           npm run check:i18n
           npm run build
-          npx playwright install --with-deps chromium
-      - name: Run every real TLS suite without skipping
+      - name: Install Chromium system dependencies
+        timeout-minutes: 5
         working-directory: web
-        run: node scripts/test-integration.mjs --skip-build
+        run: ./node_modules/.bin/playwright install-deps chromium
+      - name: Install Chromium for live integration
+        working-directory: web
+        env:
+          BROWSERS: chromium
+        run: *install-browsers
+      - name: Run SQLite TLS suites including slow consumers
+        working-directory: web
+        run: npm run test:integration:p05 -- --skip-build
+      - name: Run PostgreSQL TLS suites against the same production build
+        working-directory: web
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          pg_bin=$(pg_config --bindir)
+          export PATH="$pg_bin:$PATH"
+          npm run test:integration:local -- --skip-build --postgres
       - name: Upload sanitized real acceptance reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -219,7 +279,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [build, web, web-integration]
+    needs: [build, web, web-integration, go-bindings]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -241,8 +301,25 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/opengit"
           archives=(opengit-"$version"-*.tar.gz)
           test "${#archives[@]}" -eq 4
-          sha256sum "${archives[@]}" opengit.proto opengit.protoset > SHA256SUMS
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          jq -se --arg sha "$GITHUB_SHA" --arg version "$version" --arg source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+            (map(.arch) | sort == ["amd64","arm64"]) and
+            (map(.source) | unique | length == 1) and
+            (map(.contract) | unique | length == 1) and
+            all(.[]; .commit == $sha and .version == $version and .dirty == false and
+                (.source | test("^[a-f0-9]{64}$")) and .contract.rpc == 237 and .contract.schema == 35 and
+                all(.core,.web,.importer; .source == $source and (.id | test("^sha256:[a-f0-9]{64}$"))))' \
+            candidate-amd64.json candidate-arm64.json
+          for arch in amd64 arm64; do
+            target=x86_64
+            if [[ $arch == arm64 ]]; then target=aarch64; fi
+            for file in "opengit-$version-linux-$arch.docker.tar.gz" "opengit-$version-$target-unknown-linux-gnu.tar.gz" opengit.proto opengit.protoset; do
+              expected=$(jq -er --arg file "$file" '
+                .artifacts | to_entries | map(select((.key | split("/") | last) == $file)) |
+                select(length == 1) | .[0].value' "candidate-$arch.json")
+              test "$expected" = "$(sha256sum "$file" | cut -d " " -f 1)"
+            done
+          done
+          sha256sum "${archives[@]}" opengit.proto opengit.protoset candidate-{amd64,arm64}.json > SHA256SUMS
           for arch in amd64 arm64; do
             docker load -i "opengit-$version-linux-$arch.docker.tar.gz"
             local_image="opengit:$version-$arch"
@@ -251,7 +328,11 @@ jobs:
               .[0].Config.Labels |
               .["org.opencontainers.image.revision"] == $sha and
               .["org.opencontainers.image.version"] == $version'
-            docker tag "$local_image" "$image:$version-$arch"
+            test "$(docker image inspect --format '{{.Id}}' "$local_image")" = "$(jq -er .core.id "candidate-$arch.json")"
+          done
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for arch in amd64 arm64; do
+            docker tag "opengit:$version-$arch" "$image:$version-$arch"
             docker push "$image:$version-$arch"
           done
           docker buildx imagetools create -t "$image:$version" \
@@ -265,39 +346,27 @@ jobs:
           test "$latest" = "$digest"
           echo "Published $image:$version and latest at $digest for $GITHUB_SHA"
           cat > notes.md <<EOF
-          ## 个人主页与近期活动
+          ## 账号安全、协作与稳定性
 
-          - 个人主页在宽屏下采用固定双栏，窄屏依次显示。个人设置移除了区块排序，语言选择仍会立即保存。
-          - 近期活动展示可见仓库中最新的五条记录。按权限显示议题标题、评论摘录、评审结论、分支、提交摘要和发布名称，点击可打开对应资源。
-          - ListEvents 首次查询支持 latest=true，页内仍按事件 ID 升序返回，原有游标续读和订阅方式保持不变。
+          本版包含邮箱验证、密码找回、TOTP、在线编辑和上传、Issue 附件、匿名公开读取、请求追踪及失败恢复。保留 opengit.v1，客户端按能力协商。
 
-          ## Git LFS
+          ## 升级至格式 35
 
-          - Web 代码页识别 Git LFS pointer，并通过当前会话按实际文件路径下载原文件。核心会在下载开始和传输过程中复核路径读取权限、对象登记、长度与 SHA-256。
-          - 仓库设置向维护者和管理员展示 LFS 对象数量、已用容量和仓库配额。普通读取者不会获得用量明细。
-
-          ## 代码目录
-
-          - Web 代码目录按文件或文件夹名称、最近提交和修改时间三列展示。提交摘要、作者和短 SHA 可进入提交详情，修改时间使用本地化相对时间。
-          - 窄屏按名称、提交和时间顺序堆叠，目录项历史读取限制为四路并发。
-
-          ## 升级
-
-          1. 升级前停写并校验数据库、应用卷和 Web 会话卷的配套备份。从格式 26 或更早版本升级时，先检查仓库可见性。原 internal=true 将变为 public=true，允许匿名读取，请提前将需限制访问的仓库设为私有。
-          2. 核心升级到格式 29，为已有账号分配随机占位邮箱。同步更新 Web、og 和调用方，新注册、激活与接受邀请都需要提供唯一账号邮箱。已有账号仍可按用户名登录，在个人设置中换成自己的 Git 作者邮箱后便可匹配历史提交。通知邮箱保持独立。
-          3. 升级后复核用户名与邮箱登录、提交归属、权限和索引状态。回退到格式 28 或更早版本时，同时恢复旧程序和同一备份点的升级前数据。
-
-          [个人主页]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/web/README.md) · [数据库升级]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/database.md) · [接口约定]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/compatibility.md)
+          1. v1.14.11（格式 28）与 1.17 源码基线（格式 33）都可顺序迁移至 35。两个起点的程序版本字符串相同，先核对提交与数据库格式。格式 35 会清理历史代码片段和索引，请提前导出要保留的内容。
+          2. 停止写入和导入，验证同一停写点的原生数据库、应用卷、Web 会话卷、配置与全部密钥。1.17 的 PostgreSQL 便携备份缺少部分附件元数据、资料、置顶和布局，必须验证原生备份可启动。
+          3. 在副本上先运行 opengit migrate，再次执行确认无新增迁移，执行 opengit verify。按 Core、Web、导入进程的顺序启用，执行 og search index rebuild --all --wait 补齐既有索引，核对 Health、登录、Git、附件与权限。格式 28 的旧账号会获得占位邮箱，仍可用用户名登录。
+          4. 回滚时使用旧程序和配套旧备份，禁止旧程序打开新版卷。切换后有写入须先停写保存增量并核对。便携整库恢复后仅本地开放，重新核对授权，重建令牌、SSH 公钥、TOTP、Webhook 和邮件凭据。
+          5. 单实例部署。Web 与可选导入镜像需分别用同版源码的 web/Dockerfile 和离线包的 Containerfile.import 构建，见[部署指南]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/deploy.md)。
 
           ## 下载
 
           - Linux AMD64 和 ARM64 镜像 \`$image:$version\`
           - 固定镜像摘要 \`$image@$digest\`
           - 离线安装可下载对应架构的 \`.docker.tar.gz\` 并执行 \`docker load -i 文件名\`。
-          - GNU/Linux 离线包包含服务端、og 客户端、Git 适配器、协议、Docker Compose、Helm Chart 和文档。安装前使用 SHA256SUMS 核对下载文件。
-          - 独立下载 opengit.proto 或 opengit.protoset 即可对接 gRPC。
+          - GNU/Linux 离线包包含服务端、og 客户端、独立导入进程、Git 适配器、协议、Docker Compose、Helm Chart 和文档。安装前使用 SHA256SUMS 核对下载文件。
+          - 两份 candidate JSON 记录构建环境、四程序及实测镜像摘要。独立下载 opengit.proto 或 opengit.protoset 即可对接 gRPC。
 
           [安装与首次激活]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [部署]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/deploy.md) · [巡检与监控]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/upkeep.md) · [单仓恢复]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/restore-repo.md) · [备份和恢复]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/operations.md) · [og 用法]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md)
           EOF
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "OpenGit $version" --notes-file notes.md SHA256SUMS opengit.proto opengit.protoset ./*.tar.gz
+            --title "OpenGit $version" --notes-file notes.md SHA256SUMS candidate-{amd64,arm64}.json opengit.proto opengit.protoset ./*.tar.gz
