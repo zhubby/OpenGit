@@ -1,5 +1,5 @@
 // [INPUT]: OGIT 基线、含 Webhook、随机头像、账号邮箱、邮箱配置、组织通知、本人语言偏好、账号密码、单仓身份映射、项目、查询、知识协作、历史导入和搜索索引的顺序 SQL 与数据卷身份
-// [OUTPUT]: 同一事务内的初始化、升级与历史摘要校验
+// [OUTPUT]: 同一事务内的初始化、升级与历史摘要校验，PostgreSQL 迁移独立设置语句时限
 // [POS]: 启动、离线维护和恢复在业务写入之前调用
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -229,6 +229,10 @@ pub(crate) fn prepare(root: &Path, db: &mut Connection, secret: Option<String>) 
                 "migration {number} checksum mismatch"
             );
         }
+    }
+    // 格式 35 需要复制搜索文档并重建索引。只在有升级步骤的事务内延长语句时限。
+    if tx.postgres() && old < CURRENT {
+        tx.execute_batch("SET LOCAL statement_timeout = '15min'")?;
     }
     for (idx, step) in STEPS.iter().enumerate() {
         let next = idx as i64 + 2;
