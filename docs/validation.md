@@ -1,11 +1,146 @@
 <!--
-[INPUT]: 1.18.4 双库真实 Web 与交互恢复、1.17 与当前开发树的 Protocol 双向测试、仓库 Webhook、仓库导入、真实协作与权限、双语与字体平台回归、真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
-[OUTPUT]: OpenGit 验收证据及适用边界。
+[INPUT]: 1.18.5 本地候选、双库升级与回退、账号安全、持续负载和制品放行门禁，1.18.4 双库真实 Web 与交互恢复、1.17 与当前开发树的 Protocol 双向测试、仓库 Webhook、仓库导入、真实协作与权限、双语与字体平台回归、真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
+[OUTPUT]: OpenGit 验收证据、双库排空与重启回读结果及正式放行边界。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 验收记录
+
+## 2026-12-31 · 1.18.5 本地候选
+
+**暂缓正式放行。** [五阶段计划](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md#1185-发布候选与稳定版门禁)的本地候选 RC3 使用 `3c393d899a50b675cfbbffce410706d03632a5e0` 加工作区改动构建。没有独立候选提交或标签。以下报告路径相对于本机 `target/rc-1185/rc3/`，均来自隔离实例。版本字符串和基础提交不能单独标识本次程序。
+
+### 契约与升级回滚
+
+[清单检查](../packaging/check-candidate.py)用同一 protoc 编译基线和工作区，核对 237 个 RPC、两份初始化 SQL、34 步迁移及顺序，保持格式 35。自检拒绝版本不符、架构不符、缺少镜像来源、缺少摘要、描述符变化和历史迁移变化。离线包内的四个程序逐一与实测程序核对，两份协议文件逐一与独立制品核对。错版、缺件和重复路径都会阻断校验。
+
+在 macOS ARM64、SQLite 3.54.1 和 PostgreSQL 17.11 上运行[升级矩阵](../deploy/test-upgrade.py)，四组 108 项通过。Core SHA-256 为 `e958bffa7c874e64fdcf7b864cfac66beed3939238e3063ef2755739d5f11b7a`。`upgrade.json` 记录停写时间、最后确认事件、Git OID、对象摘要、失败注入和回读。下表耗时以秒计，包含小样本回读，不能用来推算生产停机时间。
+
+| 来源 | 引擎 | 检查项 | 停写至验证 | 原生回滚 | 恢复到 SQLite | 恢复到 PostgreSQL |
+|---|---|---:|---:|---:|---:|---:|
+| 格式 28，`a996bdc` | SQLite | 27 | 4.325 | 2.646 | 0.620 | 1.804 |
+| 格式 28，`a996bdc` | PostgreSQL | 28 | 5.245 | 2.463 | 1.270 | 1.819 |
+| 格式 33，`6a714a9` | SQLite | 26 | 2.360 | 1.393 | 0.306 | 1.396 |
+| 格式 33，`6a714a9` | PostgreSQL | 27 | 3.567 | 1.684 | 1.189 | 1.452 |
+
+四组均核对重复迁移、重启、配套原生回滚、单仓替换、同库与跨库整库恢复、损坏拒绝和恢复后撤权。旧数据最后一次确认写入均为 Release，格式 28 的仓库事件 ID 为 18，格式 33 为 17。
+
+- 格式 28 的旧议题和评论没有附件字段，升级后按空列表读取。格式 33 的旧 PostgreSQL 无法完成附件绑定，在回滚副本核对上传原件，升级后才验证绑定和下载。
+- 1.17 PostgreSQL 便携快照遗漏部分附件元数据、个人资料、置顶和布局。须同一停写点保存原生数据库、Core 数据、Web 会话、配置与密钥，在隔离副本试恢复。格式 35 删除历史片段，须提前导出。
+- [回滚](deploy.md#1185-候选升级与回退)必须使用旧程序和配套旧备份。切换后如有新写入，先封存核对。核对账号授权、Git、附件和搜索结果后再恢复入口。
+
+[跨平台恢复](../deploy/test-cross-platform-restore.py)使用同一份由格式 33 升级后生成的快照，在本机 Linux ARM64 原生容器与 AMD64 仿真容器各通过 13 项检查，分别用时 2.389 秒和 4.899 秒。`restore.json` 中两组快照摘要、主分支和主题分支 OID 一致。逐组核对本地访问限制、代次变化、旧令牌拒绝、恢复凭据轮换、角色降级、议题与评论、两个附件、LFS、Release 下载、搜索重建和停服校验。独立主机灾备仍须另验。
+
+### 旧版 Compose 升级与回退
+
+`legacy-compose/compose.json` 记录本机 Linux ARM64 的四组[隔离演练](../deploy/test-compose-upgrade.py)。每组停写后分别复制原生卷、Web 会话、配置和密钥。用一份副本升级至 35，另一份副本用原版本恢复。两份副本均核对旧 Cookie、密码重新登录、Git 克隆 HEAD、实例指纹和原有七条审计事件。最后一笔为 ID 7 的密码登录。原卷摘要未变，临时资源清理完成。
+
+| 起点 | 数据库 | 升级至验证（秒） | 配套副本回滚至验证（秒） |
+|---|---|---:|---:|
+| 28 | SQLite | 14.414 | 14.540 |
+| 28 | PostgreSQL 17.7 | 18.434 | 18.836 |
+| 33 | SQLite | 14.463 | 14.670 |
+| 33 | PostgreSQL 17.7 | 18.541 | 19.349 |
+
+耗时包含副本复制、离线操作、启动与回读。该组使用回环 HTTPS 客户端验证旧会话，浏览器交互和附件恢复分别见 Web 验收与原生升级矩阵。
+
+### 客户端和服务
+
+Rust release 工作区通过 260 项，4 项按默认配置忽略。格式、严格 Clippy、[1.17 双向协议](../tests/protocol-compat.sh)、Go 绑定重生成和 SDK 真实联调通过。历史 235 个 RPC 保持兼容，旧端缺少两个委托 RPC 时拒绝委托。PostgreSQL 专项在验收服务重启前完成第 1 至 25 项，恢复后在新临时实例完成第 26 至 110 项。核对 `postgres.log` 与 `postgres-resumed.log`，编号连续且每项只运行一个指定测试。
+
+修正就绪索引对超大文本和非 UTF-8 内容漏报覆盖缺口的问题。既有索引需执行 `og search index rebuild --all --wait`。账号侧修复关闭注册时误触发邮件验证、激活 TOTP 后同一步长验证码重放、Web 恢复码长度和保持登录选项。两个密码登录入口共享账号限频。禁用账号、改密或密码重置撤销待完成的登录挑战。待验证注册只有原用户名、邮箱和密码匹配时才能补发邮件。
+
+### Web 与交互
+
+生产构建 `MDwgRZAh0s7Be3PPjD3uH` 通过类型、Lint、双语和探针检查。三视口 fixture 通过 1,050 项，按设计跳过 447 个仅适用于真实环境的用例组合。字体专项通过 36 项。
+
+同一份 Core 和 Web 生产构建在 SQLite 和 PostgreSQL 分别通过 16 套 149 项真实 TLS 验收。两轮都没有跳过、异常或不稳定项，各撤销 5 枚测试令牌，临时数据清理完成。`live-sqlite.json` 和 `live-postgres.json` 记录了程序摘要、Web 构建 ID、探针、版本拒绝和恢复结果。[账号专项](../web/tests/security-live.spec.ts)覆盖注册与补发、密码重置、二次挑战撤销、恢复码和匿名 Git。
+
+首轮浏览器验收使用本机 mdBook 0.4.40。换用 CI 固定的 0.5.4 后，搜索按钮带有 `mdbook-` 前缀，索引改为按需请求带摘要的 JavaScript。旧用例只拦截 JSON，无法稳定模拟延迟。单独阻塞搜索脚本时复现了首次点击丢失。[手册入口](../theme/head.hbs)按按钮 ID 后缀匹配，[管理员用例](../web/tests/admin-live.spec.ts)分别延迟脚本和索引，核对首次点击、输入焦点、中文检索与章节跳转。复测记录见 `handbook-followup/`。
+
+SQLite 慢读专项暂停读取期间产生 8,500 条事件，在恢复读取之前服务端已释放流。收到 `resync_required` 后重新读取 43 页、8,502 条事件，重连返回 200，后续新事件正常到达，取消后活跃流为零。
+
+早期诊断在 1440 × 900、中文、系统未要求减少动效的 Issue 页面记录到一次 React #418。带诊断的 20 次冷启动与键盘流程重放、50 次键盘打开编辑器均未再次触发，原因仍待定位。另行复现了脚本延迟加载时提前展开 Issue 后表单为空的问题。挂载时读取原生展开状态后，已用独立回归验证。诊断报告 `../account/diagnostics.json` 单独留存。
+
+### Linux 资源预算
+
+在 OrbStack 原生 Linux ARM64、Git 2.47.3 上运行[资源测试](../tests/linux-budget.sh)。容器使用 cgroup v2，限制 2 核、2 GiB 内存并禁用交换分区，使用 overlay 文件系统。Core SHA-256 为 `48e1828b8f7fbcf4aa09c9170ced4a4d6129b47c925ffd62632fdd1f2c8dcc49`。
+
+`linux-metadata.log` 记录 SQLite 完整模式 205 毫秒就绪，空闲 300 秒后 RSS 为 5,924 KiB。20 个账号、100 个仓库、10,000 条初始议题和 10 个客户端连续运行 600 秒，共 173,530 次请求，零错误。读、写和合并 p95 分别为 3.87、26.92 和 8.93 毫秒。33 次写入超过 200 毫秒，最大值 469.52 毫秒。重启后逐条核对 17,353 次写入，初始和新增数据均无差异。
+
+`linux-git.log` 记录 1 GiB 仓库推送后，在慢归档仍占用传输名额时完成一次克隆。两端 HEAD 一致，服务进程树峰值 RSS 为 329,996 KiB。取消慢归档后 58.996 毫秒释放传输名额。
+
+`linux-search.log` 记录四仓共 40 万行的索引与增量更新。单仓和跨四仓各查询 40 次，p95 分别为 75.263 和 250.142 毫秒，p99 分别为 80.853 和 259.273 毫秒。增量提交至索引就绪耗时 2,384 毫秒，结束时 RSS 为 41,416 KiB。
+
+### 与 1.18.4 的性能对照
+
+在 macOS ARM64 和 Git 2.56.1 上，按[五轮成对采样](load.md#可重复的双引擎基线)比较 1.18.4 和 RC3。基线 Core 摘要与 Web 构建 ID 见[上一版本记录](#同一构建的双库验收)。默认限频和关闭通用限频各有 20 份独立报告，覆盖两种数据库。40 份报告均为零错误，60 项 p95 对照全部通过。默认限频下，五轮 p95 中位数增加最多的是 PostgreSQL push，增加 4.049 毫秒。关闭限频后是 PostgreSQL fetch，增加 3.302 毫秒。逐次样本、p50、p95、p99 和各轮范围见 `performance/` 下的原始报告、`default.json` 和 `disabled.json`。
+
+Web 使用 SQLite、Node.js 22.22.0、Chromium 158.0.8127.18、回环 HTTPS 和默认限频，三轮成对结果见 `performance/web.log`。七项 p95 中位数均未同时超过基线 30% 和 5 毫秒。候选的仓库、议题和历史接口分别为 4.0、6.7 和 5.0 毫秒，首页首次内容绘制为 88 毫秒，首字节为 50.6 毫秒，SSE 在线送达和重播分别为 507.8 和 9.4 毫秒。每轮 42 条事件与历史一致，取消后活跃流为零。候选 Web 和 Core 独立重启至就绪分别用时 799–815 和 1,160–1,168 毫秒。采样期间有低频的独立长测，无编译或全量浏览器回归。结论只适用于这组本机对照。
+
+### 双库持续负载与事件重播
+
+在 macOS ARM64 上用同一份 Core 和 Web 生产构建，分别启动 SQLite、PostgreSQL 两组临时实例。每种数据库的 Core 混合负载和 Chromium SSE 测试使用独立进程和数据目录。[长测检查](../tests/check-soak.py)读取 `resumed/` 中的四份报告。早期中断的短样本单独保留，未拼接到本次结果。
+
+Core 每库连续运行 7,200 秒，完成 120 次 Git 推送与拉取核对、120 次搜索、1,439 条议题写入和 240 个附件上传下载。每库逐条比对历史与订阅中的 1,560 条事件，末条 ID 为 1,562。停写观察 600 秒后重启，两个实例的主分支 HEAD、全部议题编号与标题、所有附件 SHA-256 均与各自写入记录一致。两库均已清理，汇总见 `closeout/soak-checked.json`。
+
+| 引擎 | 首次 RSS（KiB） | 峰值 RSS（KiB） | 排空后 RSS（KiB） | 文件描述符 | 数据库句柄或连接 | 最后采样（秒） |
+|---|---:|---:|---:|---:|---:|---:|
+| SQLite | 20,512 | 24,992 | 22,048 | 22 | 5 | 7,800.03 |
+| PostgreSQL | 17,008 | 18,512 | 17,168 | 32 | 4 | 7,800.09 |
+
+每库共采样 131 次。SQLite 统计 Core 打开的 `meta.db` 文件，PostgreSQL 统计当前数据库除采样连接外的会话。文件描述符和数据库句柄或连接数全程稳定。两库 RSS 均从峰值回落，排空时仍略高于首次采样。各采样点的临时目录占用、活跃流和排队或运行中的平台任务均为零。分钟级采样无法排除采样间隔内的短时峰值。
+
+浏览器通过 HTTPS 按默认限频运行，SQLite 运行 7,220.43 秒，PostgreSQL 运行 7,253.50 秒。每库完成 119 轮，每轮在线接收六条评论，断开后再写一条并从上次游标重播。每库的 714 条实时事件和 119 条重播事件与历史 ID 逐一一致，代次未变，末条 ID 为 912。每次取消后上游流均回到零，每库撤销五枚测试令牌并清理临时实例。此项验证周期性重连，单次连接约一分钟。
+
+### 离线安装与隔离部署
+
+两种架构分别通过[部署检查](../packaging/check-deploy.sh)和[八步稳定性回归](../deploy/test-compose-stability.sh)。SQLite 和 PostgreSQL 17.7 TLS 都验证了首次激活、备份摘要、移除引导凭据、SSH 主机密钥不变、格式 35 与停服校验。中断数据库时 Web 存活为 200、就绪为 503。仅重启数据库后就绪恢复，Core 容器和重启计数不变，仓库仍只有一个。按整秒采样，ARM64 在同一秒内恢复，AMD64 跨一秒。另以 SQLite 验证重复迁移、新目录整库恢复、账号与仓库回读和损坏清单拒绝。日志为 `deploy-{arm64,amd64}.log`、`compose-{arm64,amd64}.log`。
+
+Linux ARM64 原生和 AMD64 仿真各用独立的 [Compose 项目](../deploy/test-compose-https.sh)启动离线包中的部署模板。每包 61 项 SHA-256 校验通过，双架构的独立协议文件一致。两组均通过本机 nginx HTTPS、私有 CA 校验、Secure 与 HttpOnly 会话、无 CSRF 证明时拒绝写入、Git HTTPS 与 SSH 双向读写。重启 Web 和导入进程后，原会话可用、工作进程可响应、重复提交只产生一条议题、附件字节相同，SSE 从事件 8 续读 9。指定不兼容的 Core 版本时存活返回 200、就绪返回 503，恢复配置后就绪返回 200。详见 `https-packaged-arm64.log` 和 `https-packaged-amd64.log`。
+
+Web 镜像分别构建，ARM64 的构建 ID 为 `RaMJH6XbRT2_gLzNuHJZi`，AMD64 为 `teCuoZT2VHmrkcvNX96v6`。首次 ARM64 构建时 npm 跳过了下载失败的可选原生依赖，导致 CSS 编译失败。[Dockerfile](../web/Dockerfile) 在安装层加载 lightningcss 和 Tailwind Oxide，失败时完整重试一次。双架构复建均通过。锁文件审计的两项中等风险来自开发工具依赖 `minimatch` 和 `@isaacs/nonrecursive-glob-match`，运行镜像的依赖目录均未包含这两个包。`npm audit --omit=dev` 报告零项。保留当前锁文件，后续更新开发工具依赖时复核。
+
+本机一次性 kind 集群使用 Kubernetes 1.28.13、Linux ARM64、SQLite、ClusterIP 与端口转发后的回环 HTTPS。`kind-check/summary.json` 的 17 项检查全部通过。Core Chart 0.6.2、Web Chart 0.2.1 均通过严格检查和实际安装。首次激活后移除引导密钥，拒绝重复激活。停掉 Core 时 Web 存活为 200、就绪为 503。Core 恢复用时 8 秒，Web 独立重启用时 7 秒。重建后会话、PVC、实例指纹、SSH 主机密钥、仓库、议题、Git HEAD 和三条事件逐项一致。临时集群和凭据已清理。
+
+宿主机通过端口转发使用 `og --ca`。若从 Pod 内访问私有 CA 签发的管理接口，需挂载相应 CA，本轮使用 `SSL_CERT_FILE=/tls/ca.crt` 验证。仅有服务端证书和私钥的 TLS Secret 不提供此文件。未验证生产 Ingress、外部集群或多副本。
+
+### 复验方法
+
+在含两个历史提交的源码根目录准备 release 程序、PostgreSQL 本机工具和[测试依赖](load.md)。将报告写入新目录，避免覆盖既有证据。首次运行使用 `--build-legacy`，复用已校验的历史二进制时去掉该选项。
+
+```sh
+reports=$(mktemp -d)
+python3 packaging/check-candidate.py --self-test
+python3 -B deploy/test-upgrade.py --bin target/release --legacy "$reports/legacy" \
+  --build-legacy --output "$reports/upgrade.json"
+bash tests/protocol-compat.sh --release
+sh packaging/check-postgres.sh --release
+(cd web && npm run build && npm run test:integration:p05 -- --skip-build && \
+  npm run test:integration:local -- --skip-build --postgres)
+```
+
+[Compose 回滚](../deploy/test-compose-upgrade.py)使用同架构的本地镜像。先按提交构建两套旧版 Core 与 Web，给镜像写入对应版本及完整提交的 OCI 标签。再将环境变量分别设为这两套镜像、候选镜像和 PostgreSQL 17 镜像。程序在临时项目使用独立卷和回环 HTTPS 端口，需要 Docker Compose、nginx、Git 和 OpenSSL。
+
+```sh
+python3 -B deploy/test-compose-upgrade.py \
+  --core28 "$CORE28" --web28 "$WEB28" --core33 "$CORE33" --web33 "$WEB33" \
+  --core35 "$CORE35" --web35 "$WEB35" --postgres "$PG17" \
+  --output "$reports/compose-upgrade.json"
+```
+
+### 候选制品与复核
+
+本机原生清单为 `native.json`，Linux 的两份清单位于 `dist/candidate-arm64.json` 和 `dist/candidate-amd64.json`。按 `source` 核对源码输入，按 `binaries` 和各镜像的 `id` 定位实际程序。两份清单各关联一个离线包、一个 Core 镜像归档和两份独立协议文件。`dist/SHA256SUMS` 包含这六个文件及两份 Linux 清单。Web 与导入镜像保留在本机，重建方法见[准备镜像](deploy.md#准备镜像)。
+
+手册定稿后单独构建带 `rc3-handbook-fix` 标记的 Web 镜像。与原始回归镜像对照时，要求除手册以外的应用层摘要和 Web 构建 ID 一致。逐文件核对手册摘要，再经 HTTPS 验证匿名访问跳转、管理员访问、禁止共享缓存及验收章节的完整字节。原镜像的升级与 Helm 验收记录保留原摘要。`closeout/` 保留首次打包记录，最终手册、HTTPS 及制品复核结果保存在 `handbook-followup/`。
+
+### 远端基线与放行边界
+
+[1.18.4 基线 CI](https://github.com/zhubby/OpenGit/actions/runs/52944240975)失败。两个 Linux 任务在原生镜像验收步骤退出，公开注解仅给出退出码 1。原流程缺少 Compose 需要的 Web 镜像，候选已在两架构显式构建并传入。Web 安装浏览器运行 1,377 秒后触及任务 25 分钟上限，真实集成未运行。现将系统依赖与浏览器分开安装，下载限时并最多重试一次。流程改动仍需对应候选的远端 CI 验证。
+
+**放行决定为暂缓。** 本地清单标记 `dirty=true`，不能用于发布。正式放行前须将候选固定到独立的干净提交，在对应提交上验证原生 Linux AMD64 和 ARM64 的 CI 与无构建缓存的安装，并用独立主机完成灾备恢复。本机 AMD64 使用仿真，跨平台恢复仍共享物理主机。真实 Ingress 和常驻集群需另行授权验收。本次未推送标签、发布镜像或变更常驻环境。
 
 ## 2026-12-31 · 1.18.4 交互与可操作性
 
