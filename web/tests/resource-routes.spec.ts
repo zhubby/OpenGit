@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者与仓库名称、系统路径冲突、原始标签和非法路径段。
- * [OUTPUT]: 短链接生成和反向解析、组织设置与同名仓库隔离、发布创建页冲突与编码回归。
+ * [OUTPUT]: 短链接生成和反向解析、系统账号、项目、组织设置与同名仓库隔离、发布创建页冲突与编码回归。
  * [POS]: Web 页面、搜索和导航共用路由规则的纯函数测试。
  * [PROTOCOL]: 新增系统路径时同步更新路由规范和 Rust 搜索回归。
  */
@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 import { ownerHref, parseOwnerSegment, parseReleaseTag, releaseHref, repositoryHref, repositoryPath } from "../lib/resource-routes";
 
 test("only actual system route collisions escape the owner", () => {
-  for (const name of ["api", "docs", "users", "orgs", "repos"]) {
+  for (const name of ["api", "docs", "users", "orgs", "repos", "projects"]) {
     expect(ownerHref(name, "members")).toBe(`/~${name}?tab=members`);
     expect(ownerHref(name, "notifications")).toBe(`/~${name}?tab=notifications`);
     expect(repositoryHref(name, "demo")).toBe(`/~${name}/demo`);
@@ -17,10 +17,14 @@ test("only actual system route collisions escape the owner", () => {
     expect(parseOwnerSegment(name)).toBeNull();
     expect(parseOwnerSegment(name, "demo")).toBeNull();
   }
-  expect(ownerHref("search")).toBe("/~search");
-  expect(repositoryHref("search", "demo")).toBe("/search/demo");
-  expect(parseOwnerSegment("~search", "demo")).toBeNull();
-  for (const [owner, repo] of [["new", "import"], ["organizations", "new"], ["admin", "health"], ["account", "security"]]) {
+  for (const name of ["search", "forgot-password", "reset-password", "verify-email"]) {
+    expect(ownerHref(name)).toBe(`/~${name}`);
+    expect(parseOwnerSegment(name)).toBeNull();
+    expect(repositoryHref(name, "demo")).toBe(`/${name}/demo`);
+    expect(parseOwnerSegment("~" + name, "demo")).toBeNull();
+  }
+  for (const [owner, repo] of [["new", "import"], ["organizations", "new"], ["admin", "health"],
+    ["admin", "users"], ["admin", "operations"], ["account", "security"], ["account", "tokens"]]) {
     expect(repositoryHref(owner, repo)).toBe(`/~${owner}/${repo}`);
     expect(parseOwnerSegment(`~${owner}`, repo)).toBe(owner);
     expect(parseOwnerSegment(owner, repo)).toBeNull();

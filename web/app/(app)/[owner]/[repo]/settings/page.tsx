@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function SettingsPage({ params, searchParams }: Props) {
   const [{ owner, repo }, { tab }] = await Promise.all([repositoryParams(params), searchParams]);
-  if (tab !== undefined && tab !== "general" && tab !== "access" && tab !== "security" && tab !== "webhooks") notFound();
+  if (tab !== undefined && tab !== "access" && tab !== "security" && tab !== "webhooks") notFound();
   const repository = await readRepository(owner, repo);
   if (!repository) notFound();
   const path = `${repository.owner}/${repository.name}`;

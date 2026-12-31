@@ -33,8 +33,8 @@ const routeHeadings: Record<string, [string, string]> = {
   "/forgot-password": ["auth", "forgotTitle"], "/reset-password": ["auth", "resetTitle"], "/verify-email": ["auth", "verifyEmailTitle"],
 };
 const fixtureHeadings: Record<string, string> = {
-  "/admin/operations": "Operations", "/admin/users": "Users", "/projects": "Projects", "/projects/fixture-roadmap": "Roadmap",
-  "/alice/demo/forum": "Discussion", "/alice/demo/forum/fixture-topic": "Discussion", "/alice/demo/wiki": "Wiki", "/alice/demo/wiki/Home": "Home", "/account/tokens": "Access tokens",
+  "/admin/operations": "Operations", "/admin/users": "Users", "/projects": "Projects", "/projects/00000000000040008000000000000001": "Roadmap",
+  "/alice/demo/forum": "Discussion", "/alice/demo/forum/1": "Discussion", "/alice/demo/wiki": "Wiki", "/alice/demo/wiki/Home": "Home", "/account/tokens": "Access tokens",
 };
 function expectedTitle(locale: string, route: string): string {
   if (route === "/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
@@ -66,8 +66,8 @@ function expectedTitle(locale: string, route: string): string {
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
-    "/account/tokens": ["common", "home"], "/projects": ["common", "home"], "/projects/fixture-roadmap": ["common", "home"],
-    "/alice/demo/forum": ["common", "home"], "/alice/demo/forum/fixture-topic": ["common", "home"], "/alice/demo/wiki": ["common", "home"], "/alice/demo/wiki/Home": ["common", "home"],
+    "/account/tokens": ["common", "home"], "/projects": ["common", "home"], "/projects/00000000000040008000000000000001": ["common", "home"],
+    "/alice/demo/forum": ["common", "home"], "/alice/demo/forum/1": ["common", "home"], "/alice/demo/wiki": ["common", "home"], "/alice/demo/wiki/Home": ["common", "home"],
     "/forgot-password": ["common", "home"], "/reset-password": ["common", "home"], "/verify-email": ["common", "home"],
   };
   const [domain, key, values] = keyByRoute[route];

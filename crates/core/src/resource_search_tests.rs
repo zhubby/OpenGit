@@ -1,5 +1,5 @@
 // [INPUT]: 隔离实例中的真实 Git 提交、统一资源查询与知识协作索引测试 fixture
-// [OUTPUT]: 正式短链接、发布创建页与系统路径冲突、路径编码、混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
+// [OUTPUT]: 正式短链接、发布创建页、项目及系统路径冲突、路径编码、混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
 // [POS]: resource_search.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -60,9 +60,14 @@ fn search_urls_escape_only_actual_repository_conflicts() {
         ("users", "alice", "/~users/alice"),
         ("orgs", "infra", "/~orgs/infra"),
         ("repos", "demo", "/~repos/demo"),
+        ("projects", "demo", "/~projects/demo"),
+        ("forgot-password", "demo", "/forgot-password/demo"),
         ("new", "import", "/~new/import"),
         ("organizations", "new", "/~organizations/new"),
         ("admin", "health", "/~admin/health"),
+        ("admin", "users", "/~admin/users"),
+        ("admin", "operations", "/~admin/operations"),
+        ("account", "tokens", "/~account/tokens"),
         ("account", "security", "/~account/security"),
         ("brand", "opengit-logo.png", "/~brand/opengit-logo.png"),
         ("licenses", "react-bits.md", "/~licenses/react-bits.md"),

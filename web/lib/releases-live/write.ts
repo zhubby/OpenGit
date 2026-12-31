@@ -26,7 +26,7 @@ export function assetName(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && Buffer.byteLength(value, "utf8") < 256 && !/[\\/\u0000-\u001f\u007f]/.test(value) && value !== "." && value !== "..";
 }
 
-export function decodeAssetNameHeader(encoded: string | null, legacy: string | null): string | null {
+export function decodeAssetNameHeader(encoded: string | null): string | null {
   if (encoded !== null) {
     if (!/^[A-Za-z0-9_-]+$/.test(encoded)) return null;
     try {
@@ -35,7 +35,7 @@ export function decodeAssetNameHeader(encoded: string | null, legacy: string | n
       return value;
     } catch { return null; }
   }
-  return legacy;
+  return null;
 }
 
 export function assetDigest(value: unknown): value is string {

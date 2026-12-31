@@ -182,29 +182,33 @@ fn url_path(path: &str) -> String {
 // 与 web/lib/resource-routes.ts 同步。只有仓库路径与系统前缀或具体页面冲突时才转义。
 fn repository_url(repo: &str) -> String {
     let owner = repo.split('/').next().unwrap_or_default();
-    if matches!(owner, "api" | "docs" | "users" | "orgs" | "repos")
-        || matches!(
-            repo,
-            "new/import"
-                | "organizations/new"
-                | "admin/health"
-                | "admin/mail"
-                | "admin/projects"
-                | "admin/organizations"
-                | "account/preferences"
-                | "account/security"
-                | "account/ssh-keys"
-                | "account/credentials"
-                | "account/notifications"
-                | "account/interface"
-                | "account/audit"
-                | "brand/opengit-logo.png"
-                | "brand/opengit-logo.svg"
-                | "brand/opengit-logo-64.png"
-                | "brand/opengit-logo-128.png"
-                | "licenses/react-bits.md"
-        )
-    {
+    if matches!(
+        owner,
+        "api" | "docs" | "users" | "orgs" | "repos" | "projects"
+    ) || matches!(
+        repo,
+        "new/import"
+            | "organizations/new"
+            | "admin/health"
+            | "admin/mail"
+            | "admin/projects"
+            | "admin/organizations"
+            | "admin/users"
+            | "admin/operations"
+            | "account/preferences"
+            | "account/security"
+            | "account/ssh-keys"
+            | "account/credentials"
+            | "account/notifications"
+            | "account/interface"
+            | "account/audit"
+            | "account/tokens"
+            | "brand/opengit-logo.png"
+            | "brand/opengit-logo.svg"
+            | "brand/opengit-logo-64.png"
+            | "brand/opengit-logo-128.png"
+            | "licenses/react-bits.md"
+    ) {
         format!("/~{repo}")
     } else {
         format!("/{repo}")

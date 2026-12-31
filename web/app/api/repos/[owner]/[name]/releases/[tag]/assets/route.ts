@@ -16,7 +16,7 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
   const csrf = await csrfFailure(request); if (csrf) return csrf;
   const session = await requireSession(request); if (!isSession(session)) return session;
   const { owner, name, tag: key } = await context.params; const repo = repoName(owner, name); const tag = decodeReleaseKey(key);
-  const filename = decodeAssetNameHeader(request.headers.get("x-asset-name-b64url"), request.headers.get("x-asset-name")); const size = request.headers.get("x-asset-size"); const digest = request.headers.get("x-asset-sha256") ?? "";
+  const filename = decodeAssetNameHeader(request.headers.get("x-asset-name-b64url")); const size = request.headers.get("x-asset-size"); const digest = request.headers.get("x-asset-sha256") ?? "";
   if (!repo || !tag || !assetName(filename) || !size || !/^(?:0|[1-9]\d*)$/.test(size) || BigInt(size) > BigInt(MAX_ASSET_BYTES) || !assetDigest(digest)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid asset metadata.");
   try {
     const asset = await uploadAsset(requestClient(request), session.token, request.headers.get("x-request-id") ?? undefined, request, { repo, tag, name: filename, size, sha256: digest });

@@ -6,13 +6,13 @@
  */
 
 // ~ 不属于 OpenGit 名称字符。只在实际冲突的层级使用，避免同一资源有两个地址。
-const reservedPrefixes = new Set(["api", "docs", "users", "orgs", "repos"]);
+const reservedPrefixes = new Set(["api", "docs", "users", "orgs", "repos", "projects"]);
 const reservedPages = new Set([
-  "login", "register", "activate", "search", "notifications", "stars", "explore", "new", "organizations",
+  "login", "register", "activate", "forgot-password", "reset-password", "verify-email", "search", "notifications", "stars", "explore", "new", "organizations",
   "favicon.ico", "ridge.svg",
 ]);
 const reservedPairs = new Set([
-  "new/import", "organizations/new", "admin/health", "admin/mail", "admin/projects", "admin/organizations",
+  "new/import", "organizations/new", "admin/health", "admin/mail", "admin/projects", "admin/organizations", "admin/users", "admin/operations",
   "account/preferences", "account/security", "account/ssh-keys", "account/credentials",
   "account/notifications", "account/interface", "account/audit", "account/tokens",
   "brand/opengit-logo.png", "brand/opengit-logo.svg", "brand/opengit-logo-64.png", "brand/opengit-logo-128.png",

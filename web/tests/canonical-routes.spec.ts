@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Web 个人、组织设置三页、仓库和各级详情的 GitHub 风格短路由。
- * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页、设置中的 Git 标签及旧发布编码无跳转返回 404。
+ * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页、设置别名、已移除的片段功能、未知样例及旧发布编码无跳转返回 404。
  * [POS]: 路由规范回归，防止恢复兼容入口。
  * [PROTOCOL]: 新增正式页面时同步更新 docs/web-routes.md 和显式路由清单。
  */
@@ -30,6 +30,12 @@ const canonicalRoutes = [
   "/alice/demo/pulls/43",
   "/alice/demo/releases",
   "/alice/demo/releases/v1.7.2",
+  "/projects",
+  "/projects/00000000000040008000000000000001",
+  "/alice/demo/forum",
+  "/alice/demo/forum/1",
+  "/alice/demo/wiki",
+  "/alice/demo/wiki/Home",
   "/alice/demo/tags",
   "/alice/demo/settings?tab=access",
 ] as const;
@@ -56,6 +62,14 @@ const retiredRoutes = [
   "/repos/alice/demo/releases/djEuNy4y",
   "/repos/alice/demo/tags",
   "/alice/demo/settings?tab=tags",
+  "/alice/demo/settings?tab=general",
+  "/alice/demo/snippets",
+  "/alice/demo/snippets/1",
+  "/api/snippets",
+  "/api/snippets/1",
+  "/api/snippets/1/versions",
+  "/projects/fixture-roadmap",
+  "/alice/demo/forum/fixture-topic",
   "/repos/alice/demo/settings?tab=access",
   "/repos/alice/demo/access",
   "/alice/demo/access",
@@ -84,6 +98,10 @@ test("retired routes return 404 without redirecting", async ({ request }) => {
 
 test("noncanonical spellings and invalid owner tabs return 404", async ({ request }) => {
   for (const path of [
+    "/projects/demo", "/projects/00000000000040008000000000000002", "/projects/studio%2FRoadmap",
+    "/alice/demo/wiki/Missing", "/alice/demo/wiki/Guide%2FHome", "/alice/terminal-ui/wiki/Home",
+    "/alice/demo/forum/2", "/alice/demo/forum/01", "/alice/demo/forum/9223372036854775808",
+    "/alice/terminal-ui/forum/1", "/alice/demo/settings?tab=access&tab=access",
     "/~alice", "/~alice/demo", "/Alice", "/alice/Demo",
     "/alice?tab=settings", "/alice?tab=notifications", "/infra?tab=unknown",
     "/infra?tab=members&tab=settings", "/infra?tab=notifications&tab=notifications",
