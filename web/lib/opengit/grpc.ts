@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号邮箱、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
  * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
- * [POS]: Node BFF 的显式动态 gRPC 边界，保留请求 ID 和错误元数据。
+ * [POS]: Node BFF 的显式动态 gRPC 边界，保留请求 ID、错误元数据与创建操作回执所需的原协议解码器。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -82,7 +82,14 @@ function credentials(config: OpenGitConfig): grpc.ChannelCredentials {
   return grpc.credentials.createSsl(ca);
 }
 
-let cached: { key: string; client: DynamicClient } | undefined;
+let cached: { key: string; client: DynamicClient; definition: ReturnType<typeof loadSync> } | undefined;
+
+// 仅解码已授权的建单、评论、发布结果，类型由 BFF 指定。
+export function decodeCreatedResource(type: "opengit.v1.Item" | "opengit.v1.Discussion" | "opengit.v1.Release", result: Buffer): Message {
+  const message = cached?.definition[type];
+  if (!message || !("deserialize" in message) || typeof message.deserialize !== "function") throw new OpenGitConfigError("Missing response type.");
+  return message.deserialize(result) as Message;
+}
 
 function clientFor(config: OpenGitConfig): DynamicClient {
   configureTracing();
@@ -106,7 +113,7 @@ function clientFor(config: OpenGitConfig): DynamicClient {
   const client = new (service as ServiceConstructor)(config.target, credentials(config), config.serverName ? {
     "grpc.ssl_target_name_override": config.serverName,
   } : undefined);
-  cached = { key, client };
+  cached = { key, client, definition };
   return client;
 }
 

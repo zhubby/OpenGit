@@ -1,13 +1,14 @@
 /**
  * [INPUT]: 用户输入的个人令牌、保持登录选择和 CSRF 预检结果。
- * [OUTPUT]: 真实 BFF 会话交换与提交后清空的令牌输入，保留演示入口。
+ * [OUTPUT]: 带请求标识的 BFF 会话交换与提交后清空的令牌输入，保留演示入口。
  * [POS]: 登录交互边界，提交按钮显式触发表单事件。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 
 import { useTranslations } from "next-intl";
-import { FormFailure } from "@/i18n/errors";
+import { asFailure, csrfToken, readFailure, type WriteFailure } from "@/lib/api/browser-write";
+import { RequestFailure, useRetrySeconds } from "./ui/request-failure";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
@@ -18,28 +19,28 @@ export function LoginForm({ remote }: { remote: boolean }) {
   const t = useTranslations("auth");
   const [token, setToken] = useState("");
   const [show, setShow] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<WriteFailure>();
+  const { waiting } = useRetrySeconds(failure?.retryAt);
   const [pending, setPending] = useState(false);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!remote) return;
+    if (!remote || pending || waiting) return;
     const remember = new FormData(event.currentTarget).has("remember");
-    setError(""); setPending(true);
+    setFailure(undefined);
+    setPending(true);
     try {
-      const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
-      const csrfBody = await csrf.json() as { data?: { token?: string } };
-      if (!csrf.ok || !csrfBody.data?.token) throw new FormFailure(t("secureError"));
+      const proof = await csrfToken();
       const response = await fetch("/api/auth/session", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-csrf-token": csrfBody.data.token },
+        headers: { "content-type": "application/json", "x-csrf-token": proof },
         body: JSON.stringify({ token, remember }),
       });
-      if (!response.ok) throw new FormFailure(t("tokenRejected"));
-      setToken("");
+      if (!response.ok) throw await readFailure(response);
       window.location.assign("/");
     } catch (cause) {
-      setError(cause instanceof FormFailure ? cause.message : t("sessionError"));
-    } finally { setPending(false); }
+      setFailure(asFailure(cause));
+      document.getElementById("personal-token")?.focus();
+    } finally { setToken(""); setPending(false); }
   }
 
   if (!remote) return <div className="space-y-4">
@@ -64,9 +65,9 @@ export function LoginForm({ remote }: { remote: boolean }) {
         {show ? <EyeOff aria-hidden /> : <Eye aria-hidden />}{show ? t("hide") : t("show")}
       </Button>
     </div>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {failure && <RequestFailure authentication failure={failure} message={[400,401].includes(failure.status) ? t("tokenRejected") : undefined} />}
     <p className="text-xs leading-5 text-muted-foreground">{t("tokenHelp")}</p>
     <RememberLogin disabled={pending} />
-    <Button type="submit" disabled={pending} className="h-11 w-full text-sm">{pending ? <><LoaderCircle className="animate-spin" aria-hidden />{t("opening")}</> : <>{t("openSession")} <ArrowRight aria-hidden /></>}</Button>
+    <Button type="submit" disabled={waiting || pending} className="h-11 w-full text-sm">{pending ? <><LoaderCircle className="animate-spin" aria-hidden />{t("opening")}</> : <>{t("openSession")} <ArrowRight aria-hidden /></>}</Button>
   </form>;
 }

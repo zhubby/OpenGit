@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库及直接上游所有者身份和仓库、Issue 与通知分页元数据。
- * [OUTPUT]: 演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 受控读取错误与请求标识、演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
+import { readFailure, type WriteFailure } from "@/lib/api/browser-write";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { status } from "@grpc/grpc-js";
@@ -54,7 +55,7 @@ export type HomeOrganization = {
 };
 
 export class WebDataSourceError extends Error {
-  constructor(message: string, readonly status = 503) { super(message); this.name = "WebDataSourceError"; }
+  constructor(message: string, readonly status = 503, readonly failure?: WriteFailure) { super(message); this.name = "WebDataSourceError"; }
 }
 
 export function webDataMode(): WebDataMode { return process.env.OPENGIT_WEB_DATA_SOURCE === "remote" ? "remote" : "fixtures"; }
@@ -77,9 +78,9 @@ async function bffEnvelope<T>(path: string): Promise<Envelope<T>> {
   const csrf = store.get(csrfName)?.value;
   const headers = new Headers({ accept: "application/json" });
   if (session) headers.set("cookie", `${sessionName}=${encodeURIComponent(session)}${csrf ? `; ${csrfName}=${encodeURIComponent(csrf)}` : ""}`);
-  const response = await fetch(url, { headers, cache: "no-store" });
-  if (!response.ok) throw new WebDataSourceError(`BFF request failed with HTTP ${response.status}.`, response.status);
-  const payload: unknown = await response.json();
+  const response = await fetch(url, { headers, cache: "no-store" }).catch(() => { throw new WebDataSourceError("BFF connection failed."); });
+  if (!response.ok) throw new WebDataSourceError(`BFF request failed with HTTP ${response.status}.`, response.status, await readFailure(response));
+  const payload: unknown = await response.json().catch(() => null);
   if (!payload || typeof payload !== "object" || !("data" in payload)) throw new WebDataSourceError("BFF returned an invalid JSON envelope.", 502);
   return payload as Envelope<T>;
 }

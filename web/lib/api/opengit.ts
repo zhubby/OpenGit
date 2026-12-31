@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 路由请求、已验证的路径与查询及真实 gRPC 响应。
- * [OUTPUT]: 复用资源名称校验，提供共享会话、可见 Fork 上游、统一指派人、版本与权限投影、gRPC 错误映射与重试约定。
+ * [OUTPUT]: 复用资源名称校验，提供共享会话、可见 Fork 上游、统一指派人、版本与权限投影、服务端页面和 HTTP 共用的 gRPC 错误映射与重试约定。
  * [POS]: 显式 BFF 边界，不暴露任意 RPC 或上游明细。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -62,8 +62,10 @@ export function isSession(value: Session | Response): value is Session {
   return value instanceof Object && !(value instanceof Response) && "token" in value;
 }
 
-export function upstreamFailure(request: Request, error: unknown): Response {
-  if (error instanceof OpenGitConfigError) return jsonFailure(request, 503, "CONFIG_MISSING", "OpenGit upstream is not configured.", true);
+export function upstreamProblem(error: unknown): {
+  status: number; code: ApiErrorCode; retryable: boolean; resyncRequired?: boolean; requestId?: string;
+} {
+  if (error instanceof OpenGitConfigError) return { status: 503, code: "CONFIG_MISSING", retryable: true };
   if (error instanceof OpenGitGrpcError) {
     const map: Record<number, [number, ApiErrorCode, boolean]> = {
       [grpc.status.UNAUTHENTICATED]: [401, "UNAUTHORIZED", false],
@@ -80,9 +82,16 @@ export function upstreamFailure(request: Request, error: unknown): Response {
       [grpc.status.UNAVAILABLE]: [503, "UPSTREAM_UNAVAILABLE", true],
     };
     const [status, code, retryable] = map[error.code] ?? [502, "UPSTREAM_UNAVAILABLE", false];
-    return jsonFailure(request, status, code, "OpenGit request failed.", retryable && error.retryable !== false, error.code === grpc.status.OUT_OF_RANGE, error.requestId);
+    return { status, code, retryable: retryable && error.retryable !== false,
+      resyncRequired: error.code === grpc.status.OUT_OF_RANGE, requestId: error.requestId };
   }
-  return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", false);
+  return { status: 502, code: "UPSTREAM_UNAVAILABLE", retryable: false };
+}
+
+export function upstreamFailure(request: Request, error: unknown): Response {
+  const { status, code, retryable, resyncRequired, requestId } = upstreamProblem(error);
+  const message = code === "CONFIG_MISSING" ? "OpenGit upstream is not configured." : "OpenGit request failed.";
+  return jsonFailure(request, status, code, message, retryable, resyncRequired, requestId);
 }
 
 export function requestClient(request: Request) {

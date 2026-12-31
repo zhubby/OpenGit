@@ -36,6 +36,8 @@
   "accountEmailUnavailable": "Could not load your account email.",
   "saveEmail": "Save email",
   "emailSaved": "Account email saved.",
+  "checkEmail": "Check saved email",
+  "differentEmail": "The current email is {email}. Review your changes before saving again.",
   "emailConflict": "That email is already in use.",
   "emailInvalid": "Enter a valid email address.",
   "emailSaveFailure": "Could not save your account email. Please try again.",

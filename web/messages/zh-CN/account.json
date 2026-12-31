@@ -36,6 +36,8 @@
   "accountEmailUnavailable": "暂时无法读取账号邮箱。",
   "saveEmail": "保存邮箱",
   "emailSaved": "账号邮箱已保存。",
+  "checkEmail": "核对已保存的邮箱",
+  "differentEmail": "当前邮箱为 {email}。请核对输入后再保存。",
   "emailConflict": "该邮箱已被使用。",
   "emailInvalid": "请填写有效的邮箱地址。",
   "emailSaveFailure": "无法保存账号邮箱，请重试。",

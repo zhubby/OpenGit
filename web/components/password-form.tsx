@@ -1,13 +1,14 @@
 /**
  * [INPUT]: 用户名或邮箱、密码和保持登录选择、注册邮箱与密码确认或当前密码和改密确认。
- * [OUTPUT]: 仅水合后启用的 CSRF 认证请求、脱敏错误及改密后的重新登录跳转。
+ * [OUTPUT]: 仅水合后启用的 CSRF 认证请求、可追踪的脱敏错误及改密后的重新登录跳转。
  * [POS]: 登录、注册和账户安全页面的客户端表单。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
 
 import { useTranslations } from "next-intl";
-import { FormFailure } from "@/i18n/errors";
+import { asFailure, csrfToken, readFailure, type WriteFailure } from "@/lib/api/browser-write";
+import { RequestFailure, useRetrySeconds } from "./ui/request-failure";
 import { accountEmail } from "@/lib/account/email";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
@@ -27,6 +28,8 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
+  const [failure, setFailure] = useState<WriteFailure>();
+  const { waiting } = useRetrySeconds(failure?.retryAt);
   const [pending, setPending] = useState(false);
   const creating = mode !== "login";
   const changing = mode === "password";
@@ -34,29 +37,22 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !ready || !enabled) return;
+    if (pending || waiting || !ready || !enabled) return;
+    setFailure(undefined);
     setError("");
-    if (mode === "register" && !accountEmail(email)) { setError(t("invalidEmail")); return; }
+    if (mode === "register" && !accountEmail(email)) { setError(t("invalidEmail")); document.getElementById("register-email")?.focus(); return; }
     const bytes = new TextEncoder().encode(password).length;
-    if (bytes < (creating ? 8 : 1) || bytes > 256) { setError(t("passwordSize")); return; }
-    if (creating && password !== confirmation) { setError(t("mismatch")); return; }
+    if (bytes < (creating ? 8 : 1) || bytes > 256) { setError(t("passwordSize")); document.getElementById(`${mode}-password`)?.focus(); return; }
+    if (creating && password !== confirmation) { setError(t("mismatch")); document.getElementById(`${mode}-confirmation`)?.focus(); return; }
     const remember = mode === "login" ? new FormData(event.currentTarget).has("remember") : undefined;
     setPending(true);
     try {
-      const csrf = await fetch("/api/auth/csrf", { cache: "no-store" });
-      const proof = await csrf.json() as { data?: { token?: string } };
-      if (!csrf.ok || !proof.data?.token) throw new FormFailure(t("secureError"));
+      const proof = await csrfToken();
       const response = await fetch(`/api/auth/${mode}`, {
-        method: "POST", headers: { "content-type": "application/json", "x-csrf-token": proof.data.token },
+        method: "POST", headers: { "content-type": "application/json", "x-csrf-token": proof },
         body: JSON.stringify(changing ? { currentPassword, password } : mode === "register" ? { login, email, password } : { login, password, remember }),
       });
-      if (!response.ok) {
-        if (response.status === 401) throw new FormFailure(t("rejected"));
-        if (response.status === 409) throw new FormFailure(t("identityTaken"));
-        if (response.status === 429) throw new FormFailure(t("tooMany"));
-        if (response.status === 400 && !changing) throw new FormFailure(t(mode === "register" ? "invalidRegistration" : "invalidLogin"));
-        throw new FormFailure(t("requestError"));
-      }
+      if (!response.ok) throw await readFailure(response, creating);
       if (response.status === 202) {
         const pending = await response.json() as { data?: { requiresTwoFactor?: boolean; challenge?: string } };
         if (pending.data?.requiresTwoFactor && pending.data.challenge) {
@@ -68,7 +64,13 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
       }
       if (changing) window.location.replace("/login?passwordChanged=1");
       else window.location.assign("/");
-    } catch (cause) { setError(cause instanceof FormFailure ? cause.message : t("requestError")); }
+    } catch (cause) {
+      const problem = asFailure(cause, creating);
+      setFailure(problem);
+      if ([400, 401, 409, 422].includes(problem.status)) {
+        document.getElementById(changing ? "current-password" : problem.status === 401 ? "login-password" : `${mode}-login`)?.focus();
+      }
+    }
     finally { setPassword(""); setCurrentPassword(""); setConfirmation(""); setPending(false); }
   }
 
@@ -94,7 +96,10 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
     {creating && <p className="text-xs leading-5 text-muted-foreground">{t("passwordHint")} {t(changing ? "changeHint" : "registerHint")}</p>}
     {!enabled && <p className="text-xs leading-5 text-muted-foreground">{t("preview")}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {failure && <RequestFailure authentication failure={failure} message={
+      failure.status === 401 ? t("rejected") : failure.status === 409 ? t("identityTaken")
+        : failure.kind === "invalid" && !changing ? t(mode === "register" ? "invalidRegistration" : "invalidLogin") : undefined} />}
     {mode === "login" && enabled && <RememberLogin disabled={!ready || pending} />}
-    <Button type="submit" disabled={!ready || pending || !enabled} className="h-11 w-full text-sm">{pending ? t("wait") : title}</Button>
+    <Button type="submit" disabled={!ready || pending || waiting || !enabled} className="h-11 w-full text-sm">{pending ? t("wait") : title}</Button>
   </form>;
 }

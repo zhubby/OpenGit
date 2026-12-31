@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱编辑及保存通知、改密撤权、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱保存与响应丢失核对、改密撤权、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -153,9 +153,20 @@ test.describe("real password authentication", () => {
     await page.goto("/account/preferences");
     const field = page.getByRole("textbox", { name: "Account email", exact: true });
     await expect(field).toHaveValue(email);
+    let writes = 0;
+    await page.route("**" + emailApi, async route => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      writes++;
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort("failed");
+    });
     await field.fill(next.toUpperCase());
     await page.getByRole("button", { name: "Save email" }).click();
+    await expect(page.getByRole("button", { name: "Check saved email" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save email" })).toBeDisabled();
+    await page.getByRole("button", { name: "Check saved email" }).press("Enter");
     await expect(page.locator('[data-notify="success"]')).toHaveText("Account email saved.");
+    expect(writes).toBe(1);
     await expect(field).toHaveValue(next);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.reload();
