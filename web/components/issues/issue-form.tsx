@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 仓库路径、议题快照、已授权的下拉候选和仓库权限。
- * [OUTPUT]: 共享富文本编辑器的新建和编辑表单、标签管理与可选里程碑和多人指派，创建后跳转到详情，失败保留草稿。
+ * [OUTPUT]: 支持水合前展开的富文本新建和编辑表单、标签管理与可选里程碑和多人指派，创建后跳转到详情，失败保留草稿。
  * [POS]: Issue 写操作客户端，核对创建回执、呈现版本差异并在同一授权下保留草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { repositoryHref } from "@/lib/resource-routes";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { RichTextEditor } from "@/components/rich-text/editor";
@@ -34,8 +34,12 @@ type FormProps = Partial<IssueMetadata> & {
 export function IssueEditPanel(props: FormProps & { issue: EditableIssue }) {
   const t = useTranslations("issues");
   const [started, setStarted] = useState(false);
+  // 浏览器可能在水合前派发完 toggle，挂载时也要读取原生展开状态。
+  const startIfOpen = useCallback((element: HTMLDetailsElement | null) => {
+    if (element?.open) setStarted(true);
+  }, []);
   return <section className="panel">
-    <details onToggle={event => { if (event.currentTarget.open) setStarted(true); }}>
+    <details ref={startIfOpen} onToggle={event => startIfOpen(event.currentTarget)}>
       <summary className="cursor-pointer p-5 text-sm font-semibold">{t("edit_issue")}</summary>
       {started && <IssueForm {...props} />}
     </details>

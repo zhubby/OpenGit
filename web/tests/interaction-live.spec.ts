@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 独立 TLS 服务、真实仓库、可丢弃用户与进程控制入口。
- * [OUTPUT]: 双语、三种视口、两种动效的键盘路径与失败恢复、请求追踪和附件回读。
+ * [OUTPUT]: 双语、三种视口、两种动效的冷启动导航与水合追踪、水合前展开编辑、键盘路径与失败恢复、请求追踪和附件回读。
  * [POS]: 仅操作本地验收实例，分页的第一次失败由浏览器注入，重试读取真实服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,34 @@ async function command(request: APIRequestContext, action: string, data = {}) {
   expect(result.status()).toBe(200);
 }
 
+async function editBeforeHydration(page: Page, path: string, edit: string) {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const scripts = "**/_next/static/chunks/webpack-*.js*";
+  let blocked = false;
+  await page.route(scripts, async route => {
+    blocked = true;
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.goto(path, { waitUntil: "commit" });
+    const summary = page.locator("summary").filter({ hasText: edit });
+    await expect(summary).toBeVisible();
+    await expect.poll(() => blocked).toBe(true);
+    // 先让浏览器完成原生 toggle，确保水合后不能依赖重放这个事件。
+    await summary.evaluate(node => {
+      node.closest("details")!.addEventListener("toggle", () => performance.mark("issue-edit-open"), { once: true });
+    });
+    await summary.press("Enter");
+    await page.waitForFunction(() => performance.getEntriesByName("issue-edit-open").length > 0);
+    await expect(page.getByRole("form", { name: edit, exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await page.waitForLoadState("load");
+}
+
 test("traces a real conflict and restores the repository list after Core restarts", async ({ page, context }) => {
   test.setTimeout(60000);
   await login(page.request, owner!);
@@ -89,11 +117,43 @@ for (const [width, height] of [[320,640],[390,844],[1440,900]]) for (const local
     test(`keyboard ${width}x${height} ${locale} ${reducedMotion}`, async ({ browser, request }) => {
       test.setTimeout(45000);
       const zh = locale === "zh-CN";
-      const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width, height }, locale, reducedMotion });
-      const page = await context.newPage();
-      const errors: string[] = [];
-      page.on("pageerror", error => errors.push(new URL(page.url()).pathname + " " + error.message));
-      page.on("console", message => { if (message.type() === "error" && /hydrat|react error #41[0-9]/i.test(message.text())) errors.push(new URL(page.url()).pathname + " " + message.text()); });
+      const options = { baseURL, ignoreHTTPSErrors: true, viewport: { width, height }, locale, reducedMotion };
+      const open = async (pass: string) => {
+        const context = await browser.newContext(options);
+        const page = await context.newPage();
+        const paths: string[] = [];
+        const errors: string[] = [];
+        const route = (url: string) => {
+          const pathname = new URL(url).pathname;
+          if (["/login", "/", "/account/preferences", "/notifications"].includes(pathname)) return pathname;
+          return /^\/[^/]+\/[^/]+\/issues\/\d+$/.test(pathname) ? "/:owner/:repo/issues/:number" : "[other]";
+        };
+        const issue = (message: string) => errors.push(route(page.url()) + " " +
+          (message.match(/React error #\d+/i)?.[0] ?? (/hydrat/i.test(message) ? "hydration" : "pageerror")));
+        page.on("framenavigated", frame => { if (frame === page.mainFrame()) paths.push(route(frame.url())); });
+        page.on("pageerror", error => issue(error.message));
+        page.on("console", message => { if (message.type() === "error" && /hydrat|react error #41[0-9]/i.test(message.text())) issue(message.text()); });
+        return { page, async close() {
+          await context.close();
+          test.info().annotations.push({ type: "navigation", description: JSON.stringify({ pass, width, height, locale, reducedMotion, paths, errors }) });
+          expect(errors).toEqual([]);
+        } };
+      };
+      const cold = await open("cold");
+      try {
+        await cold.page.goto("/login");
+        await expect(cold.page.locator("#login-login")).toBeEnabled();
+        await expect(cold.page.locator("html")).toHaveAttribute("lang", locale);
+        await cold.page.getByRole("tab").last().click();
+        const token = cold.page.locator("#personal-token");
+        await token.fill(readFileSync(owner!, "utf8").trim());
+        await token.press("Enter");
+        await expect(cold.page).toHaveURL(/\/$/);
+        await expect(cold.page.locator("#repositories")).toBeVisible();
+        await cold.page.getByLabel(zh ? "alice 账号" : "alice account", { exact: true }).press("Enter");
+        await expect(cold.page.getByRole("menu")).toBeVisible();
+      } finally { await cold.close(); }
+      const { page, close } = await open("keyboard");
       try {
         await page.goto("/login");
         await expect(page.locator("#login-login")).toBeEnabled();
@@ -132,9 +192,14 @@ for (const [width, height] of [[320,640],[390,844],[1440,900]]) for (const local
         expect(created.status()).toBe(201);
         const issue = (await created.json()).data.item;
         const path = `${issues}/${issue.number}`;
-        await page.goto(`/${repo}/issues/${issue.number}`);
+        const issueUrl = `/${repo}/issues/${issue.number}`;
         const edit = zh ? "编辑 Issue" : "Edit issue";
-        await page.locator("summary").filter({ hasText: edit }).press("Enter");
+        if (width === 1440 && zh && reducedMotion === "no-preference") {
+          await editBeforeHydration(page, issueUrl, edit);
+        } else {
+          await page.goto(issueUrl);
+          await page.locator("summary").filter({ hasText: edit }).press("Enter");
+        }
         const form = page.getByRole("form", { name: edit, exact: true });
         const title = form.getByLabel(zh ? "标题" : "Title", { exact: true });
         await title.fill("Keyboard draft");
@@ -191,8 +256,7 @@ for (const [width, height] of [[320,640],[390,844],[1440,900]]) for (const local
         expect(expected.length).toBeGreaterThan(0);
         await expect.poll(ids).toEqual(expected);
         await fits(page);
-        expect(errors).toEqual([]);
-      } finally { await context.close(); }
+      } finally { await close(); }
     });
   }
 }

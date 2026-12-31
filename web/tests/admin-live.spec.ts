@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: Admin 菜单、手册索引权限和加载时点击、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
+ * [OUTPUT]: Admin 菜单、手册搜索脚本与索引延迟加载时的首次点击、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -131,20 +131,33 @@ test.describe("real Admin authorization and data", () => {
     expect(new URL(landing.url()).pathname).toBe("/docs/index.html");
     expect(landing.headers()["cache-control"]).toContain("no-store");
     await page.goto("/admin/health");
-    let releaseIndex!: () => void;
-    const delayed = new Promise<void>(resolve => { releaseIndex = resolve; });
-    await page.route("**/docs/searchindex.json", async route => {
-      await delayed;
+    // mdBook 0.5 初始化按钮后才按需加载带摘要的 JS 索引，首次点击可能早于搜索脚本。
+    const script = Promise.withResolvers<void>();
+    const index = Promise.withResolvers<void>();
+    let indexRequested = false;
+    await page.route("**/docs/searcher*.js", async route => {
+      await script.promise;
       await route.continue();
     }, { times: 1 });
-    await page.getByRole("link", { name: "Handbook", exact: true }).click();
-    await expect(page).toHaveURL(/\/docs\/index\.html$/);
+    await page.route(/\/docs\/searchindex[-.\w]*\.(?:js|json)$/, async route => {
+      indexRequested = true;
+      await index.promise;
+      await route.continue();
+    }, { times: 1 });
     const toggle = page.locator('[id$="search-toggle"]');
     try {
+      await page.getByRole("link", { name: "Handbook", exact: true }).click({ noWaitAfter: true });
+      await expect(page).toHaveURL(/\/docs\/index\.html$/);
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-busy", "true");
-    } finally { releaseIndex(); }
+      script.resolve();
+      await expect.poll(() => indexRequested).toBe(true);
+    } finally {
+      script.resolve();
+      index.resolve();
+    }
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).not.toHaveAttribute("aria-busy", "true");
     await expect(page.locator('input[name="searchbar"]')).toBeFocused();
     await page.locator('input[name="searchbar"]').fill("合并队列");
     const result = page.locator('[id$="searchresults"] a').first();

@@ -1,16 +1,16 @@
 <!--
-[INPUT]: 手册搜索按钮和 mdBook 初始化索引时更新的 aria-expanded。
-[OUTPUT]: 索引尚未就绪时保留首次打开搜索栏的操作。
+[INPUT]: 手册搜索按钮和 mdBook 注册搜索事件时更新的 aria-expanded。
+[OUTPUT]: 搜索脚本尚未就绪时保留首次打开搜索栏的操作，兼容带 mdbook 前缀的按钮。
 [POS]: 在正文可交互前注册，实际搜索、收起和焦点仍由 mdBook 处理。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script>
 document.addEventListener("click", function rememberSearch(event) {
-    const button = event.target.closest("#search-toggle");
+    const button = event.target.closest('button[id$="search-toggle"]');
     if (!button) return;
     document.removeEventListener("click", rememberSearch, true);
     if (button.getAttribute("aria-expanded") !== "false") return;
-    // 正常点击同步展开。若点击早于索引，初始化会先将 aria-expanded 写为 false。
+    // 正常点击同步展开。若点击早于事件注册，初始化会先将 aria-expanded 写为 false。
     const observer = new MutationObserver(() => {
         observer.disconnect();
         button.removeAttribute("aria-busy");
