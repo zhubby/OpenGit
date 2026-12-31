@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 1.17 已集成的账号安全、代码协作和轻量自托管能力，以及当前 Protocol、Web、部署和恢复验收边界。
-[OUTPUT]: OpenGit 1.18 稳定版的小版本推进计划、1.18.1 契约与测试进度、Protocol 稳定规则、可用性与性能目标、交互完善范围和最终验收门槛。
+[OUTPUT]: OpenGit 1.18 稳定版的小版本推进计划、1.18.1 契约与 1.18.2 清理进度、Protocol 稳定规则、可用性与性能目标、交互完善范围和最终验收门槛。
 [POS]: 产品版本实施计划，后续 1.18 代码、协议、测试、文档和发布以此为边界。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -167,6 +167,12 @@ Logto 可以在稳定线之后作为可选 OIDC 身份源评估。它不能取�
 - 损坏快照、缺失 Git 对象和不完整附件被拒绝，且不会开放写入。
 - 恢复后登录、Git、Web、LFS、附件、通知和权限均完成回读。
 - 生产 HTTPS 流程不再以回环 HTTP 结果替代。
+
+#### 当前实施记录
+
+1.18.2 已完成历史兼容清理和部署分叉收敛。旧 Web fixture 入口、旧设置路由、snippets 入口、无调用者的导入任务池和字符串配置重载已移除，保留 1.17 持久数据一次性规范化所需的迁移标记。Compose 导入覆盖不再重复定义基础镜像、端口、会话卷和 Core/Web 环境，Helm 只读取顶层 `serviceMonitor` 配置。快照、巡检、GC 和单仓恢复已纳入 Issue 与评论附件。整库恢复保留用户资料、置顶仓库和主页布局，单仓恢复保留当前账号设置。
+
+本阶段完成 Rust、Web 和 Helm 检查、SQLite 与 PostgreSQL TLS Compose 回归，以及隔离 TLS 反向代理下的 122 项真实 Web 验收。随后修正附件读取和跨库恢复，补跑 SQLite、PostgreSQL 与双向跨库回归，详见[验收记录](../validation.md)。从 1.17 旧实例直接升级仍待独立演练。Secure HttpOnly Cookie、跨请求会话、Web 重启后的会话与游标、附件下载、Git HTTPS/SSH 和不兼容版本 ready 拒绝均有报告证据。公网 Ingress、跨主机恢复、多 Web 副本、外部对象存储和长时压力仍属于后续发布门禁，不能由本地回环环境代替。
 
 ### 1.18.3 性能与资源稳定
 

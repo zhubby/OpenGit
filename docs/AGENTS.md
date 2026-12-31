@@ -10,7 +10,7 @@
 
 - [auth.md](auth.md) 说明 CodeHub 单仓用户映射与短期委托、受限令牌身份、实例指纹、用户名或邮箱登录、保持登录与撤销、邮箱必填注册、账号邮箱改绑与 Git 作者关联、账户安全与会话期限、改密、随机头像、个人与系统邮箱、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [plans/2026-12-30-008-feat-account-security-selfhost-plan.md](plans/2026-12-30-008-feat-account-security-selfhost-plan.md) 记录 1.15 至 1.17 的账号安全、代码协作和轻量自托管计划及当前实施状态。
-- [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、1.18.1 Protocol 契约与验收进度、可用性、恢复、性能、交互和最终发布门禁。
+- [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、1.18.1 Protocol 契约、1.18.2 清理与验收进度、可用性、恢复、性能、交互和最终发布门禁。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 富文本描述、标签弹窗、可选里程碑、候选权限、多人指派、子任务、依赖与跨仓关联。

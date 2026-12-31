@@ -380,7 +380,7 @@ Rust release 全部包 117 项通过，标准负载测试 1 项 opt-in 保持 ig
 
 ## 2026-12-31 1.17 Compose、升级与恢复验收
 
-在 macOS ARM64 的 Docker/OrbStack 一次性环境中运行 `deploy/test-compose-117.sh`。脚本为每次运行生成随机 Compose 项目名、四个临时端口和临时 TLS/激活/会话密钥目录，使用当前源码构建的 Linux `x86_64` Core 镜像和 Web 生产镜像。退出时删除项目、卷、网络和临时目录，没有连接常驻实例。
+在 macOS ARM64 的 Docker/OrbStack 一次性环境中运行 `deploy/test-compose-117.sh`（现名 `deploy/test-compose-stability.sh`）。脚本为每次运行生成随机 Compose 项目名、四个临时端口和临时 TLS/激活/会话密钥目录，使用当前源码构建的 Linux `x86_64` Core 镜像和 Web 生产镜像。退出时删除项目、卷、网络和临时目录，没有连接常驻实例。
 
 | 真实检查 | 结果 |
 | --- | --- |
@@ -395,4 +395,24 @@ Rust release 全部包 117 项通过，标准负载测试 1 项 opt-in 保持 ig
 
 验收同时通过 Web `npm run lint`、`npm run typecheck`、`npm run check:i18n`、`npm run build`，以及 Rust `cargo check --workspace` 和 `cargo test --workspace --locked`。Rust workspace 进程与库测试全部通过，2 个已有负载测试保持 ignored。之前一次脚本失败是因为本地标签镜像仍是旧 Core，返回 `BeginPasswordLogin` 未实现，重建当前源码 Linux 镜像后复验通过。另一次损坏快照测试只追加了 JSON 空白，修改为真正替换 manifest 摘要后复验通过，这两次失败均不计入最终通过结果。
 
-PostgreSQL Compose 覆盖已通过 `docker compose config --quiet`，本机没有可用 PostgreSQL 容器镜像，因此没有把 PostgreSQL Web/Core Compose 启动冒充为端到端通过。生产 HTTPS 反向代理、跨主机恢复、多 Web 副本、低资源和长时压力也未在本轮执行。本地验收使用 `WEB_COOKIE_SECURE=false` 仅为回环 HTTP，生产必须设置 HTTPS `WEB_ORIGIN` 并保持 Secure Cookie。
+当次 1.17 验收中，PostgreSQL Compose 覆盖已通过 `docker compose config --quiet`，本机没有可用 PostgreSQL 容器镜像，因此没有把 PostgreSQL Web/Core Compose 启动冒充为端到端通过。生产 HTTPS 反向代理、跨主机恢复、多 Web 副本、低资源和长时压力也未在该轮执行。本地验收使用 `WEB_COOKIE_SECURE=false` 仅为回环 HTTP，生产必须设置 HTTPS `WEB_ORIGIN` 并保持 Secure Cookie。
+
+## 2026-12-31 1.18.2 清理、Compose 与 HTTPS 回归
+
+本轮在当前工作区源码上重新构建 Linux AMD64 Core 离线包和 Web 生产镜像，随后运行 `packaging/check-deploy.sh`。Core 使用 `x86_64-unknown-linux-gnu` 目标和 Homebrew `x86_64-linux-gnu-gcc` linker，Web 使用 `web/Dockerfile` 的 `linux/amd64` 生产构建。两个 Compose 项目均为一次性随机项目，退出时删除容器、卷、网络和临时密钥。
+
+| 真实检查 | 结果 |
+| --- | --- |
+| Helm 严格 lint、SQLite/PostgreSQL 渲染和非法配置拒绝 | 通过 |
+| SQLite Core/Web 启动、初始化、账号邮箱、仓库创建、重启持久化、健康回读 | 通过 |
+| PostgreSQL 17 Compose 启动、数据库 TLS、账号激活、仓库创建和重启回读 | 通过 |
+| 在线备份 manifest 摘要、停写迁移、巡检和容器重建 | 通过 |
+| 备份目录存在性检查，缺失 bind mount 被拒绝且不自动创建 | 通过 |
+| SQLite 同版重复迁移、恢复到新目录、巡检及账号与仓库回读 | 通过 |
+| SQLite 拒绝 manifest 摘要被改写的快照 | 通过 |
+
+完整 `cargo test --workspace --locked` 中，`journeys` 通过 144 项，3 项受控负载或跨版本用例保持 ignored。Web 验收运行 `cd web && npm run test:integration:local -- --skip-build`，通过当前 Rust release 二进制和 Next 生产构建启动隔离 OpenGit、Web BFF 与 TLS 反向代理。报告为 `web/playwright-report/integration-local-2026-12-31T02-06-07-002Z/summary.json`，真实 live 套件 122 项全部通过，`skipped=0`、`unexpected=0`、`flaky=0`、`cleanup=true`。报告确认 `tls=true`、`secureCookies=true`、live/ready 探针通过、Web 不兼容版本被拒绝后可恢复，导入队列、过期会话、权限、Issue/MR、附件、SSE、Git HTTPS/SSH 和 Web 重启后的会话与游标均完成回读。
+
+提交前修正了搜索地址、跨库快照顺序和字段类型、附件配额及 PostgreSQL 附件读取。存储修正后，SQLite 10 项定向测试、临时 PostgreSQL 17 实例及双向跨库 5 项定向测试均通过。整库恢复回读个人资料、置顶仓库和主页布局。两种引擎的单仓恢复均验证了拒绝损坏的 Issue 附件、恢复缺失的本地附件、执行 GC 后下载并核对原文，以及拒绝超配额上传。
+
+上述 Compose 与 Web 验收使用较早的构建，最后一轮修正后未重跑这两项验收。本轮未演练从 1.17 旧实例直接升级、PostgreSQL 容器内恢复或跨仓附件 ID 冲突，也未写入常驻集群。公网 Ingress、跨主机恢复、多 Web 副本、外部对象存储或长时压力仍待验证。1.18.2 的部署证据限于本机隔离 Compose 和回环 HTTPS，生产环境仍需使用正式证书、HTTPS `WEB_ORIGIN` 和 `WEB_COOKIE_SECURE=true`。
