@@ -1,5 +1,5 @@
 // [INPUT]: 1.17 源码基线描述符与本次构建生成的 opengit.v1 描述符
-// [OUTPUT]: 检查已发布的字段号与类型、枚举、RPC、流方向和公开导入能否继续使用
+// [OUTPUT]: 检查已发布的字段号与类型、枚举、RPC、流方向和公开导入能否继续使用，回归旧工作项和评论 JSON 的读取
 // [POS]: 仅用于协议兼容回归，忽略源码位置、注释与声明顺序
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -202,4 +202,37 @@ fn rejects_changed_stream_directions() -> Result<()> {
     let error = check_schema(&baseline, &changed).unwrap_err();
     assert!(error.to_string().contains("Git"));
     Ok(())
+}
+
+#[test]
+fn format_28_items_and_comments_without_attachment_fields() {
+    fn legacy(record: impl serde::Serialize) -> serde_json::Value {
+        let mut value = serde_json::to_value(record).unwrap();
+        for field in ["attachment_ids", "attachments"] {
+            assert!(value.as_object_mut().unwrap().remove(field).is_some());
+        }
+        value
+    }
+
+    let item = crate::api::Item {
+        number: 1,
+        title: "old issue".into(),
+        ..Default::default()
+    };
+    let comment = crate::api::Discussion {
+        number: 1,
+        body: "old comment".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::from_value::<crate::api::Item>(legacy(&item)).unwrap(),
+        item
+    );
+    assert_eq!(
+        serde_json::from_value::<crate::api::Discussion>(legacy(&comment)).unwrap(),
+        comment
+    );
+    let mut damaged = legacy(item);
+    damaged.as_object_mut().unwrap().remove("title");
+    assert!(serde_json::from_value::<crate::api::Item>(damaged).is_err());
 }
