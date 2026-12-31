@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: Admin 菜单、手册与搜索索引权限、健康刷新、审计导航、分页脱敏及旧会话撤权的非跳过验收。
+ * [OUTPUT]: Admin 菜单、手册索引权限和加载时点击、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -131,9 +131,21 @@ test.describe("real Admin authorization and data", () => {
     expect(new URL(landing.url()).pathname).toBe("/docs/index.html");
     expect(landing.headers()["cache-control"]).toContain("no-store");
     await page.goto("/admin/health");
+    let releaseIndex!: () => void;
+    const delayed = new Promise<void>(resolve => { releaseIndex = resolve; });
+    await page.route("**/docs/searchindex.json", async route => {
+      await delayed;
+      await route.continue();
+    }, { times: 1 });
     await page.getByRole("link", { name: "Handbook", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/index\.html$/);
-    await page.locator('[id$="search-toggle"]').click();
+    const toggle = page.locator('[id$="search-toggle"]');
+    try {
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-busy", "true");
+    } finally { releaseIndex(); }
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('input[name="searchbar"]')).toBeFocused();
     await page.locator('input[name="searchbar"]').fill("合并队列");
     const result = page.locator('[id$="searchresults"] a').first();
     await expect(result).toHaveAttribute("href", /queue\.html/);
