@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: 格式 28 和 33 至 35 升级回滚、候选包构建、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: 格式 28 和 33 至 35 升级回滚、正式包校验与镜像构建、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,9 +9,9 @@
 
 默认使用已确认的 `codehub-release` 集群与 `opengit` 命名空间。日常回读和部署使用 `deploy/cluster.sh`，访问入口、NodePort 与 Tailscale 配置见[默认集群环境](cluster.md)。以下 Compose 步骤保留为通用部署参考。
 
-## 1.18.5 候选升级与回退
+## 1.18.5 升级与回退
 
-先查 `og health --json` 的 `schema_version` 和程序来源。正式版 v1.14.11（`a996bdc`，格式 28）与 1.17 源码基线（`6a714a9`，格式 33）都显示 1.14.11。候选支持两者分别顺序升至 35。1.18.4（`3c393d8`）已经是格式 35。升级前先导出要保留的历史代码片段，格式 35 删除片段表和对应索引。
+先查 `og health --json` 的 `schema_version` 和程序来源。正式版 v1.14.11（`a996bdc`，格式 28）与 1.17 源码基线（`6a714a9`，格式 33）都显示 1.14.11。1.18.5 支持从两个起点分别顺序升至 35。1.18.4（`3c393d8`）已经是格式 35。升级前先导出要保留的历史代码片段，格式 35 删除片段表和对应索引。
 
 1. 停止入口写入、导入和后台任务，记录最后确认写入和 Git 引用。在同一停写点保存原生数据库、应用卷、Web 会话卷、配置和密钥，另行校验便携备份。1.17 的 PostgreSQL 便携导出遗漏 Issue 和评论附件元数据、个人资料、置顶和布局。先用旧程序和原生备份在隔离副本验证账户、权限、Git 与附件。
 2. 保留旧卷。用新程序在副本运行两次 `opengit migrate` 和一次 `opengit verify`，确认二次迁移无新增步骤。先启 Core，再启同版 Web 与可选导入进程。核对格式 35、登录、权限、Git 和附件，执行 `og search index rebuild --all --wait` 为旧索引补齐跳过文件的记录，确认搜索后才恢复写入。
@@ -35,7 +35,7 @@ Web 就绪探针只覆盖会话和核心。上线后另用普通用户核对导�
 
 ## 准备镜像
 
-候选验收使用本地制品。仅在正式版本发布并核对摘要后，Linux AMD64 和 ARM64 主机才可按下面的示例从 GHCR 拉取 Core 镜像。仓库发布流程不提供预构建的 Web 和导入镜像。
+从 [v1.18.5 发布页](https://github.com/zhubby/OpenGit/releases/tag/v1.18.5) 获取对应平台的文件，使用随附的 `SHA256SUMS` 核对下载内容。Linux AMD64 和 ARM64 主机也可从 GHCR 拉取 Core 镜像，部署时核对发布说明中的镜像摘要。仓库发布流程不提供预构建的 Web 和导入镜像。
 
 ```sh
 export OPENGIT_IMAGE=ghcr.io/zhubby/opengit:1.18.5

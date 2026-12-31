@@ -10,7 +10,7 @@
 
 - [auth.md](auth.md) 说明 CodeHub 单仓用户映射与短期委托、受限令牌身份、实例指纹、用户名或邮箱登录、保持登录与撤销、验证邮件补发与两步登录挑战失效、邮箱必填注册、账号邮箱改绑与 Git 作者关联、账户安全与会话期限、改密、随机头像、个人与系统邮箱、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [plans/2026-12-30-008-feat-account-security-selfhost-plan.md](plans/2026-12-30-008-feat-account-security-selfhost-plan.md) 记录 1.15 至 1.17 的账号安全、代码协作和轻量自托管计划及当前实施状态。
-- [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、1.18.1 Protocol 契约、1.18.2 清理、1.18.3 性能基线与压力回归、1.18.4 交互与失败恢复、1.18.5 候选清单、双库升级回滚、Linux 资源预算和双架构发布门禁。
+- [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、1.18.1 Protocol 契约、1.18.2 清理、1.18.3 性能基线与压力回归、1.18.4 交互与失败恢复、1.18.5 双库升级回滚、Linux 资源预算、正式放行和主线修复边界。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 富文本描述、标签弹窗、可选里程碑、候选权限、多人指派、子任务、依赖与跨仓关联。
@@ -23,9 +23,9 @@
 - [org.md](org.md) 说明组织概览、组织设置的共享导航、资料编辑、独立通知页、用户名检索、成员管理弹窗与保存反馈、组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
 - [cluster.md](cluster.md) 记录默认集群、NodePort、本机反向代理、Tailscale 入口、1.14.1 Git LFS 网页下载与用量验收、个人主页与近期活动验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，搜索格式 24 到 26 的隔离集群演练，另记仓库导入上线核对和公网限制。
-- [deploy.md](deploy.md) 说明 Docker Compose、Helm、Web 手册打包、live/ready 探针、Ingress SSE 与隔离集群回读流程。
+- [deploy.md](deploy.md) 说明 1.18.5 正式包、升级与回退、Docker Compose、Helm、Web 手册打包、live/ready 探针、Ingress SSE 与隔离集群回读流程。
 - [operations.md](operations.md) 说明容器构建、安装、对象回收、在线备份拒绝与重试、恢复与密钥轮换。
-- [validation.md](validation.md) 记录 1.18.5 本地候选与发布证据、1.18.4 双库 Web 交互与恢复、1.18.3 本地压力与恢复、账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
+- [validation.md](validation.md) 记录 1.18.5 正式放行、双架构制品与独立主机恢复、1.18.4 双库 Web 交互与恢复、1.18.3 本地压力与恢复、账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[真实协作工作流交付计划](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)和[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。

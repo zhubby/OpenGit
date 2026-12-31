@@ -1,6 +1,6 @@
 <!--
-[INPUT]: OpenGit 1.17 已集成的账号安全、代码协作和轻量自托管能力，以及当前 Protocol、Web、部署和恢复验收边界。
-[OUTPUT]: OpenGit 1.18 稳定版的小版本推进计划、1.18.1 契约与 1.18.2 清理进度、1.18.3 性能基线、1.18.4 交互与失败恢复实施记录、1.18.5 本地候选验收结果、回滚方案和发布门槛。
+[INPUT]: OpenGit 1.17 已集成的账号安全、代码协作和轻量自托管能力，以及 1.18 的协议、Web、升级恢复、独立主机演练和双架构发布结果。
+[OUTPUT]: OpenGit 1.18 稳定版的小版本推进计划、1.18.1 契约与 1.18.2 清理进度、1.18.3 性能基线、1.18.4 交互与失败恢复实施记录、1.18.5 本地候选、回滚方案、正式放行与后续修复边界。
 [POS]: 产品版本实施计划，后续 1.18 代码、协议、测试、文档和发布以此为边界。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -15,9 +15,11 @@
 
 ## 当前基线
 
+[v1.18.5](https://github.com/zhubby/OpenGit/releases/tag/v1.18.5) 已于 2026-12-31 16:20:55 UTC 正式发布。1.18 系列进入稳定维护期。[放行记录](#1185-发布候选与稳定版门禁)区分本地候选、正式标签和标签后的主线修复。
+
 - 1.17 已集成账号初始化、注册策略、邮箱验证、密码找回、TOTP 2FA、在线编辑、文件上传、Issue 附件、匿名公开读取、完整 Compose、升级和恢复能力。
 - 1.17 已去除 snippets 运行时功能，也不包含安装向导。1.18 继续保持这两个边界。
-- 1.17 的关键功能已经完成集成。1.18 需要补齐 PostgreSQL Web 端到端、生产 HTTPS 登录、跨环境恢复、性能基线和长时运行等稳定版证据。
+- 1.18 分别记录 PostgreSQL Web 端到端、生产 HTTPS 登录、跨环境恢复、性能基线和长时运行证据。生产环境的实际覆盖范围见[验收记录](../validation.md)。
 - OpenGit Core 继续作为认证、授权、版本条件、幂等和数据一致性的最终执行点。Web、CLI 和 SDK 不能通过本地逻辑替代 Core 判断。
 
 ## 1.17 到 1.18 的清理目标
@@ -298,7 +300,11 @@ Core 继续负责认证、授权、版本条件和幂等判断。1.18.4 不新�
 
 #### 范围和优先级
 
-**RC3 本地验收通过，正式版暂缓放行。** 本地以 `3c393d8` 加未提交改动构建，按源码摘要和各平台制品摘要区分轮次。正式放行还需要干净候选提交对应的远端 CI、原生 Linux 双架构无缓存安装和独立主机恢复证据。逐项结果、复测范围与已知风险见[1.18.5 验收记录](../validation.md#2026-12-31--1185-本地候选)。
+**正式放行。** 标签 `v1.18.5` 指向提交 `0dd6c41e02e981f48f6bf51648d7e1f30a6b3b90`。[主线 CI](https://github.com/zhubby/OpenGit/actions/runs/52986132572)、[Go SDK](https://github.com/zhubby/OpenGit/actions/runs/52986132415) 和[标签 CI 第二轮](https://github.com/zhubby/OpenGit/actions/runs/52991267117)均通过。原生 Linux AMD64 和 ARM64 分别完成离线包安装与 Compose HTTPS 验收。主线与标签两次流水线的 SQLite、PostgreSQL 真实 Web 回归均为每库 16 套 149 项通过。两台独立物理主机使用同一份合成快照恢复，分别通过 13 项检查。
+
+**已知限制。** 首轮标签 CI 在引用变更刚提交时遇到在线备份拒绝。正式版仍可能短暂返回 `recovery required`。先按[在线备份说明](../operations.md#在线备份)确认写入结束且备份未发布，再重试。持续失败时保留未决日志并停写核查。主线提交 [`2c1bf19`](https://github.com/zhubby/OpenGit/commit/2c1bf19beef833bac64376b028630fef4e804252) 同步了提交后的日志清理，[修复 CI](https://github.com/zhubby/OpenGit/actions/runs/52994804848) 已通过。该修复未包含在 `v1.18.5` 中。
+
+**RC3 阶段记录。** [本地候选](../validation.md#2026-12-31--1185-本地候选)以 `3c393d8` 加未提交改动构建。当时因缺少干净提交的远端 CI、原生双架构安装和独立主机恢复证据，暂缓正式放行。下表仅列该轮本地结果。
 
 冻结 `opengit.v1`、现有 237 个 RPC 和[数据格式 35](../database.md)。只处理阻碍稳定交付的缺陷、测试、打包和文档。沿用单实例 Core、单副本 Web、SQLite 或 PostgreSQL。保持 snippets 下线，不增加安装向导、身份源、自动升级服务或多副本架构。
 
@@ -366,7 +372,7 @@ Core 继续负责认证、授权、版本条件和幂等判断。1.18.4 不新�
 
 #### 1.18.5.5 双架构交付与发布决定
 
-1. **核验 CI。** [工作流](../../.github/workflows/ci.yml)已在两个原生 Linux 架构向[部署检查](../../packaging/check-deploy.sh)传入 Core 和 PostgreSQL 17.7 镜像，检查 TLS 和数据库失联恢复。真实 Web 任务留存 SQLite、PostgreSQL 及慢读报告。主流程显式调用 Go 绑定检查。正式放行仍须回读对应提交的运行结果。
+1. **核验 CI。** [工作流](../../.github/workflows/ci.yml)在两个原生 Linux 架构向[部署检查](../../packaging/check-deploy.sh)传入 Core 和 PostgreSQL 17.7 镜像，检查 TLS 和数据库失联恢复。真实 Web 任务留存 SQLite、PostgreSQL 及慢读报告。主流程显式调用 Go 绑定检查。每次放行前回读对应提交的运行结果。
 2. **从制品安装。** 在原生 Linux AMD64、ARM64 上核对[离线包](../../packaging/bundle.sh)、四个二进制、独立 proto 与 protoset、两个架构的 Core 镜像、OCI 来源和 SHA256SUMS。明确 Web 和可选导入镜像的获取或构建步骤及摘要，分别验证基础 Compose 与导入覆盖。在没有本地构建缓存的干净环境按公开文档完成激活、登录、建仓、推拉、附件、重启和备份。记录 Helm 严格渲染与实际启动各自的结果。
 3. **验证入口。** 在获准的隔离环境用受信证书、真实 HTTPS 反向代理和持久卷复测 Secure Cookie、CSRF、跨请求会话、Git HTTPS/SSH、SSE 重连和不兼容版本拒绝就绪。公网 Ingress 仅在对应环境实测后声明支持。多副本、外部对象存储和实体设备辅助功能不据此作承诺。
 4. **准备说明。** 更新仍指向格式 29 的发布模板，写明两条升级路径、格式 35 片段清理、迁移前备份、回退条件、凭据重建、已知限制和制品校验方式。运行 `mdbook build` 与 `python3 packaging/check-mdbook.py`，按成品包逐项核对命令、路径和镜像名称。

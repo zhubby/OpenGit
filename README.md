@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 服务、og 客户端、Git 适配器和品牌标志。
-[OUTPUT]: 英文项目简介、候选与正式版本区分、本机启动、首次激活、账号邮箱与 mdBook 手册入口和构建步骤。
+[OUTPUT]: 英文项目简介、正式版下载与源码构建、本机启动、首次激活、账号邮箱与 mdBook 手册入口和构建步骤。
 [POS]: 源码仓库与离线包共用的快速入门。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,9 +15,9 @@ Push and pull over SSH or HTTPS. Manage repositories through the [web UI](web/RE
 
 ## Quick start
 
-For the [stable release (1.14.11)](https://github.com/zhubby/OpenGit/releases/tag/v1.14.11), verify `SHA256SUMS` and add the extracted `bin/` directory to your `PATH`.
+Download the [OpenGit 1.18.5 release](https://github.com/zhubby/OpenGit/releases/tag/v1.18.5) for your platform. Verify `SHA256SUMS` and add the extracted `bin/` directory to your `PATH`.
 
-To build the `1.18.5` candidate from source, install a Rust 2024 toolchain, a C compiler, `pkg-config`, and `protoc` with proto3 optional support.
+To build from source, install a Rust 2024 toolchain, a C compiler, `pkg-config`, and `protoc` with proto3 optional support.
 
 ```sh
 cargo build --locked --release --bins
