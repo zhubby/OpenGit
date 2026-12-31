@@ -1,5 +1,5 @@
 // [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -710,6 +710,7 @@ type OperationReceiptQuery struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
+	// 使用 RPC 的 snake_case 名称，例如 create_issue。key 为原 idempotency-key。
 	Method string `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
 	Key    string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
 }

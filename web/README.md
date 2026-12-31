@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、Firefox、WebKit。
-[OUTPUT]: GitHub 风格短路由、字体缓存、个人主页固定双栏与近期活动、顶栏分组搜索、多仓保存查询和刷新续读、代码与符号搜索、星标仓库、仓库标题导航、合并请求与发布独立创建页、独立 Git 标签页、仓库概览与 README 渲染、独立代码统计标签页、源码高亮、提交历史与差异、克隆地址与分支归档、组织概览与像素建筑图标、组织设置分栏、独立通知页、成员检索与角色下拉交互、顶部即时通知、单栏全宽收件箱、导航反馈与 React Bits 动效、个人资料与公开仓库列表、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号邮箱、密码与会话期限、设置读取重试与健康刷新、仓库设置分栏、访问权限与 Webhook、分类型代码托管凭证、自建 GitLab HTTP 直接导入、预检确认和任务恢复、管理员手册与健康审计、议题富文本与标签管理、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 项目续页、建仓幂等与请求标识、GitHub 风格短路由、字体缓存、个人主页固定双栏与近期活动、顶栏分组搜索、多仓保存查询和刷新续读、代码与符号搜索、星标仓库、仓库标题导航、合并请求与发布独立创建页、独立 Git 标签页、仓库概览与 README 渲染、独立代码统计标签页、源码高亮、提交历史与差异、克隆地址与分支归档、组织概览与像素建筑图标、组织设置分栏、独立通知页、成员检索与角色下拉交互、顶部即时通知、单栏全宽收件箱、导航反馈与 React Bits 动效、个人资料与公开仓库列表、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号邮箱、密码与会话期限、设置读取重试与健康刷新、仓库设置分栏、访问权限与 Webhook、分类型代码托管凭证、自建 GitLab HTTP 直接导入、预检确认和任务恢复、管理员手册与健康审计、议题富文本与标签管理、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -251,16 +251,16 @@ GitLab 列表按凭证保存的根地址拼接项目路径，避免反向代理�
 
 运行 `npm run build` 后，`node scripts/test-integration.mjs --skip-build --imports-only` 可单独验证隔离的 HTTPS 和 HTTP 来源、浏览器确认与重试、执行中取消、过期快照回收、平台重试耗尽、LFS、协作历史续传和重启后选仓，需先在根目录构建 release 的所有二进制，并提供 Git 与 OpenSSL。
 
-默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十四套，共 119 项，覆盖多仓保存与符号检索、账号、个人 SSH 密钥、提交历史与差异、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
+默认 Playwright 用例验证 fixture 原型和未配置 upstream 时的安全边界。当前真实验收入口先执行隔离导入验证，再运行十四套，共 122 项，覆盖多仓保存与符号检索、账号、个人 SSH 密钥、提交历史与差异、仓库 Webhook、个人语言偏好、真实协作工作流、权限与 SSE 故障。这是当前验收要求，通过结果以[验收记录](../docs/validation.md)中的对应版本为准。此前账号密码 43 项和四套 38 项记录作为历史证据保留。生产验收仍有后文列明的缺口。
 
 | 套件 | 项数 | 验收范围 |
 | --- | --- | --- |
 | `tests/auth-live.spec.ts` | 6 | 初始管理员、占位邮箱、320 像素注册与邮箱登录、本人邮箱更换与隐私、重复及权限注入拒绝、跨会话改密撤权、CSRF |
 | `tests/admin-live.spec.ts` | 9 | 实例管理员菜单及页面、匿名与仓库管理员拒绝、真实统计监控与审计、分页脱敏、三视口、旧会话撤权及普通注册 |
 | `tests/mail-live.spec.ts` | 1 | 仅回环 SMTP 接收，核验系统配置权限与脱敏、邮箱验证、新通知投递和停用 |
-| `tests/integration.spec.ts` | 9 | 健康、会话、仓库与事件历史、Issue、子目录、多级分支、中文路径、按分支下载归档与逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
+| `tests/integration.spec.ts` | 11 | 健康、会话、项目游标续页、建仓重放与冲突、请求 ID、仓库与事件历史、Issue、子目录、多级分支、中文路径、按分支下载归档与逐字节比较、评论与幂等、CSRF 拒绝、退出重登，以及评论 SSE 与登出终止流 |
 | `tests/permissions-live.spec.ts` | 7 | 匿名拒绝、reader 浏览与协作、writer 修改他人 Issue、仓库 admin 与实例 admin 分离、outsider 隐藏资源及已有会话撤权 |
-| `tests/notifications-live.spec.ts` | 5 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、首次刷新失败与恢复、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
+| `tests/notifications-live.spec.ts` | 6 | 超过 50 条分页、全部未读摘要追页、单条已读持久化、稳定仓库 ID 来源解析、首次刷新失败与恢复、30 秒及可见性轮询、撤权后移除与非法已读 ID 拒绝 |
 | `tests/preferences-live.spec.ts` | 7 | 设置导航、随机头像、即时语言选择、小屏改密与退出、本人接口、双设备上下文持久化、账号隔离、真实表单、CSRF 与非法输入、真实读取和保存失败恢复、Web 重启 |
 | `tests/ssh-keys-live.spec.ts` | 3 | 个人公钥增删、到期与恢复、用测试剪贴板捕获代码页复制的 HTTPS 和 SSH 地址并实际克隆、比较提交、最近使用、账号隔离、输入与 CSRF 校验、中英文三视口 |
 | `tests/sse-recovery-live.spec.ts` | 17 | 已确认 ID 重播、Web/OpenGit 重启、实际 epoch 轮换、超过 200 条事件分页、游标绑定与失效、页面自动恢复、撤权清理、admission、429 降级恢复、上游八流全满、会话绝对到期和真实 int64 重播 |
@@ -286,7 +286,7 @@ read 角色可以创建普通 Issue、发表评论和关闭自己的 Issue，修
 npm run test:integration:local
 ```
 
-P0.5 高风险入口在十三套验收前额外运行一次真实慢读故障。
+P0.5 高风险入口在十四套验收前额外运行一次真实慢读故障。
 
 ```sh
 npm run test:integration:p05
@@ -294,17 +294,17 @@ npm run test:integration:p05
 npm run test:integration:p05 -- --skip-build
 ```
 
-慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整十三套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 项数。
+慢读场景仅在第三个临时私有仓库运行，Node HTTP 客户端建立生产 BFF 会话后暂停 TCP 响应读取，调用真实 gRPC Comment 生成事件，保持产品 64 项/256 KiB 队列限制不变。最多生成 30000 条事件，负载阶段最长 180 秒。独立实例只在负载期间关闭请求限速，故障结束后重启恢复默认限速再跑完整十四套。此项是传输故障验收，不能用于默认限速下的性能结论。结果单独记录于 `summary.json` 的 `slowConsumer`，不计入 Playwright 项数。
 
 入口默认先执行 `cargo build --locked --release --bins` 和 Web 生产构建，再创建独立 SQLite OpenGit、CA/证书及 `alice`、`reader`、`writer`、`outsider` 四种身份。四个个人令牌有效期均为 3600 秒。准备两个私有仓库 `alice/web-p0`、`alice/web-other`，主仓包含两个分支和 Issue #1，并预置 55 条通知。alice 是两仓 owner 和实例管理员，reader 对两仓有 read，writer 仅对主仓有 write，outsider 初始没有仓库权限。
 
 生产 Next.js 通过仅监听回环地址的 HTTPS 反代提供入口，保留 Secure Cookie。gRPC 校验临时 CA 与 `localhost` 主机名，Chromium 仅在本次临时 Web 证书验收中允许未受系统信任的证书。独立 runner 创建随机秘密路径的回环控制服务，仅操作自有进程、临时 SQLite 和上述测试仓库，注入断流、进程重启、实际 OpenGit epoch 轮换、游标丢失/过期、未来十秒的会话绝对 deadline 与授权变化。八流故障由八条真实 gRPC Subscribe 触发，大 ID 通过停服后调整临时 SQLite 序号、重启并调用真实评论 RPC 生成。控制服务不进入 Web 产品路由，也不向已有实例开放。
 
-已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销本次创建的测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读十三套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
+已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销本次创建的测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读十四套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
 
-`npm run test:integration` 运行全部十三套。完整入口会设置 `OPENGIT_TEST_REQUIRE_EXTENDED=1`，缺少必要身份、第二仓库、写入许可、临时密码账号许可或 runner 私有控制入口时直接失败。不要用仅运行基础用例或跳过扩展用例的结果声明完整验收。
+`npm run test:integration` 运行全部十四套。完整入口会设置 `OPENGIT_TEST_REQUIRE_EXTENDED=1`，缺少必要身份、第二仓库、写入许可、临时密码账号许可或 runner 私有控制入口时直接失败。不要用仅运行基础用例或跳过扩展用例的结果声明完整验收。
 
-### 连接已有隔离实例运行基础九项
+### 连接已有隔离实例运行基础十一项
 
 Web 进程必须设置 `OPENGIT_WEB_DATA_SOURCE=remote`、对外 `WEB_ORIGIN` 和服务端可访问的 `OPENGIT_WEB_API_ORIGIN`。生产构建可以使用 HTTPS 反代提供 Web 入口，保留生产 Secure Cookie。Web 和测试进程都需要 OpenGit gRPC/TLS 配置。测试令牌通过权限为 `0600` 的文件读取。它必须是无 scope、无仓库限制、角色上限为 5 的非 service 个人令牌，用户自身的仓库角色仍由 OpenGit 检查。
 
@@ -322,7 +322,7 @@ OPENGIT_TEST_REQUIRE_LIVE=1 \
 npx playwright test tests/integration.spec.ts --project=desktop --workers=1
 ```
 
-基础写入验收只针对可丢弃的临时仓库。用 `og` 和标准 Git 准备以下数据，再设置 `OPENGIT_TEST_ALLOW_WRITES=1`。这条路径不创建故障控制服务，不用于扩展恢复验收。完整十三套请使用上方一键入口，不向已有非临时实例添加控制入口。
+基础写入验收仅用于可丢弃的隔离实例。测试会在当前账号下创建两个项目和一个仓库，并在指定仓库写入评论。用 `og` 和标准 Git 准备以下数据，再设置 `OPENGIT_TEST_ALLOW_WRITES=1`。这条路径不创建故障控制服务，不用于扩展恢复验收。完整十四套请使用上方一键入口，不向已有非临时实例添加控制入口。
 
 | Fixture | 内容 |
 | --- | --- |
@@ -330,7 +330,7 @@ npx playwright test tests/integration.spec.ts --project=desktop --workers=1
 | 第二分支 `feature/web-p0` | 保留中文文件，`src/example.txt` 改为 `feature branch content\n` |
 | Issue #1 | 一个打开的 Issue，供浏览器与 API 评论写入和回读 |
 
-可用 `OPENGIT_TEST_MAIN_REF`、`OPENGIT_TEST_ALTERNATE_REF`、`OPENGIT_TEST_ISSUE_NUMBER` 指定 fixture 的引用名和 Issue 编号。该命令仅运行桌面项目的基础九项。`OPENGIT_TEST_REQUIRE_LIVE=1` 会在缺少上游、令牌、仓库或写入许可时直接失败，防止把跳过当成通过。
+可用 `OPENGIT_TEST_MAIN_REF`、`OPENGIT_TEST_ALTERNATE_REF`、`OPENGIT_TEST_ISSUE_NUMBER` 指定 fixture 的引用名和 Issue 编号。该命令仅运行桌面项目的基础十一项。`OPENGIT_TEST_REQUIRE_LIVE=1` 会在缺少上游、令牌、仓库或写入许可时直接失败，防止把跳过当成通过。
 
 普通 fixture 回归无需真实实例，未配置上游和令牌时会跳过 live 套件。保留只读 smoke 时可省略 `OPENGIT_TEST_ALLOW_WRITES` 与 `OPENGIT_TEST_REQUIRE_LIVE`，需要专用 fixture 的代码、归档和写入场景会跳过。`OPENGIT_TEST_TOKEN` 仍可作为环境变量输入，但推荐令牌文件，避免将凭据放入命令历史。测试不会把个人令牌写入 Cookie、URL 或 BFF JSON，响应断言也不输出令牌值。
 

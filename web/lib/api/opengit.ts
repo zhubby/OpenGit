@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 路由请求、已验证的路径与查询及真实 gRPC 响应。
- * [OUTPUT]: 复用资源名称校验，提供共享会话、可见 Fork 上游、版本与权限投影及脱敏上游错误。
+ * [OUTPUT]: 复用资源名称校验，提供共享会话、可见 Fork 上游、统一指派人、版本与权限投影、gRPC 错误映射与重试约定。
  * [POS]: 显式 BFF 边界，不暴露任意 RPC 或上游明细。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import * as grpc from "@grpc/grpc-js";
 import { jsonFailure, type ApiErrorCode } from "./errors";
 import { currentSession, type Session } from "@/lib/auth/session";
 import { OpenGitConfigError, OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
+import { projectCounter, projectIssue, projectRepository as repositoryFields } from "@/lib/opengit/contracts";
 import { projectIssueAttachment } from "@/lib/issues/attachments";
 
 export type RpcValue = Record<string, unknown>;
@@ -70,17 +71,18 @@ export function upstreamFailure(request: Request, error: unknown): Response {
       [grpc.status.NOT_FOUND]: [404, "NOT_FOUND", false],
       [grpc.status.INVALID_ARGUMENT]: [400, "BAD_REQUEST", false],
       [grpc.status.ALREADY_EXISTS]: [409, "CONFLICT", false],
-      [grpc.status.ABORTED]: [409, "CONFLICT", true],
+      [grpc.status.ABORTED]: [409, "CONFLICT", false],
+      [grpc.status.UNIMPLEMENTED]: [501, "UPSTREAM_NOT_IMPLEMENTED", false],
       [grpc.status.FAILED_PRECONDITION]: [412, "PRECONDITION_FAILED", false],
       [grpc.status.OUT_OF_RANGE]: [409, "CONFLICT", false],
       [grpc.status.RESOURCE_EXHAUSTED]: [429, "UPSTREAM_UNAVAILABLE", true],
       [grpc.status.DEADLINE_EXCEEDED]: [504, "UPSTREAM_UNAVAILABLE", true],
       [grpc.status.UNAVAILABLE]: [503, "UPSTREAM_UNAVAILABLE", true],
     };
-    const [status, code, retryable] = map[error.code] ?? [502, "UPSTREAM_UNAVAILABLE", true];
-    return jsonFailure(request, status, code, "OpenGit request failed.", retryable, error.code === grpc.status.OUT_OF_RANGE);
+    const [status, code, retryable] = map[error.code] ?? [502, "UPSTREAM_UNAVAILABLE", false];
+    return jsonFailure(request, status, code, "OpenGit request failed.", retryable && error.retryable !== false, error.code === grpc.status.OUT_OF_RANGE, error.requestId);
   }
-  return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+  return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", false);
 }
 
 export function requestClient(request: Request) {
@@ -89,20 +91,10 @@ export function requestClient(request: Request) {
 }
 
 export function projectRepository(repository: RpcValue) {
-  return {
-    id: String(repository.id ?? ""), owner: String(repository.owner ?? ""), name: String(repository.name ?? ""),
-    upstreamId: String(repository.upstreamId ?? repository.upstream_id ?? ""),
-    description: String(repository.description ?? ""), branch: String(repository.branch ?? ""),
-    role: String(repository.role ?? "0"), archived: Boolean(repository.archived), public: Boolean(repository.public),
-    version: String(repository.version ?? "0"),
-    stars: String(repository.stars ?? "0"),
-    updated: String(repository.updated ?? "0"),
-    language: String(repository.language ?? "Unknown"),
-    lfsObjects: String(repository.lfsObjects ?? repository.lfs_objects ?? "0"),
-    lfsBytes: String(repository.lfsBytes ?? repository.lfs_bytes ?? "0"),
-    quota: String(repository.quota ?? "0"),
-    topics: Array.isArray(repository.topics) ? repository.topics.map(String) : [],
-  };
+  // HTTP 将游标放在分页元数据中，仓库对象另带乐观更新所需的版本。
+  const { cursor: _cursor, ...fields } = repositoryFields(repository);
+  void _cursor;
+  return { ...fields, version: projectCounter(repository.version) };
 }
 
 export function projectRepositoryCodeStats(value: RpcValue) {
@@ -138,24 +130,14 @@ export function projectRepositoryCodeStats(value: RpcValue) {
 }
 
 export function projectItem(item: RpcValue) {
+  const issue = projectIssue(item);
   return {
-    repo: String(item.repo ?? ""), number: String(item.number ?? "0"), kind: String(item.kind ?? ""),
-    title: String(item.title ?? ""), body: String(item.body ?? ""), author: String(item.author ?? ""),
-    state: String(item.state ?? ""), labels: Array.isArray(item.labels) ? item.labels.map(String) : [],
-    assignees: Array.isArray(item.assignees) ? item.assignees.map(String) : item.assignee ? [String(item.assignee)] : [],
-    assignee: String(item.assignee ?? ""), milestone: String(item.milestone ?? ""), version: String(item.version ?? "0"),
-    created: String(item.created ?? "0"), updated: String(item.updated ?? "0"),
+    ...issue,
+    assignee: issue.assignees[0] ?? "",
     attachments: Array.isArray(item.attachments) ? item.attachments.filter((value): value is RpcValue => !!value && typeof value === "object").map(projectIssueAttachment) : [],
   };
 }
 
 export function projectEvent(event: RpcValue) {
-  const int64 = (value: unknown, fallback = "0") => {
-    const text = String(value ?? fallback);
-    if (!/^(?:0|[1-9]\d*)$/.test(text) || text.length > 19 || BigInt(text) > BigInt("9223372036854775807")) {
-      throw new Error("OpenGit event contains an invalid int64.");
-    }
-    return BigInt(text).toString(10);
-  };
-  return { id: int64(event.id), repo: String(event.repo ?? ""), actor: String(event.actor ?? ""), action: String(event.action ?? ""), number: int64(event.number), created: int64(event.created) };
+  return { id: projectCounter(event.id), repo: String(event.repo ?? ""), actor: String(event.actor ?? ""), action: String(event.action ?? ""), number: projectCounter(event.number), created: projectCounter(event.created) };
 }

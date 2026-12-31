@@ -1,5 +1,5 @@
-// [INPUT]: 真实 og、Git、适配器和回环服务
-// [OUTPUT]: 可复用的隔离 og 进程调用、账号邮箱设置与提交作者匹配、登录隔离、子进程数据库与登录密钥隔离、仓库定位、协作与发布回归
+// [INPUT]: 指定版本的 og、Git、适配器和回环服务
+// [OUTPUT]: 隔离 og 进程调用、匿名能力探测与 ProtoJSON、Git 推拉回读、账号邮箱与作者匹配、登录隔离、仓库定位、协作与发布回归
 // [POS]: 使用私有临时配置目录，不接触用户登录和远端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -10,6 +10,10 @@ use std::{io::Write, os::unix::fs::PermissionsExt};
 const OG: &str = env!("CARGO_BIN_EXE_og");
 
 fn process(root: &Path, exe: &str) -> Command {
+    versioned_process(root, exe, Path::new(HELPER).parent().unwrap())
+}
+
+fn versioned_process(root: &Path, exe: &str, bin: &Path) -> Command {
     let mut cmd = Command::new(exe);
     for (key, _) in env::vars_os() {
         if key.to_string_lossy().starts_with("OPENGIT_") {
@@ -23,17 +27,17 @@ fn process(root: &Path, exe: &str) -> Command {
         .env("GIT_TERMINAL_PROMPT", "0")
         .env(
             "PATH",
-            format!(
-                "{}:{}",
-                Path::new(HELPER).parent().unwrap().display(),
-                env::var("PATH").unwrap()
-            ),
+            format!("{}:{}", bin.display(), env::var("PATH").unwrap()),
         );
     cmd
 }
 
 pub(super) fn call_og(root: &Path, args: &[&str], input: &str, ok: bool) -> Value {
-    let mut child = process(root, OG)
+    invoke(process(root, OG), args, input, ok)
+}
+
+fn invoke(mut command: Command, args: &[&str], input: &str, ok: bool) -> Value {
+    let mut child = command
         .arg("--json")
         .args(args)
         .stdin(Stdio::piped())
@@ -68,10 +72,65 @@ pub(super) fn call_og(root: &Path, args: &[&str], input: &str, ok: bool) -> Valu
 }
 
 #[tokio::test]
+async fn api_probes_health_anonymously_and_preserves_protocol_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (server, mut client) = start(&root.join("data")).await;
+    let health = call_og(
+        root,
+        &["api", "Health", "--host", &server.1, "--plaintext"],
+        "",
+        true,
+    );
+    assert_eq!(health["ready"], true);
+    assert!(
+        health["schemaVersion"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .is_ok()
+    );
+    assert!(!health["instanceFingerprint"].as_str().unwrap().is_empty());
+
+    let invoke = |token: &str| {
+        process(root, OG)
+            .env("OPENGIT_HOST", &server.1)
+            .env("OPENGIT_TOKEN", token)
+            .args(["api", "GetCapabilities", "--json", "--plaintext"])
+            .output()
+            .unwrap()
+    };
+    let failure = invoke("invalid-test-token");
+    assert_eq!(failure.status.code(), Some(4));
+    assert!(failure.stdout.is_empty());
+    let diagnostic = String::from_utf8(failure.stderr).unwrap();
+    assert!(!diagnostic.contains("invalid-test-token"));
+    let id = diagnostic.trim_end().split_once("request_id=").unwrap().1;
+    assert!(id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
+
+    let success = invoke(&activate(&mut client).await);
+    assert!(success.status.success());
+    let caps: Value = serde_json::from_slice(&success.stdout).unwrap();
+    assert_eq!(caps["protocolVersion"], "opengit.v1");
+    assert_eq!(caps["instanceFingerprint"], health["instanceFingerprint"]);
+    assert_eq!(caps["role"], "5");
+}
+
+#[tokio::test]
 async fn cli_workflow() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let (server, _) = start(&root.join("data")).await;
+    collaboration_workflow(root, &server.1, OG);
+}
+
+// 新旧 CLI 都执行同一条真实协作路径，确保 Git 子进程也使用配套的适配器。
+pub(super) fn collaboration_workflow(root: &Path, host: &str, cli: &str) {
+    let bin = Path::new(cli).parent().unwrap();
+    assert!(bin.join("git-remote-opengit").is_file());
+    let call_og = |dir: &Path, args: &[&str], input: &str, ok: bool| {
+        invoke(versioned_process(dir, cli, bin), args, input, ok)
+    };
     let run = |args: &[&str]| call_og(root, args, "", true);
     let login = call_og(
         root,
@@ -82,7 +141,7 @@ async fn cli_workflow() {
             "--email",
             "Alice@Example.com",
             "--host",
-            &server.1,
+            host,
             "--plaintext",
         ],
         SECRET,
@@ -104,7 +163,7 @@ async fn cli_workflow() {
             & 0o777,
         0o600
     );
-    assert_eq!(run(&["auth", "status"])["host"], server.1);
+    assert_eq!(run(&["auth", "status"])["host"], host);
     assert_eq!(run(&["org", "create", "team"])["name"], "team");
     assert_eq!(run(&["org", "members", "team"])[0]["login"], "alice");
     run(&["repo", "create", "team/project", "--add-readme", "--clone"]);
@@ -112,7 +171,7 @@ async fn cli_workflow() {
     let dir = root.join("project");
     assert!(dir.join("README.md").exists());
     let project = |args: &[&str]| {
-        let out = process(root, OG)
+        let out = versioned_process(root, cli, bin)
             .current_dir(&dir)
             .arg("--json")
             .args(args)
@@ -138,7 +197,7 @@ async fn cli_workflow() {
     project(&["issue", "reopen", "1"]);
     call_og(root, &["mr", "close", "1", "-R", "team/project"], "", false);
     let git = |args: &[&str]| {
-        let out = process(root, "git")
+        let out = versioned_process(root, "git", bin)
             .current_dir(&dir)
             .args([
                 "-c",
@@ -186,7 +245,7 @@ async fn cli_workflow() {
             "--email",
             "bob@example.com",
             "--host",
-            &server.1,
+            host,
             "--plaintext",
         ],
         invite.trim(),
@@ -225,6 +284,13 @@ async fn cli_workflow() {
         "merged"
     );
     assert_eq!(project(&["issue", "view", "1"])["state"], "closed");
+    git(&["fetch", "origin", "main"]);
+    git(&["checkout", "--detach", "FETCH_HEAD"]);
+    assert_eq!(
+        fs::read_to_string(dir.join("README.md")).unwrap(),
+        "revision\n"
+    );
+    git(&["checkout", "doc"]);
     project(&["release", "create", "v1", "--draft"]);
     let content = vec![42u8; 512 * 1024 + 17];
     fs::write(dir.join("input.bin"), &content).unwrap();

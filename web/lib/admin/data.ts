@@ -1,27 +1,24 @@
 /**
  * [INPUT]: 当前管理员令牌、真实 Stats/GetMonitoring/Audit 响应和有界分页。
- * [OUTPUT]: 保留 int64 精度的健康与审计投影，无上游详情及演示回退。
+ * [OUTPUT]: 按 int64 和 uint64 分别校验计数的健康与审计投影，无上游详情及演示回退。
  * [POS]: Admin 的显式只读 RPC 适配器，上游每次继续执行实例管理员鉴权。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { projectEvent, type RpcValue } from "@/lib/api/opengit";
+import { projectCounter } from "@/lib/opengit/contracts";
 import { openGitClient } from "@/lib/opengit/grpc";
 import type { AdminAuditPage, AdminHealth, AdminOrganizationPage, AdminOrganizationSummary, AdminProjectPage, AdminProjectSummary } from "./types";
 
-function uint(value: unknown): string {
-  const text = String(value ?? "0");
-  if (!/^(?:0|[1-9]\d*)$/.test(text) || text.length > 20 || BigInt(text) > BigInt("18446744073709551615")) throw new Error("Invalid OpenGit counter.");
-  return text;
-}
+const uint = (value: unknown) => projectCounter(value, "uint64");
 
 export function projectAdminHealth(stats: RpcValue, monitoring: RpcValue): AdminHealth {
   const sampledNano = uint(monitoring.sampledUnixNano);
   const expectedVersion = process.env.OPENGIT_COMPATIBLE_VERSION?.trim();
   const version = String(stats.version ?? "");
   return {
-    version, ready: stats.ready === true, database: String(stats.database ?? ""), schemaVersion: uint(stats.schemaVersion),
-    users: uint(stats.users), repositories: uint(stats.repositories), events: uint(stats.events), storedBytes: uint(stats.bytes),
+    version, ready: stats.ready === true, database: String(stats.database ?? ""), schemaVersion: projectCounter(stats.schemaVersion),
+    users: projectCounter(stats.users), repositories: projectCounter(stats.repositories), events: projectCounter(stats.events), storedBytes: projectCounter(stats.bytes),
     freeBytes: uint(monitoring.freeBytes), requests: uint(monitoring.requests), errors: uint(monitoring.errors),
     activeStreams: uint(monitoring.activeStreams), uptimeSeconds: uint(monitoring.uptimeSeconds), p95LatencyMicros: uint(monitoring.p95LatencyMicros),
     sampledAt: sampledNano === "0" ? null : new Date(Number(BigInt(sampledNano) / BigInt(1000000))).toISOString(),

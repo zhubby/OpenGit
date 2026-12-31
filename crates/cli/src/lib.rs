@@ -1,5 +1,5 @@
 // [INPUT]: 终端参数、主机绑定凭证与 OpenGit gRPC 客户端
-// [OUTPUT]: og 控制台命令、Git 快照与导入客户端，文本或 JSON 输出和退出码
+// [OUTPUT]: og 控制台命令、Git 快照与导入客户端，文本或 JSON 输出、带请求标识的诊断和退出码
 // [POS]: 统一请求鉴权与错误处理，领域模块只构造协议消息
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -221,7 +221,23 @@ pub fn run() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             if let Some(status) = e.downcast_ref::<tonic::Status>() {
-                eprintln!("og: {:?} · {}", status.code(), safe_text(status.message()));
+                let trace = status
+                    .metadata()
+                    .get("x-request-id")
+                    .and_then(|id| id.to_str().ok())
+                    .filter(|id| {
+                        (1..=96).contains(&id.len())
+                            && id
+                                .bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                    })
+                    .map(|id| format!(" · request_id={id}"))
+                    .unwrap_or_default();
+                eprintln!(
+                    "og: {:?} · {}{trace}",
+                    status.code(),
+                    safe_text(status.message())
+                );
                 if status.code() == tonic::Code::Unauthenticated {
                     return ExitCode::from(4);
                 }
@@ -246,7 +262,9 @@ async fn execute(Cli { options, command }: Cli) -> Result<()> {
     if let Command::Auth(action) = command {
         return auth::run(options, action).await;
     }
-    let mut cx = auth::connect(options, matches!(command, Command::Health)).await?;
+    let anonymous = matches!(command, Command::Health)
+        || matches!(&command, Command::Api(call) if call.anonymous());
+    let mut cx = auth::connect(options, anonymous).await?;
     match command {
         Command::Webhook(x) => delivery::webhook(&mut cx, x).await,
         Command::Email(x) => delivery::email(&mut cx, x).await,

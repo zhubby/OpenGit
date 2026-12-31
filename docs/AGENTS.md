@@ -10,13 +10,14 @@
 
 - [auth.md](auth.md) 说明 CodeHub 单仓用户映射与短期委托、受限令牌身份、实例指纹、用户名或邮箱登录、保持登录与撤销、邮箱必填注册、账号邮箱改绑与 Git 作者关联、账户安全与会话期限、改密、随机头像、个人与系统邮箱、个人 SSH 公钥、按类型和实例管理第三方凭证、初始管理员、个人导航、真实 Web 管理员门禁与统计审计、本人跨设备语言偏好、旧 Token 兼容。
 - [plans/2026-12-30-008-feat-account-security-selfhost-plan.md](plans/2026-12-30-008-feat-account-security-selfhost-plan.md) 记录 1.15 至 1.17 的账号安全、代码协作和轻量自托管计划及当前实施状态。
-- [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、Protocol 契约稳定、可用性、恢复、性能、交互和最终发布门禁。
+- [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、1.18.1 Protocol 契约与验收进度、可用性、恢复、性能、交互和最终发布门禁。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
 - [projects.md](projects.md) 说明个人和组织项目、跨仓卡片、迭代和权限。
 - [relations.md](relations.md) 说明 Issue 富文本描述、标签弹窗、可选里程碑、候选权限、多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、邮件投递、授权、存储归属与恢复约束。
 - [compatibility.md](compatibility.md) 说明 Go SDK、幂等回执类型、最新仓库事件查询、Fork 直接上游 ID、提交历史、作者邮箱关联和父提交差异、协议语义、兼容范围与限制。
+- [protocol-matrix.md](protocol-matrix.md) 固化 1.18.1 的 gRPC metadata、错误映射、分页、幂等、SSE 和 Rust、Go、CLI、Web 客户端兼容矩阵。
 - [web-routes.md](web-routes.md) 规定个人、组织与仓库统一使用 GitHub 风格短地址，列出系统路径重名处理、个人公开仓库的展示范围、组织设置中详情、通知与成员的独立地址、权限边界、合并请求与发布创建页、独立 Git 标签页、发布标签编码及旧地址 404 回归要求。
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织概览、组织设置的共享导航、资料编辑、独立通知页、用户名检索、成员管理弹窗与保存反馈、组织改名、历史 Git 地址和安全删除。

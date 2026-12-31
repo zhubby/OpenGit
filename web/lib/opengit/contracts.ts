@@ -1,6 +1,6 @@
 /**
  * [INPUT]: opengit.v1 protobuf 响应对象。
- * [OUTPUT]: BFF 使用的仓库及可见 Fork 上游等领域投影，代码响应仅公开完整提交 ID 与对应的账号名。
+ * [OUTPUT]: 共用仓库、指派人、64 位计数和二进制投影，代码响应仅公开完整提交 ID 与对应的账号名。
  * [POS]: Protobuf 与浏览器 JSON 之间的显式映射，不作为第二份领域契约。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -94,6 +94,16 @@ export function asString(value: unknown, fallback = ""): string {
   return fallback;
 }
 
+/** Only for non-negative protobuf counts, IDs and timestamps. */
+export function projectCounter(value: unknown, type: "int64" | "uint64" = "int64"): string {
+  const text = asString(value ?? "0");
+  const max = type === "uint64" ? "18446744073709551615" : "9223372036854775807";
+  if (text.length > max.length || (text.length === max.length && text > max) || !/^(?:0|[1-9]\d*)$/.test(text)) {
+    throw new Error("Invalid OpenGit counter.");
+  }
+  return text;
+}
+
 export function asBoolean(value: unknown): boolean {
   return value === true;
 }
@@ -112,17 +122,17 @@ export function projectRepository(value: unknown): OpenGitRepository {
     name: asString(item.name),
     description: asString(item.description),
     branch: asString(item.branch, "main"),
-    role: asString(item.role, "0"),
+    role: projectCounter(item.role),
     archived: asBoolean(item.archived),
     public: asBoolean(item.public),
     topics: asStringList(item.topics),
-    cursor: asString(item.cursor, "0"),
-    stars: asString(item.stars, "0"),
-    updated: asString(item.updated, "0"),
+    cursor: projectCounter(item.cursor),
+    stars: projectCounter(item.stars),
+    updated: projectCounter(item.updated),
     language: asString(item.language, "Unknown"),
-    lfsObjects: asString(item.lfsObjects ?? item.lfs_objects, "0"),
-    lfsBytes: asString(item.lfsBytes ?? item.lfs_bytes, "0"),
-    quota: asString(item.quota, "0"),
+    lfsObjects: projectCounter(item.lfsObjects ?? item.lfs_objects),
+    lfsBytes: projectCounter(item.lfsBytes ?? item.lfs_bytes),
+    quota: projectCounter(item.quota),
   };
 }
 
@@ -132,7 +142,7 @@ export function projectIssue(value: unknown): OpenGitIssue {
   const legacyAssignee = asString(item.assignee);
   return {
     repo: asString(item.repo),
-    number: asString(item.number),
+    number: projectCounter(item.number),
     kind: asString(item.kind) === "mr" ? "mr" : "issue",
     title: asString(item.title),
     body: asString(item.body),
@@ -141,21 +151,21 @@ export function projectIssue(value: unknown): OpenGitIssue {
     labels: asStringList(item.labels),
     assignees: assignees.length ? assignees : legacyAssignee ? [legacyAssignee] : [],
     milestone: asString(item.milestone),
-    version: asString(item.version, "0"),
-    created: asString(item.created, "0"),
-    updated: asString(item.updated, "0"),
+    version: projectCounter(item.version),
+    created: projectCounter(item.created),
+    updated: projectCounter(item.updated),
   };
 }
 
 export function projectEvent(value: unknown): OpenGitEvent {
   const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   return {
-    id: asString(item.id, "0"),
+    id: projectCounter(item.id),
     repo: asString(item.repo),
     actor: asString(item.actor),
     action: asString(item.action),
-    number: asString(item.number, "0"),
-    created: asString(item.created, "0"),
+    number: projectCounter(item.number),
+    created: projectCounter(item.created),
     epoch: asString(item.epoch),
   };
 }
@@ -186,9 +196,9 @@ export function projectPreference(value: unknown): OpenGitPreference {
 }
 
 export function bytesToBase64(value: unknown): string {
-  if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
   if (Buffer.isBuffer(value)) return value.toString("base64");
-  if (typeof value === "string") return Buffer.from(value, "utf8").toString("base64");
+  if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
+  if (typeof value === "string") return Buffer.from(value, "base64").toString("base64");
   return "";
 }
 
@@ -202,7 +212,7 @@ export function projectCode(value: unknown): OpenGitCode {
     }
   }
   return {
-    dataBase64: typeof item.data === "string" ? Buffer.from(item.data, "base64").toString("base64") : bytesToBase64(item.data),
+    dataBase64: bytesToBase64(item.data),
     truncated: asBoolean(item.truncated),
     oid: asString(item.oid),
     ...(Object.keys(authorLogins).length ? { authorLogins } : {}),

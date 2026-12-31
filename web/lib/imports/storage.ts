@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 独立 Web 数据目录、当前上游实例和个人账号。
- * [OUTPUT]: 本地导入任务、全局排队与租约索引和加密第三方令牌的持久存储。
+ * [OUTPUT]: 导入请求摘要、本地导入任务、全局排队与租约索引和加密第三方令牌的持久存储。
  * [POS]: 读取前核对平台和规范化实例地址。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { importRequestDigest, isCanonicalInstance, isProvider, legacyProvider, type Instance, type Provider } from "./source";
+import { isCanonicalInstance, isProvider, legacyProvider, type Instance, type Provider } from "./source";
 
 export type Credential = Instance & { id: string; label: string; version: number };
 export const randomId = () => randomBytes(16).toString("hex");
@@ -109,6 +109,23 @@ function normalizeLegacyCredentials(db: DatabaseSync) {
     db.prepare("UPDATE source_tokens SET provider=?,secret=? WHERE id=? AND provider IS NULL")
       .run(provider, Buffer.concat([iv, cipher.getAuthTag(), encrypted]), row.id);
   }
+}
+
+/** Stable digest for persisted repository import requests. */
+export function importRequestDigest(input: {
+  instance: string; provider: Provider; source: string; name: string; owner: string;
+  branch: string; history: boolean; credentialId: string;
+}) {
+  return createHash("sha256").update(JSON.stringify({
+    instance: input.instance,
+    provider: input.provider,
+    source: input.source,
+    name: input.name,
+    owner: input.owner,
+    branch: input.branch,
+    history: input.history,
+    credentialId: input.credentialId,
+  })).digest("hex") as string;
 }
 
 function normalizeLegacyImports(db: DatabaseSync) {

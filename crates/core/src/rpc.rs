@@ -1,9 +1,12 @@
 // [INPUT]: Protobuf 服务 trait、本人令牌身份、单仓用户委托、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
 // [OUTPUT]: OpenGit 服务实现及幂等回执响应类型，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、符号检索、个人查询、讨论、Wiki、在线备份、运维监控与历史导入
-// [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用独立控制背压
+// [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用保留背压并统一标注开流和终态错误
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{store::*, transport::Stream};
+use crate::{
+    protocol::{self, Stream},
+    store::*,
+};
 use opengit_proto::api::open_git_server::OpenGit;
 
 // 仅显式标注、且业务操作无法跨仓写入的路由允许按仓并行。
@@ -23,6 +26,19 @@ macro_rules! target {
     };
 }
 
+// 请求流和响应流共用来源校验，开流失败也要返回相同的协议元数据。
+macro_rules! transport_call {
+    ($app:ident, $req:ident, $handler:path, $finish:ident) => {{
+        let id = protocol::request_id(&$req);
+        let result = async {
+            $app.peer(&$req)?;
+            $handler($app, $req).await
+        }
+        .await;
+        protocol::$finish(result, &id)
+    }};
+}
+
 macro_rules! routes {
     ($($module:ident::$method:ident ($input:ty) -> $reply:ty $([$scope:ident])?;)*) => {
         // 直接沿用 RPC 签名，新增可重放的写入无需再维护一份响应类型表。
@@ -38,16 +54,22 @@ macro_rules! routes {
             $(
                 async fn $method(&self, request: Request<$input>) -> Result<Response<$reply>, Status> {
                     let repository = target!(request $(, $scope)?);
-                    self.monitor.measure(self.rpc_scoped(request, stringify!($method), crate::$module::$method, repository)).await
+                    let id = protocol::request_id(&request);
+                    let result = self.monitor.measure(self.rpc_scoped(request, stringify!($method), crate::$module::$method, repository)).await;
+                    protocol::finish(result, &id)
                 }
             )*
 
             async fn create_backup(&self, req: Request<BackupRequest>) -> Result<Response<BackupResult>, Status> {
-                self.monitor.measure(crate::backup::run(self, req)).await
+                let request_id = protocol::request_id(&req);
+                let result = self.monitor.measure(crate::backup::run(self, req)).await;
+                crate::protocol::finish(result, &request_id)
             }
 
             async fn run_maintenance(&self, req: Request<MaintenanceRequest>) -> Result<Response<MaintenanceReport>, Status> {
-                self.monitor.measure(crate::upkeep::run(self, req)).await
+                let request_id = protocol::request_id(&req);
+                let result = self.monitor.measure(crate::upkeep::run(self, req)).await;
+                crate::protocol::finish(result, &request_id)
             }
 
             type GitStream = Stream<Frame>;
@@ -59,45 +81,35 @@ macro_rules! routes {
             type DownloadLfsStream = Stream<Chunk>;
 
             async fn git(&self, req: Request<tonic::Streaming<Frame>>) -> Result<Response<Self::GitStream>, Status> {
-                self.peer(&req)?;
-                crate::transport::open(self, req).await
+                transport_call!(self, req, crate::transport::open, finish_stream)
             }
             async fn upload(&self, req: Request<tonic::Streaming<Chunk>>) -> Result<Response<Asset>, Status> {
-                self.peer(&req)?;
-                crate::releases::upload(self, req).await
+                transport_call!(self, req, crate::releases::upload, finish)
             }
             async fn download(&self, req: Request<AssetKey>) -> Result<Response<Self::DownloadStream>, Status> {
-                self.peer(&req)?;
-                crate::releases::download(self, req).await
+                transport_call!(self, req, crate::releases::download, finish_stream)
             }
             async fn archive(&self, req: Request<CodeQuery>) -> Result<Response<Self::ArchiveStream>, Status> {
-                self.peer(&req)?;
-                crate::code::archive(self, req).await
+                transport_call!(self, req, crate::code::archive, finish_stream)
             }
             async fn read_raw(&self, req: Request<RawFileQuery>) -> Result<Response<Self::ReadRawStream>, Status> {
-                self.peer(&req)?;
-                crate::code::read_raw(self, req).await
+                transport_call!(self, req, crate::code::read_raw, finish_stream)
             }
             async fn subscribe(&self, req: Request<EventQuery>) -> Result<Response<Self::SubscribeStream>, Status> {
-                self.peer(&req)?;
-                crate::activity::subscribe(self, req).await
+                transport_call!(self, req, crate::activity::subscribe, finish_stream)
             }
             async fn export(&self, req: Request<Repo>) -> Result<Response<Self::ExportStream>, Status> {
-                self.peer(&req)?;
-                crate::export::export(self, req).await
+                transport_call!(self, req, crate::export::export, finish_stream)
             }
             async fn download_lfs(&self, req: Request<LfsFileQuery>) -> Result<Response<Self::DownloadLfsStream>, Status> {
-                self.peer(&req)?;
-                crate::lfs::download_file(self, req).await
+                transport_call!(self, req, crate::lfs::download_file, finish_stream)
             }
             async fn upload_issue_attachment(&self, req: Request<tonic::Streaming<IssueAttachmentChunk>>) -> Result<Response<IssueAttachment>, Status> {
-                self.peer(&req)?;
-                crate::issue_attachments::upload(self, req).await
+                transport_call!(self, req, crate::issue_attachments::upload, finish)
             }
             type DownloadIssueAttachmentStream = Stream<Chunk>;
             async fn download_issue_attachment(&self, req: Request<IssueAttachmentKey>) -> Result<Response<Self::DownloadIssueAttachmentStream>, Status> {
-                self.peer(&req)?;
-                crate::issue_attachments::download(self, req).await
+                transport_call!(self, req, crate::issue_attachments::download, finish_stream)
             }
         }
     }
@@ -171,7 +183,7 @@ projects::update_project_item(ProjectItemPatch) -> ProjectItem;
 projects::delete_project_item(ProjectItemKey) -> Empty;
 identity::health(Empty) -> HealthInfo;
 identity::get_capabilities(CapabilityQuery) -> CapabilitySet;
-identity::get_operation_receipt(OperationReceiptQuery) -> OperationReceipt;
+receipts::get_operation_receipt(OperationReceiptQuery) -> OperationReceipt;
 identity::activate(Signup) -> Credential;
 identity::invite(Login) -> Credential;
 identity::accept_invite(Signup) -> Credential;

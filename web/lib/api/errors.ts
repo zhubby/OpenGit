@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 路由请求上下文和包含导入字段校验在内的 API 错误码。
- * [OUTPUT]: 包含请求标识与可本地化错误码的稳定 JSON 响应。
+ * [OUTPUT]: 包含同一请求复用的标识与可本地化错误码的稳定 JSON 响应。
  * [POS]: BFF 统一响应边界，不暴露上游错误详情。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -35,10 +35,14 @@ export type ApiError = {
 
 export type ApiFailure = { error: ApiError };
 
+const generatedIds = new WeakMap<Request, string>();
+
 export function requestId(request: Request): string {
   const supplied = request.headers.get("x-request-id");
   if (supplied && /^[A-Za-z0-9._-]{1,96}$/.test(supplied)) return supplied;
-  return crypto.randomUUID();
+  const id = generatedIds.get(request) ?? crypto.randomUUID();
+  generatedIds.set(request, id);
+  return id;
 }
 
 export function jsonFailure(
@@ -48,8 +52,11 @@ export function jsonFailure(
   message: string,
   retryable = false,
   resyncRequired = false,
+  requestIdOverride?: string,
 ): NextResponse<ApiFailure> {
-  const id = requestId(request);
+  const id = requestIdOverride && /^[A-Za-z0-9._-]{1,96}$/.test(requestIdOverride)
+    ? requestIdOverride
+    : requestId(request);
   return NextResponse.json(
     { error: { code, message, requestId: id, retryable, ...(resyncRequired ? { resyncRequired: true } : {}) } },
     {

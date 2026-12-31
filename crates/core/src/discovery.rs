@@ -746,28 +746,21 @@ mod tests {
                 ..Default::default()
             },
         )?;
-        for (query, kind, expected) in [("public-wiki-marker", "wiki", "alice/public-search")] {
+        for (query, visible) in [("public-wiki-marker", true), ("private-wiki-marker", false)] {
             let results = search_resources(
                 &anonymous,
                 SearchResourcesRequest {
                     query: query.into(),
-                    kinds: vec![kind.into()],
+                    kinds: vec!["wiki".into()],
                     ..Default::default()
                 },
             )?;
-            assert_eq!(results.results.len(), 1);
-            assert_eq!(results.results[0].repo, expected);
-        }
-        for (query, kind) in [("private-wiki-marker", "wiki")] {
-            let results = search_resources(
-                &anonymous,
-                SearchResourcesRequest {
-                    query: query.into(),
-                    kinds: vec![kind.into()],
-                    ..Default::default()
-                },
-            )?;
-            assert!(results.results.is_empty());
+            if visible {
+                assert_eq!(results.results.len(), 1);
+                assert_eq!(results.results[0].repo, "alice/public-search");
+            } else {
+                assert!(results.results.is_empty());
+            }
         }
 
         let hidden = search_code(

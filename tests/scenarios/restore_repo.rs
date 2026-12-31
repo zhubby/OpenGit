@@ -1,5 +1,5 @@
 // [INPUT]: 两个私有仓库、同实例备份、真实服务和离线维护命令
-// [OUTPUT]: 单仓恢复、授权隔离、关联保护、评审编号、幂等重试、损坏拒绝与中断恢复回归
+// [OUTPUT]: 单仓恢复、授权隔离、关联保护、评审编号、恢复后回执与幂等重试、损坏拒绝与中断恢复回归
 // [POS]: 只用自建数据目录和回环服务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -517,6 +517,19 @@ async fn replay_after_restore() {
     let (_server, mut c) = start(&root).await;
     assert_eq!(
         c.create_issue(request()).await.unwrap_err().code(),
+        Code::Aborted
+    );
+    assert_eq!(
+        c.get_operation_receipt(req(
+            &a,
+            OperationReceiptQuery {
+                method: "create_issue".into(),
+                key: "once".into(),
+            }
+        ))
+        .await
+        .unwrap_err()
+        .code(),
         Code::Aborted
     );
     assert_eq!(

@@ -26,11 +26,11 @@ fn open_secret(c: &Ctx<'_>, login: &str, value: &str) -> R<Vec<u8>> {
 }
 
 pub(crate) fn enabled(db: &Connection, login: &str) -> R<bool> {
-    Ok(db.query_row(
+    db.query_row(
         "SELECT COALESCE((SELECT enabled FROM two_factor_methods WHERE login=?), FALSE)",
         [&login],
         |r| r.get(0),
-    )?)
+    )
 }
 
 fn valid_code(secret: &[u8], code: &str) -> R<i64> {

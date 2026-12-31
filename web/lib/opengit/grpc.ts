@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、账号邮箱、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
  * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
- * [POS]: Node BFF 的显式动态 gRPC 边界。
+ * [POS]: Node BFF 的显式动态 gRPC 边界，保留请求 ID 和错误元数据。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
@@ -20,9 +20,19 @@ type DynamicClient = grpc.Client & Record<string, UnaryMethod>;
 type ServiceConstructor = new (target: string, credentials: grpc.ChannelCredentials, options?: grpc.ChannelOptions) => DynamicClient;
 
 export class OpenGitGrpcError extends Error {
-  constructor(readonly code: grpc.status, message = "OpenGit request failed.") {
+  constructor(readonly code: grpc.status, message = "OpenGit request failed.", readonly metadata?: grpc.Metadata) {
     super(message);
     this.name = "OpenGitGrpcError";
+  }
+
+  get requestId(): string | undefined {
+    const value = this.metadata?.get("x-request-id")[0];
+    return typeof value === "string" && /^[A-Za-z0-9._-]{1,96}$/.test(value) ? value : undefined;
+  }
+
+  get retryable(): boolean | undefined {
+    const value = this.metadata?.get("x-opengit-retryable")[0];
+    return value === "true" ? true : value === "false" ? false : undefined;
   }
 }
 
@@ -103,7 +113,7 @@ function clientFor(config: OpenGitConfig): DynamicClient {
 function metadata(token: string | undefined, requestId: string | undefined, idempotencyKey?: string): grpc.Metadata {
   const result = new grpc.Metadata();
   if (token) result.set("authorization", `Bearer ${token}`);
-  if (requestId) result.set("x-request-id", requestId);
+  if (requestId && /^[A-Za-z0-9._-]{1,96}$/.test(requestId)) result.set("x-request-id", requestId);
   if (idempotencyKey) result.set("idempotency-key", idempotencyKey);
   return result;
 }
@@ -115,7 +125,7 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
   return new Promise((resolveResponse, reject) => {
     call.call(client, request, metadata(token, requestId, idempotencyKey), { deadline: new Date(Date.now() + 5_000) }, (error, response) => {
       if (error) {
-        reject(new OpenGitGrpcError(error.code, "OpenGit request failed."));
+        reject(new OpenGitGrpcError(error.code, "OpenGit request failed.", error.metadata));
         return;
       }
       resolveResponse(response ?? {});

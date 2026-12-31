@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 原会话、本人命名空间、来源平台与实例、请求摘要、目标版本和预检快照。
+ * [INPUT]: 原会话、本人命名空间、来源平台与实例、存储层请求摘要、目标版本和预检快照。
  * [OUTPUT]: 任务幂等登记、稳定的平台任务 ID、全平台排队、预检名额预留、执行租约、取消、过期回收和脱敏结果。
  * [POS]: SQLite 按版本写入。仅排队任务自动恢复，执行中断须核验目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createHash } from "node:crypto";
 import { sealTaskSession, type Session } from "@/lib/auth/session";
-import { atomic, database, randomId } from "./storage";
-import { importRequestDigest, type Instance } from "./source";
+import { atomic, database, importRequestDigest, randomId } from "./storage";
+import type { Instance } from "./source";
 import { importLimits } from "./limits";
 
 export type Stage = "queued" | "checking" | "ready" | "downloading" | "creating" | "publishing" | "verifying" | "history"

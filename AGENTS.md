@@ -27,7 +27,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [docs/](docs/AGENTS.md) 由 [mdBook](book.toml) 生成[使用与运维指南](docs/introduction.md)，[目录](docs/SUMMARY.md) 收录使用说明、架构、运维、验收记录和历史计划。[theme/](theme/AGENTS.md) 提供中文搜索与阅读样式。构建与校验见 [README](README.md#documentation)。Web 镜像内的[手册入口](web/app/docs/)仅供实例管理员访问。
 - [README.md](README.md) 是源码与离线包共用的英文快速入门，包含居中的 [OpenGit 圆角提示符标志](web/public/brand/opengit-logo.png)、本机启动、首次激活与仓库克隆。令牌身份自查、实例指纹、用户名或邮箱登录、保持登录与撤销、邮箱必填注册、[账号邮箱](crates/core/src/account_email.rs)与 Git 作者关联、初始管理员与换密见[认证说明](docs/auth.md)。
 - [合并请求](web/README.md#合并请求)与[发布](web/README.md#发布)使用独立创建页，与议题共用[富文本编辑器](web/components/rich-text/editor.tsx)。合并请求可选择当前仓库或直接 Fork 的源分支及目标仓库分支。[评审历史](docs/reviews.md)说明跨仓版本、批准决定、撤回标记与行内回复。[收件箱](web/components/notification-list.tsx)按工作项类型跳转到议题或合并请求。创建发布时可选择分支并按标题生成标签名，或沿用已有 Git 标签。
-- [Git 标签页](web/app/(app)/%5Bowner%5D/%5Brepo%5D/tags/page.tsx)位于仓库导航的「发布」与「仓库设置」之间。有仓库读取权限的用户可查看标签，未归档仓库的维护者和仓库管理员还可[管理标签](web/components/repository-tags.tsx)。
+- [Git 标签页](web/app/(app)/%5Bowner%5D/%5Brepo%5D/tags/page.tsx)位于仓库导航的 Wiki 与「仓库设置」之间。有仓库读取权限的用户可查看标签，未归档仓库的维护者和仓库管理员还可[管理标签](web/components/repository-tags.tsx)。
 - [仓库设置](web/README.md#仓库设置)说明常规、访问权限和 Webhooks 的分栏导航与角色边界。仓库详情通过「仓库设置 → 访问权限」查看授权和保护规则，正式地址见[路由规范](docs/web-routes.md)。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、自建 GitLab 的 HTTP 与 HTTPS 来源、[预检确认与任务恢复](web/components/imports/import-task.tsx)、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、符号检索、签名游标、保存查询和持久索引管理。P0 至 P4、四仓基准与隔离集群验收见[搜索重构实施计划](docs/plans/2026-12-24-007-feat-search-refactor-plan.md)。
@@ -38,6 +38,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [加密归档](docs/archive.md)、[指标导出](docs/metrics.md)和[负载测试](docs/load.md)说明可选运维工具与验证流程。
 - [发布审查](docs/review.md) 记录版本风险、修复位置与回归测试。
 - [Cargo.toml](Cargo.toml) 定义构建依赖。Cargo.lock 固定解析结果。
+- [1.18.1 Protocol 契约与兼容矩阵](docs/protocol-matrix.md)说明请求标识、错误、能力、分页、幂等和 SSE 续读。[描述符检查](crates/proto/src/compatibility.rs)核对 1.17 基线，[双版本脚本](tests/protocol-compat.sh)验证两代客户端与服务互通。[操作回执](crates/core/src/receipts.rs)统一重放和查询的权限复核。
 - [build.rs](crates/proto/build.rs) 从协议生成服务端与客户端，兼容旧评审记录。[RPC 路由](crates/core/src/rpc.rs)按响应签名生成幂等回执类型。
 - 从[产品规划](docs/product.md)进入，按[实施计划](docs/plans/2026-12-15-001-feat-opengit-code-hosting-plan.md)核对交付。真实协作工作流见[交付计划](docs/plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)。Web 双语、个人语言偏好与异步点阵字体见[实施计划](docs/plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
 

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: og、OpenGit gRPC 端点、个人访问令牌与可选 Git 客户端。
-[OUTPUT]: 登录、账号邮箱、托管、代码与符号搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
+[OUTPUT]: 匿名 Health、ProtoJSON、请求标识、登录、账号邮箱、托管、代码与符号搜索、项目看板、知识协作、仓库预检与恢复、历史导入、跨仓评审、发布、镜像预演、部署密钥轮换、外部通知、在线备份、队列重试、指标导出和管理示例。
 [POS]: 命令行用户入口。协议字段以 opengit.proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -39,7 +39,7 @@ og auth accept-invite bob --email bob@example.com --host git.example.com:50051 <
 - 令牌以明文写入权限为 0600 的文件。登录成功后原子替换。登录失败保留上次凭证。不要把该文件放入仓库。运行 `og auth logout` 仅删除本地记录。服务端令牌仍有效。
 - 自动化任务同时注入 OPENGIT_HOST 和 OPENGIT_TOKEN，直接运行命令即可。环境令牌优先于本地记录。地址必须完全匹配。使用 OPENGIT_CA 指定 CA，OPENGIT_PLAINTEXT=1 仅供本机测试。
 - og 启动 Git 时移除 OpenGit 令牌、激活密钥、恢复令牌和数据库连接配置。使用环境令牌访问同主机 `opengit://` 时，Git 和适配器继承本次登录令牌。只使用受信任的 Git 和客户端配置。
-- `--json` 输出结构化结果，列表为数组。诊断写到标准错误。成功返回 0，一般错误返回 1，参数错误返回 2，服务端拒绝身份验证返回 4。
+- `--json` 输出结构化结果，列表为数组。诊断写到标准错误。服务返回有效的 `x-request-id` 时，gRPC 错误诊断附带 `request_id`，可用于定位请求。成功返回 0，一般错误返回 1，参数错误返回 2，服务端拒绝身份验证返回 4。
 
 ## 仓库与组织
 
@@ -362,8 +362,10 @@ og task-status hook.json --json
 ## 直接调用 gRPC
 
 ```sh
+og api Health --host git.example.com:50051
+printf '%s' '{"repo":"acme/demo"}' | og api GetCapabilities --input -
 printf '%s' '{"repo":"acme/demo"}' | og api GetRepository --input -
 printf '%s' '{"repo":"acme/demo","title":"升级说明"}' | og api CreateIssue -i - --idempotency-key change-123
 ```
 
-`og api` 按内置 [Protobuf 描述](../proto/opengit.proto) 解析 JSON，直接读取请求内的仓库字段。省略输入时使用空对象。按 Protobuf JSON 规则输出，64 位整数为字符串。需要返回明文凭证的接口请使用专用 `og auth` 命令。流式接口请使用对应的克隆、归档、附件、导出或通知命令。
+`og api` 按内置 [Protobuf 描述](../proto/opengit.proto) 解析 JSON，直接读取请求内的仓库字段。省略输入时使用空对象。`og api Health` 匿名读取版本和实例指纹。登录后通过 `GetCapabilities` 核对目标仓库的实际权限。按 Protobuf JSON 规则输出，64 位整数为十进制字符串，bytes 为 Base64。其他子命令的 `--json` 保留既有输出类型，处理整数时应使用支持完整精度的解析器。需要返回明文凭证的接口请使用专用 `og auth` 命令。流式接口请使用对应的克隆、归档、附件、导出或通知命令。

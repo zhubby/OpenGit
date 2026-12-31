@@ -1,6 +1,6 @@
 // [INPUT]: 审计事件、存储代次和个人订阅
 // [OUTPUT]: 通知、Webhook 共用事件投影、最新仓库事件快照、事件续读、管理员统计与事件订阅
-// [POS]: 所有查询按当前可见性过滤，恢复后拒绝过期游标
+// [POS]: 订阅逐批复核身份和读取权限，所有查询按当前可见性过滤，恢复后拒绝过期游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{store::*, transport::*};
@@ -172,15 +172,13 @@ pub async fn subscribe(
         .map_err(|_| full())?;
     let mut x = req.into_inner();
     let app = app.clone();
-    let mut batch = app
-        .run(digest.clone(), {
-            let q = x.clone();
-            move |c| {
-                c.require("events:read")?;
-                list_events(c, q)
-            }
-        })
-        .await?;
+    let page = |q| {
+        move |c: &Ctx| {
+            c.authorize("list_events")?;
+            list_events(c, q)
+        }
+    };
+    let mut batch = app.run(digest.clone(), page(x.clone())).await?;
     x.epoch = batch.epoch.clone();
     Ok(pipe(move |tx| async move {
         let _permit = permit;
@@ -190,8 +188,7 @@ pub async fn subscribe(
                 tx.send(Ok(e)).await?;
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
-            let q = x.clone();
-            batch = app.run(digest.clone(), move |c| list_events(c, q)).await?;
+            batch = app.run(digest.clone(), page(x.clone())).await?;
         }
     }))
 }

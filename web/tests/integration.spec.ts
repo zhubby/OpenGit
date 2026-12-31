@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 真实 Next.js BFF、OpenGit TLS 地址、临时个人令牌和隔离测试仓库。
- * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、评论幂等、主页最新活动与短路由跳转、真实 SSE 与退出的进程验收。
- * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃仓库添加评论。
+ * [OUTPUT]: 个人令牌登录、已登录访问登录页、会话、代码、克隆与归档、项目续页、建仓与评论幂等及请求标识、主页最新活动与短路由跳转、真实 SSE 与退出的进程验收。
+ * [POS]: 默认只读 smoke，显式允许写入时才在可丢弃实例建仓和添加评论。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
@@ -54,8 +54,12 @@ async function browserLogin(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByLabel("Sample personal token")).toHaveCount(0);
-  const tokenTab = page.getByRole("tab", { name: /Personal token/ });
-  if (await tokenTab.isVisible()) await tokenTab.click();
+  const tokenTab = page.getByRole("tab", { name: "Personal token login", exact: true });
+  // 服务端先渲染密码面板。等令牌面板完成切换后再提交一次登录。
+  await expect.poll(async () => {
+    await tokenTab.click();
+    return tokenTab.getAttribute("aria-selected");
+  }).toBe("true");
   await page.getByLabel("OpenGit personal token").fill(token as string);
   await page.getByRole("button", { name: /Open session/ }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -211,6 +215,51 @@ test.describe("real OpenGit BFF integration", () => {
     expect(await rows.count()).toBeLessThanOrEqual(5);
     await rows.first().getByRole("link").click();
     await expect(page).toHaveURL(`${pageRepository}/issues/${issueNumber}`);
+  });
+
+  test("continues project queries with the last returned cursor", async ({ request }) => {
+    requireWritableFixture();
+    const { login: owner } = await login(request);
+    const headers = await csrfProof(request);
+    const created = [];
+    for (let i = 0; i < 2; i++) {
+      const response = await request.post("/api/projects", {
+        headers, data: { owner, name: `cursor-${crypto.randomUUID()}` },
+      });
+      expect(response.status(), await response.text()).toBe(201);
+      created.push((await response.json()).data.project);
+    }
+    const first = await request.get(`/api/projects?owner=${owner}&limit=1&after=${BigInt(created[0].cursor) - BigInt(1)}`);
+    expect(first.status()).toBe(200);
+    expect((await first.json()).data).toEqual({ projects: [created[0]], next: created[0].cursor });
+    const second = await request.get(`/api/projects?owner=${owner}&limit=1&after=${created[0].cursor}`);
+    expect(second.status()).toBe(200);
+    expect((await second.json()).data).toEqual({ projects: [created[1]], next: created[1].cursor });
+    const end = await request.get("/api/projects?after=9223372036854775807");
+    expect((await end.json()).data).toEqual({ projects: [], next: "0" });
+    for (const query of ["after=9223372036854775808", "limit=201", "after=1&after=2", "closed=2", "owner=x&bad=1"]) {
+      expect((await request.get(`/api/projects?${query}`)).status(), query).toBe(400);
+    }
+  });
+
+  test("preserves request IDs and distinguishes a replay from a conflicting repository write", async ({ request }) => {
+    requireWritableFixture();
+    const { login: owner } = await login(request);
+    const key = crypto.randomUUID();
+    const headers = { ...await csrfProof(request), "idempotency-key": key, "x-request-id": "repo.trace-1" };
+    const data = { owner, name: `receipt-${key}`, branch: "main", description: "initial", readme: false, public: false };
+    const first = await request.post("/api/repos", { headers, data });
+    expect(first.status(), await first.text()).toBe(201);
+    expect(first.headers()["x-request-id"]).toBe("repo.trace-1");
+    const replay = await request.post("/api/repos", { headers: { ...headers, "x-request-id": "repo.trace-2" }, data });
+    expect(replay.status()).toBe(201);
+    expect((await replay.json()).data.repository).toEqual((await first.json()).data.repository);
+    const conflict = await request.post("/api/repos", { headers, data: { ...data, description: "different" } });
+    expect(conflict.status()).toBe(409);
+    expect(conflict.headers()["x-request-id"]).toBe("repo.trace-1");
+    expect((await conflict.json()).error).toMatchObject({ code: "CONFLICT", requestId: "repo.trace-1", retryable: false });
+    const invalid = await request.post("/api/repos", { headers: { ...headers, "idempotency-key": "x".repeat(129) }, data });
+    expect(invalid.status()).toBe(400);
   });
 
   test("deduplicates repeated comments and rejects invalid mutation proofs", async ({ request }) => {

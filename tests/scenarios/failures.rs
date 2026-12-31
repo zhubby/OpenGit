@@ -1,5 +1,5 @@
 // [INPUT]: 临时实例和生成的客户端
-// [OUTPUT]: 激活密钥复用、拒绝路径、WAL 快照、格式保护和并发验收
+// [OUTPUT]: 激活密钥复用、降权重放、订阅配额、WAL 快照、格式保护和并发验收
 // [POS]: 与正常旅程分开，故障只注入临时数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -377,13 +377,13 @@ async fn subscriptions_share_stream_capacity() {
     for _ in 0..8 {
         streams.push(c.subscribe(req(&token, query.clone())).await.unwrap());
     }
+    let full = c.subscribe(req(&token, query.clone())).await.unwrap_err();
+    assert_eq!(full.code(), Code::ResourceExhausted);
     assert_eq!(
-        c.subscribe(req(&token, query.clone()))
-            .await
-            .unwrap_err()
-            .code(),
-        Code::ResourceExhausted
+        full.metadata().get("x-opengit-error-code").unwrap(),
+        "RESOURCE_EXHAUSTED"
     );
+    assert_eq!(full.metadata().get("x-opengit-retryable").unwrap(), "true");
     drop(streams);
     for _ in 0..20 {
         if c.subscribe(req(&token, query.clone())).await.is_ok() {

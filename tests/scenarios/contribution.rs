@@ -1,5 +1,5 @@
 // [INPUT]: 独立进程、私有上游与派生仓库、两个用户和真实 og
-// [OUTPUT]: 快照发布、并发冲突、审批失效、撤权和线性变基的验证
+// [OUTPUT]: 跨仓回执与快照发布、并发冲突、审批失效、撤权和线性变基的验证
 // [POS]: 两个引擎复用同一测试，直接核对 Git 提交图和文件
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -51,20 +51,43 @@ async fn refresh_and_rebase() {
         ..Default::default()
     };
     let one = call!(c, &b, commit_file, change(&fork.id, "one", &base)).oid;
-    let mr = call!(
-        c,
-        &b,
-        cross_merge,
-        CrossSpec {
-            source: fork.id.clone(),
-            item: Some(NewItem {
-                repo: r.id.clone(),
-                title: "contribute".into(),
-                head: "main".into(),
-                base: "main".into(),
-                ..Default::default()
-            })
-        }
+    let create = || {
+        let mut request = req(
+            &b,
+            CrossSpec {
+                source: fork.id.clone(),
+                item: Some(NewItem {
+                    repo: r.id.clone(),
+                    title: "contribute".into(),
+                    head: "main".into(),
+                    base: "main".into(),
+                    ..Default::default()
+                }),
+            },
+        );
+        request
+            .metadata_mut()
+            .insert("idempotency-key", "cross".parse().unwrap());
+        request
+    };
+    let mr = c.cross_merge(create()).await.unwrap().into_inner();
+    assert_eq!(c.cross_merge(create()).await.unwrap().into_inner(), mr);
+    let receipt = || {
+        req(
+            &b,
+            OperationReceiptQuery {
+                method: "cross_merge".into(),
+                key: "cross".into(),
+            },
+        )
+    };
+    assert_eq!(
+        c.get_operation_receipt(receipt())
+            .await
+            .unwrap()
+            .into_inner()
+            .result,
+        prost::Message::encode_to_vec(&mr)
     );
     let key = ItemKey {
         repo: r.id.clone(),
@@ -103,6 +126,14 @@ async fn refresh_and_rebase() {
         Code::Aborted
     );
     call!(c, &a, set_collaborator, grant(0));
+    assert_eq!(
+        c.get_operation_receipt(receipt()).await.unwrap_err().code(),
+        Code::NotFound
+    );
+    assert_eq!(
+        c.cross_merge(create()).await.unwrap_err().code(),
+        Code::NotFound
+    );
     assert!(
         c.refresh_cross_merge(req(&b, update(&two, 1)))
             .await

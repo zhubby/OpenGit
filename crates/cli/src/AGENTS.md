@@ -1,11 +1,11 @@
 # crates/cli/src/
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
-- lib.rs 解析全局参数，创建会话并统一输出和退出码。
+- lib.rs 解析全局参数，创建会话并统一输出、失败请求标识和退出码。
 - auth.rs 校验和保存登录信息，发出邀请，首次激活和接受邀请要求提供账号邮箱。通过 `og auth email` 查看或更换本人登录与 Git 提交匹配邮箱。
 - admin.rs 管理个人与服务令牌轮换、部署公钥与轮换、用户、配额、实例审计、监控、在线备份和巡检回收。
 - metrics.rs 导出 Prometheus 文本或向受信端点推送 OTLP 指标。
-- api.rs 从内置描述符发出动态一元请求，拒绝输出凭证。
+- api.rs 从内置描述符发出动态一元请求，支持匿名 Health 与 ProtoJSON，拒绝直接输出 Credential。
 - repo.rs 定位仓库、转移、派生和克隆。仅同主机 opengit:// 继承环境令牌。
 - mirror.rs 通过客户端 Git 导入和重试私有空仓库，批量导出、预演和周期性同步分支、标签、notes。
 - import_git.rs 按 GitHub 或 GitLab 类型选取认证方式，限制 Git 子进程仅使用所核准的来源协议，在临时裸仓核对来源引用、默认分支和历史对象，检查子模块及 LFS 指针，原子推送并回读。

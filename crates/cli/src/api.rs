@@ -1,5 +1,5 @@
 // [INPUT]: 编译进客户端的协议描述符与用户提供的 JSON
-// [OUTPUT]: 使用当前连接凭证发出一元 RPC，返回 Protobuf JSON
+// [OUTPUT]: 匿名查询 Health，其他一元 RPC 使用当前连接凭证，返回 Protobuf JSON
 // [POS]: 仅可调用 OpenGit 已知方法，签发凭证走专用文件输出
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -29,6 +29,12 @@ pub(super) struct Call {
     /// 仅用于支持幂等键的写操作
     #[arg(long)]
     idempotency_key: Option<String>,
+}
+
+impl Call {
+    pub(super) fn anonymous(&self) -> bool {
+        self.method == "Health"
+    }
 }
 
 struct DynamicCodec(MessageDescriptor);
@@ -80,6 +86,7 @@ pub(super) async fn run(cx: &Client, args: Call) -> Result<()> {
         method.output().name() != "Credential",
         "凭证操作请使用 og auth"
     );
+    let anonymous = args.anonymous();
     let reader: Box<dyn Read> = match args.input {
         Some(p) if p.as_os_str() == "-" => Box::new(io::stdin().lock()),
         Some(p) => Box::new(File::open(p)?),
@@ -91,7 +98,11 @@ pub(super) async fn run(cx: &Client, args: Call) -> Result<()> {
     let mut json = serde_json::Deserializer::from_slice(&bytes);
     let input = DynamicMessage::deserialize(method.input(), &mut json)?;
     json.end()?;
-    let mut request = cx.request(input)?;
+    let mut request = if anonymous {
+        tonic::Request::new(input)
+    } else {
+        cx.request(input)?
+    };
     if let Some(key) = args.idempotency_key {
         request
             .metadata_mut()

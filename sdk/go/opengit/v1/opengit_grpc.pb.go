@@ -1,5 +1,5 @@
 // [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
-// [OUTPUT]: opengit.v1 的实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、平台账号映射、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -267,14 +267,16 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// 除密码登录、公开注册、激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
-// repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
+// 认证使用 authorization: Bearer <token>。健康检查、账号入口和部分公开仓库读取允许匿名。
+// 业务响应返回 x-request-id 和 x-opengit-server-version。失败时附 x-opengit-error-code
+// 和 x-opengit-retryable。写入重试前须确认提交状态，详见 docs/protocol-matrix.md。
+// repo 使用 owner/name 或稳定 ID。时间默认 Unix 秒，其他单位见字段名。更新用 optional 表示字段存在。
 type OpenGitClient interface {
 	Health(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*HealthInfo, error)
 	// 返回实例与当前调用者在指定仓库上的 provider-neutral SCM 能力。
 	// repo 为空时只返回实例级能力。未认证调用只能看到公开的读取能力。
 	GetCapabilities(ctx context.Context, in *CapabilityQuery, opts ...grpc.CallOption) (*CapabilitySet, error)
-	// 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
+	// 复核当前身份、原方法和仓库权限后，查询已提交的幂等写入。result 为原响应的 protobuf 编码。
 	GetOperationReceipt(ctx context.Context, in *OperationReceiptQuery, opts ...grpc.CallOption) (*OperationReceipt, error)
 	PasswordLogin(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*Credential, error)
 	BeginPasswordLogin(ctx context.Context, in *PasswordCredentials, opts ...grpc.CallOption) (*PasswordLoginResult, error)
@@ -305,7 +307,8 @@ type OpenGitClient interface {
 	GetHomeStats(ctx context.Context, in *HomeStatsQuery, opts ...grpc.CallOption) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TokenIdentity, error)
-	// 仅接受管理员显式签发的单仓委托服务凭据。
+	// 以下两个委托方法要求单仓服务凭据。先在目标仓库查询 identity.delegate 能力。
+	// 缺少能力或返回 UNIMPLEMENTED 时停止委托，不能回退到其他身份。
 	ResolveMappedUser(ctx context.Context, in *MappedUserRequest, opts ...grpc.CallOption) (*MappedUser, error)
 	ExchangeMappedToken(ctx context.Context, in *MappedTokenRequest, opts ...grpc.CallOption) (*Credential, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。
@@ -2980,14 +2983,16 @@ func (c *openGitClient) DeleteProjectItem(ctx context.Context, in *ProjectItemKe
 // All implementations must embed UnimplementedOpenGitServer
 // for forward compatibility.
 //
-// 除密码登录、公开注册、激活、接受邀请和健康检查，所有 RPC 需要 `authorization: Bearer <token>`。
-// repo 使用 owner/name 或稳定 ID。时间为 Unix 秒。更新用 optional 表示字段存在。
+// 认证使用 authorization: Bearer <token>。健康检查、账号入口和部分公开仓库读取允许匿名。
+// 业务响应返回 x-request-id 和 x-opengit-server-version。失败时附 x-opengit-error-code
+// 和 x-opengit-retryable。写入重试前须确认提交状态，详见 docs/protocol-matrix.md。
+// repo 使用 owner/name 或稳定 ID。时间默认 Unix 秒，其他单位见字段名。更新用 optional 表示字段存在。
 type OpenGitServer interface {
 	Health(context.Context, *Empty) (*HealthInfo, error)
 	// 返回实例与当前调用者在指定仓库上的 provider-neutral SCM 能力。
 	// repo 为空时只返回实例级能力。未认证调用只能看到公开的读取能力。
 	GetCapabilities(context.Context, *CapabilityQuery) (*CapabilitySet, error)
-	// 查询当前令牌提交过的幂等写入回执。result 为原 RPC 的 protobuf 编码。
+	// 复核当前身份、原方法和仓库权限后，查询已提交的幂等写入。result 为原响应的 protobuf 编码。
 	GetOperationReceipt(context.Context, *OperationReceiptQuery) (*OperationReceipt, error)
 	PasswordLogin(context.Context, *PasswordCredentials) (*Credential, error)
 	BeginPasswordLogin(context.Context, *PasswordCredentials) (*PasswordLoginResult, error)
@@ -3018,7 +3023,8 @@ type OpenGitServer interface {
 	GetHomeStats(context.Context, *HomeStatsQuery) (*HomeStats, error)
 	// 所有已认证令牌均可查询自身身份，不能指定其他账号。
 	GetTokenIdentity(context.Context, *Empty) (*TokenIdentity, error)
-	// 仅接受管理员显式签发的单仓委托服务凭据。
+	// 以下两个委托方法要求单仓服务凭据。先在目标仓库查询 identity.delegate 能力。
+	// 缺少能力或返回 UNIMPLEMENTED 时停止委托，不能回退到其他身份。
 	ResolveMappedUser(context.Context, *MappedUserRequest) (*MappedUser, error)
 	ExchangeMappedToken(context.Context, *MappedTokenRequest) (*Credential, error)
 	// 仅完整个人身份可读写本人设置，不接受其他账号标识。

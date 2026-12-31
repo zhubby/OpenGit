@@ -1,6 +1,6 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、带 RPC 响应类型的操作回执、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、委托凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
-// [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权能力
+// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、委托凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权与单仓委托能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -35,47 +35,24 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
 }
 
 pub fn get_capabilities(c: &Ctx, x: CapabilityQuery) -> R<CapabilitySet> {
-    let repo = if x.repo.trim().is_empty() {
-        String::new()
+    let (repo, role, delegate) = if x.repo.trim().is_empty() {
+        (String::new(), c.cap, false)
     } else {
-        c.repo(&x.repo, 1)?.id
+        let target = c.repo(&x.repo, 1)?;
+        let delegate = crate::mapped_users::can_delegate(c, &target)?;
+        (target.id, target.role, delegate)
     };
-    let role = if repo.is_empty() {
-        c.cap
-    } else {
-        c.repo(&repo, 1)?.role
-    };
-    let instance_level = repo.is_empty();
+    let mut capabilities = crate::security::capabilities(c, role, repo.is_empty());
+    if delegate {
+        capabilities.push("identity.delegate".into());
+    }
     Ok(CapabilitySet {
         protocol_version: "opengit.v1".into(),
         instance_fingerprint: instance_fingerprint(c)?,
         repo,
         role,
         scopes: c.permissions.clone(),
-        capabilities: crate::security::capabilities(c, role, instance_level),
-    })
-}
-
-pub fn get_operation_receipt(c: &Ctx, x: OperationReceiptQuery) -> R<OperationReceipt> {
-    ensure!(!c.token.is_empty(), unauth());
-    ensure!(
-        (1..=128).contains(&x.method.len()) && (1..=128).contains(&x.key.len()),
-        bad("operation receipt key")
-    );
-    let (fingerprint, repo, result): (String, String, Vec<u8>) = c.db.query_row(
-        "SELECT digest,repo,result FROM requests WHERE actor=? AND method=? AND key=?",
-        params![c.receipt_actor()?, x.method, x.key],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    )?;
-    let result_type = crate::rpc::result_type(&x.method);
-    Ok(OperationReceipt {
-        method: x.method,
-        key: x.key,
-        state: "committed".into(),
-        repo,
-        fingerprint,
-        result,
-        result_type: result_type.into(),
+        capabilities,
     })
 }
 

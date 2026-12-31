@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与委托映射、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权和退避状态
+// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
 // [POS]: 业务 RPC 在阻塞线程池访问存储，搜索和任务心跳使用独立事务，外部心跳以令牌行锁协调撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -719,56 +719,11 @@ impl App {
                 return f(c, input);
             }
             ensure!(key.len() <= 128, bad("unsupported idempotency key"));
-            // 缓存的是完整响应。重放也必须满足原操作的仓库权限。
-            // 所有会改变 SCM 状态的仓库操作都走同一套回执缓存。这里的
-            // 最低角色只用于重放前的资源存在性和可见性复核，领域方法
-            // 仍会执行更严格的作者、保护规则和管理员校验。
-            let min_role = match method {
-                "create_repository" => 5,
-                "update_repository"
-                | "transfer_repository"
-                | "delete_repository"
-                | "restore_repository"
-                | "purge_repository" => 1,
-                "set_collaborator" | "set_path_rule" | "set_rules" | "set_ref_rule"
-                | "create_webhook" | "update_webhook" | "delete_webhook" => 5,
-                "create_release" | "update_release" | "delete_release" | "delete_asset" => 4,
-                "merge" | "merge_with" | "retry_merge" | "cancel_merge" => 3,
-                "merge_preview" => 3,
-                "create_merge_request"
-                | "review"
-                | "commit_file"
-                | "commit_files"
-                | "apply_commit"
-                | "change_ref" => 3,
-                "restore_ref" => 4,
-                "sync_fork" | "refresh_cross_merge" | "cross_merge" => 3,
-                "report_check" => 1,
-                "fork_repository" => 1,
-                "create_issue" | "update_item" | "comment" | "delete_comment" => 1,
-                "resolve_discussion" | "unapprove" => 3,
-                "set_assignees" | "put_label" | "put_milestone" | "set_relation" => 2,
-                _ => return Err(bad("unsupported idempotency key")),
-            };
             let fingerprint = hash(input.encode_to_vec());
             let actor = c.receipt_actor()?;
-            let previous =
-                c.db.query_row(
-                    "SELECT digest,repo,result FROM requests WHERE actor=? AND method=? AND key=?",
-                    params![actor, method, key],
-                    |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, String>(1)?,
-                            r.get::<_, Vec<u8>>(2)?,
-                        ))
-                    },
-                )
-                .optional()?;
-            if let Some((d, repo, bytes)) = previous {
-                c.repo(&repo, min_role)?;
-                ensure!(d == fingerprint, stale());
-                return Ok(O::decode(&*bytes)?);
+            if let Some(previous) = crate::receipts::find(c, &actor, method, &key)? {
+                ensure!(previous.fingerprint == fingerprint, stale());
+                return Ok(O::decode(previous.result.as_slice())?);
             }
             let out = f(c, input)?;
             c.db.execute(

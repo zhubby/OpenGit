@@ -41,7 +41,6 @@ fn row(c: &Ctx, id: &str, repo: &str) -> R<IssueAttachment> {
             })
         },
     )
-    .map_err(Into::into)
 }
 
 fn list_for(c: &Ctx, repo: &str, number: i64, comment: i64) -> R<IssueAttachments> {

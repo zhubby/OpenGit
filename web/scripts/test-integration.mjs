@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: 评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: 项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -452,16 +452,16 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
-    "repositories-live.spec.ts": 15, "issues-live.spec.ts": 10, "mr-live.spec.ts": 14, "access-live.spec.ts": 8, "releases-live.spec.ts": 5,
-    "auth-live.spec.ts": 6, "admin-live.spec.ts": 9, "mail-live.spec.ts": 1, "integration.spec.ts": 9,
-    "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 5, "sse-recovery-live.spec.ts": 17,
+    "repositories-live.spec.ts": 15, "issues-live.spec.ts": 10, "mr-live.spec.ts": 14, "access-live.spec.ts": 11, "releases-live.spec.ts": 5,
+    "auth-live.spec.ts": 6, "admin-live.spec.ts": 9, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
+    "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 6, "sse-recovery-live.spec.ts": 17,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };
   const expectedSuites = Object.keys(minimumBySuite).sort();
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 119) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < 122) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {

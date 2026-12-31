@@ -1,5 +1,5 @@
 // [INPUT]: 独立回环实例、两个个人账号、单仓委托服务凭据及平台用户
-// [OUTPUT]: 自动创建与重试、单仓权限、真实操作作者、凭据轮换、备份恢复与即时撤权验证
+// [OUTPUT]: 委托能力探测、自动创建与重试、单仓权限、真实操作作者、凭据轮换、备份恢复与即时撤权验证
 // [POS]: SQLite 和 PostgreSQL 共用真实 gRPC 服务，不访问外部实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -63,6 +63,20 @@ async fn mapped_provision_and_revoke() {
     let spec = delegation(&repo);
     let platform = call!(c, &a, mint_token, spec.clone());
     let d = &platform.token;
+    for (token, expected) in [(&a, false), (d, true)] {
+        let caps = call!(
+            c,
+            token,
+            get_capabilities,
+            CapabilityQuery { repo: repo.clone() }
+        );
+        assert_eq!(
+            caps.capabilities
+                .iter()
+                .any(|cap| cap == "identity.delegate"),
+            expected
+        );
+    }
     let x = request(&repo);
     for invalid in [
         TokenSpec {

@@ -1,4 +1,4 @@
-// [INPUT]: 真实服务进程、隔离旧版数据卷、Git 客户端和生成的 gRPC 客户端
+// [INPUT]: 双版本协议矩阵与真实服务进程、按历史迁移还原索引的隔离旧版数据卷、Git 客户端和生成的 gRPC 客户端
 // [OUTPUT]: 端到端本人语言偏好、账号邮箱、单仓用户映射、密码与身份、密钥轮换、镜像导出、客户端和服务端 Webhook、代码与符号检索及跨仓基准、Issue 关联、跨仓项目、知识协作、仓库导入授权、TLS 导入进程、历史导入、并发事务、合并队列、在线备份、指标监听与导出、负载与重启回读、巡检与回收、评审及版本历史、发布、单仓与换机恢复验证
 // [POS]: 只访问回环地址和测试自建目录
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -28,6 +28,18 @@ async fn start(root: &Path) -> (Server, Client) {
 }
 // 仅在临时服务停机后构造旧版本。外部数据库必须与本次测试卷匹配。
 async fn prepare_legacy_volume(root: &Path, version: u32, revert: &str) {
+    // 格式 35 重建过文档表。还原旧约束和主键名，避免 PostgreSQL 重跑升级时撞名。
+    let revert = if (25..35).contains(&version) {
+        let blob_index = if version >= 26 {
+            "CREATE INDEX search_documents_blob ON search_documents(repo,revision,oid) WHERE kind='code';"
+        } else {
+            ""
+        };
+        let documents = include_str!("../crates/core/src/search_index_knowledge.sql");
+        format!("{revert}\n{documents}\n{blob_index}")
+    } else {
+        revert.to_owned()
+    };
     if root.join("postgres.id").exists() {
         let (db, connection) = tokio_postgres::connect(
             &env::var("OPENGIT_DATABASE_URL").unwrap(),
@@ -633,6 +645,8 @@ mod passwords;
 mod path_policy;
 #[path = "scenarios/policy.rs"]
 mod policy;
+#[path = "scenarios/protocol_matrix.rs"]
+mod protocol_matrix;
 #[path = "scenarios/relations.rs"]
 mod relations;
 #[path = "scenarios/reviews.rs"]

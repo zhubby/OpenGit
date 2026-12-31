@@ -365,14 +365,11 @@ mod tests {
 
         prepare(root.path(), &mut db, None)?;
         for table in ["snippets", "snippet_versions"] {
-            assert_eq!(
-                db.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
-                    [&table],
-                    |row| row.get::<_, bool>(0),
-                )?,
-                false
-            );
+            assert!(!db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
+                [&table],
+                |row| row.get::<_, bool>(0),
+            )?);
         }
         assert_eq!(
             db.query_row(

@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的单仓用户映射、旧账号邮箱回填、本人偏好及跨引擎设置恢复、CLI 激活与账号邮箱管理、跨引擎恢复后的用户名与邮箱登录、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、旧评审升级、撤回后合并门槛和幂等回执、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、跨仓检索与保存查询、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的 Protocol 元数据、权限、回执与事件续读、单仓用户映射、旧账号邮箱回填、本人偏好及跨引擎设置恢复、CLI 激活与账号邮箱管理、跨引擎恢复后的用户名与邮箱登录、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、旧评审升级、撤回后合并门槛和幂等回执、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、跨仓检索与保存查询、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -17,7 +17,11 @@ initdb -D "$work/data" --encoding=UTF8 --locale=C --auth-local=trust --auth-host
 pg_ctl -D "$work/data" -o "-k $work -c listen_addresses=''" -l "$work/log" -w start
 trap cleanup EXIT
 number=0
-for case_name in user_preferences::profile_reads_need_no_writes user_preferences::own_preferences_and_restricted_tokens \
+for case_name in protocol_matrix::request_metadata_and_error_contract_are_stable protocol_matrix::health_and_capabilities_are_consistent \
+    protocol_matrix::idempotency_replay_and_conflict_are_distinguishable protocol_matrix::receipt_and_replay_recheck_role_and_token \
+    protocol_matrix::event_epoch_cursor_and_int64_boundary_are_bound protocol_matrix::subscribe_keeps_metadata_on_revocation_and_expiry \
+    protocol_matrix::discussion_receipts_follow_authorship_and_current_role \
+    user_preferences::profile_reads_need_no_writes user_preferences::own_preferences_and_restricted_tokens \
     user_preferences::preferences_survive_restart_and_restore user_preferences::repository_restore_preserves_current_account_preferences \
     from_sqlite:user_preferences::preferences_survive_restart_and_restore to_sqlite:user_preferences::preferences_survive_restart_and_restore \
     mapped_users::mapped_backup_rotation_and_rename to_sqlite:mapped_users::mapped_backup_rotation_and_rename from_sqlite:mapped_users::mapped_backup_rotation_and_rename \

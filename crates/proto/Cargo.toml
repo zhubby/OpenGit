@@ -1,4 +1,4 @@
-# [INPUT]: 项目共享版本与依赖
+# [INPUT]: 项目共享版本、运行时依赖和兼容测试描述符类型
 # [OUTPUT]: opengit-proto 库
 # [POS]: Protobuf 协议、描述符与监控快照格式
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,5 +15,9 @@ prost.workspace = true
 serde.workspace = true
 tonic.workspace = true
 tonic-prost.workspace = true
+
+[dev-dependencies]
+prost-types = "0.14"
+
 [build-dependencies]
 tonic-prost-build = "0.14"

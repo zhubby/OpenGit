@@ -1,10 +1,9 @@
 /**
  * [INPUT]: 本人凭证配置的平台与实例、来源仓库地址与待校验的凭证字段。
  * [OUTPUT]: 规范化仓库地址，凭证作用域包含平台、协议、主机、端口和路径前缀。
- * [POS]: 浏览器与 BFF 共享路径解析，网络出口由独立导入进程再次检查。
+ * [POS]: 浏览器与 BFF 共享纯路径解析和输入校验，网络出口由独立导入进程再次检查。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { createHash } from "node:crypto";
 export const providers = ["github", "gitlab", "gitlab-self-managed", "ghes"] as const;
 export type Provider = typeof providers[number];
 export type Instance = { instance: string; provider: Provider };
@@ -22,23 +21,6 @@ export function legacyProvider(instance: string): Provider {
   if (instance === "https://github.com") return "github";
   if (instance === "https://gitlab.com") return "gitlab";
   return "gitlab-self-managed";
-}
-
-/** Stable digest for persisted repository import requests. */
-export function importRequestDigest(input: {
-  instance: string; provider: Provider; source: string; name: string; owner: string;
-  branch: string; history: boolean; credentialId: string;
-}) {
-  return createHash("sha256").update(JSON.stringify({
-    instance: input.instance,
-    provider: input.provider,
-    source: input.source,
-    name: input.name,
-    owner: input.owner,
-    branch: input.branch,
-    history: input.history,
-    credentialId: input.credentialId,
-  })).digest("hex") as string;
 }
 
 function webUrl(raw: string) {

@@ -54,11 +54,22 @@ func Login(ctx context.Context, target, fingerprint, token string) (string, erro
     if id.InstanceFingerprint != fingerprint {
         return "", errors.New("OpenGit instance changed")
     }
+    if id.TokenStatus != "active" {
+        return "", errors.New("OpenGit token is inactive or status is unavailable")
+    }
     return id.Login, nil
 }
 ```
 
 连接可并发复用。每次调用从干净的上下文创建授权上下文。WithToken 会替换出站 authorization，保留其他元数据。不要转发不可信的元数据，勿记录令牌。Health 应使用未携带凭据的上下文。私有 CA 可通过 `grpc.WithTransportCredentials` 传入，保留主机名验证。已有连接可直接传给 `v1.NewOpenGitClient`，由调用方负责关闭。
+
+## 协议投影和调用结果
+
+仓库操作先用 `client.GetCapabilities(auth, &v1.CapabilityQuery{Repo: "alice/demo"})` 核对协议版本、实例指纹、返回的仓库 ID 和操作所需的能力。能力缺失或 RPC 返回 `Unimplemented` 时停止依赖它的操作，权限由服务端逐次校验。
+
+Go 生成消息使用 `int64`、`uint64` 和 `[]byte`。使用 `google.golang.org/protobuf/encoding/protojson` 转换 JSON，64 位整数保留十进制字符串，bytes 使用 Base64。事件的 `created` 为 UTC Unix 秒，监控的 `sampled_unix_nano` 为纳秒。读取 `ReadRaw` 流时先校验首帧元数据，再逐块读取原始字节，确认长度与正常结束。
+
+用 `grpc.Header(&header)` 和 `grpc.Trailer(&trailer)` 接收响应元数据。按 `status.Code(err)` 判断错误，用 `x-request-id` 关联日志。旧服务可能不返回 `x-opengit-retryable`，缺失时不能据此推断写入尚未提交。写入结果不确定时，使用同一令牌、方法和键查询 `GetOperationReceipt`，核对 `result_type` 后用 `proto.Unmarshal` 读取 `result`。示例见 [Core 联调](core_test.go)。
 
 ## 维护协议
 
@@ -68,6 +79,13 @@ func Login(ctx context.Context, target, fingerprint, token string) (string, erro
 bash sdk/go/generate.sh
 bash sdk/go/generate.sh --check
 (cd sdk/go && go test -mod=readonly ./...)
+```
+
+验证 Go 客户端与当前 Rust 服务时，在仓库根目录运行以下命令。联调测试使用独立的 SQLite 临时目录和回环端口。使用自定义编译目录时，通过环境变量 `OPENGIT_TEST_BINARY` 指定服务可执行文件的绝对路径。
+
+```sh
+cargo build --locked --bin opengit
+(cd sdk/go && go test -count=1 -mod=readonly -tags=integration ./...)
 ```
 
 生成器读取根目录 `proto/*.proto`，通过命令行映射 Go 包名，保留服务名 `opengit.v1.OpenGit`。将协议与生成文件一起提交。CI 检查缺失、多余或变更的生成文件并运行模块测试。发布时使用新的 `sdk/go/vX.Y.Z` 标签，不要移动已发布标签。

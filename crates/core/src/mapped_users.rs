@@ -1,5 +1,5 @@
 // [INPUT]: 实例管理员明确签发的单仓服务凭据、受信平台用户和本次操作
-// [OUTPUT]: 源内一对一映射、无密码托管账号与短期单仓用户身份
+// [OUTPUT]: 委托能力探测、源内一对一映射、无密码托管账号与短期单仓用户身份
 // [POS]: 映射、撤销和换发在全局事务中串行，实际调用继续核验原始授权和仓库策略
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -60,16 +60,24 @@ fn check_issuer(c: &Ctx, issuer: &str, repo: &str, owner: &str) -> R<()> {
     Ok(())
 }
 
+fn delegate_credential(c: &Ctx) -> bool {
+    c.service
+        && c.cap == 1
+        && !c.scope.is_empty()
+        && c.token_expires > now()
+        && exact_scopes(&c.permissions)
+}
+
+pub(crate) fn can_delegate(c: &Ctx, target: &Repository) -> R<bool> {
+    if !delegate_credential(c) || c.scope != target.id {
+        return Ok(false);
+    }
+    check_issuer(c, &c.user, &target.id, &target.owner)?;
+    Ok(true)
+}
+
 fn authorize(c: &Ctx, repo: &str, owner: &str, source: &str, user: &str) -> R<()> {
-    ensure!(
-        c.service
-            && c.cap == 1
-            && !repo.is_empty()
-            && c.scope == repo
-            && c.token_expires > now()
-            && exact_scopes(&c.permissions),
-        denied()
-    );
+    ensure!(delegate_credential(c) && c.scope == repo, denied());
     for value in [source, user] {
         ensure!(
             (1..=128).contains(&value.len())

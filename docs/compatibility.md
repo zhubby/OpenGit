@@ -1,17 +1,17 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: Go SDK、最新仓库事件查询、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # OpenGit 接口约定
 
-使用 [opengit.v1.OpenGit](../proto/opengit.proto)。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。Go 项目可使用 [OpenGit Go SDK](../sdk/go/README.md)，模块路径为 `github.com/zhubby/OpenGit/sdk/go`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。
+使用 [opengit.v1.OpenGit](../proto/opengit.proto)。Rust 客户端使用 opengit-proto 库中的 `api::open_git_client::OpenGitClient`。Go 项目可使用 [OpenGit Go SDK](../sdk/go/README.md)，模块路径为 `github.com/zhubby/OpenGit/sdk/go`。其他语言使用同一份 proto 生成。服务不需要外部身份系统或 GitHub 账号。1.18.1 的请求标识、错误码、重试、游标、幂等与客户端验证见 [Protocol 契约与兼容矩阵](protocol-matrix.md)。
 
 仅支持 OpenGit 服务名和 opengit:// 适配器。源码构建需保留整个 `proto/` 目录，以 `opengit.proto` 为入口。离线包提供已展开的独立 `opengit.proto` 和 `opengit.protoset`，两者可分别使用。
 
-- Health、Activate、AcceptInvite、PasswordLogin 和 Register 无需令牌。其他调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
+- `Health`、激活、接受邀请、注册、密码登录（含二次验证）、邮箱验证和密码重置的公开入口允许不带访问令牌。部分只读 RPC 允许匿名读取公开仓库，具体方法见 [Core 的匿名读取清单](../crates/core/src/store.rs)。受保护调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。受限令牌的 scope 仍与 role、仓库范围、服务标志和当前主体权限同时生效。
 - `GetTokenIdentity` 返回当前令牌的 `capabilities`、`token_status` 和 `token_expires`。`token_status` 为 `active` 或 `expired`，过期令牌只允许查询自身身份，`capabilities` 为空，其他 RPC 仍返回未认证。撤销令牌或禁用账号直接返回未认证，不保留身份查询入口。
 - `GetCapabilities` 按实例或指定仓库计算 provider-neutral SCM 能力，返回协议版本、实例指纹、实际仓库 ID、有效 role、scope 和能力名。仓库查询使用 `members.*`、`policy.*`，实例查询使用 `organization.members.*`、`organization.policy.*`。客户端应以返回值决定可用入口，不把 GitLab、GitHub 或 OpenGit 的平台名称当作权限判断。
@@ -20,7 +20,7 @@
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
 - `Repository` 的 `stars`、`updated` 和 `language` 是只读仓库摘要。`stars` 统计所有已星标账号，`updated` 为最近一次成功推送的 Unix 秒，空仓库回退建仓事件，`language` 按默认分支文件扩展名推断。旧客户端会忽略这些追加字段，受路径读规则限制的仓库返回 `Unknown`。
 - `GetRepository` 和 `ListRepositories` 在 [`Repository.upstream_id`](../proto/repository.proto)（字段 22）中返回当前身份可见的直接上游仓库稳定 ID。如果当前仓库并非 Fork，或令牌只能访问该 Fork，字段为空字符串。Web 将此只读字段与目标仓库的 `id` 比较，筛选可写的直接 Fork。创建合并请求时核心仍会校验权限和派生关系。旧版核心不返回该字段，升级时先更新核心，再更新 Web 及其协议文件。
-- CreateRepository、CreateIssue、CreateMergeRequest、CreateRelease、Merge、Comment、DeleteComment、CommitFile、ChangeRef 支持请求元数据 `idempotency-key`。同令牌和方法下同键重放须保持请求一致。令牌变更后先查状态再重试。
+- `CreateRepository`、`CreateIssue`、`CommitFiles`、`CrossMerge` 等写入支持 `idempotency-key`，详见[支持的方法及权限](../crates/core/src/receipts.rs)。同一身份和方法下的键不可跨仓复用。委托令牌换发和单仓恢复后的行为见[幂等写入与回执](protocol-matrix.md#幂等写入与回执)。
 - [Web 仓库导入](imports.md)依赖 Health 的 `repository_import` 和 `import_empty_guard`。完整个人身份可调用 `AuthorizeRepositoryImport` 和 `RevokeRepositoryImport`。授权仅驻内存，最长 900 秒，不能用于普通管理 RPC。写入须对指定私有空仓原子推送已确认的引用清单，并携带 `opengit.import-empty=<version>`。只读核验可查引用和清单内的 LFS 对象。字段与摘要格式见 [imports.proto](../proto/imports.proto)。
 - Git Smart HTTP 使用 Basic，用户名为账号名，密码为访问令牌。令牌范围和角色上限仍生效。仅本机回环允许明文。HTTP 端口提供 Git 原生协议和 [LFS](lfs.md)。
 - SSH 使用 git 用户。AddSshKey 传入 title、public_key。只接受 OpenSSH 格式的 Ed25519 公钥。ListSshKeys 查看自己的登记记录。DeleteSshKey 传入记录 id。三个操作均需不限仓库的完整个人令牌。
@@ -94,7 +94,7 @@ CommitFile 新建普通文件时使用 100644。修改已有文件时保留执�
 
 ## 范围和限制
 
-1. 单实例，仅支持 Unix。SQLite 串行写入，PostgreSQL 支持部分[按仓并发写入](concurrency.md)。服务托管代码，外部 CI 执行任务。无内置 Runner、REST 管理接口或网页。
+1. 单实例，仅支持 Unix。SQLite 串行写入，PostgreSQL 支持部分[按仓并发写入](concurrency.md)。服务托管代码，外部 CI 执行任务。Core 提供 gRPC 管理接口，独立的 [Web 应用](../web/README.md) 通过固定 BFF 路由访问 Core。
 2. 部分集合一次返回整组结果。大型讨论、版本集合和检索仍受 gRPC 消息大小限制。跨仓源码搜索按提交树和内存过滤索引查找候选文件，按字面文本匹配。全文索引覆盖工作项标题和正文。
 3. 恢复需要停服。1.7 在线备份在冻结与发布时占用全局写事务。推送提交阶段和合并占用数据库写事务，重负载需关注等待。引用异常时先保留数据，排查 pending，不能直接删日志。原始快照和数据卷需由部署方保护。可另用[加密归档](archive.md)保存副本。
 4. 新实例只在空数据目录中创建表。后续启动、维护与恢复执行[顺序迁移](database.md)。

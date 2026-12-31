@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、账号邮箱与格式 29 升级说明
+# [OUTPUT]: 1.17 双向协议回归、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、账号邮箱与格式 29 升级说明
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -93,6 +93,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.arch == 'amd64' && '0' || '1' }}
       - name: Prepare build tools
         run: |
           sudo apt-get update
@@ -111,6 +112,9 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --release --locked --all-targets --all-features --target "$TARGET" -- -D warnings
           cargo test --workspace --release --locked --target "$TARGET"
+      - name: Verify 1.17 descriptor and both client-server directions
+        if: matrix.arch == 'amd64'
+        run: bash tests/protocol-compat.sh --release --target "$TARGET"
       - name: PostgreSQL and cross-engine restore
         run: sh packaging/check-postgres.sh --release --target "$TARGET"
       - name: Build and verify offline bundle
@@ -182,6 +186,13 @@ jobs:
           install -m 755 "${directories[0]}/bin/opengit-import" target/release/opengit-import
           install -m 755 "${directories[0]}/bin/og" target/release/og
           install -m 755 "${directories[0]}/bin/git-remote-opengit" target/release/git-remote-opengit
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+      - name: Verify Go SDK against the packaged server
+        working-directory: sdk/go
+        run: OPENGIT_TEST_BINARY="$GITHUB_WORKSPACE/target/release/opengit" go test -tags=integration -mod=readonly -count=1 ./...
       - name: Build the production Web application
         working-directory: web
         run: |

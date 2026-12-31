@@ -1804,6 +1804,7 @@ version = "1.14.11"
 dependencies = [
  "anyhow",
  "prost",
+ "prost-types",
  "serde",
  "serde_json",
  "tonic",
