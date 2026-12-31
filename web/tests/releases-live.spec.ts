@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS OpenGit、真实 gRPC 发布与上传接口及 Web BFF。
- * [OUTPUT]: 双语独立发布表单、分支与已有标签选择、富文本回读、草稿权限、保留字与斜杠标签短路由及附件上传下载验收。
+ * [OUTPUT]: 双语发布表单、引用选择、富文本回读、草稿权限、标签短路由、同名附件内容比对及上传、删除响应丢失后的只读核对。
  * [POS]: 自有临时仓库发布读取回归，不修改已有集群数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,7 +57,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => rpc?.close());
 
-test("lists real published releases and restricts drafts by role", async ({ browser }) => {
+test("restricts drafts by role and checks lost draft and asset deletions without replay", async ({ browser }) => {
   const owner = await actor(browser, tokenFile!); const reader = await actor(browser, readerFile!);
   try {
     const own = await owner.request.get(`/api/repos/${repository}/releases`); expect(own.status(), await own.text()).toBe(200); expect((await own.json()).data.releases.map((item: Message) => item.tag)).toEqual(expect.arrayContaining([published, draft]));
@@ -73,6 +73,39 @@ test("lists real published releases and restricts drafts by role", async ({ brow
     await sidebar.getByRole("link").filter({ hasText: published }).click();
     await expect(page).toHaveURL(`/${repository}/releases/${published}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Real ${published}`);
+    const tag = "delete/draft";
+    await call("CreateRelease", { repo: repository, tag, target: "main", name: "Disposable draft", draft: true });
+    await upload(tag, bytes);
+    const detail = `/api/repos/${repository}/releases/${key(tag)}`;
+    const deletions: string[] = [];
+    await page.route(`**/api/repos/${repository}/releases/**`, async route => {
+      if (route.request().method() !== "DELETE") return route.continue();
+      deletions.push(new URL(route.request().url()).pathname);
+      expect((await route.fetch()).status()).toBe(204);
+      await route.abort("failed");
+    });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/${repository}/releases/${tag}`);
+    const title = page.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill("Unsaved local title");
+    const check = page.getByRole("button", { name: "Check the result" });
+    const remove = page.getByRole("button", { name: "Delete release" });
+    page.on("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(check).toBeVisible();
+    await expect(remove).toBeDisabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await check.click();
+    await expect(page.getByRole("region", { name: "Release assets" })).toContainText("0 files");
+    await expect(title).toHaveValue("Unsaved local title");
+    expect((await (await owner.request.get(detail)).json()).data.release.assets).toEqual([]);
+    await remove.click();
+    await expect(check).toBeVisible();
+    await expect(remove).toBeDisabled();
+    await check.click();
+    await expect(page).toHaveURL(`/${repository}/releases`);
+    expect((await owner.request.get(detail)).status()).toBe(404);
+    expect(deletions).toEqual([`${detail}/assets/${key(filename)}`, detail]);
   } finally { await owner.close(); await reader.close(); }
 });
 test("downloads exact bytes with a safe filename and full digest", async ({ browser }) => {
@@ -230,5 +263,74 @@ test("creates a rich-text draft from a branch, uploads and publishes through the
     expect((await detail.json()).data.release).toMatchObject({ ...expected, draft: false });
     await page.reload();
     await expect(page.getByRole("article").locator("strong")).toHaveText("Created in the browser");
+  } finally { await context.close(); }
+});
+
+test("reconciles a lost upload response with the draft checksum before continuing without reuploading", async ({ browser }) => {
+  const context = await actor(browser, tokenFile!, "en", 320);
+  const tag = "Lost-upload";
+  const detail = `/api/repos/${repository}/releases/${key(tag)}`;
+  const file = { name: "说明.txt", mimeType: "text/plain", buffer: Buffer.from("Confirmed once\n") };
+  const sha256 = createHash("sha256").update(file.buffer).digest("hex");
+  try {
+    const page = await context.newPage();
+    let uploads = 0, creates = 0;
+    await page.route(`**/api/repos/${repository}/releases`, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      creates++;
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort("failed");
+    });
+    await page.route(`**${detail}/assets`, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      uploads++;
+      if (uploads === 1) expect((await route.fetch()).status()).toBe(201);
+      await route.abort("failed");
+    });
+    await page.route(`**${detail}/assets/${key(file.name)}`, route => route.abort("failed"), { times: 1 });
+    await page.goto(`/${repository}/releases/new`);
+    const form = page.getByRole("form", { name: "Create release" });
+    await form.getByLabel("Title", { exact: true }).fill("Lost upload");
+    await form.getByLabel("Asset upload").setInputFiles(file);
+    const receipt = page.waitForResponse(`**/api/repos/${repository}/receipts`);
+    await form.getByRole("button", { name: "Create release", exact: true }).click();
+    expect((await (await receipt).json()).data).toEqual({ tag });
+    await form.getByRole("button", { name: "Keep my draft" }).click();
+    expect(creates).toBe(1);
+    expect(uploads).toBe(0);
+    const confirm = form.getByRole("button", { name: "Confirm existing asset" });
+    const save = form.getByRole("button", { name: "Save release" });
+    await save.click();
+    await expect(form.getByRole("alert")).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect(confirm).toHaveCount(0);
+    await form.getByRole("button", { name: "Check current release" }).click();
+    await expect(confirm).toBeVisible();
+    await expect(form.locator("code")).toContainText(sha256);
+    await expect(save).toBeDisabled();
+    await confirm.click();
+    await save.click();
+    await expect(page).toHaveURL(`/${repository}/releases/${tag}`);
+    expect(creates).toBe(1);
+    expect(uploads).toBe(1);
+    const release = (await (await context.request.get(detail)).json()).data.release;
+    expect(release).toMatchObject({ draft: true, assets: [{ name: file.name, sha256, size: String(file.buffer.length) }] });
+    // 第二次选择同名、等长但内容不同的文件。上传未送达，核对仍读取第一次的真实附件。
+    const editor = page.getByRole("form", { name: "Edit release" });
+    const other = Buffer.from(file.buffer);
+    other[other.length - 1] ^= 1;
+    await editor.getByLabel("Asset upload").setInputFiles({ ...file, buffer: other });
+    await editor.getByRole("checkbox", { name: "DRAFT" }).uncheck();
+    const submit = editor.getByRole("button", { name: "Save release" });
+    await submit.click();
+    await expect(editor.getByText(/has different contents/)).toBeVisible();
+    await expect(editor.getByRole("button", { name: "Confirm existing asset" })).toHaveCount(0);
+    await expect(submit).toBeDisabled();
+    await editor.getByRole("button", { name: "Keep my draft" }).click();
+    await expect(editor.getByRole("checkbox", { name: "DRAFT" })).toBeChecked();
+    await expect(editor.getByLabel("Asset upload")).toHaveValue("");
+    await expect(editor.getByText(/Uploaded|Release saved/)).toHaveCount(0);
+    expect(uploads).toBe(2);
+    expect((await (await context.request.get(detail)).json()).data.release).toEqual(release);
   } finally { await context.close(); }
 });
