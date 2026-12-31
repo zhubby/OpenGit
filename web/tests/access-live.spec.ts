@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、独立通知页、同名系统路径与仓库导航、发布、讨论、Wiki 与标签导航顺序、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 建仓、授权与组织资料响应丢失、设置并发版本核对、归档与取消归档、个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、独立通知页、同名系统路径与仓库导航、发布、讨论、Wiki 与标签导航顺序、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -36,6 +36,83 @@ test.describe("real OpenGit organization and access management", () => {
   test.use({ ignoreHTTPSErrors: process.env.OPENGIT_TEST_HTTPS === "true" });
   test.skip(!configured, "Requires the disposable real upstream and four identities.");
   test.beforeEach(() => test.skip(test.info().project.name !== "desktop", "Permission mutations run once in the desktop project."));
+
+  test("checks a committed repository after response loss, then compares stale settings before saving", async ({ browser }) => {
+    const owner = await actor(browser, "owner");
+    try {
+      const name = unique(), page = await owner.newPage();
+      const path = `/api/repos/alice/${name}`;
+      await page.goto("/new");
+      let writes = 0;
+      await page.route("**/api/repos", async route => {
+        if (route.request().method() !== "POST") return route.continue();
+        writes++;
+        expect(route.request().headers()["idempotency-key"]).toBeTruthy();
+        expect((await route.fetch()).status()).toBe(201);
+        await route.abort("failed");
+      });
+      await page.getByRole("textbox", { name: "Repository name" }).fill(name);
+      await page.getByRole("button", { name: "Create repository", exact: true }).click();
+      await expect(page.getByRole("link", { name: `Check alice/${name}` })).toBeVisible();
+      expect(writes).toBe(1);
+      const read = async () => (await (await owner.request.get(path)).json()).data.repository;
+      const created = await read();
+      expect(created).toMatchObject({ owner: "alice", name });
+      await page.goto(`/alice/${name}/settings`);
+      const input = page.getByRole("textbox", { name: "Description", exact: true });
+      await input.fill("Preserved draft");
+      expect((await mutate(owner.request, path, { version: created.version, description: "Remote update" })).status()).toBe(200);
+      const save = page.getByRole("button", { name: "Save settings", exact: true });
+      await save.click();
+      await expect(page.getByText("Remote update", { exact: true })).toBeVisible();
+      await expect(input).toHaveValue("Preserved draft");
+      await expect(save).toBeDisabled();
+      expect((await read()).description).toBe("Remote update");
+      await page.getByRole("button", { name: "Keep my draft" }).press("Enter");
+      await save.press("Enter");
+      await expect.poll(async () => (await read()).description).toBe("Preserved draft");
+      const saved = await read();
+      expect((await mutate(owner.request, path, { version: saved.version, archived: true, description: "Unexpected change" })).status()).toBe(400);
+      await input.fill("Do not save on archive");
+      page.on("dialog", dialog => dialog.accept());
+      await page.getByRole("button", { name: "Archive repository", exact: true }).press("Enter");
+      await expect(input).toBeDisabled();
+      const resume = page.getByRole("button", { name: "Unarchive repository", exact: true });
+      await expect(resume).toBeEnabled();
+      const archived = await read();
+      expect(archived).toMatchObject({ archived: true, description: "Preserved draft" });
+      await resume.press("Enter");
+      await expect(input).toBeEnabled();
+      await expect(input).toHaveValue("Do not save on archive");
+      expect(await read()).toMatchObject({ archived: false, description: "Preserved draft" });
+    } finally { await owner.close(); }
+  });
+
+  test("reads the current direct grant without repeating a committed revocation", async ({ browser }) => {
+    const owner = await actor(browser, "owner");
+    try {
+      const repo = await repository(owner.request, "alice", unique());
+      const path = `/api/repos/${repo}/access/collaborators`;
+      expect((await mutate(owner.request, path, { login: "reader", role: "2" })).status()).toBe(204);
+      const page = await owner.newPage();
+      await page.goto(`/${repo}/settings?tab=access`);
+      let count = 0;
+      await page.route(`**${path}`, async route => {
+        count++;
+        expect((await route.fetch()).status()).toBe(204);
+        await route.abort("failed");
+      });
+      const form = page.getByRole("form", { name: "Manage collaborators" });
+      await form.getByLabel("Username").fill("reader");
+      await form.getByRole("combobox", { name: "Role", exact: true }).selectOption("0");
+      await form.getByRole("checkbox").check();
+      await form.getByRole("button", { name: "Save changes" }).click();
+      await expect(form).toContainText("Current direct role for reader · none");
+      await expect(form.getByRole("button", { name: "Save changes" })).toBeDisabled();
+      expect((await access(owner.request, repo, "5")).grants.find((g: { login: string }) => g.login === "reader")).toBeUndefined();
+      expect(count).toBe(1);
+    } finally { await owner.close(); }
+  });
 
   test("creates an organization, opens members only through settings and persists its real member list", async ({ browser }) => {
     const owner = await actor(browser, "owner", { hasTouch: true });
@@ -318,6 +395,26 @@ test.describe("real OpenGit organization and access management", () => {
         await page.reload();
         await expect(details.getByLabel("Description")).toHaveValue("Description only");
         expect(await preview.innerHTML()).toBe(initial);
+        let writes = 0;
+        await page.route(`**${orgPath}`, async route => {
+          if (route.request().method() !== "PATCH") return route.continue();
+          writes++;
+          if (writes > 1) return route.continue();
+          expect((await route.fetch()).status()).toBe(200);
+          await route.abort("failed");
+        });
+        await details.getByLabel("Description").fill("Recovered organization profile");
+        const submitDetails = details.getByRole("button", { name: "Save changes" });
+        await submitDetails.click();
+        const check = details.getByRole("button", { name: "Reload saved settings" });
+        await expect(check).toBeVisible();
+        await expect(submitDetails).toBeDisabled();
+        await expect(details.getByRole("button", { name: "Delete organization" })).toBeDisabled();
+        await check.click();
+        await expect(check).toHaveCount(0);
+        await expect(details.getByLabel("Description")).toHaveValue("Recovered organization profile");
+        expect((await (await owner.request.get(orgPath)).json()).data.organization.description).toBe("Recovered organization profile");
+        expect(writes).toBe(1);
         await details.getByRole("button", { name: "Generate random icon" }).click();
         await expect.poll(() => preview.innerHTML()).not.toBe(initial);
         const generated = await preview.innerHTML();

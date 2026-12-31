@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前组织、成员操作或默认仓库角色、弹窗关闭回调。
- * [OUTPUT]: 添加成员、编辑成员或修改默认仓库角色的独立弹窗，保存失败保留草稿。
+ * [OUTPUT]: 添加成员、编辑成员或修改默认仓库角色的独立弹窗，保存失败保留草稿且核对前禁止重放。
  * [POS]: 组织设置的成员管理操作，仅由所有者打开，实际写入由上游再次鉴权。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -31,7 +31,7 @@ export function MemberDialog({ org, action, onClose }: {
   const heading = useId();
   const [login, setLogin] = useState(action.kind === "edit" ? action.login : "");
   const [role, setRole] = useState(action.kind === "add" ? "member" : action.role);
-  const { mutate, pending, feedback } = useAccessMutation();
+  const { mutate, pending, feedback, blocked } = useAccessMutation();
   const policy = action.kind === "default";
   const options = policy
     ? Object.entries(roleNames).map(([value, name]) => ({ value, label: t("role_" + name) }))
@@ -76,7 +76,7 @@ export function MemberDialog({ org, action, onClose }: {
       </fieldset>
       <footer className="flex flex-wrap justify-end gap-3 border-t border-border px-4 py-3 sm:px-5 sm:py-4">
         <Button variant="outline" disabled={pending} onClick={close}>{t("cancel")}</Button>
-        <SaveButton pending={pending} disabled={!policy && !login} />
+        <SaveButton pending={pending} disabled={blocked || (!policy && !login)} />
       </footer>
     </form>
   </dialog>;

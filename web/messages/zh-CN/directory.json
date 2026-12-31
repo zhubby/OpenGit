@@ -1,4 +1,9 @@
 {
+  "projects_heading": "项目",
+  "projects_description": "跨仓库规划工作。",
+  "projects_empty": "暂无项目。",
+  "projects_more": "加载更多项目",
+  "projects_loading": "正在加载项目…",
   "organizations": "组织",
   "organization_members": "组织成员",
   "members": "成员",
@@ -248,5 +253,15 @@
   "view_rules": "查看规则",
   "repositories": "仓库",
   "view_audit_log": "查看审计日志",
-  "organization_members_navigation": "组织成员管理导航"
+  "organization_members_navigation": "组织成员管理导航",
+  "read_current_role": "{subject} 的当前直接角色 · {role}",
+  "review_changes": "已核对操作结果",
+  "review_access": "核对当前权限",
+  "review_role": "当前默认角色 · {role}",
+  "organization_check_directory": "核对组织目录",
+  "organization_check_settings": "重新读取已保存的设置",
+  "organization_rename": "重命名",
+  "organization_renamed": "组织已重命名。",
+  "organization_delete": "删除组织",
+  "organization_delete_confirm": "确认删除 {name}？此操作不可撤销。"
 }

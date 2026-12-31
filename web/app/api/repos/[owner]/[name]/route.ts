@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已认证仓库路径、版本与受限基础设置。
- * [OUTPUT]: 真实仓库、偏好或乐观并发更新结果。
+ * [OUTPUT]: 真实仓库、偏好或按版本更新的常规设置，归档与取消归档单独提交。
  * [POS]: GetRepository/UpdateRepository 显式 BFF 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -18,11 +18,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ owner
   const session = await requireSession(request); if (!isSession(session)) return session;
   const { owner, name } = await context.params;
   const repo = repoName(owner, name); if (!repo) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository path.");
-  const body = await objectBody(request, ["version", "description", "branch", "public"]);
+  const body = await objectBody(request, ["version", "description", "branch", "public", "archived"]);
   if (body instanceof Response) return body;
   if (typeof body.version !== "string" || !positiveInt(body.version)
     || (body.description !== undefined && !stringField(body.description))
     || (body.branch !== undefined && !branchName(body.branch)) || (body.public !== undefined && typeof body.public !== "boolean")
+    || (body.archived !== undefined && (typeof body.archived !== "boolean" || Object.keys(body).length !== 2))
     || Object.keys(body).length < 2) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid repository update.");
   try {
     const repository = await requestClient(request).updateRepository(session.token, { repo, ...body }, request.headers.get("x-request-id") ?? undefined);

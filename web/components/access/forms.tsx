@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前语言、受控权限表单和固定 BFF 路径。
- * [OUTPUT]: CSRF 保护的写入、重复提交阻止、成功时先完成弹窗关闭等回调再通知并刷新，失败时保留草稿和行内反馈。
+ * [OUTPUT]: CSRF 保护的写入、重复提交阻止、成功时先完成弹窗关闭等回调再通知并刷新，失败时保留草稿，写入结果不明时回读直接角色。
  * [POS]: 权限管理表单共用交互，不包含任意 RPC 或凭据输入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -9,6 +9,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { asFailure, browserWrite, readFailure, type WriteFailure } from "@/lib/api/browser-write";
+import { RequestFailure } from "@/components/ui/request-failure";
+import type { OrgDetail, RepositoryAccess } from "@/lib/access/contracts";
 import { notify } from "@/components/ui/notify";
 export const fieldClass = "w-full min-w-0 border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none";
 export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid min-w-0 gap-2 text-xs text-muted-foreground">{label}{children}</label>; }
@@ -21,24 +24,53 @@ export function useAccessMutation() {
   const router = useRouter();
   const locked = useRef(false);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
-  async function mutate(path: string, method: "POST" | "PATCH" | "PUT", input: unknown, done?: (data: Record<string, unknown>) => void) {
-    if (locked.current) return;
-    locked.current = true; setPending(true); setMessage("");
+  const [error, setError] = useState<WriteFailure>();
+  const [checked, setChecked] = useState("");
+  const [readError, setReadError] = useState<WriteFailure>();
+  const blocked = Boolean(error?.uncertain);
+  async function check(path: string, input: Record<string, unknown>) {
+    const parent = path.slice(0, path.lastIndexOf("/"));
+    const roleName = (role: string) => t("role_" + (["none", "read", "triage", "write", "maintain", "admin"][Number(role)] ?? role));
+    if (!/\/(members|policy|collaborators)$/.test(path)) {
+      router.refresh();
+      return;
+    }
     try {
-      const csrfResponse = await fetch("/api/auth/csrf", { cache: "no-store" });
-      const csrf = await csrfResponse.json();
-      if (!csrfResponse.ok || !csrf.data?.token) throw new Error("secure_request_failed");
-      const response = await fetch(path, { method, headers: { "content-type": "application/json", "x-csrf-token": csrf.data.token }, body: JSON.stringify(input) });
-      const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(response.status === 401 ? "session_ended" : response.status === 403 || response.status === 404 ? "access_forbidden" : response.status === 409 || response.status === 412 ? "access_conflict" : response.status === 400 ? "access_invalid" : "access_unavailable");
-      done?.(body.data ?? {}); notify.success(t("change_saved")); router.refresh();
-    } catch (error) {
-      const key = error instanceof Error && ["secure_request_failed", "session_ended", "access_forbidden", "access_conflict", "access_invalid", "access_unavailable"].includes(error.message) ? error.message : "access_unavailable";
-      setMessage(t(key));
+      const response = await fetch(parent, { cache: "no-store" });
+      if (!response.ok) throw await readFailure(response);
+      const { data } = await response.json();
+      if (path.endsWith("/policy")) {
+        setChecked(t("review_role", { role: roleName((data as OrgDetail).role) }));
+      } else {
+        const subject = String(input.login ?? input.team);
+        const entry = path.endsWith("/members")
+          ? (data as OrgDetail).members.find(member => !member.team && member.login === subject)
+          : (data as RepositoryAccess).grants.find(grant => (input.team ? grant.team : grant.login) === subject);
+        setChecked(t("read_current_role", { subject, role: roleName(entry?.role ?? "0") }));
+      }
+      router.refresh();
+    } catch (cause) { setReadError(asFailure(cause)); }
+  }
+  async function mutate(path: string, method: "POST" | "PATCH" | "PUT", input: Record<string, unknown>, done?: (data: Record<string, unknown>) => void) {
+    if (locked.current || blocked) return;
+    locked.current = true; setPending(true); setError(undefined); setReadError(undefined); setChecked("");
+    try {
+      const data = await browserWrite<Record<string, unknown>>(path, method, input);
+      done?.(data ?? {}); notify.success(t("change_saved")); router.refresh();
+    } catch (cause) {
+      const failure = asFailure(cause, true);
+      setError(failure);
+      if (failure.uncertain) await check(path, input);
     } finally { locked.current = false; setPending(false); }
   }
-  return { pending, mutate, feedback: message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null };
+  return { pending, blocked, mutate, feedback: error ? <div className="grid min-w-0 gap-2">
+    <RequestFailure failure={error} message={error.kind === "invalid" ? t("access_invalid") : undefined} />
+    {readError && <RequestFailure failure={readError} />}
+    {checked && <p role="status" className="break-all text-xs">{checked}</p>}
+    {blocked && (checked
+      ? <Button size="sm" variant="outline" onClick={() => { setError(undefined); setChecked(""); }}>{t("review_changes")}</Button>
+      : <Button size="sm" variant="outline" onClick={() => window.location.reload()}>{t("review_access")}</Button>)}
+  </div> : null };
 }
 export function SaveButton({ pending, disabled = false, children }: { pending: boolean; disabled?: boolean; children?: ReactNode }) {
   const t = useTranslations("directory");

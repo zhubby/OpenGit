@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的组织列表投影。
- * [OUTPUT]: 带像素建筑图标的双语组织目录，已有组织与新建成功的组织均进入概览。
+ * [OUTPUT]: 带像素建筑图标的双语组织目录和防重复提交的创建表单，已有组织与新建成功的组织均进入概览。
  * [POS]: 组织目录与创建表单，成员管理从组织设置进入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -43,14 +43,14 @@ export function OrganizationForm({ readOnly = false }: { readOnly?: boolean }) {
       <div className="section-label"><Building2 aria-hidden="true" />{t("organization_details")}</div>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("create_organization_note")}</p>
     </header>
-    <fieldset disabled={readOnly} className="grid min-w-0 gap-5 p-5 sm:p-6">
+    <fieldset disabled={readOnly || mutation.pending} className="grid min-w-0 gap-5 p-5 sm:p-6">
       <Field label={t("organization_name")}><input required pattern="[a-z0-9][a-z0-9._-]{0,79}" maxLength={80} autoCapitalize="none" className={`${fieldClass} py-3`} value={name} onChange={event => setName(event.target.value)} /><span className="mt-1 block text-[11px] leading-5">{t("organization_name_hint")}</span></Field>
       <Field label={t("description")}><textarea rows={4} maxLength={4096} className={`${fieldClass} py-3`} value={description} onChange={event => setDescription(event.target.value)} /></Field>
       {mutation.feedback}
     </fieldset>
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#14201b] px-5 py-4 sm:px-6">
       {readOnly ? <p className="text-xs text-muted-foreground">{t("full_session_read_only_demo")}</p> : <span className="text-xs text-muted-foreground">{t("organization_owner_required")}</span>}
-      <SaveButton pending={mutation.pending} disabled={readOnly}>{t("create_organization")}</SaveButton>
+      <SaveButton pending={mutation.pending} disabled={readOnly || mutation.blocked}>{t("create_organization")}</SaveButton>
     </footer>
   </form>;
 }

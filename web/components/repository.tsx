@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已匹配仓库、已核验的所有者类型、当前路由、仓库订阅状态和当前账号的仓库偏好。
  * [OUTPUT]: 所有者与仓库短链接、关注和星标、分区导航和 Issue 数，统计与 Git 标签按需加载，历史与详情沿用代码分区。
- * [POS]: 仓库页面的客户端导航，中等宽度优先显示完整分区名称，访问权限由仓库设置进入。
+ * [POS]: 仓库页面的客户端导航，窄屏下 Wiki、标签与设置保持同行，访问权限由仓库设置进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -116,7 +116,7 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
       data-event-ids={live?.events.map(event => event.id).join(" ")}
       className="mb-6 grid grid-cols-[repeat(4,auto)] gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">
       {links.slice(0, -3).map(renderLink)}
-      <span className="contents sm:flex sm:shrink-0 sm:flex-nowrap sm:gap-x-4">{links.slice(-3).map(renderLink)}</span>
+      <span className="col-span-full flex justify-evenly gap-x-2 sm:shrink-0 sm:flex-nowrap sm:gap-x-4">{links.slice(-3).map(renderLink)}</span>
     </nav>
     {children}
   </>;

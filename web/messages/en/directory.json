@@ -1,4 +1,9 @@
 {
+  "projects_heading": "Projects",
+  "projects_description": "Plan work across repositories.",
+  "projects_empty": "No projects yet.",
+  "projects_more": "Load more projects",
+  "projects_loading": "Loading projects…",
   "organizations": "Organizations",
   "organization_members": "Organization members",
   "members": "Members",
@@ -248,5 +253,15 @@
   "view_rules": "View rules",
   "repositories": "Repositories",
   "view_audit_log": "View audit log",
-  "organization_members_navigation": "Organization member management navigation"
+  "organization_members_navigation": "Organization member management navigation",
+  "read_current_role": "Current direct role for {subject} · {role}",
+  "review_changes": "I've checked the result",
+  "review_access": "Check current permissions",
+  "review_role": "Current default role · {role}",
+  "organization_check_directory": "Check organization directory",
+  "organization_check_settings": "Reload saved settings",
+  "organization_rename": "Rename",
+  "organization_renamed": "Organization renamed.",
+  "organization_delete": "Delete organization",
+  "organization_delete_confirm": "Delete {name}? This cannot be undone."
 }
