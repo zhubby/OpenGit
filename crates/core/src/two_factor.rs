@@ -1,5 +1,5 @@
 // [INPUT]: 账号密码、TOTP 验证码、登录挑战和恢复码
-// [OUTPUT]: 本地 TOTP 的设置、启停、二次登录挑战与个人令牌
+// [OUTPUT]: 本地 TOTP 的设置、激活码防重放、启停、二次登录挑战、过期清理、凭证变更后撤销和个人令牌
 // [POS]: 1.15 账号安全核心，TOTP 密钥使用独立卷内密钥封装
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -132,7 +132,7 @@ pub(crate) fn confirm_two_factor_setup(c: &Ctx<'_>, x: TwoFactorCode) -> R<TwoFa
         .ok_or_else(|| blocked("two-factor setup is not pending"))?;
     ensure!(expires > now(), blocked("two-factor setup expired"));
     let secret = open_secret(c, &c.user, &sealed)?;
-    let _ = valid_code(&secret, &x.code)?;
+    let step = valid_code(&secret, &x.code)?;
     let mut codes = Vec::with_capacity(RECOVERY_COUNT);
     for _ in 0..RECOVERY_COUNT {
         codes.push(recovery_code()?);
@@ -148,17 +148,27 @@ pub(crate) fn confirm_two_factor_setup(c: &Ctx<'_>, x: TwoFactorCode) -> R<TwoFa
         )?;
     }
     c.db.execute(
-        "UPDATE two_factor_methods SET enabled=TRUE,setup_expires=0,updated_at=? WHERE login=?",
-        params![now(), c.user],
+        "UPDATE two_factor_methods SET enabled=TRUE,setup_expires=0,last_step=?,updated_at=? WHERE login=?",
+        params![step, now(), c.user],
     )?;
     c.event("", "two_factor.enabled", &c.user, 0)?;
     Ok(TwoFactorRecoveryCodes { codes })
+}
+
+pub(crate) fn revoke_pending(db: &Connection, login: &str) -> R<()> {
+    db.execute("DELETE FROM two_factor_challenges WHERE login=?", [&login])?;
+    db.execute(
+        "DELETE FROM two_factor_methods WHERE login=? AND NOT enabled",
+        [&login],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn disable_two_factor(c: &Ctx<'_>, x: TwoFactorDisable) -> R<Empty> {
     c.unrestricted()?;
     passwords::verify(c, &c.user, &x.password)?;
     factor(c, &c.user, &x.code)?;
+    revoke_pending(c.db, &c.user)?;
     c.db.execute("DELETE FROM two_factor_methods WHERE login=?", [&c.user])?;
     c.db.execute(
         "DELETE FROM two_factor_recovery_codes WHERE login=?",
@@ -189,6 +199,10 @@ pub(crate) fn begin_password_login(c: &Ctx<'_>, x: PasswordCredentials) -> R<Pas
             requires_two_factor: false,
         });
     }
+    c.db.execute(
+        "DELETE FROM two_factor_challenges WHERE expires_at<=?",
+        [&now()],
+    )?;
     let plain = format!("og_challenge_{}", id());
     let expires = now() + CHALLENGE_TTL;
     c.db.execute(
@@ -214,10 +228,10 @@ pub(crate) fn complete_password_login(c: &Ctx<'_>, x: TwoFactorLogin) -> R<Crede
     }
     let digest = hash(&x.challenge);
     let (login, expires, used, attempts): (String, i64, i64, i64) = c.db.query_row(
-        "SELECT login,expires_at,used_at,attempts FROM two_factor_challenges WHERE digest=?",
+        "SELECT c.login,c.expires_at,c.used_at,c.attempts FROM two_factor_challenges c JOIN principals p ON p.name=c.login WHERE c.digest=? AND NOT p.disabled",
         [&digest],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-    )?;
+    ).optional()?.ok_or_else(unauth)?;
     ensure!(used == 0 && expires > now(), unauth());
     ensure!(attempts < 5, unauth());
     if let Err(error) = factor(c, &login, &x.code) {

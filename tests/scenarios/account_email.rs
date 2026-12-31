@@ -1,5 +1,5 @@
 // [INPUT]: 独立回环实例、密码和邀请账号、真实 Git 作者与提交者
-// [OUTPUT]: 升级到格式 35 后的旧账号邮箱回填、邮箱约束、事务回滚、私有设置、登录、历史提交动态关联和禁用回归
+// [OUTPUT]: 升级到格式 35 后的旧账号邮箱回填、邮箱约束、事务回滚、私有设置、密码登录与两步登录的共享限频、历史提交动态关联和禁用回归
 // [POS]: SQLite 与 PostgreSQL 共用的账号身份场景，不写入现有实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -18,6 +18,38 @@ fn address(value: &str) -> AccountEmail {
         email: value.into(),
         ..Default::default()
     }
+}
+
+#[tokio::test]
+async fn both_password_entrypoints_share_one_account_budget() {
+    let root = tempfile::tempdir().unwrap();
+    let (_server, mut c) = start(root.path()).await;
+    c.register(credentials("shared", "shared@example.org"))
+        .await
+        .unwrap();
+    for _ in 0..5 {
+        let mut attempt = credentials("SHARED@example.org", "");
+        attempt.password = "wrong password".into();
+        assert_eq!(
+            c.begin_password_login(attempt).await.unwrap_err().code(),
+            Code::Unauthenticated
+        );
+        c.password_login(credentials("shared", "")).await.unwrap();
+    }
+    assert_eq!(
+        c.begin_password_login(credentials("SHARED", ""))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::ResourceExhausted
+    );
+    assert_eq!(
+        c.password_login(credentials("shared@example.org", ""))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::ResourceExhausted
+    );
 }
 
 #[tokio::test]

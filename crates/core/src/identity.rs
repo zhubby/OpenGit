@@ -1,5 +1,5 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、令牌生命周期、委托凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、委托凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权与单仓委托能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -236,6 +236,11 @@ pub fn set_disabled(c: &Ctx, x: User) -> R<Empty> {
     if x.disabled {
         crate::git::check_revocation(c, &x.login)?;
         owners(c)?;
+        crate::two_factor::revoke_pending(c.db, &x.login)?;
+        c.db.execute(
+            "DELETE FROM account_email_actions WHERE login=?",
+            [&x.login],
+        )?;
         c.db.execute("DELETE FROM tokens WHERE login=?", [&x.login])?;
         c.db.execute("DELETE FROM ssh_keys WHERE login=?", [&x.login])?;
     }

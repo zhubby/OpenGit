@@ -1,5 +1,5 @@
 // [INPUT]: 账号密码、用户身份、密码派生记录与个人令牌
-// [OUTPUT]: 带邮箱注册、用户名或邮箱密码登录、本人改密及一次性初始管理员
+// [OUTPUT]: 带邮箱注册、两个登录入口共享账号限频、待验证注册核对、本人改密及一次性初始管理员
 // [POS]: 阻塞事务中复用 ring PBKDF2，失败请求的限流状态独立于事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -38,6 +38,17 @@ pub(crate) fn save_password(db: &Connection, login: &str, value: &str) -> R<()> 
 }
 
 pub(crate) fn verify(c: &Ctx, login: &str, value: &str) -> R<()> {
+    count(c, login)?;
+    verify_password(c, login, value, true)
+}
+
+pub(crate) fn verify_pending(c: &Ctx, login: &str, value: &str) -> R<()> {
+    count(c, login)?;
+    verify_password(c, login, value, false)
+}
+
+// 补发仅允许待验证的账号。两条路径都必须核对密码和停用状态。
+fn verify_password(c: &Ctx, login: &str, value: &str, require_verified: bool) -> R<()> {
     ensure!(!value.is_empty() && value.len() <= 256, unauth());
     let stored =
         c.db.query_row(
@@ -68,7 +79,7 @@ pub(crate) fn verify(c: &Ctx, login: &str, value: &str) -> R<()> {
                 hex::decode(salt)?,
                 hex::decode(digest)?,
                 rounds,
-                !disabled && verified,
+                !disabled && verified == require_verified,
             )
         }
         None => (vec![0; 16], vec![0; 32], ROUNDS, false),
@@ -117,7 +128,6 @@ pub fn register(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
 pub fn password_login(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
     // 两个登录入口按同一账号计数。找不到邮箱也执行完整密码派生。
     let login = crate::account_email::login_identifier(c.db, &x.login)?;
-    count(c, &login)?;
     verify(c, &login, &x.password)?;
     ensure!(
         !crate::two_factor::enabled(c.db, &login)?,
@@ -138,10 +148,14 @@ pub fn password_login(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
 
 pub fn change_password(c: &Ctx, x: PasswordChange) -> R<Empty> {
     c.unrestricted()?;
-    count(c, &c.user)?;
     validate(&x.password)?;
     verify(c, &c.user, &x.current_password)?;
     save_password(c.db, &c.user, &x.password)?;
+    crate::two_factor::revoke_pending(c.db, &c.user)?;
+    c.db.execute(
+        "DELETE FROM account_email_actions WHERE login=? AND kind='reset'",
+        [&c.user],
+    )?;
     // 当前调用者会话继续使用，其他登录会话和个人令牌全部撤销。
     crate::git::check_revocation(c, &c.user)?;
     c.db.execute(

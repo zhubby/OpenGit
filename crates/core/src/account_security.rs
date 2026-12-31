@@ -1,5 +1,5 @@
 // [INPUT]: 需要验证的账号邮箱、一次性动作令牌和密码找回请求
-// [OUTPUT]: 注册邮箱验证、账号邮箱重发、密码找回及已撤销令牌的结果
+// [OUTPUT]: 按开放策略触发注册邮箱验证、凭原注册资料重发、密码找回及撤销登录挑战
 // [POS]: 1.15 账号安全核心。令牌只保存摘要和卷内密文，投递与通知邮件隔离
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -65,7 +65,7 @@ fn policy_requires_email(c: &Ctx<'_>) -> R<bool> {
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    Ok(mode == "verified_email" || required)
+    Ok(mode == "verified_email" || (mode == "open" && required))
 }
 
 pub(crate) fn register_with_email_verification(
@@ -79,14 +79,28 @@ pub(crate) fn register_with_email_verification(
     let login = name(&x.login)?;
     let email = crate::account_email::normalize(&x.email)?;
     passwords::validate(&x.password)?;
-    ensure!(
-        !c.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM principals WHERE name=?)",
-            [&login],
-            |r| r.get::<_, bool>(0),
-        )?,
-        Status::already_exists("name")
-    );
+    if c.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM principals WHERE name=?)",
+        [&login],
+        |r| r.get::<_, bool>(0),
+    )? {
+        // 仅原注册人能重发。禁止改写密码、邮箱或已验证账号。
+        ensure!(
+            c.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM account_emails WHERE login=? AND email=? AND NOT verified AND NOT placeholder)",
+                params![login, email],
+                |r| r.get::<_, bool>(0),
+            )?,
+            Status::already_exists("name")
+        );
+        passwords::verify_pending(c, &login, &x.password)?;
+        return Ok(EmailActionResult {
+            accepted: true,
+            expires: queue_verification(c, &login, &email)?,
+            login,
+            ..Default::default()
+        });
+    }
     ensure!(
         !c.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM account_emails WHERE email=?)",
@@ -282,7 +296,9 @@ pub(crate) fn complete_password_reset(
     ensure!(!disabled && consumed == 0 && expires > now(), unauth());
     let expected = Keys::Mail.open(c.root, binding(&login, "reset", &email), &sealed)?;
     ensure!(expected == x.token.as_bytes(), unauth());
+    crate::git::check_revocation(c, &login)?;
     passwords::save_password(c.db, &login, &x.password)?;
+    crate::two_factor::revoke_pending(c.db, &login)?;
     c.db.execute(
         "UPDATE account_email_actions SET consumed_at=? WHERE digest=? AND consumed_at=0",
         params![now(), digest],
@@ -300,6 +316,7 @@ mod tests {
     use super::*;
 
     fn test_context(root: &std::path::Path) -> R<Connection> {
+        std::fs::create_dir_all(root.join("pending"))?;
         let mut db = Connection::local(root)?;
         crate::migrations::prepare(root, &mut db, Some(id()))?;
         db.execute_batch(
@@ -339,6 +356,31 @@ mod tests {
             },
         )?;
         assert!(pending.accepted && pending.credential.is_none());
+        let first = action_token(&admin, "verify")?;
+        let retry = PasswordCredentials {
+            login: "alice".into(),
+            email: "alice@example.org".into(),
+            password: "password-123".into(),
+        };
+        for wrong in [
+            PasswordCredentials {
+                email: "other@example.org".into(),
+                ..retry.clone()
+            },
+            PasswordCredentials {
+                password: "incorrect".into(),
+                ..retry.clone()
+            },
+        ] {
+            assert!(register_with_email_verification(&admin, wrong).is_err());
+            assert!(action_token(&admin, "verify")? == first);
+        }
+        assert!(
+            register_with_email_verification(&admin, retry.clone())?
+                .credential
+                .is_none()
+        );
+        assert!(verify_account_email(&admin, EmailAction { token: first }).is_err());
         let token = action_token(&admin, "verify")?;
         let verified = verify_account_email(
             &admin,
@@ -347,6 +389,8 @@ mod tests {
             },
         )?;
         assert!(verified.credential.is_some());
+        assert!(register_with_email_verification(&admin, retry).is_err());
+        db.execute_batch("INSERT INTO two_factor_challenges(digest,login,issued_at,expires_at) VALUES('pending','alice',1,2);")?;
         assert!(verify_account_email(&admin, EmailAction { token }).is_err());
 
         let anonymous = auth(&db, root.path(), "")?;
@@ -365,6 +409,11 @@ mod tests {
             },
         )?;
         assert_eq!(result.login, "alice");
+        assert_eq!(
+            db.query_row("SELECT COUNT(*) FROM two_factor_challenges", [], |r| r
+                .get::<_, i64>(0))?,
+            0
+        );
         assert!(
             complete_password_reset(
                 &anonymous,
