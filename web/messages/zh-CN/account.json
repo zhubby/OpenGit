@@ -56,6 +56,7 @@
   "security": "账户安全",
   "securityHelp": "分享远程访问前请修改初始管理员密码。",
   "twoFactor": "双重身份验证",
+  "saveRecoveryCodes": "请立即保存这些一次性恢复码。离开后无法再次查看。",
   "twoFactorEnabled": "TOTP 已启用，还剩 {remaining} 个恢复码。",
   "twoFactorDisabled": "使用 TOTP 验证器保护此账号。",
   "twoFactorBegin": "开始设置",

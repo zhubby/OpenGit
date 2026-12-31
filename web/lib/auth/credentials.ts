@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 注册用户名和邮箱、登录标识及密码或个人令牌、可选保持登录标记、CSRF 证明和上游身份。
+ * [INPUT]: 注册用户名和邮箱、登录标识及密码、二次挑战或个人令牌、可选保持登录标记、CSRF 证明和上游身份。
  * [OUTPUT]: 严格字段校验、加密会话与不包含上游令牌的响应。
  * [POS]: 登录、注册和改密共用的 BFF 认证边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -12,11 +12,11 @@ import { OpenGitGrpcError } from "@/lib/opengit/grpc";
 import * as grpc from "@grpc/grpc-js";
 import { createSession, currentSession, revokeSession, secureCookies, sessionCookieOptions, SESSION_COOKIE } from "./session";
 
-export async function credentialBody(request: Request, fields: string[], allowRemember = false) {
+export async function credentialBody(request: Request, fields: string[], allowRemember = false, maxBytes?: number) {
   const csrf = await csrfFailure(request);
   if (csrf) return csrf;
   let body: unknown;
-  try { body = await readJsonBody(request); }
+  try { body = await readJsonBody(request, maxBytes); }
   catch (error) { return jsonFailure(request, error instanceof RequestBodyTooLargeError ? 413 : 400, "BAD_REQUEST", "A valid bounded JSON body is required."); }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonFailure(request, 400, "BAD_REQUEST", "The credential fields are invalid.");

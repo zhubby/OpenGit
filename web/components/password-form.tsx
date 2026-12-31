@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 用户名或邮箱、密码和保持登录选择、注册邮箱与密码确认或当前密码和改密确认。
+ * [INPUT]: 用户名或邮箱、密码和保持登录选择、通过二次验证传递的保持登录选择、注册邮箱与密码确认或当前密码和改密确认。
  * [OUTPUT]: 仅水合后启用的 CSRF 认证请求、可追踪的脱敏错误及改密后的重新登录跳转。
  * [POS]: 登录、注册和账户安全页面的客户端表单。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -56,7 +56,7 @@ export function PasswordForm({ mode, enabled = true }: { mode: Mode; enabled?: b
       if (response.status === 202) {
         const pending = await response.json() as { data?: { requiresTwoFactor?: boolean; challenge?: string } };
         if (pending.data?.requiresTwoFactor && pending.data.challenge) {
-          window.sessionStorage.setItem(TWO_FACTOR_CHALLENGE_STORAGE_KEY, pending.data.challenge);
+          window.sessionStorage.setItem(TWO_FACTOR_CHALLENGE_STORAGE_KEY, JSON.stringify({ challenge: pending.data.challenge, remember }));
           window.location.assign("/login?challenge=1");
         }
         else if (mode === "register") window.location.assign("/verify-email");

@@ -56,6 +56,7 @@
   "security": "Account security",
   "securityHelp": "Change the initial administrator password before sharing remote access.",
   "twoFactor": "Two-factor authentication",
+  "saveRecoveryCodes": "Save these one-time recovery codes now. You will only see them once.",
   "twoFactorEnabled": "TOTP is enabled. {remaining} recovery codes remain.",
   "twoFactorDisabled": "Protect this account with a TOTP authenticator.",
   "twoFactorBegin": "Start setup",
