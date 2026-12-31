@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库路径、可管理的议题标签和可选的外层候选项更新回调。
- * [OUTPUT]: 创建、编辑颜色与描述、确认删除的双语标签弹窗及变更后的列表。
+ * [OUTPUT]: 创建、编辑颜色与描述、确认删除的双语标签弹窗，切换操作时在布局阶段交接焦点。
  * [POS]: 议题列表与表单共用，弹窗表单独立挂载，保留外层未提交的议题草稿。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@
 import { Check, Pencil, Plus, Tags, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
@@ -61,22 +61,28 @@ function LabelDialog({ owner, repo, labels, onChange, close }: Props & { close: 
   const name = creating ? draft.name.trim() : draft.name;
   const path = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/labels`;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const modal = dialog.current!;
     modal.showModal();
-    nameInput.current?.focus();
     return () => modal.close();
   }, []);
+
+  // 在浏览器接受下一次输入前移动焦点，避免延迟回调中断用户对颜色字段的编辑。
+  useLayoutEffect(() => {
+    if (pending) return;
+    const field = creating ? nameInput : removing ? cancelDelete : descriptionInput;
+    field.current?.focus();
+  }, [creating, removing, pending]);
+
+  function updateDraft(patch: Partial<IssueLabel>) {
+    setDraft(current => ({ ...current, ...patch }));
+  }
 
   function select(next: Action, label = blank) {
     setAction(next);
     setDraft(label);
     setError("");
     setNotice("");
-    requestAnimationFrame(() => {
-      const field = next === "create" ? nameInput : next === "edit" ? descriptionInput : cancelDelete;
-      field.current?.focus();
-    });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -125,23 +131,23 @@ function LabelDialog({ owner, repo, labels, onChange, close }: Props & { close: 
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
             <label className="grid gap-1.5">{t("label_manager_name")}
               <input ref={nameInput} className={input} required maxLength={128} readOnly={!creating} autoComplete="off"
-                value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} />
+                value={draft.name} onChange={event => updateDraft({ name: event.target.value })} />
             </label>
             <div className="grid gap-1.5">
               <label htmlFor={heading + "-color"}>{t("label_manager_color")}</label>
               <div className="flex min-w-0 items-center gap-2">
                 <input type="color" value={"#" + (color ?? blank.color)} aria-label={t("label_manager_picker")}
-                  onChange={event => setDraft({ ...draft, color: event.target.value.slice(1) })}
+                  onChange={event => updateDraft({ color: event.target.value.slice(1) })}
                   className="size-10 shrink-0 cursor-pointer border border-border bg-background px-1" />
                 <input id={heading + "-color"} className={input + " font-mono"} required spellCheck={false} autoComplete="off"
-                  maxLength={7} value={draft.color} onChange={event => setDraft({ ...draft, color: event.target.value })} />
+                  maxLength={7} value={draft.color} onChange={event => updateDraft({ color: event.target.value })} />
               </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("label_manager_palette")}>
             {colors.map(value => <button type="button" key={value} aria-label={"#" + value} aria-pressed={value === color}
               className="grid size-7 place-items-center rounded-full border border-transparent hover:border-foreground aria-pressed:border-foreground"
-              onClick={() => setDraft({ ...draft, color: value })}>
+              onClick={() => updateDraft({ color: value })}>
               <span className="grid size-5 place-items-center rounded-full text-black" style={{ backgroundColor: "#" + value }}>
                 {value === color && <Check size={14} aria-hidden />}
               </span>
@@ -149,7 +155,7 @@ function LabelDialog({ owner, repo, labels, onChange, close }: Props & { close: 
           </div>
           <label className="grid gap-1.5">{t("label_manager_description")}
             <input ref={descriptionInput} className={input} maxLength={512} value={draft.description}
-              onChange={event => setDraft({ ...draft, description: event.target.value })} />
+              onChange={event => updateDraft({ description: event.target.value })} />
           </label>
         </fieldset>}
       {error && <p role="alert" className="text-xs leading-5 text-destructive">{error}</p>}

@@ -126,5 +126,16 @@
   "remove_attachment": "Remove {name}",
   "uploading_attachment": "Uploading attachment…",
   "attachment_limit": "Attachments must be between 1 byte and 64 MiB.",
-  "attachment_failed": "Attachment upload failed. Your text is preserved."
+  "attachment_failed": "Attachment upload failed. Your text is preserved.",
+  "bound": "Attached",
+  "awaiting_binding": "Uploaded, waiting for save",
+  "attachment_count": "Select up to 16 attachments.",
+  "remaining_files": "Pending files",
+  "retry_files": "Retry pending files",
+  "discard_files": "Remove pending files",
+  "check_result": "Check the result",
+  "current_version": "Current server version {version} · Review before saving your draft",
+  "use_server": "Replace my draft with this version",
+  "draft_preserved": "Your draft is preserved. Check the result before submitting again.",
+  "check_comment": "Refresh this discussion"
 }

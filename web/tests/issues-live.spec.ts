@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人及 reader/outsider 身份与真实 Web BFF。
- * [OUTPUT]: 短路由建单、富文本回读、标签管理与下拉选择、实时同步、版本冲突、权限及双语移动端交互验收。
+ * [OUTPUT]: 短路由建单、富文本回读、标签管理与下拉选择、实时同步、附件补传、回执核对、分支冲突、权限及双语移动端交互验收。
  * [POS]: 只修改 runner 自有临时实例，缺少完整配置时不伪称真实验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -117,6 +117,8 @@ test("manages labels in a dialog and selects multiple labels and assignees witho
     await button(`Edit ${labels[0]}`).click();
     await dialog.getByLabel("Color", { exact: true }).fill("#22aa44");
     await dialog.getByLabel("Label description", { exact: true }).fill("UI regression");
+    await expect(dialog.getByLabel("Color", { exact: true })).toHaveValue("#22aa44");
+    await expect(dialog.getByLabel("Choose a color", { exact: true })).toHaveValue("#22aa44");
     await button("Save changes").click();
     await expect(dialog.getByText("UI regression", { exact: true })).toBeVisible();
     await add(unused);
@@ -253,7 +255,7 @@ test("edits real label and milestone metadata through the browser", async ({ bro
     await expect(page.locator("dd").filter({ hasText: "No milestone" })).toBeVisible();
   } finally { client.close(); await context.close(); }
 });
-test("retries an unknown create result with the same idempotency key", async ({ browser }) => {
+test("reuses the same idempotency key after a request failed before reaching the server", async ({ browser }) => {
   const context = await actor(browser, file!);
   try {
     const page = await context.newPage(); await page.goto(`/${repo}/issues/new`);
@@ -261,7 +263,7 @@ test("retries an unknown create result with the same idempotency key", async ({ 
     await page.route(`**${endpoint}`, async route => {
       if (route.request().method() !== "POST") { await route.continue(); return; }
       keys.push(route.request().headers()["idempotency-key"]);
-      if (keys.length === 1) { await route.fetch(); await route.abort("failed"); } else await route.continue();
+      if (keys.length === 1) await route.abort("failed"); else await route.continue();
     });
     await page.getByLabel("Title", { exact: true }).fill(title); await page.getByRole("button", { name: "Create issue", exact: true }).click();
     await expect(page.getByRole("form", { name: "New issue", exact: true }).getByRole("alert")).toContainText("Your draft is preserved"); await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
@@ -316,5 +318,146 @@ test("paginates large Issue discussions, preserves drafts and refreshes the late
     await expect(page.getByText("Paged Issue comment 100", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Load more comments", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Comment on issue", { exact: true })).toHaveValue("Retained discussion draft");
+  } finally { await context.close(); }
+});
+
+test("retries only pending attachments and confirms lost Issue and comment responses without duplicate writes", async ({ browser }) => {
+  const context = await actor(browser, file!, "en", 320);
+  const title = `Receipt ${crypto.randomUUID()}`;
+  const files = [
+    { name: "说明.txt", mimeType: "text/plain", buffer: Buffer.from("中文说明\n") },
+    { name: "sample.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 255, 4, 8]) },
+  ];
+  try {
+    const page = await context.newPage();
+    const form = page.getByRole("form", { name: "New issue", exact: true });
+    const submit = form.getByRole("button", { name: "Create issue", exact: true });
+    const receipts = `/api/repos/${repo}/receipts`;
+    let uploads = 0, creates = 0, comments = 0;
+    await page.route(`**${endpoint}/attachments`, async route => {
+      if (++uploads === 2) await route.fulfill({ status: 429, headers: { "Retry-After": "2" },
+        json: { error: { code: "UPSTREAM_UNAVAILABLE", retryable: true, requestId: "attachment.trace" } } });
+      else await route.continue();
+    });
+    await page.route(`**${endpoint}`, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      creates++;
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort("failed");
+    });
+    await page.goto(`/${repo}/issues/new`);
+    await form.getByLabel("Title", { exact: true }).fill(title);
+    await form.locator('input[type="file"]').setInputFiles(files);
+    await expect(form.getByText("attachment.trace")).toBeVisible();
+    await expect(submit).toBeDisabled();
+    const retry = form.getByRole("button", { name: "Retry pending files" });
+    await expect(retry).toBeDisabled();
+    await expect(retry).toBeEnabled();
+    await retry.press("Enter");
+    await expect(submit).toBeEnabled();
+    expect(uploads).toBe(3);
+    const [receipt] = await Promise.all([page.waitForResponse(response => response.url().endsWith(receipts)), submit.click()]);
+    expect(receipt.status()).toBe(200);
+    await expect(page).toHaveURL(/\/issues\/\d+$/);
+    expect(creates).toBe(1);
+    const number = new URL(page.url()).pathname.split("/").at(-1)!;
+    expect((await receipt.json()).data).toEqual({ number });
+    const path = `${endpoint}/${number}`;
+    const issue = (await (await context.request.get(path)).json()).data.item;
+    expect(issue.title).toBe(title);
+    expect(issue.attachments).toHaveLength(2);
+    for (const selected of files) {
+      const saved = issue.attachments.find((entry: { name: string }) => entry.name === selected.name);
+      expect(saved).toMatchObject({ bound: true, number });
+      const download = await context.request.get(`${endpoint}/attachments/${saved.id}`);
+      expect(download.status()).toBe(200);
+      expect(await download.body()).toEqual(selected.buffer);
+    }
+    await page.route(`**${path}/comments`, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      comments++;
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort("failed");
+    });
+    const content = `Reply ${crypto.randomUUID()}`;
+    const comment = page.getByLabel("Comment on issue", { exact: true });
+    await comment.fill(content);
+    const [reply] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(receipts)),
+      page.getByRole("button", { name: "Comment", exact: true }).click(),
+    ]);
+    expect(reply.status()).toBe(200);
+    await expect(comment).toHaveValue("");
+    await expect(page.getByText(content, { exact: true })).toHaveCount(1);
+    expect(comments).toBe(1);
+    const saved = (await (await context.request.get(path)).json()).data.comments;
+    expect(saved).toHaveLength(1);
+    expect((await reply.json()).data).toEqual({ number, id: saved[0].id });
+  } finally { await context.close(); }
+});
+
+test("reviews a concurrent Git edit then reuses the staged upload and new branch after a rejected commit", async ({ browser }) => {
+  const context = await actor(browser, file!, "en", 320);
+  const api = `/api/repos/${repo}`;
+  const path = "src/example.txt";
+  const branch = "ux-" + crypto.randomUUID().slice(0, 8);
+  const read = async (revision: string) => (await (await context.request.get(api + "/code", { params: { action: "file", revision, path } })).json()).data;
+  try {
+    const { oid } = await read("main");
+    const headers = await csrf(context.request);
+    expect((await context.request.post(api + "/refs", { headers, data: { name: branch, target: oid } })).status()).toBe(201);
+    const page = await context.newPage();
+    await page.goto(`/${repo}/tree/${path}?ref=${branch}`);
+    await page.getByRole("button", { name: "Edit file", exact: true }).click();
+    const form = page.getByRole("form", { name: "Edit file", exact: true });
+    const submit = form.getByRole("button", { name: "Commit changes" });
+    await form.getByLabel("File content").fill("Retained draft");
+    await form.getByLabel("Commit message").fill("Retain my draft");
+    const editor = await actor(browser, file!);
+    try {
+      const concurrent = await editor.request.post(api + "/commit", { headers: await csrf(editor.request),
+        data: { path, branch, expected: oid, content: "Concurrent edit", message: "Change head" } });
+      expect(concurrent.status()).toBe(200);
+    } finally { await editor.close(); }
+    await submit.click();
+    await form.getByRole("button", { name: "Check branch and compare" }).click();
+    await expect(form.locator("pre")).toContainText("- Concurrent edit");
+    await expect(form.locator("pre")).toContainText("+ Retained draft");
+    await expect(submit).toBeDisabled();
+    await form.getByRole("button", { name: "Keep my draft" }).press("Enter");
+    await expect(form.getByLabel("File content")).toHaveValue("Retained draft");
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    expect(Buffer.from((await read(branch)).dataBase64, "base64").toString()).toBe("Retained draft");
+
+    const attached = Buffer.from([0, 255, 0, 14, 128]);
+    const otherBranch = branch + "-upload";
+    const ids: string[] = [];
+    let branches = 0, uploads = 0;
+    await page.goto(`/${repo}/tree/${path}?ref=${branch}`);
+    await page.getByRole("button", { name: "Edit file", exact: true }).press("Enter");
+    await form.getByRole("checkbox", { name: "Create a new branch from this commit" }).check();
+    await form.getByLabel("Commit branch").fill(otherBranch);
+    await form.getByLabel("Commit message").fill("Submit binary file");
+    await form.locator('input[type="file"]').setInputFiles({ name: "raw.bin", mimeType: "application/octet-stream", buffer: attached });
+    await page.route(`**${api}/refs`, async route => { branches++; await route.continue(); });
+    await page.route(`**${api}/upload`, async route => { uploads++; await route.continue(); });
+    await page.route(`**${api}/commit`, async route => {
+      ids.push(route.request().postDataJSON().uploadId);
+      if (ids.length === 1) await route.fulfill({ status: 429, headers: { "Retry-After": "1" }, json: { error: { retryable: true, requestId: "git.throttle" } } });
+      else await route.continue();
+    });
+    await submit.press("Enter");
+    await expect(form.getByText("git.throttle")).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await expect(submit).toBeEnabled();
+    await submit.press("Enter");
+    await expect(form).toHaveCount(0);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(ids[0]).toBe(ids[1]);
+    expect(uploads).toBe(1);
+    expect(branches).toBe(1);
+    expect(Buffer.from((await read(otherBranch)).dataBase64, "base64")).toEqual(attached);
   } finally { await context.close(); }
 });

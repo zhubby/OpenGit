@@ -126,5 +126,16 @@
   "remove_attachment": "移除 {name}",
   "uploading_attachment": "附件上传中…",
   "attachment_limit": "附件大小必须在 1 字节到 64 MiB 之间。",
-  "attachment_failed": "附件上传失败，正文已保留。"
+  "attachment_failed": "附件上传失败，正文已保留。",
+  "bound": "已绑定",
+  "awaiting_binding": "已上传，等待保存",
+  "attachment_count": "最多可添加 16 个附件。",
+  "remaining_files": "尚未上传的文件",
+  "retry_files": "补传未完成文件",
+  "discard_files": "移除未完成文件",
+  "check_result": "核对结果",
+  "current_version": "服务器当前版本 {version} · 保存草稿前请先核对差异",
+  "use_server": "使用此版本替换草稿",
+  "draft_preserved": "草稿已保留，请先核对结果再提交。",
+  "check_comment": "重新读取讨论"
 }
