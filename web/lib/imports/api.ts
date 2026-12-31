@@ -14,7 +14,7 @@ import { instances } from "./instances";
 import { owners, policy, supported } from "./policy";
 import { isCanonicalInstance, parseSource, sameInstance } from "./source";
 import { stop } from "./runner";
-import { importTaskPool, wakeImports } from "./scheduler";
+import { wakeImports } from "./scheduler";
 
 export async function dashboard(access: Access) {
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
@@ -75,7 +75,6 @@ export async function imports(request: Request, id?: string, operation?: string)
     }
     if (operation === "cancel") {
       // 仅首次取消停止本地进程。同键重放可补发原平台取消，不能取消后续核验任务。
-      if (result.start) importTaskPool.cancel(result.job.id);
       await Promise.all([
         result.start && stop(access, result.job),
         result.cancelId && access.client.cancelPlatformTask(access.session.token, { id: result.cancelId }),

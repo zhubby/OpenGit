@@ -12,9 +12,9 @@ import { worker } from "./worker";
 export async function workerActivity(client: Access["client"]) {
   if (!process.env.WEB_IMPORT_SOCKET) return null;
   try {
-    const [caps, info] = await Promise.all([client.health(), worker<{ ready: boolean; active?: string[] }>("health")]);
+    const [caps, info] = await Promise.all([client.health(), worker<{ ready: boolean }>("health")]);
     if (caps.repositoryImport !== true || caps.importEmptyGuard !== true || !info.ready) return null;
-    return info.active ?? []; // 兼容只报告 ready 的旧导入进程。
+    return true;
   } catch { return null; }
 }
 

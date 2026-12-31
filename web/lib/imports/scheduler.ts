@@ -12,7 +12,6 @@ import { authorize, type Access } from "./access";
 import { failQueued, jobById, taskBinding, liveLeases, queuedJobs, recover, platformTaskId, type Job } from "./jobs";
 import { execute } from "./runner";
 import { account } from "./storage";
-import { BackgroundTaskPool } from "./task-pool";
 import { importLimits } from "./limits";
 
 type ClaimedTask = { id?: unknown; actor?: unknown; kind?: unknown; payload?: unknown; attempts?: unknown; leaseToken?: unknown };
@@ -221,17 +220,4 @@ export function startImports() {
 
 export function wakeImports() {
   startImports()?.wake();
-}
-
-// Compatibility surface for old callers. Runtime dispatch never enqueues here.
-// Rust owns durable claims, leases, retries and execution capacity.
-export const importTaskPool = new BackgroundTaskPool(importLimits.concurrency, importLimits.total);
-
-/** Compatibility query for legacy test callers. Durable execution is owned by Rust. */
-export function availableJobs(workerIds: string[]) {
-  const runningIds = importTaskPool.runningIds;
-  const busy = new Set([...liveLeases(), ...runningIds, ...workerIds]);
-  const slots = importLimits.concurrency - busy.size;
-  if (slots <= 0) return [] as { user: string; id: string; version: number }[];
-  return queuedJobs().filter(job => !busy.has(job.id)).slice(0, slots);
 }

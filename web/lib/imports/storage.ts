@@ -42,8 +42,14 @@ export function database() {
     if (!db.prepare("PRAGMA table_info(source_tokens)").all().some(column => column.name === "provider")) {
       db.exec("ALTER TABLE source_tokens ADD COLUMN provider TEXT");
     }
-    normalizeLegacyCredentials(db);
-    normalizeLegacyImports(db);
+    db.exec("CREATE TABLE IF NOT EXISTS import_migrations(name TEXT PRIMARY KEY, applied INTEGER NOT NULL)");
+    const migrateOnce = (name: string, migrate: (database: DatabaseSync) => void) => {
+      if (db.prepare("SELECT 1 FROM import_migrations WHERE name=?").get(name)) return;
+      migrate(db);
+      db.prepare("INSERT INTO import_migrations(name,applied) VALUES(?,1)").run(name);
+    };
+    migrateOnce("provider-v1", normalizeLegacyCredentials);
+    migrateOnce("import-state-v1", normalizeLegacyImports);
     db.exec("COMMIT");
     store = db;
     return db;

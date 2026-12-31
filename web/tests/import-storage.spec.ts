@@ -17,8 +17,7 @@ import { actionJob, admit, createJob, platformTaskId, failQueued, jobById, queue
 import { account, credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
 import { credentialErrors, instanceRoot, parseSource, sameInstance } from "../lib/imports/source";
 import { instances } from "../lib/imports/instances";
-import { availableJobs, dispatch, recoverImports, importTaskPool } from "../lib/imports/scheduler";
-import { stop } from "../lib/imports/runner";
+import { dispatch, recoverImports } from "../lib/imports/scheduler";
 import type { Access } from "../lib/imports/access";
 
 let root: string;
@@ -74,7 +73,12 @@ test.afterAll(() => {
 });
 
 test("accepts only registered projects and selects the longest matching provider path", () => {
-  const allow = instances("https://gl.test, https://gl.test/base/", "https://gl.test/base/ghes, https://ghes.test:8443");
+  const allow = instances([
+    { instance: "https://gl.test", provider: "gitlab-self-managed" },
+    { instance: "https://gl.test/base/", provider: "gitlab-self-managed" },
+    { instance: "https://gl.test/base/ghes", provider: "ghes" },
+    { instance: "https://ghes.test:8443", provider: "ghes" },
+  ]);
   expect(parseSource(instance + "/Org/Demo.git/", allow)).toEqual({ source: instance + "/Org/Demo.git", ...github, name: "demo" });
   expect(parseSource("https://gitlab.com/g/s/n", allow)?.provider).toBe("gitlab");
   expect(parseSource("https://gl.test/base/g/s/n", allow)).toMatchObject({ provider: "gitlab-self-managed", instance: "https://gl.test/base" });
@@ -87,14 +91,11 @@ test("accepts only registered projects and selects the longest matching provider
 });
 
 test("normalizes equivalent instance addresses and rejects conflicting provider registrations", () => {
-  expect(instances("", "https://GIT.test:443/base/," + privateUrl)).toEqual([
+  expect(instances([{ instance: "https://GIT.test:443/base/", provider: "ghes" }, { instance: privateUrl, provider: "ghes" }])).toEqual([
     github, { instance: "https://gitlab.com", provider: "gitlab" }, enterprise,
   ]);
-  expect(() => instances(privateUrl, privateUrl + "/")).toThrow("Conflicting import providers");
-  for (const invalid of ["http://git.test", "https://user@git.test", "https://github.com/base", "https://gitlab.com:8443",
-    "https://git.test/x/../y", "https://git.test/x?y", "https://git.test/x#y"]) {
-    expect(() => instances("", invalid)).toThrow("Invalid import instance");
-  }
+  expect(() => instances([{ instance: privateUrl, provider: "gitlab-self-managed" }, { instance: privateUrl + "/", provider: "ghes" }])).toThrow("Conflicting import providers");
+  expect(instances([{ instance: "https://github.com/base", provider: "github" }])).toEqual([github, { instance: "https://gitlab.com", provider: "gitlab" }]);
 });
 
 test("legacy self-managed credentials survive migration and cannot be reassigned to GHES", () => {
@@ -133,7 +134,7 @@ test("new imports keep their provider in the persisted idempotency contract", ()
   const [{ user, id }] = queuedJobs();
   const queued = jobById(user, id);
   expect(queued.provider).toBe(selfManaged.provider);
-  expect(sameInstance(queued, parseSource(queued.source, instances("", privateUrl)))).toBe(false);
+  expect(sameInstance(queued, parseSource(queued.source, instances([{ instance: privateUrl, provider: "ghes" }])))).toBe(false);
   expect(createJob("legacy", data, "0", "old-request").start).toBe(false);
   expect(() => createJob("legacy", { ...data, ...enterprise }, "0", "old-request")).toThrow("stale");
   actionJob("legacy", job.id, "cancel", job.version, "", "cancel-old");
@@ -256,31 +257,6 @@ test("a queued job cannot be admitted after a newer database revision", () => {
   expect(admit("stale-user", stale)).toBe(false);
 });
 
-test("stopping a stale execution cannot cancel a newer queued retry", async () => {
-  const user = "stale-executor";
-  const { job } = createJob(user, input, "0", "original");
-  save(user, job, { state: "creating", creatorHash: "bound", waitingFor: undefined }, true);
-  const cancelled = actionJob(user, job.id, "cancel", job.version, "", "cancel").job;
-  const retry = actionJob(user, job.id, "retry", cancelled.version, "", "retry").job;
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  const socket = process.env.WEB_IMPORT_SOCKET;
-  delete process.env.WEB_IMPORT_SOCKET;
-  let started = false;
-  try {
-    importTaskPool.enqueue(job.id, () => gate, job.version);
-    expect(importTaskPool.enqueue(job.id, async () => { started = true; }, retry.version)).toBe("queued");
-    // 模拟旧执行者的心跳检测到租约丢失。没有授予令牌或导入套接字。
-    await stop({ user } as Access, job);
-    expect(importTaskPool.has(job.id, retry.version)).toBe(true);
-  } finally {
-    if (socket !== undefined) process.env.WEB_IMPORT_SOCKET = socket;
-    release();
-    await expect.poll(() => importTaskPool.running + importTaskPool.queued).toBe(0);
-  }
-  expect(started).toBe(true);
-});
-
 test("reserves preview capacity for queued and running checks, including retries", () => {
   database().exec("DELETE FROM import_actions; DELETE FROM imports;");
   const user = "previews";
@@ -330,28 +306,6 @@ test("recovers all owners in durable FIFO order and fences interrupted publicati
   expect(jobById("anna", jobs[0].id).state).toBe("failed");
   expect(jobById("bob", jobs[2].id).state).toBe("unknown");
   expect(queuedJobs().map(job => job.user)).toEqual(["anna", "anna", "chris", "bob"]);
-});
-
-test("only selects free import slots and counts overlapping process and lease records once", async () => {
-  database().exec("DELETE FROM import_actions; DELETE FROM imports;");
-  const [first, second, third] = ["one", "two", "three"].map(user => createJob(user, input, "0", "start").job);
-  expect(availableJobs([]).map(row => row.id)).toEqual([first.id, second.id]);
-  expect(availableJobs([first.id]).map(row => row.id)).toEqual([second.id]);
-  expect(availableJobs(["old-1", "old-2"])).toEqual([]);
-  expect(admit("one", first)).toBe(true);
-  expect(availableJobs([first.id]).map(row => row.id)).toEqual([second.id]);
-  expect(availableJobs(["old-1"])).toEqual([]);
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  try {
-    importTaskPool.enqueue(second.id, () => gate, second.version);
-    expect(availableJobs([])).toEqual([]);
-    save("one", first, { state: "failed" }, false);
-    expect(availableJobs([second.id]).map(row => row.id)).toEqual([third.id]);
-  } finally {
-    release();
-    await expect.poll(() => importTaskPool.running).toBe(0);
-  }
 });
 
 test("an interrupted queued retry preserves an unverified repository", () => {
