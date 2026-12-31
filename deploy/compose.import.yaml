@@ -1,54 +1,57 @@
-# [INPUT]: Web 和导入镜像、Web 与 Git 对外入口、OpenGit 证书域名、GitLab 与 GHES 的可选 CA 路径、私有会话密钥与宿主目录。
-# [OUTPUT]: 可选单副本 Web 与独立 Git 导入容器，共享受保护的 Unix 套接字。
-# [POS]: 叠加 compose.yaml，绑定目录预先由 UID 1001 持有，核心无外部凭证。
+# [INPUT]: 基础 Compose、Core 证书 DNS 名、独立导入镜像、Web 凭证密钥和平台任务令牌。
+# [OUTPUT]: 为现有 Web 增加仓库导入，仅与导入进程共享受保护的 Unix 套接字。
+# [POS]: Web 的端口、数据卷、会话密钥和安全选项统一由 compose.yaml 定义。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
-x-import-common: &common
-  user: "1001:1001"
-  read_only: true
-  restart: unless-stopped
-  security_opt: [no-new-privileges:true]
-  cap_drop: [ALL]
-  tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=32m"]
-  secrets: [ca]
 x-import-env: &env
-  OPENGIT_GRPC_TARGET: opengit:50051
-  OPENGIT_GRPC_SERVER_NAME: "${OPENGIT_TLS_HOST:-localhost}"
-  OPENGIT_GRPC_CA_FILE: /run/secrets/ca
   WEB_IMPORT_SOCKET: /run/import/worker.sock
   WEB_IMPORT_GITLAB_CA: "${WEB_IMPORT_GITLAB_CA:-}"
   WEB_IMPORT_GHES_CA: "${WEB_IMPORT_GHES_CA:-}"
+x-import-socket: &socket
+  type: bind
+  source: "${WEB_IMPORT_ROOT:?provide private directory}/socket"
+  target: /run/import
+  bind:
+    create_host_path: false
 services:
   opengit:
     networks:
       default:
-        aliases: ["${OPENGIT_TLS_HOST}"]
+        aliases: ["${OPENGIT_TLS_HOST:?provide the Core certificate DNS name}"]
   importer:
-    <<: *common
     image: "${OPENGIT_IMPORT_IMAGE:-opengit-import:1.14.11}"
+    pull_policy: never
+    user: "1001:1001"
+    read_only: true
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=32m"]
+    secrets: [ca]
+    depends_on:
+      opengit:
+        condition: service_healthy
     volumes:
-      - "${WEB_IMPORT_ROOT:?provide private directory}/socket:/run/import"
-      - "${WEB_IMPORT_ROOT}/work:/work"
+      - *socket
+      - type: bind
+        source: "${WEB_IMPORT_ROOT}/work"
+        target: /work
+        bind:
+          create_host_path: false
     environment:
       <<: *env
+      OPENGIT_GRPC_TARGET: "${OPENGIT_TLS_HOST}:50051"
+      OPENGIT_GRPC_CA_FILE: /run/secrets/ca
       WEB_IMPORT_DIR: /work/jobs
       WEB_IMPORT_LFS_ORIGIN: "https://${OPENGIT_TLS_HOST}:8443"
   web:
-    <<: *common
-    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.14.11}"
-    ports: ["127.0.0.1:${OPENGIT_WEB_PORT:-3000}:3000"]
+    depends_on:
+      importer:
+        condition: service_started
     volumes:
-      - "${WEB_IMPORT_ROOT}/socket:/run/import"
-      - "${WEB_IMPORT_ROOT}/sessions:/var/lib/opengit-web"
+      - *socket
     environment:
       <<: *env
       WEB_ORIGIN: "${WEB_ORIGIN:?provide HTTPS origin}"
-      OPENGIT_GIT_HTTP_ORIGIN: "${OPENGIT_GIT_HTTP_ORIGIN:-}"
-      OPENGIT_GIT_SSH_ORIGIN: "${OPENGIT_GIT_SSH_ORIGIN:-}"
-      OPENGIT_HTTPS_PORT: "${OPENGIT_HTTPS_PORT:-8443}"
-      OPENGIT_SSH_PORT: "${OPENGIT_SSH_PORT:-2222}"
-      WEB_SESSION_KEY_FILE: /run/secrets/web-session-key
-      OPENGIT_WEB_DATA_SOURCE: remote
-      OPENGIT_WEB_API_ORIGIN: http://127.0.0.1:3000
-      OPENGIT_GRPC_TLS: "true"
+      WEB_COOKIE_SECURE: "true"
+      WEB_CREDENTIAL_KEY: "${WEB_CREDENTIAL_KEY:?provide the Web credential encryption key}"
       OPENGIT_PLATFORM_TASK_TOKEN: "${OPENGIT_PLATFORM_TASK_TOKEN:?provide global role-5 service token}"
-    secrets: [ca, web-session-key]

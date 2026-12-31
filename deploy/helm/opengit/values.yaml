@@ -36,9 +36,6 @@ service:
 metrics:
   enabled: false
   port: 9090
-  # 兼容首版配置。新安装请使用下方顶层 serviceMonitor。
-  serviceMonitor:
-    enabled: false
 
 serviceMonitor:
   enabled: false

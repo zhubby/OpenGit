@@ -1,14 +1,14 @@
 #!/bin/sh
 # [INPUT]: 已构建的 Core/Web 镜像、Docker Compose 和 og 客户端
-# [OUTPUT]: 一次性隔离项目的 1.17 Compose、升级、备份、恢复和损坏快照验收回读
+# [OUTPUT]: 一次性隔离项目的 Compose、升级、备份、恢复和损坏快照验收回读
 # [POS]: 仅操作随机项目名、临时目录和临时端口，不连接常驻环境
 # [PROTOCOL]: Update this header, then check AGENTS.md
 
 set -eu
 
 root=$(cd "$(dirname -- "$0")/.." && pwd)
-project="opengit117-$$_$(date +%s)"
-work=$(mktemp -d "${TMPDIR:-/tmp}/opengit-117-compose.XXXXXX")
+project="opengit-stability-$$_$(date +%s)"
+work=$(mktemp -d "${TMPDIR:-/tmp}/opengit-stability-compose.XXXXXX")
 secrets="$work/secrets"
 data="$work/core"
 web_data="$work/web"
@@ -161,4 +161,4 @@ if docker run --rm -e OPENGIT_DATA=/var/lib/opengit/data -e OPENGIT_RECOVERY_TOK
   exit 1
 fi
 
-echo "1.17 Compose acceptance passed: project=$project backup=$backup_dir/$snapshot"
+echo "Compose stability acceptance passed: project=$project backup=$backup_dir/$snapshot"

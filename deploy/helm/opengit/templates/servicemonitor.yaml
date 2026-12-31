@@ -3,14 +3,7 @@
 # [POS]: 默认关闭，不要求未启用监控的集群安装 Prometheus Operator
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-{{- $legacy := .Values.metrics.serviceMonitor }}
 {{- $monitor := .Values.serviceMonitor }}
-{{- if and $legacy.enabled $monitor.enabled }}
-{{- fail "choose either serviceMonitor.enabled or metrics.serviceMonitor.enabled" }}
-{{- end }}
-{{- if $legacy.enabled }}
-{{- $monitor = mergeOverwrite (deepCopy $monitor) $legacy }}
-{{- end }}
 {{- if $monitor.enabled }}
 {{- if not .Values.metrics.enabled }}
 {{- fail "serviceMonitor.enabled requires metrics.enabled" }}

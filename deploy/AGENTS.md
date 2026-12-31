@@ -4,7 +4,7 @@
 - cluster.sh 默认回读已确认的 codehub-release/opengit 环境，显式 `--deploy` 部署核心和 Web，`--deploy-web` 只部署 Web。核心和 Web 固定为 v1.14.11 a157fbb。核心支持 PostgreSQL 独立导入心跳、按事务复用路径规则、审批撤回与历史记录兼容、幂等回执类型和 ZIP 归档。Web 支持预检确认、任务恢复、过期名额回收和按入队 ID 取消，收件箱按工作项类型跳转。提供跨页用户名检索与组织成员管理弹窗、个人公开仓库、组织像素建筑图标、组织详情与独立通知页及成员管理共用的设置导航、顶部保存通知、独立 Git 标签页及合并请求和发布创建页，支持账号邮箱登录、Git 提交作者匹配、议题富文本及标签管理，站内导航和搜索结果统一使用 GitHub 风格短路由。独立导入进程固定为 99bd67f，与 Web 一起支持直接使用自建 GitLab 的 HTTP 或 HTTPS 地址。持久化和 NodePort 保持不变。核心使用格式 29，支持个人主页最新仓库事件查询、搜索持久索引、Wiki、符号检索、仓库源码类型、星标数和更新时间摘要、仓库代码统计、Git LFS 按路径读取与校验、随机头像、个人和组织邮件通知、个人主页资料与置顶仓库，以及 CodeHub 只读接入所需的实例指纹、令牌身份和版本解析。片段运行时能力已下线，旧迁移表仍保留以兼容升级。平台任务类型统一采用 `领域.动作` 命名。Web Chart 支持独立导入进程，cluster-web.yaml 固定带管理员手册的 Web 镜像，配置 Tailscale 的 Git HTTPS 和 SSH 克隆入口。
 - compose.import.yaml 启用 Web、私有套接字和独立 Git 导入进程，向 Web 传入可选克隆入口和宿主机 Git 端口，向两个进程同步传入 GitLab 和 GHES 的可选 CA 路径，凭证库只挂载到 Web。
 - compose.yaml 默认启动带 TLS、Core/Web 健康检查与独立数据目录的 SQLite 单实例，可指定宿主机目录、Web 会话卷和维护间隔。
-- test-compose-117.sh 在一次性 Compose 项目中验证 Core/Web ready、初始化、重启持久化、迁移幂等、整库备份恢复和损坏快照拒绝，不连接常驻环境。
+- test-compose-stability.sh 在一次性 Compose 项目中验证 Core/Web ready、初始化、重启持久化、迁移幂等、整库备份恢复和损坏快照拒绝，不连接常驻环境。
 - compose.backup.yaml 挂载独立的现有宿主机目录，启用在线备份。
 - compose.init.yaml 首次启动时额外挂载激活密钥。
 - init-local.sh 在新目录生成仅供本地验证的证书和激活密钥。

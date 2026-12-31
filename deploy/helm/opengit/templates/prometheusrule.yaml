@@ -4,10 +4,7 @@
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 {{- if .Values.prometheusRule.enabled }}
-{{- if and .Values.metrics.serviceMonitor.enabled .Values.serviceMonitor.enabled }}
-{{- fail "choose either serviceMonitor.enabled or metrics.serviceMonitor.enabled" }}
-{{- end }}
-{{- if not (and .Values.metrics.enabled (or .Values.serviceMonitor.enabled .Values.metrics.serviceMonitor.enabled)) }}
+{{- if not (and .Values.metrics.enabled .Values.serviceMonitor.enabled) }}
 {{- fail "prometheusRule.enabled requires metrics.enabled and serviceMonitor.enabled" }}
 {{- end }}
 {{- $target := printf "namespace=%q,service=%q,endpoint=\"metrics\"" .Release.Namespace (printf "%s-metrics" .Release.Name) }}
