@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 1.18.5 本地候选、双库升级与回退、账号安全、持续负载和制品放行门禁，1.18.4 双库真实 Web 与交互恢复、1.17 与当前开发树的 Protocol 双向测试、仓库 Webhook、仓库导入、真实协作与权限、双语与字体平台回归、真实 Admin 授权与数据、常驻集群与 Tailscale 链路、通知铃铛与认证浏览器验收、实例进程、Git 和 og 命令、多用户授权、探针与 SSE 故障、隔离 Kubernetes、协作历史、备份恢复、自动巡检、加密归档、并发负载、数据库迁移、跨引擎恢复、容器和构建输出。
-[OUTPUT]: OpenGit 1.18.5 正式放行、双架构制品、独立主机恢复、标签后修复与历次验收证据。
+[OUTPUT]: OpenGit 1.18.5 正式放行、生产验收、双架构制品、独立主机恢复、标签后修复与历次验收证据。
 [POS]: 区分交付、实测与待验证项，供发布检查使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -17,6 +17,14 @@
 - 两台独立物理主机上的 Linux ARM64 与 AMD64 用同一份合成快照分别完成 13 项[恢复检查](../deploy/test-cross-platform-restore.py)，临时资源已清理。快照清单 SHA-256 为 `482cbb4da1bd66c7e8520d826826ad826f763f018dfca9a64579ad7ad1e7f85e`。该演练未使用生产数据。
 
 **标签与主线的差异。** 首轮标签 CI 在 Git 引用变更提交与日志清理之间触发在线备份，服务以 `recovery required` 拒绝备份。v1.18.5 保留这一行为，处置方法见[在线备份](operations.md#在线备份)。标签后的 [`2c1bf19`](https://github.com/zhubby/OpenGit/commit/2c1bf19beef833bac64376b028630fef4e804252) 会等待已提交事务清理日志，真实未决日志仍阻止备份。[修复 CI](https://github.com/zhubby/OpenGit/actions/runs/52994804848) 已通过。正式包内的 README 和标签构建的管理员手册仍有旧版基线说明，主线已更新。核对部署版本请使用发布摘要与 `og health --json`。
+
+### 生产验收
+
+[集群升级记录](cluster.md#1185-生产迁移与验收)覆盖停写备份、格式 29 至 35 的实际迁移、16 张表与 707 个文件的核对、16 个仓库的索引重建及正式域名验收。浏览器 15 项通过，私有仓库 HTTPS 克隆、HEAD 比对和对象连通性检查通过。临时令牌已撤销。
+
+正式包中的 PostgreSQL 迁移沿用 60 秒语句时限，在生产重建大索引时触发超时回滚。此次仅离线迁移使用包含 [`44420a4`](https://github.com/zhubby/OpenGit/commit/44420a4761d3962abbfbe7b244b1a2a49c43e632) 修复的程序。常驻服务使用正式标签镜像，未包含主线的迁移与在线备份修复。其他大实例升级前请先阅读[迁移时限和恢复要求](database.md#升级当前实例)。
+
+迁移修复在本机通过格式检查、Core Clippy、81 项 Core 单测、SQLite 账号升级专项和 [110 项 PostgreSQL 回归](../packaging/check-postgres.sh)。[账号升级测试](../tests/scenarios/account_email.rs)核对迁移中语句时限为 15 分钟、提交后回到 60 秒，锁等待始终为 5 秒。
 
 ## 2026-12-31 · 1.18.5 本地候选
 
