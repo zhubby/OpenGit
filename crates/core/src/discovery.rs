@@ -1,5 +1,5 @@
 // [INPUT]: 跳过展示摘要的可见仓库分页、已授权并按仓库 ID 去重的检索范围、Git 引用、发布记录和附件摘要
-// [OUTPUT]: 跨仓代码、符号与统一资源搜索、版本比较、自动发布说明和来源信息
+// [OUTPUT]: 跨仓代码及其覆盖缺口、符号与统一资源搜索、版本比较、自动发布说明和来源信息
 // [POS]: 代码与统一资源按仓复用默认分支持久索引，共用跨仓签名游标与 Git 回退预算并复核实时权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -291,7 +291,7 @@ impl Search<'_> {
         if rules.is_empty()
             && self.structured.is_none()
             && git::current_oid(&dir, &format!("refs/heads/{}", repo.branch))? == oid
-            && let Some((hits, truncated, total)) = crate::search_index::search_code_counted(
+            && let Some(page) = crate::search_index::search_code_counted(
                 c,
                 repo,
                 &oid,
@@ -301,13 +301,15 @@ impl Search<'_> {
                 self.max - self.result.hits.len(),
             )?
         {
-            self.skip = self.skip.saturating_sub(total).max(0);
+            self.skip = self.skip.saturating_sub(page.total).max(0);
             self.result.hits.extend(
-                hits.into_iter()
+                page.hits
+                    .into_iter()
                     .filter(|hit| crate::path_rules::check_applicable(&rules, &hit.path).is_ok()),
             );
-            self.result.truncated = truncated;
-            return Ok(!truncated);
+            self.result.incomplete |= page.incomplete;
+            self.result.truncated = page.truncated;
+            return Ok(!page.truncated);
         }
         self.index_lag = true;
         let bare = Bare::open_bare(&dir)?;

@@ -14,8 +14,8 @@
 - security.rs 校验操作权限、令牌范围、请求限额与可用磁盘空间，读取含导入任务 ID 的访问审计。
 - webhooks.sql、webhooks.rs 追加格式 15，管理仓库订阅、签名密钥加密与同事务入队。path_rules.sql 追加格式 16，path_rules_effect.sql 追加格式 17，管理仓库路径级 allow/deny、显式拒绝优先级和按适用规则核对提交历史的差异路径。platform_tasks.sql、platform_tasks_lease.sql 和 platform_tasks_schedule.sql 追加格式 18 至 20，保存平台任务、租约和退避时间。webhook_target.rs 校验出站目标和 TLS，webhook_delivery.rs 执行签名发送、持久重试与结果保留。
 - user_preferences.sql、user_preferences.rs 追加格式 14，只允许完整个人身份读取和保存本人的 auto、简体中文或英语选择，整库恢复保留，单仓恢复不覆盖。
-- passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要，支持邮箱必填注册、用户名或邮箱登录、本人改密与一次性初始管理员，保持已有同名身份。
-- account_emails.sql 追加格式 29，account_email.rs 负责本人账号邮箱的规范化、唯一性、登录查询与 Git 作者匹配。迁移为既有个人账号分配随机占位邮箱，保留独立的通知设置。account_security.rs 追加注册邮箱验证、密码找回和动作限频，令牌只保存摘要与卷内密文。
+- passwords.sql、passwords.rs 追加格式 13，保存带盐密码摘要，支持邮箱必填注册、用户名或邮箱登录、共用账号限频、本人改密与一次性初始管理员，保持已有同名身份。
+- account_emails.sql 追加格式 29，account_email.rs 负责本人账号邮箱的规范化、唯一性、登录查询与 Git 作者匹配。迁移为既有个人账号分配随机占位邮箱，保留独立的通知设置。account_security.rs 追加注册邮箱验证、密码找回和动作限频，关闭注册时优先拒绝，待验证账号可凭原注册信息补发，令牌只保存摘要与卷内密文。two_factor.rs 在激活时记录已用 TOTP 时间步，密码变更、重置、账号停用或关闭两步验证时撤销旧挑战。
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
 - personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。三个只读接口不写入默认记录。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
 - home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支的作者邮箱统计个人贡献，聚合语言分布和开放工作项，按可见性版本和账号邮箱缓存并显式标记采样或截断。
@@ -35,7 +35,7 @@
 - resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和实时回退，统一输出仓库短链接，按 Web 的系统路径清单转义冲突名称和与新建页同名的发布，代码与符号查询共享绑定提交和行号的地址。resource_search_knowledge.rs 适配 Wiki 当前页的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
 - discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用代码查询的作者邮箱匹配和 discovery 的权限与路径校验。
 - search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，暂时保留 Wiki 与历史片段文档类型以完成旧库升级。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。snippets_cleanup.sql 追加格式 35，删除已下线的片段表并移除片段搜索类型。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
-- search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
+- search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行并按路径记录未覆盖的文件，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
 - search_index_api.rs 提供管理员文档与符号索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、标签写入前置条件、指派候选分页、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。

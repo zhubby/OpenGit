@@ -1,5 +1,5 @@
 // [INPUT]: 可见仓库、目标提交和现有协作元数据
-// [OUTPUT]: 按仓库与提交持久化的搜索文档、匹配总数和可查询的索引状态，含 Wiki 与代码符号
+// [OUTPUT]: 按仓库与提交持久化的搜索文档、路径覆盖缺口、匹配总数和可查询的索引状态，含 Wiki 与代码符号
 // [POS]: 按批写入代码，按变更刷新元数据。所有写入在平台任务事务内完成，查询仍复核权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -44,6 +44,21 @@ struct Coverage {
     symbols_partial: bool,
 }
 
+// 正文行号从 1 开始。第 0 行只记录未覆盖的路径，空 oid 可走已有的 blob 索引。
+// 不保存内容，不能作为命中、跨版本复用源或文档计数。
+fn record_gap(c: &Ctx<'_>, repo: &Repository, revision: &str, path: &str) -> R<()> {
+    insert_document(
+        c,
+        repo,
+        revision,
+        Document {
+            kind: "code",
+            path,
+            ..Default::default()
+        },
+    )
+}
+
 struct TreeIndex<'a> {
     repo: &'a Repository,
     bare: &'a Bare,
@@ -70,6 +85,7 @@ fn visit_tree(
         }
         let Ok(name) = entry.name() else {
             coverage.symbols_partial = true;
+            record_gap(c, repo, revision, "")?;
             continue;
         };
         let path = format!("{prefix}{name}");
@@ -87,6 +103,7 @@ fn visit_tree(
                 coverage.files += 1;
                 let supported = crate::search_symbols::language_for_path(&path).is_some();
                 if bare.odb()?.read_header(entry.id())?.0 > MAX_BLOB {
+                    record_gap(c, repo, revision, &path)?;
                     coverage.symbols_partial |= supported;
                     continue;
                 }
@@ -96,6 +113,7 @@ fn visit_tree(
                     continue;
                 }
                 let Ok(text) = std::str::from_utf8(blob.content()) else {
+                    record_gap(c, repo, revision, &path)?;
                     coverage.symbols_partial |= supported;
                     continue;
                 };
@@ -395,7 +413,14 @@ pub(crate) fn mark_failed(c: &Ctx<'_>, repo: &str, revision: &str, error: &str) 
     Ok(())
 }
 
-/// 第三个返回值用于扣减跨仓偏移。只在跳过整仓且偏移非零时额外计数。
+pub(crate) struct CodePage {
+    pub hits: Vec<SearchHit>,
+    pub truncated: bool,
+    pub incomplete: bool,
+    pub total: i64,
+}
+
+/// total 用于扣减跨仓偏移。只在跳过整仓且偏移非零时额外计数。
 pub(crate) fn search_code_counted(
     c: &Ctx<'_>,
     repo: &Repository,
@@ -404,7 +429,7 @@ pub(crate) fn search_code_counted(
     path: &str,
     after: i64,
     max: usize,
-) -> R<Option<(Vec<SearchHit>, bool, i64)>> {
+) -> R<Option<CodePage>> {
     if !ready(c, repo, revision)? {
         return Ok(None);
     }
@@ -414,9 +439,20 @@ pub(crate) fn search_code_counted(
         "(?='' OR path=? OR substr(path,1,?)=?)",
         "(?='' OR path=? OR substr(path,1,?::integer)=?)",
     );
-    let filter = format!("repo=? AND revision=? AND kind='code' AND {contains} AND {path_filter}");
+    let filter = format!(
+        "repo=? AND revision=? AND kind='code' AND number>0 AND {contains} AND {path_filter}"
+    );
     let prefix = format!("{path}/");
     let length = prefix.chars().count() as i64;
+    let incomplete = c.db.query_row(
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM search_documents
+            WHERE repo=? AND revision=? AND kind='code' AND oid='' AND number=0
+            AND (path='' OR {path_filter}))"
+        ),
+        params![repo.id, revision, path, path, length, prefix],
+        |row| row.get(0),
+    )?;
     let rows = c.db.rows(
         &format!(
             "SELECT path,number,content FROM search_documents
@@ -458,11 +494,12 @@ pub(crate) fn search_code_counted(
         after.saturating_add(rows.len() as i64)
     };
     let truncated = rows.len() > max;
-    Ok(Some((
-        rows.into_iter().take(max).collect(),
+    Ok(Some(CodePage {
+        hits: rows.into_iter().take(max).collect(),
         truncated,
+        incomplete,
         total,
-    )))
+    }))
 }
 
 #[cfg(test)]
@@ -533,15 +570,19 @@ mod tests {
             )?;
         }
         let c = context(&db, root.path());
-        let hits = search_code_counted(&c, &repo, revision, "literal %", "src", 0, 50)?
-            .expect("ready index")
-            .0;
+        record_gap(&c, &repo, revision, "src2/large.txt")?;
+        let page = search_code_counted(&c, &repo, revision, "literal %", "src", 0, 50)?
+            .expect("ready index");
+        assert!(!page.incomplete);
+        assert_eq!(page.total, 1);
+        let hits = page.hits;
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].path, "src/main.rs");
         assert_eq!(hits[0].oid, revision);
-        let (_, _, total) = search_code_counted(&c, &repo, revision, "literal %", "src", 0, 50)?
+        let missing = search_code_counted(&c, &repo, revision, "absent", "src2", 0, 50)?
             .expect("ready index");
-        assert_eq!(total, 1);
+        assert!(missing.incomplete && missing.hits.is_empty() && !missing.truncated);
+        assert_eq!(missing.total, 0);
         Ok(())
     }
 

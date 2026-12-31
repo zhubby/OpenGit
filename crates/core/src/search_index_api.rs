@@ -1,5 +1,5 @@
 // [INPUT]: 管理员的搜索索引状态查询和全量重建请求
-// [OUTPUT]: 文档与符号索引健康状态与可恢复的 search.index 平台任务
+// [OUTPUT]: 排除覆盖标记的文档计数、符号索引健康状态与可恢复的 search.index 平台任务
 // [POS]: 搜索索引管理 API。所有仓库状态来自当前 Git 默认分支，任务复用统一调度器
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -69,7 +69,7 @@ fn status(c: &Ctx<'_>, repo: &Repository) -> R<SearchIndexStatus> {
         0
     } else {
         c.db.query_row(
-            "SELECT COUNT(*) FROM search_documents WHERE repo=? AND revision=?",
+            "SELECT COUNT(*) FROM search_documents WHERE repo=? AND revision=? AND (kind<>'code' OR number>0)",
             params![repo.id, revision],
             |row| row.get::<_, i64>(0),
         )?
