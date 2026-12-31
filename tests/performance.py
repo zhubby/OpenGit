@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # [INPUT]: 指定目录中的 release 二进制、本地 Git、临时目录与可选 PostgreSQL 工具
-# [OUTPUT]: 校验响应的逐次耗时、查询计划、资源采样及锁等待探针
+# [OUTPUT]: 限频模式、校验响应的逐次耗时、查询计划、资源采样及锁等待探针
 # [POS]: 只访问临时数据库和回环服务，不继承现有部署配置
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
@@ -118,19 +118,20 @@ def require(ok, what):
 
 
 @contextlib.contextmanager
-def server(work, binary, engine, config, stub):
+def server(work, binary, engine, config, stub, *, default_rate=False):
     secret = secrets.token_hex(32)
     env = dict(
         PATH="",
         OPENGIT_BOOTSTRAP=secret,
         OPENGIT_DATA=str(work / "data"),
         OPENGIT_LISTEN="127.0.0.1:0",
-        OPENGIT_RATE_PER_MINUTE="0",
         OPENGIT_DATABASE=engine,
         OPENGIT_VERIFY_INTERVAL_SECONDS="0",
         OPENGIT_GC_INTERVAL_SECONDS="0",
         **config,
     )
+    if not default_rate:
+        env["OPENGIT_RATE_PER_MINUTE"] = "0"
     with subprocess.Popen(
         [binary / "opengit"], env=env, stdout=subprocess.PIPE, text=True
     ) as child:
@@ -504,6 +505,9 @@ def main():
     parser.add_argument("--engine", choices=("sqlite", "postgres"), default="sqlite")
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--git-rounds", type=int, default=5)
+    parser.add_argument(
+        "--default-rate", action="store_true", help="保留服务端默认限频"
+    )
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     require(min(args.samples, args.git_rounds) > 0, "positive sample counts required")
@@ -514,7 +518,9 @@ def main():
         work = Path(path)
         stub, msg = bindings(work)
         with database(work, args.engine) as (config, sql):
-            with server(work, binary, args.engine, config, stub) as service:
+            with server(
+                work, binary, args.engine, config, stub, default_rate=args.default_rate
+            ) as service:
                 result = measure(
                     work,
                     binary,
@@ -525,6 +531,7 @@ def main():
                     args.samples,
                     args.git_rounds,
                 )
+        result["rate_limit"] = "default" if args.default_rate else "disabled"
         result["binary"] = hashlib.sha256((binary / "opengit").read_bytes()).hexdigest()
         args.output.write_text(json.dumps(result, indent=2) + "\n")
         print(args.engine, {k: v["p50"] for k, v in result["timings_us"].items()})

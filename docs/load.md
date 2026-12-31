@@ -1,15 +1,45 @@
 <!--
 [INPUT]: OpenGit 源码、锁定依赖、可写临时目录和可选 Linux procfs。
-[OUTPUT]: 持久索引与跨仓检索基准、元数据压测、未确认写入追查、大仓库传输和会话回收验证。
+[OUTPUT]: 1.18.5 双库持续负载与浏览器 SSE 长测的离线校验、Linux 预算复验、持久索引与跨仓检索基准、元数据压测、未确认写入追查、大仓库传输和会话回收验证。
 [POS]: 开发和发布前按需运行，验收预算见实施计划。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# 1.18.3 性能基线、元数据负载、重启核对、大仓库传输与跨仓检索
+# 性能基线、元数据负载、重启核对、大仓库传输与跨仓检索
 
 在源码根目录运行。用例默认跳过，显式选择后先用小规模确认机器能启动服务并核对写入。
 
+## 1.18.5 持续负载与低资源验收
+
+在有足够空间的测试机上准备独立的 release 程序目录。使用下节的 Python 依赖和 PostgreSQL 本地工具。一次运行只使用脚本创建的临时数据。不要在采集延迟基线时并行编译或执行全量浏览器测试。
+
+```sh
+mkdir -p target/rc-1185
+reports=$(mktemp -d target/rc-1185/soak.XXXXXXXX)
+for engine in sqlite postgres; do
+  python3 tests/soak.py --engine "$engine" --bin target/release \
+    --seconds 7200 --drain 600 --output "$reports/soak-$engine.json"
+done
+```
+
+[持续负载脚本](../tests/soak.py)只在临时进程关闭通用请求限频，保留认证限频。每 5 秒写入议题，每 6 轮绑定并下载附件，混合 Git 和索引查询。逐条比对 gRPC Subscribe 和 ListEvents 的事件 ID、仓库及代次，每分钟记录 RSS、文件描述符、连接、磁盘、临时文件、队列和流。停止写入后观察 10 分钟，重启后复核 Git HEAD、全部已确认议题及附件摘要。检查最终报告的 `status=passed`、`cleanup=true`、`restart_checked=issues` 和 `attachments_checked=attachments`。浏览器 SSE 使用[独立长测](../web/README.md#web-性能基线与发布前检查)验证两小时在线送达、断线重播、上游回收及历史回读。慢读和队列溢出使用独立故障轮次。
+
+将浏览器两轮输出目录中的 `summary.json` 分别复制为 `$reports/sse-sqlite.json` 和 `$reports/sse-postgres.json`。在源码根目录运行 `python3 tests/check-soak.py "$reports"`。[检查脚本](../tests/check-soak.py)要求四份报告的 Core 摘要相同，两份浏览器报告使用同一 Web 构建，分别验证运行时长、采样连续性、事件数、令牌撤销及回收。两次采样或 SSE 轮次间隔达到两分钟时，报告无法证明持续运行。资源汇总列出首值、峰值和末值，结合原始分钟记录判断增长原因。
+
+[Linux 预算脚本](../tests/linux-budget.sh)需要 Docker、cgroup v2 和含 Git 的本地原生 Linux 镜像。用同一构建生成的 Cargo JSONL 定位测试程序、服务和 Git 适配器，禁止用不同架构的模拟运行结果作为资源预算。
+
+```sh
+mkdir -p target/rc-1185
+cargo test --release --locked --target "$TARGET" --test journeys --no-run \
+  --message-format=json-render-diagnostics > target/rc-1185/build.jsonl
+bash tests/linux-budget.sh "$GIT_IMAGE" target/rc-1185/build.jsonl all
+```
+
+`TARGET` 取原生的 `aarch64-unknown-linux-gnu` 或 `x86_64-unknown-linux-gnu`。容器限制为 2 核、2 GiB，禁用外部网络。可单独选择 `metadata`、`git` 或 `search`。保留日志中的二进制摘要、资源上限和完整测试结果。具体数据见[本地候选记录](validation.md#2026-12-31--1185-本地候选)。
+
 ## 可重复的双引擎基线
+
+对照时，采集和检查命令均加 `--default-rate`，保留服务端默认通用限频。隔离压力轮次去掉该参数，另存目录，此时只对临时服务设置 `OPENGIT_RATE_PER_MINUTE=0`。检查器拒绝混用两种模式。Web 性能对照始终使用默认限频。
 
 `tests/performance.py` 在独立临时目录启动真实 `opengit`，通过 gRPC、内置 Git、Raw、归档、附件和本地 PostgreSQL Unix 套接字采集每次请求耗时、查询计划、锁等待、RSS、文件描述符、磁盘和任务队列。报告包含二进制 SHA、系统、Git 版本、逐次样本和完整回读。它不会读取现有的 OpenGit 配置，也不会连接常驻实例。Python 依赖为 `grpcio`、`grpcio-tools`、`protobuf` 和 `psutil`，PostgreSQL 模式还需要 `initdb`、`pg_ctl`、`createdb` 和 `psql`。
 
@@ -18,12 +48,12 @@ mkdir -p target/perf-1183/pairs
 for n in 1 2 3 4 5; do
   for engine in sqlite postgres; do
     for side in base candidate; do
-      python3 tests/performance.py --engine "$engine" --bin "target/perf-1183/$side" \
+      python3 tests/performance.py --default-rate --engine "$engine" --bin "target/perf-1183/$side" \
         --output "target/perf-1183/pairs/$engine-$side-$n.json"
     done
   done
 done
-python3 tests/check-performance.py target/perf-1183/pairs
+python3 tests/check-performance.py --default-rate target/perf-1183/pairs
 ```
 
 检查脚本要求每个数据库和构建各有五轮独立报告、样本数量和查询结果完整、队列归零、系统与 Git 版本一致。它用五轮 p95 中位数比较候选与基线，只有同时超过基线的 30% 和 5 毫秒才失败。该门槛用于隔离本机抖动，不能推导公网 SLA。Web 基线使用 `cd web && npm run test:performance -- --skip-build`，六份报告用 `npm run check:performance -- baseline/1.json baseline/2.json baseline/3.json candidate/1.json candidate/2.json candidate/3.json` 检查。
@@ -94,7 +124,7 @@ cargo test --locked --release --test journeys budget::big_git -- --ignored --exa
 
 用例生成 128 个 8 MiB 随机文件并推送。随后让一条归档下载保持未消费状态，同时克隆同一仓库并核对源和克隆的 HEAD。每 100 毫秒采样服务进程及其子进程的 RSS，总峰值需小于 1 GiB。独立的 Git 客户端不计入该数值。取消归档后，通过监控接口检查活跃传输名额在 30 秒内归零。
 
-2026-12-31 在 macOS ARM64 同机运行 `budget::big_git`。128 个 8 MiB 随机文件经 gRPC Git 适配器推送，源和克隆 HEAD 一致，取消归档后 55 ms 释放名额。服务进程树峰值 RSS 为 332,224 KiB，低于 1 GiB 门槛。该结果包含造数、推送和克隆，耗时 519.15 秒。Linux procfs、2 核、2 GiB 容器门槛仍需在对应发布环境重跑。
+2026-12-31 在 macOS ARM64 同机运行 `budget::big_git`。128 个 8 MiB 随机文件经 gRPC Git 适配器推送，源和克隆 HEAD 一致，取消归档后 55 ms 释放名额。服务进程树峰值 RSS 为 332,224 KiB，低于 1 GiB 门槛。该结果包含造数、推送和克隆，耗时 519.15 秒。1.18.5 在原生 Linux ARM64 容器中另按 2 核、2 GiB 上限运行，procfs 采样和回收结果见[候选验收记录](validation.md#linux-资源预算)。
 
 ## 持久索引与跨仓检索基准
 

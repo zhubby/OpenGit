@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# [INPUT]: 两种数据库分别交替测得的五对独立回环报告
+# [INPUT]: 同一限频模式下两种数据库分别交替测得的五对独立回环报告
 # [OUTPUT]: 微秒计的各轮中位数、范围和非零退出的退化门禁
 # [POS]: 发布前离线检查，缺失样本、无效回读或混用构建时直接失败
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -31,7 +31,7 @@ def require(condition, why):
         raise ValueError(why)
 
 
-def comparison(directory):
+def comparison(directory, *, default_rate=False):
     machines, runs = set(), set()
     builds = {"base": set(), "candidate": set()}
     output = {}
@@ -42,6 +42,12 @@ def comparison(directory):
             for i in range(1, 6):
                 path = directory / f"{engine}-{side}-{i}.json"
                 report = json.loads(path.read_text())
+                # 1.18.3 的存档来自固定关闭限频的脚本。
+                require(
+                    report.get("rate_limit", "disabled")
+                    == ("default" if default_rate else "disabled"),
+                    f"限频模式不符 {path}",
+                )
                 require(report["engine"] == engine and report["errors"] == 0, path)
                 require(report["run_id"] not in runs, f"重复报告 {path}")
                 runs.add(report["run_id"])
@@ -82,8 +88,11 @@ def comparison(directory):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
+    parser.add_argument(
+        "--default-rate", action="store_true", help="只接受默认限频报告"
+    )
     args = parser.parse_args()
-    rows = comparison(args.directory)
+    rows = comparison(args.directory, default_rate=args.default_rate)
     print(json.dumps(rows, indent=2))
     failures = [key for key, row in rows.items() if not row["passed"]]
     if failures:
