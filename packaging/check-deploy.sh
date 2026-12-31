@@ -1,6 +1,6 @@
 #!/bin/sh
-# [INPUT]: 本地 OpenGit 镜像、Compose、Helm、jq 和可选的 PostgreSQL 镜像
-# [OUTPUT]: 两种部署的挂载与缺失路径拒绝检查、首次激活与账号邮箱回读、在线备份、巡检、重建及持久化校验
+# [INPUT]: 本地 Core 与 Web 镜像、Compose、Helm、jq 和可选的 PostgreSQL 镜像
+# [OUTPUT]: 两种部署的挂载与缺失路径拒绝检查、首次激活与账号邮箱回读、在线备份、巡检、重建和数据库断连恢复校验
 # [POS]: 使用随机命名的临时项目和本地凭据，不访问 Kubernetes 集群
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -8,7 +8,7 @@ set -eu
 umask 077
 export OPENGIT_IMAGE="${1:?provide local image}"
 export OPENGIT_VOLUME=data
-export OPENGIT_BIND=127.0.0.1 OPENGIT_GRPC_PORT=0 OPENGIT_HTTPS_PORT=0 OPENGIT_SSH_PORT=0 OPENGIT_TLS_HOST=localhost
+export OPENGIT_BIND=127.0.0.1 OPENGIT_GRPC_PORT=0 OPENGIT_HTTPS_PORT=0 OPENGIT_SSH_PORT=0 OPENGIT_WEB_PORT=0 OPENGIT_TLS_HOST=localhost
 tmp=$(mktemp -d)
 export OPENGIT_SECRETS_DIR="$tmp/secrets"
 project="og-$(openssl rand -hex 10)"
@@ -80,6 +80,33 @@ check_backup_mount() {
         run --no-deps --rm --entrypoint test opengit "$@"
 }
 
+check_database_outage() {
+    # 临时数据库仅在本项目网络内可见。只重启数据库，要求 Core 和 Web 自行恢复。
+    before=$(compose ps -q opengit)
+    restarts=$(docker inspect -f '{{.RestartCount}}' "$before")
+    compose stop db
+    compose exec -T web node -e '
+      (async () => {
+        for (const [route, expected] of [["live", 200], ["ready", 503]]) {
+          const response = await fetch("http://127.0.0.1:3000/api/" + route, {signal: AbortSignal.timeout(10000)});
+          console.log("database offline", route, response.status);
+          if (response.status !== expected) process.exit(1);
+        }
+      })().catch(() => process.exit(1))'
+    start=$(date +%s)
+    compose start db
+    until compose exec -T web node -e '
+      fetch("http://127.0.0.1:3000/api/ready", {signal: AbortSignal.timeout(10000)})
+        .then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))'; do
+        test "$(($(date +%s) - start))" -lt 60 || return 1
+        sleep 1
+    done
+    test "$before" = "$(compose ps -q opengit)"
+    test "$restarts" = "$(docker inspect -f '{{.RestartCount}}' "$before")"
+    compose exec -T db psql -U postgres -Atc "SELECT count(*) FROM repos WHERE name='demo'" | grep -qx 1
+    echo "database recovered in $(($(date +%s) - start))s"
+}
+
 exercise() {
     compose -f deploy/compose.init.yaml up --wait --wait-timeout 90
     compose exec -T opengit og auth activate alice --email alice@example.com --host localhost:50051 < "$OPENGIT_SECRETS_DIR/bootstrap"
@@ -97,13 +124,16 @@ exercise() {
     compose exec -T opengit sha256sum /var/lib/opengit/data/ssh_host_ed25519_key > "$tmp/after"
     cmp "$tmp/host" "$tmp/after"
     compose exec -T opengit og health --host localhost:50051 --json > "$tmp/health.json"
-    jq -e --arg mode "$mode" '.ready and .database == $mode and .schema_version > 0' "$tmp/health.json"
+    version=$(compose exec -T opengit og --version | awk '{print $2}')
+    jq -e --arg mode "$mode" --arg version "$version" \
+        '.ready and .database == $mode and .schema_version == 35 and .version == $version' "$tmp/health.json"
     compose exec -T opengit test -d /var/lib/opengit/data/repos
     if [ "$mode" = postgres ]; then
         compose exec -T opengit test -s /var/lib/opengit/data/postgres.id
         compose exec -T opengit test ! -e /var/lib/opengit/data/meta.db
         compose exec -T db psql -U postgres -Atc 'SELECT count(*) FROM repos' > "$tmp/count"
         grep -qx 1 "$tmp/count"
+        check_database_outage
     else
         compose exec -T opengit test -s /var/lib/opengit/data/meta.db
         compose exec -T opengit test ! -e /var/lib/opengit/data/postgres.id

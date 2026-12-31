@@ -1,5 +1,5 @@
 #!/bin/sh
-# [INPUT]: 已构建的 Core/Web 镜像、Docker Compose 和 og 客户端
+# [INPUT]: 同版的 Core/Web 镜像、Docker Compose 和 og 客户端
 # [OUTPUT]: 一次性隔离项目的 Compose、升级、备份、恢复和损坏快照验收回读
 # [POS]: 仅操作随机项目名、临时目录和临时端口，不连接常驻环境
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -15,8 +15,8 @@ web_data="$work/web"
 backup_dir="$work/backups"
 og_config="$work/og"
 snapshot="pre-upgrade"
-image=${OPENGIT_IMAGE:-opengit:1.14.11-local}
-web_image=${OPENGIT_WEB_IMAGE:-opengit-web:1.14.11-local}
+image=${OPENGIT_IMAGE:-opengit:1.18.5-local}
+web_image=${OPENGIT_WEB_IMAGE:-opengit-web:1.18.5-local}
 og_bin=${OG_BIN:-}
 
 cleanup() {
