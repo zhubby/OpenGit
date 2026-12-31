@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { readFileSync } from "node:fs";
-import { createServer, type Socket } from "node:net";
+import { receiver } from "./helpers/smtp";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 const env = process.env;
@@ -29,53 +29,6 @@ async function login(request: APIRequestContext, file: string) {
     headers: await proof(request), data: { token: readFileSync(file, "utf8").trim() },
   });
   expect(response.status()).toBe(200);
-}
-
-async function receiver() {
-  const messages: string[] = [];
-  const sockets = new Set<Socket>();
-  const server = createServer(socket => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-    socket.on("error", () => socket.destroy());
-    socket.setEncoding("utf8");
-    socket.write("220 localhost ESMTP\r\n");
-    let buffer = "";
-    let data: string[] | null = null;
-    socket.on("data", chunk => {
-      buffer += chunk;
-      while (buffer.includes("\r\n")) {
-        const end = buffer.indexOf("\r\n");
-        const line = buffer.slice(0, end);
-        buffer = buffer.slice(end + 2);
-        if (data) {
-          if (line === ".") {
-            messages.push(data.join("\n"));
-            data = null;
-            socket.write("250 accepted\r\n");
-          } else data.push(line);
-        } else if (line === "DATA") {
-          data = [];
-          socket.write("354 send message\r\n");
-        } else if (line === "QUIT") socket.end("221 bye\r\n");
-        else socket.write("250 localhost\r\n");
-      }
-    });
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No SMTP test port.");
-  return {
-    port: address.port,
-    messages,
-    close() {
-      for (const socket of sockets) socket.destroy();
-      server.close();
-    },
-  };
 }
 
 test.describe("real email delivery", () => {

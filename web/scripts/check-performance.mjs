@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 同机、同浏览器、同负载下基准与候选各三份独立的 Web 性能报告。
+ * [INPUT]: 同机、同浏览器、同负载下基准与候选各三份含逐次耗时的 Web 性能报告。
  * [OUTPUT]: 每项耗时的三轮 p95 中位数、上限和退化门禁，样本无效或回收未完成时失败。
  * [POS]: 发布前由 npm run check:performance 调用，不连接任何服务。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
@@ -30,6 +30,11 @@ for (const [index, report] of reports.entries()) {
   }
   for (const [name, count] of Object.entries(counts)) {
     const { samples, p50, p95, p99, max } = perf.latencyMs[name];
+    const values = perf.samplesMs[name];
+    assert.ok(values.length === count && values.every(n => Number.isFinite(n) && n > 0), `Incomplete ${name} samples`);
+    const ordered = [...values].sort((a, b) => a - b);
+    const rank = p => Number(ordered[Math.ceil(count * p / 100) - 1].toFixed(3));
+    assert.deepEqual([p50, p95, p99, max], [50, 95, 99, 100].map(rank), `Inconsistent ${name} percentiles`);
     assert.ok(samples === count && [p50, p95, p99, max].every(Number.isFinite) &&
       p50 > 0 && p50 <= p95 && p95 <= p99 && p99 <= max, `Invalid ${name} samples`);
   }

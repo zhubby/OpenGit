@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 本机 Rust/Node 工具链、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
- * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
+ * [INPUT]: 本机 Rust/Node 工具链、可选的固定候选程序目录、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
+ * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据。SSE 持续负载与延迟基线分开记录。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 
@@ -22,7 +22,7 @@ import { slowConsumerAcceptance } from "./integration-slow-consumer.mjs";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.dirname(web);
-const reportDirectory = path.join(web, "playwright-report", `integration-local-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`);
+const reportDirectory = path.join(web, "playwright-report", `integration-local-${new Date().toISOString().replaceAll(/[:.]/g, "-")}-${process.pid}`);
 const temporary = await mkdtemp(path.join(os.tmpdir(), "opengit-web-integration-"));
 const processes = new Set();
 const secrets = new Set();
@@ -49,7 +49,9 @@ let interrupted = false;
 function redact(value) {
   let text = String(value);
   for (const secret of secrets) if (secret) text = text.replaceAll(secret, "[REDACTED]");
-  return text.replaceAll(/og_[0-9a-f]{64}/g, "[REDACTED]").replaceAll(temporary, "[temporary]");
+  return text.replaceAll(/og_(?:(?:email|reset)_)?[0-9a-f]{64}|og_challenge_[0-9a-f]{32}|security-secret-[0-9a-f]{32}/g, "[REDACTED]")
+    .replaceAll(/\b[A-Z2-7]{32}\b|\b(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\b/g, "[REDACTED]")
+    .replaceAll(temporary, "[temporary]");
 }
 
 function cleanupFailure(error) {
@@ -130,8 +132,12 @@ async function ready(check, process, description) {
 }
 
 const performanceRun = process.argv.includes("--performance");
-const binaryDirectory = performanceRun && process.env.OPENGIT_PERF_BIN_DIR
-  ? path.resolve(process.env.OPENGIT_PERF_BIN_DIR) : path.join(root, "target", "release");
+const streamSoak = process.argv.includes("--sse-soak");
+const securityOnly = process.argv.includes("--security-only");
+if (securityOnly) report.scope = "security";
+const configuredBin = performanceRun ? process.env.OPENGIT_PERF_BIN_DIR : process.env.OPENGIT_TEST_BIN_DIR;
+const binaryDirectory = configuredBin && process.argv.includes("--skip-build")
+  ? path.resolve(configuredBin) : path.join(root, "target", "release");
 const binary = name => path.join(binaryDirectory, name);
 const og = async (args, options = {}) => command(binary("og"), args, { ...options, env: options.env ?? ownerEnv });
 const jsonOg = async (args, options = {}) => JSON.parse((await og([...args, "--json"], options)).output);
@@ -144,8 +150,14 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
 const logs = [];
 try {
   await mkdir(reportDirectory, { recursive: true });
-  if (performanceRun && (process.env.OPENGIT_PERF_BIN_DIR || process.env.OPENGIT_PERF_WEB_DIR) && !process.argv.includes("--skip-build")) {
-    throw new Error("Explicit performance artifacts require --skip-build.");
+  if (streamSoak && (!performanceRun || process.argv.includes("--slow-consumer") || process.argv.includes("--imports-only"))) {
+    throw new Error("Use --sse-soak with --performance only.");
+  }
+  if (securityOnly && (performanceRun || process.argv.includes("--imports-only") || process.argv.includes("--slow-consumer"))) {
+    throw new Error("Select one isolated acceptance scope.");
+  }
+  if ((configuredBin || (performanceRun && process.env.OPENGIT_PERF_WEB_DIR)) && !process.argv.includes("--skip-build")) {
+    throw new Error("Explicit acceptance artifacts require --skip-build.");
   }
   if (!process.argv.includes("--skip-build")) {
     console.log("Building OpenGit and the production Web application.");
@@ -197,13 +209,14 @@ try {
   const ownerSession = JSON.parse(await readFile(path.join(temporary, "cli", "session.json"), "utf8"));
   secrets.add(ownerSession.token);
   const tokenFile = path.join(temporary, "web.token");
-  const minted = await jsonOg(["auth", "token", "create", "web-p0-acceptance", "--role", "5", "--ttl", "3600", "--output", tokenFile]);
+  const ttl = streamSoak ? "9000" : "3600";
+  const minted = await jsonOg(["auth", "token", "create", "web-p0-acceptance", "--role", "5", "--ttl", ttl, "--output", tokenFile]);
   mintedTokens.push({ id: minted.id, env: ownerEnv });
   tokenFiles.alice = tokenFile;
   userEnvironments.set("alice", ownerEnv);
   secrets.add((await readFile(tokenFile, "utf8")).trim());
   const platformTokenFile = path.join(temporary, "platform-import.token");
-  const platformToken = await jsonOg(["auth", "token", "create", "web-import-worker", "--role", "5", "--service", "--ttl", "3600", "--output", platformTokenFile]);
+  const platformToken = await jsonOg(["auth", "token", "create", "web-import-worker", "--role", "5", "--service", "--ttl", ttl, "--output", platformTokenFile]);
   mintedTokens.push({ id: platformToken.id, env: ownerEnv });
   secrets.add((await readFile(platformTokenFile, "utf8")).trim());
 
@@ -218,7 +231,7 @@ try {
     secrets.add(credential.token);
     userEnvironments.set(login, userEnv);
     const output = path.join(temporary, `${login}.token`);
-    const issued = await jsonOg(["auth", "token", "create", "web-extended-acceptance", "--role", "5", "--ttl", "3600", "--output", output], { env: userEnv });
+    const issued = await jsonOg(["auth", "token", "create", "web-extended-acceptance", "--role", "5", "--ttl", ttl, "--output", output], { env: userEnv });
     secrets.add((await readFile(output, "utf8")).trim());
     mintedTokens.push({ id: issued.id, env: userEnv });
     tokenFiles[login] = output;
@@ -276,7 +289,7 @@ try {
   });
   await new Promise((resolve, reject) => { proxy.once("error", reject); proxy.listen(0, "127.0.0.1", resolve); });
   const origin = `https://127.0.0.1:${proxy.address().port}`;
-  if (!performanceRun) {
+  if (!performanceRun && !securityOnly) {
     fixture = await importFixture({ tls, temporary, coreDatabase, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
     logs.push(["worker.log", fixture.worker]);
     await fixture.ready();
@@ -350,13 +363,13 @@ try {
       token: (await readFile(tokenFile, "utf8")).trim(), repository: report.repository,
     };
     upstreamStreams = integrationStreams(connection);
-    report.performance = await measurePerformance({
+    report[streamSoak ? "sseSoak" : "performance"] = await measurePerformance({
       origin, repository: connection.repository, token: connection.token,
-      waitForRelease: upstreamStreams.release, restartWeb, restartCore,
+      waitForRelease: upstreamStreams.release, restartWeb, restartCore, soak: streamSoak,
     });
     if (process.argv.includes("--slow-consumer")) await runSlowConsumer();
     report.status = "passed";
-  } else {
+  } else if (!securityOnly) {
     await checkCustomCredentialDialog(origin, (await readFile(tokenFile, "utf8")).trim());
     report.customCredentialDialog = true;
     await stopDaemon(next);
@@ -422,6 +435,15 @@ try {
       await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit after event sequence advance with ready gRPC channel");
       return { sequence };
     },
+    expireAction: (account, kind) => {
+      const db = coreDatabase.open();
+      try {
+        const row = kind === "challenge"
+          ? db.prepare("UPDATE two_factor_challenges SET expires_at=0 WHERE login=? AND used_at=0 AND expires_at>0").run(account)
+          : db.prepare("UPDATE account_email_actions SET expires_at=0 WHERE login=? AND kind=? AND consumed_at=0").run(account, kind);
+        if (row.changes !== 1) throw new Error("Expected exactly one disposable action.");
+      } finally { db.close(); }
+    },
     setPreferencesAvailable: async available => {
       // 仅重命名本 runner 自有临时表，保留真实账号数据并在 finally 中恢复。
       const database = coreDatabase.open();
@@ -453,7 +475,8 @@ try {
   await command("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "web-acceptance", "-f", "client"], { cwd: sshDirectory });
   secrets.add((await readFile(path.join(sshDirectory, "client.pub"), "utf8")).split(" ")[1]);
   console.log("Running live API and browser acceptance against the disposable repository.");
-  const result = await command("npm", ["run", "test:integration", "--", "--reporter=list,json", "--output", path.join(temporary, "test-results")], {
+  const suiteArgs = securityOnly ? ["run", "test", "--", "tests/security-live.spec.ts", "--project=desktop", "--workers=1"] : ["run", "test:integration", "--"];
+  const result = await command("npm", [...suiteArgs, "--reporter=list,json", "--output", path.join(temporary, "test-results")], {
     cwd: web, timeout: 600_000, allowFailure: true, log: "playwright.log",
     env: {
       ...webEnv, NODE_EXTRA_CA_CERTS: path.join(tls, "ca.crt"), OPENGIT_TEST_URL: origin,
@@ -484,16 +507,17 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
+    "security-live.spec.ts": 4,
     "interaction-live.spec.ts": 14, "repositories-live.spec.ts": 15, "issues-live.spec.ts": 12, "mr-live.spec.ts": 16, "access-live.spec.ts": 13, "releases-live.spec.ts": 6,
     "auth-live.spec.ts": 6, "admin-live.spec.ts": 9, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 7, "sse-recovery-live.spec.ts": 18,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };
-  const expectedSuites = Object.keys(minimumBySuite).sort();
+  const expectedSuites = securityOnly ? ["security-live.spec.ts"] : Object.keys(minimumBySuite).sort();
   const actualSuites = report.suites.map(suite => suite.file).sort();
   const allSuitesPresent = JSON.stringify(actualSuites) === JSON.stringify(expectedSuites)
     && report.suites.every(suite => suite.tests >= minimumBySuite[suite.file]);
-  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < Object.values(minimumBySuite).reduce((sum, count) => sum + count, 0)) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
+  if (result.code !== 0 || results.stats?.skipped > 0 || results.stats?.unexpected > 0 || results.stats?.flaky > 0 || results.stats?.expected !== report.expectedTests || !allSuitesPresent || report.expectedTests < expectedSuites.reduce((sum, file) => sum + minimumBySuite[file], 0)) throw new Error("Every discovered live integration test must pass with zero skipped, unexpected or flaky tests.");
   report.status = "passed";
   }
 } catch (error) {
