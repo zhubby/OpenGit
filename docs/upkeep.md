@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 实例管理员个人令牌、服务端间隔配置、监控和维护接口。
-[OUTPUT]: 手动巡检与回收、后台任务配置、指标导出和故障排查步骤。
+[OUTPUT]: 手动巡检与回收、后台任务配置、共享流名额、指标导出和故障排查步骤。
 [POS]: 单实例在线运维，停服核验和备份见 operations.md。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -66,5 +66,5 @@ opengit
 | `active_requests`、`peak_requests` | 正在处理的请求数和并发峰值。查询监控自身计入当前并发 |
 | `mean_latency_micros`、`max_latency_micros`、`p95_latency_micros` | 启动后平均、最大处理时长及最近 1024 个已结束请求的 P95，单位为微秒 |
 | `uptime_seconds`、`requests_per_second` | 本次进程运行秒数和启动至今的平均每秒请求数。短时吞吐可用两次采样的请求增量除以采样间隔 |
-| `active_streams`、`git_in_bytes`、`git_out_bytes` | 正在占用 Git、归档、附件和 LFS 传输名额的数量，以及本进程 Git 协议累计输入、输出字节 |
+| `active_streams`、`git_in_bytes`、`git_out_bytes` | Git、Raw、归档、Release 与 Issue 附件、LFS 和事件订阅正在占用的共享名额数（最多 8 个），以及本进程 Git 协议累计输入、输出字节 |
 | `total_bytes`、`used_bytes`、`free_bytes` | 数据目录所在文件系统的总量、已用量和服务账号可用量，保留空间可能使三者无法直接相加。单独查 OpenGit 数据目录占用可用 `og admin stats` |

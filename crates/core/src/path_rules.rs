@@ -1,5 +1,5 @@
 // [INPUT]: 当前仓库、路径规则、用户和团队继承关系
-// [OUTPUT]: 路径级读写授权、规则管理、基于事务内适用规则的提交历史与差异路径复核
+// [OUTPUT]: 路径级读写授权、规则管理、目录、搜索和差异按请求共用适用规则的逐路径复核
 // [POS]: 代码 API、Git 传输和合并流程共享的细粒度权限边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -85,13 +85,6 @@ fn path_matches(pattern: &str, path: &str) -> bool {
         .any(|ancestor| matches(pattern, ancestor))
 }
 
-fn allow_descendant(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<bool> {
-    let prefix = format!("{path}/");
-    Ok(all_applicable(c, repo, action)?
-        .iter()
-        .any(|rule| rule.effect == "allow" && can_consume_prefix(&rule.pattern, &prefix)))
-}
-
 fn subject_matches(c: &Ctx, repo: &Repository, subject: &str) -> R<bool> {
     if subject.is_empty() || subject == "*" || subject == c.user {
         return Ok(true);
@@ -100,32 +93,6 @@ fn subject_matches(c: &Ctx, repo: &Repository, subject: &str) -> R<bool> {
         return crate::teams::includes(c, &repo.owner, &c.user, team);
     }
     Ok(false)
-}
-
-fn rules_for(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<Vec<PathRule>> {
-    let rows = list(
-        c.db,
-        "SELECT repo,pattern,subject,action,effect,priority,0 FROM path_rules WHERE repo=? AND action=? ORDER BY priority DESC,pattern,subject",
-        params![repo.id, action],
-        |row| {
-            Ok(PathRule {
-                repo: row.get(0)?,
-                pattern: row.get(1)?,
-                subject: row.get(2)?,
-                action: row.get(3)?,
-                effect: row.get(4)?,
-                priority: row.get(5)?,
-                remove: false,
-            })
-        },
-    )?;
-    let mut out = Vec::new();
-    for rule in rows {
-        if path_matches(&rule.pattern, path) && subject_matches(c, repo, &rule.subject)? {
-            out.push(rule);
-        }
-    }
-    Ok(out)
 }
 
 pub(crate) fn all_applicable(c: &Ctx, repo: &Repository, action: &str) -> R<Vec<PathRule>> {
@@ -182,25 +149,29 @@ pub(crate) fn check_applicable(applicable: &[PathRule], path: &str) -> R<()> {
     Ok(())
 }
 
-fn check_scope(c: &Ctx, repo: &Repository, path: &str, action: &str) -> R<()> {
+// 目录项可代表受权的后代，但显式拒绝目录本身时不能探测其子路径。
+fn check_scope(rules: &[PathRule], path: &str) -> R<()> {
     if path.is_empty() {
-        return check(c, repo, path, action);
+        return check_applicable(rules, path);
     }
-    // A directory entry can be a scope marker for descendants. Keep an exact
-    // deny effective on that directory instead of probing a synthetic child
-    // and accidentally bypassing the explicit rejection.
-    let direct = rules_for(c, repo, path, action)?;
-    if direct.iter().any(|rule| rule.effect == "deny") {
-        return Err(denied());
+    let mut allowed = false;
+    for rule in rules
+        .iter()
+        .filter(|rule| path_matches(&rule.pattern, path))
+    {
+        ensure!(rule.effect != "deny", denied());
+        allowed |= rule.effect == "allow";
     }
-    if direct.iter().any(|rule| rule.effect == "allow") {
+    if allowed || check_applicable(rules, path).is_ok() {
         return Ok(());
     }
-    match check(c, repo, path, action) {
-        Ok(()) => Ok(()),
-        Err(_) if allow_descendant(c, repo, path, action)? => Ok(()),
-        Err(_) => check(c, repo, &format!("{path}/__opengit_scope__"), action),
+    if rules
+        .iter()
+        .any(|rule| rule.effect == "allow" && can_consume_prefix(&rule.pattern, path))
+    {
+        return Ok(());
     }
+    check_applicable(rules, &format!("{path}/__opengit_scope__"))
 }
 
 pub(crate) fn has_rules(c: &Ctx, repo: &Repository, action: &str) -> R<bool> {
@@ -344,9 +315,9 @@ fn check_tree_diff(
     Ok(())
 }
 
-pub(crate) fn filter_tree(c: &Ctx, repo: &Repository, prefix: &str, data: Vec<u8>) -> R<Vec<u8>> {
-    if !has_rules(c, repo, "read")? {
-        return Ok(data);
+pub(crate) fn filter_tree(rules: &[PathRule], prefix: &str, data: Vec<u8>) -> Vec<u8> {
+    if rules.is_empty() {
+        return data;
     }
     let mut out = Vec::with_capacity(data.len());
     for line in data.split_inclusive(|b| *b == b'\n') {
@@ -364,36 +335,17 @@ pub(crate) fn filter_tree(c: &Ctx, repo: &Repository, prefix: &str, data: Vec<u8
         } else {
             format!("{prefix}/{name}")
         };
-        if check_scope(c, repo, &path, "read").is_ok() {
+        if check_scope(rules, &path).is_ok() {
             out.extend_from_slice(line);
         }
     }
-    Ok(out)
+    out
 }
 
-/// Filter path-bearing code responses before they leave the service. `log`
-/// contains only the requested path, `search` prefixes each result with an
-/// object id and path, and `diff` is emitted in per-file sections.
-pub(crate) fn filter_code_output(
-    c: &Ctx,
-    repo: &Repository,
-    _prefix: &str,
-    action: &str,
-    data: Vec<u8>,
-) -> R<Vec<u8>> {
-    if !has_rules(c, repo, "read")? {
-        return Ok(data);
-    }
-    if action == "log" {
-        // A log line contains commit metadata without the changed paths. Once
-        // path rules exist, returning it would disclose commits that touched a
-        // denied sibling. Exact file logs remain safe because the query itself
-        // is path scoped, while aggregate and directory logs fail closed.
-        ensure!(
-            !has_rules(c, repo, "read")?,
-            blocked("log is unavailable while path rules are active")
-        );
-        return Ok(data);
+// search 逐行核对文件路径，diff 每节都同时检查旧路径和新路径。
+pub(crate) fn filter_code_output(rules: &[PathRule], action: &str, data: Vec<u8>) -> Vec<u8> {
+    if rules.is_empty() {
+        return data;
     }
     let mut out = Vec::with_capacity(data.len());
     let mut allowed_diff = false;
@@ -414,7 +366,7 @@ pub(crate) fn filter_code_output(
                 };
                 if !line_number.is_empty()
                     && line_number.bytes().all(|byte| byte.is_ascii_digit())
-                    && check(c, repo, path, "read").is_ok()
+                    && check_applicable(rules, path).is_ok()
                 {
                     allowed = true;
                     break;
@@ -433,14 +385,14 @@ pub(crate) fn filter_code_output(
             let right = fields.next().unwrap_or("").strip_prefix("b/").unwrap_or("");
             allowed_diff = !left.is_empty()
                 && !right.is_empty()
-                && check(c, repo, left, "read").is_ok()
-                && check(c, repo, right, "read").is_ok();
+                && check_applicable(rules, left).is_ok()
+                && check_applicable(rules, right).is_ok();
         }
         if action != "diff" || allowed_diff {
             out.extend_from_slice(line);
         }
     }
-    Ok(out)
+    out
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 // [INPUT]: 当前仓库权限、工作项编号、已返回评论 ID 和每页数量
-// [OUTPUT]: 按编号递增且受数量及编码预算限制的评论页、后续游标和完整性标记
+// [OUTPUT]: 按页补齐附件的有序评论、数量与编码预算、后续游标和完整性标记
 // [POS]: 与旧 ListComments 并存，每一页重新授权，不预读全部讨论正文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,7 +14,7 @@ pub(crate) fn list_comment_page(c: &Ctx, x: DiscussionQuery) -> R<DiscussionPage
         bad("comment page")
     );
     let r = c.repo(&x.repo, 1)?;
-    let item = issues::load(c, &r.id, x.number)?;
+    let item = issues::item_record(c, &r.id, x.number)?;
     let head = if item.kind == "mr" {
         merge::heads(c, &r, &item).map(|v| v.0).unwrap_or_default()
     } else {
@@ -42,10 +42,8 @@ pub(crate) fn list_comment_page(c: &Ctx, x: DiscussionQuery) -> R<DiscussionPage
         params![r.id, x.number, x.after, count + 1, PAGE_BYTES as i64],
         |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
     )?;
-    for (id, body) in rows {
-        if out.comments.len() >= count as usize {
-            break;
-        }
+    let mut comments = Vec::with_capacity(rows.len());
+    for (id, body) in rows.into_iter().take(count as usize) {
         let mut comment: Discussion = decode(&body)?;
         ensure!(
             comment.id == id && comment.repo == r.id && comment.number == x.number,
@@ -54,16 +52,26 @@ pub(crate) fn list_comment_page(c: &Ctx, x: DiscussionQuery) -> R<DiscussionPage
         if item.kind == "mr" {
             comment.outdated = !comment.oid.is_empty() && comment.oid != head;
         }
-        crate::issue_attachments::attach_comment(c, &mut comment)?;
+        comments.push(comment);
+    }
+    crate::issue_attachments::attach_comments(c, &r, x.number, &mut comments)?;
+    let mut encoded = 0;
+    for comment in comments {
         let bytes = comment.encoded_len();
         let size = 1 + prost::length_delimiter_len(bytes) + bytes;
+        let next_len = DiscussionPage {
+            next: out.next,
+            ..Default::default()
+        }
+        .encoded_len();
         // 留出 next 与 more 的最大编码开销，保证最终响应在固定预算内。
-        if out.encoded_len() + size + 13 > PAGE_BYTES {
+        if encoded + next_len + size + 13 > PAGE_BYTES {
             ensure!(!out.comments.is_empty(), full());
             break;
         }
+        encoded += size;
+        out.next = comment.id;
         out.comments.push(comment);
-        out.next = id;
     }
     if x.latest {
         out.comments.reverse();

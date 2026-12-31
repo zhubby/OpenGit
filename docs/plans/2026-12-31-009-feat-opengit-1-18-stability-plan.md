@@ -174,6 +174,9 @@ Logto 可以在稳定线之后作为可选 OIDC 身份源评估。它不能取�
 
 本阶段完成 Rust、Web 和 Helm 检查、SQLite 与 PostgreSQL TLS Compose 回归，以及隔离 TLS 反向代理下的 122 项真实 Web 验收。随后修正附件读取和跨库恢复，补跑 SQLite、PostgreSQL 与双向跨库回归，详见[验收记录](../validation.md)。从 1.17 旧实例直接升级仍待独立演练。Secure HttpOnly Cookie、跨请求会话、Web 重启后的会话与游标、附件下载、Git HTTPS/SSH 和不兼容版本 ready 拒绝均有报告证据。公网 Ingress、跨主机恢复、多 Web 副本、外部对象存储和长时压力仍属于后续发布门禁，不能由本地回环环境代替。
 
+
+1.18.3 已完成 Core 读取与分页去重、按仓库索引查询、Git 对象读取复用、实例内有界连接复用、共享流名额、Web 事件游标批量推进和主页活动合并。当前工作区已通过五轮 SQLite/PostgreSQL 配对基线、三轮 Web 性能门禁、慢读重连、短压、十分钟元数据 soak、1 GiB Git 传输和 PostgreSQL 备份恢复专项。连接复用增加了 PostgreSQL 卷标记探活和 5 秒等待上限。剩余边界是 Linux 2 核/2 GiB 资源门槛、公网链路、多副本和跨主机故障恢复。
+
 ### 1.18.3 性能与资源稳定
 
 #### 目标

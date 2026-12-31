@@ -1,5 +1,5 @@
 // [INPUT]: 本地 SQLite 或 TLS PostgreSQL 连接与参数化查询
-// [OUTPUT]: 全局、单仓、平台任务和派生索引事务、类型绑定、行解码和后端选择
+// [OUTPUT]: 实例内有界连接复用与卷标记探活、全局、单仓、平台任务和派生索引事务、类型绑定、行解码和后端选择
 // [POS]: 只在阻塞工作线程执行，两个引擎共用领域授权，任务和索引事务不持有全局 PostgreSQL 写屏障
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -91,9 +91,21 @@ impl<T> OptionalExtension<T> for Result<T> {
 
 pub(crate) struct Postgres {
     client: Client,
-    runtime: Runtime,
+    runtime: Option<Runtime>,
+    source: String,
+}
+impl Drop for Postgres {
+    fn drop(&mut self) {
+        // 最后一个 App 可能在异步线程释放。此运行时只驱动一条连接。
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
+    }
 }
 impl Postgres {
+    fn runtime(&self) -> &Runtime {
+        self.runtime.as_ref().expect("connection runtime")
+    }
     fn open(url: &str) -> Result<Self> {
         let mut config = url
             .parse::<Config>()
@@ -126,7 +138,28 @@ impl Postgres {
         runtime.block_on(client.batch_execute(
             "SET search_path TO public; SET lock_timeout='5s'; SET statement_timeout='60s'",
         ))?;
-        Ok(Self { runtime, client })
+        Ok(Self {
+            runtime: Some(runtime),
+            client,
+            source: crate::store::hash(url),
+        })
+    }
+    fn volume(&self) -> Result<String> {
+        // 空闲期间可能已断线。服务端的 statement_timeout 无法限制网络等待。
+        self.runtime().block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let rows = self
+                    .client
+                    .query("SELECT value FROM settings WHERE key='volume'", &[])
+                    .await?;
+                Ok(rows
+                    .first()
+                    .context("missing database volume")?
+                    .try_get(0)?)
+            })
+            .await
+            .context("PostgreSQL volume check timed out")?
+        })
     }
     fn prepare(&self, sql: &str, params: &[&dyn Bind]) -> Result<tokio_postgres::Statement> {
         // 领域查询只使用 ? 和 ?N 占位符，参数值从不拼接进 SQL。
@@ -146,7 +179,7 @@ impl Postgres {
         }
         let types: Vec<_> = params.iter().map(|p| p.kind()).collect();
         Ok(self
-            .runtime
+            .runtime()
             .block_on(self.client.prepare_typed(&query, &types))?)
     }
 }
@@ -180,26 +213,61 @@ pub(crate) fn postgres_url() -> Result<Option<String>> {
     }
     Ok(url)
 }
+// App 的 32 个执行名额限制业务事务。只缓存已成功提交的独占连接，
+// 不在池锁内执行 I/O。客户端断开后已开始的阻塞事务仍执行到结束，不回放请求。
+#[derive(Default)]
+pub(crate) struct Connections {
+    idle: std::sync::Mutex<Vec<Connection>>,
+}
+impl Connections {
+    pub(crate) fn take(&self, root: &Path) -> Result<Connection> {
+        open(root, Some(self))
+    }
+
+    pub(crate) fn put(&self, db: Connection) {
+        let mut idle = self.idle.lock().unwrap();
+        if idle.len() < 4 {
+            idle.push(db);
+        }
+    }
+}
+
 pub(crate) fn connect(root: &Path) -> Result<Connection> {
+    open(root, None)
+}
+
+fn open(root: &Path, pool: Option<&Connections>) -> Result<Connection> {
+    let cached = || pool.and_then(|p| p.idle.lock().unwrap().pop());
     if let Some(url) = postgres_url()? {
         ensure!(
             !root.join("meta.db").try_exists()?,
             "SQLite volume configured as PostgreSQL"
         );
-        let db = Connection::Server(Box::new(Postgres::open(&url)?));
         let marker = root.join("postgres.id");
-        if marker.try_exists()? {
-            ensure!(
-                fs::read_to_string(marker)? == crate::store::setting(&db, "volume")?,
-                "database and data volume mismatch"
-            );
+        // 初始化和离线恢复可能尚未写入标记，运行中的实例必须始终有标记。
+        let volume = (pool.is_some() || marker.try_exists()?)
+            .then(|| fs::read_to_string(marker))
+            .transpose()?;
+        if let Some(Connection::Server(pg)) = cached()
+            && pg.source == crate::store::hash(&url)
+            && let (Some(expected), Ok(actual)) = (&volume, pg.volume())
+        {
+            ensure!(*expected == actual, "database and data volume mismatch");
+            return Ok(Connection::Server(pg));
         }
-        return Ok(db);
+        let pg = Postgres::open(&url)?;
+        if let Some(volume) = volume {
+            ensure!(volume == pg.volume()?, "database and data volume mismatch");
+        }
+        return Ok(Connection::Server(Box::new(pg)));
     }
     ensure!(
         !root.join("postgres.id").try_exists()?,
         "PostgreSQL volume configured as SQLite"
     );
+    if let Some(Connection::Local(db)) = cached() {
+        return Ok(Connection::Local(db));
+    }
     Connection::local(root)
 }
 impl Connection {
@@ -218,7 +286,7 @@ impl Connection {
     pub(crate) fn execute_batch(&self, sql: &str) -> Result<()> {
         match self {
             Self::Local(db) => db.execute_batch(sql)?,
-            Self::Server(p) => p.runtime.block_on(p.client.batch_execute(sql))?,
+            Self::Server(p) => p.runtime().block_on(p.client.batch_execute(sql))?,
         }
         Ok(())
     }
@@ -230,7 +298,7 @@ impl Connection {
             )?),
             Self::Server(p) => {
                 let stmt = p.prepare(sql, &args)?;
-                Ok(usize::try_from(p.runtime.block_on(p.client.execute(
+                Ok(usize::try_from(p.runtime().block_on(p.client.execute(
                     &stmt,
                     &args.map(|p| p as &(dyn ToSql + Sync)),
                 ))?)?)
@@ -256,7 +324,7 @@ impl Connection {
             }
             Self::Server(p) => {
                 let stmt = p.prepare(sql, &args)?;
-                for row in p.runtime.block_on(
+                for row in p.runtime().block_on(
                     p.client
                         .query(&stmt, &args.map(|p| p as &(dyn ToSql + Sync))),
                 )? {

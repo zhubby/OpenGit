@@ -5,9 +5,49 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
-# 元数据负载、重启核对、大仓库传输与跨仓检索
+# 1.18.3 性能基线、元数据负载、重启核对、大仓库传输与跨仓检索
 
 在源码根目录运行。用例默认跳过，显式选择后先用小规模确认机器能启动服务并核对写入。
+
+## 可重复的双引擎基线
+
+`tests/performance.py` 在独立临时目录启动真实 `opengit`，通过 gRPC、内置 Git、Raw、归档、附件和本地 PostgreSQL Unix 套接字采集每次请求耗时、查询计划、锁等待、RSS、文件描述符、磁盘和任务队列。报告包含二进制 SHA、系统、Git 版本、逐次样本和完整回读。它不会读取现有的 OpenGit 配置，也不会连接常驻实例。Python 依赖为 `grpcio`、`grpcio-tools`、`protobuf` 和 `psutil`，PostgreSQL 模式还需要 `initdb`、`pg_ctl`、`createdb` 和 `psql`。
+
+```sh
+mkdir -p target/perf-1183/pairs
+for n in 1 2 3 4 5; do
+  for engine in sqlite postgres; do
+    for side in base candidate; do
+      python3 tests/performance.py --engine "$engine" --bin "target/perf-1183/$side" \
+        --output "target/perf-1183/pairs/$engine-$side-$n.json"
+    done
+  done
+done
+python3 tests/check-performance.py target/perf-1183/pairs
+```
+
+检查脚本要求每个数据库和构建各有五轮独立报告、样本数量和查询结果完整、队列归零、系统与 Git 版本一致。它用五轮 p95 中位数比较候选与基线，只有同时超过基线的 30% 和 5 毫秒才失败。该门槛用于隔离本机抖动，不能推导公网 SLA。Web 基线使用 `cd web && npm run test:performance -- --skip-build`，六份报告用 `npm run check:performance -- baseline/1.json baseline/2.json baseline/3.json candidate/1.json candidate/2.json candidate/3.json` 检查。
+
+2026-12-31 在 macOS ARM64、10 个逻辑 CPU、32 GiB 内存、Rust 1.100.1、Git 2.56.1、PostgreSQL 17.11 上以 release 构建完成五轮交替报告。候选使用当前工作区，基线使用 1.18.2 release 二进制。低干扰 SQLite 复测使用 60 个常规样本和 1 轮 Git 操作。下表是五轮 p95 的中位数，单位为毫秒，括号为五轮最小至最大范围。
+
+| 操作 | SQLite 基线 | SQLite 候选 | PostgreSQL 基线 | PostgreSQL 候选 |
+|---|---:|---:|---:|---:|
+| `ListCommentPage` | 4.27 (4.11–4.38) | 0.98 (0.95–1.15) | 38.33 | 2.83 |
+| `ListNotifications` | 3.22 (3.04–4.07) | 0.73 (0.67–0.80) | 35.66 | 2.60 |
+| `SearchResources` | 3.59 (3.57–5.98) | 2.35 (2.24–2.61) | 9.94 | 4.30 |
+| `tree` | 2.40 (2.16–3.67) | 1.50 (1.49–1.74) | 7.83 | 2.88 |
+| `archive` | 10.26 (9.51–11.62) | 9.43 (8.94–10.11) | 17.42 | 11.50 |
+| `upload` | 12.49 (9.86–15.19) | 10.19 (8.47–12.85) | 23.57 | 13.10 |
+| `download` | 2.48 (2.34–2.72) | 1.73 (1.67–2.07) | 8.58 | 3.20 |
+| `clone` | 106.21 (93.80–114.99) | 102.79 (97.51–106.37) | 122.11 | 115.54 |
+| `push` | 94.88 (94.08–108.18) | 92.39 (87.83–112.65) | 121.98 | 133.18 |
+| `fetch` | 94.26 (83.07–119.83) | 91.95 (85.64–95.11) | 109.39 | 118.12 |
+
+SQLite 候选的 RSS 结束中位数为 25.7 MiB，基线为 25.1 MiB。候选最多 22 个文件描述符和 5 条观测连接，基线分别为 19 和 4。连接池最多保留四条空闲数据库连接，因此资源数量不会全部下降。PostgreSQL 候选的 RSS 结束中位数为 20.5 MiB，基线为 20.3 MiB。上述 `connections` 是采样时的数据库观测值，不是连接池命中率。查询计划由 `repos` 主键、`thread`、`event_repo` 和 `inbox_pkey` 索引承载，旧的所有者加名称拼接查询在两种引擎均为全表扫描，已移除。
+
+Web 三轮交替检查通过。p95 中位数为仓库 8.4→6.4 ms、Issue 23.4→10.4 ms、事件历史 14.9→9.0 ms、首页 FCP 140→120 ms、TTFB 96.4→72.5 ms、SSE 实时送达 508.3→504.5 ms、SSE 重播 11.3→10.0 ms。慢读模式生成 6,500 条评论，收到 `resync_required` 后读取 33 页、6,502 条快照事件，重连返回 200，取消后活动流为零。
+
+以下结果属于同机回环测量。Git 传输受随机文件、客户端和本机调度影响，PostgreSQL 的 `push` 和 `fetch` 候选出现波动，不能据此宣称所有 Git 操作提速。Web 运行使用隔离 TLS 和 Chromium，未覆盖公网 Ingress、跨主机链路、多 Web 副本或外部对象存储。
 
 ```sh
 cargo test --locked --test journeys load::metadata_load -- --ignored --exact --nocapture
@@ -53,6 +93,8 @@ cargo test --locked --release --test journeys budget::big_git -- --ignored --exa
 ```
 
 用例生成 128 个 8 MiB 随机文件并推送。随后让一条归档下载保持未消费状态，同时克隆同一仓库并核对源和克隆的 HEAD。每 100 毫秒采样服务进程及其子进程的 RSS，总峰值需小于 1 GiB。独立的 Git 客户端不计入该数值。取消归档后，通过监控接口检查活跃传输名额在 30 秒内归零。
+
+2026-12-31 在 macOS ARM64 同机运行 `budget::big_git`。128 个 8 MiB 随机文件经 gRPC Git 适配器推送，源和克隆 HEAD 一致，取消归档后 55 ms 释放名额。服务进程树峰值 RSS 为 332,224 KiB，低于 1 GiB 门槛。该结果包含造数、推送和克隆，耗时 519.15 秒。Linux procfs、2 核、2 GiB 容器门槛仍需在对应发布环境重跑。
 
 ## 持久索引与跨仓检索基准
 

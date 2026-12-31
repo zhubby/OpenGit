@@ -1,5 +1,5 @@
 // [INPUT]: 临时 OpenGit 实例、仓库路径规则和代码读写请求
-// [OUTPUT]: 可达提交和仓库身份、提交详情和补丁、路径 allow/deny、显式拒绝优先级、目录边界和批量提交原子性回归
+// [OUTPUT]: 可达提交和仓库身份、提交详情和补丁、路径 allow/deny、规则变更后的目录与搜索过滤、显式拒绝优先级和批量提交原子性回归
 // [POS]: 复用真实 gRPC 服务验证路径规则贯穿代码查询与提交入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -184,6 +184,21 @@ async fn path_rules_enforce_explicit_deny_and_directory_boundaries() {
     assert_eq!(sibling.owner, "alice");
     assert_eq!(sibling.data, b"safe");
 
+    let scoped = |action: &str| CodeQuery {
+        repo: repo.clone(),
+        action: action.into(),
+        revision: "main".into(),
+        path: "src".into(),
+        query: "s".into(),
+        ..Default::default()
+    };
+    for action in ["tree", "search"] {
+        let data = call!(c, &a, read_code, scoped(action)).data;
+        let text = String::from_utf8(data).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        assert!(text.contains("private.txt.bak"));
+    }
+
     // A deny applies even when a higher-priority allow also matches.
     call!(
         c,
@@ -205,6 +220,9 @@ async fn path_rules_enforce_explicit_deny_and_directory_boundaries() {
         .await
         .unwrap_err();
     assert_eq!(denied.code(), Code::PermissionDenied);
+    for action in ["tree", "search"] {
+        assert!(call!(c, &a, read_code, scoped(action)).data.is_empty());
+    }
 }
 
 #[tokio::test]

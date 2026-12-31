@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 1.17 双向协议回归、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、账号邮箱与格式 29 升级说明
+# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包与镜像发布校验、账号邮箱与格式 29 升级说明
 # [POS]: 编译和测试仅有读权限。仅标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -112,6 +112,11 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --release --locked --all-targets --all-features --target "$TARGET" -- -D warnings
           cargo test --workspace --release --locked --target "$TARGET"
+      - name: Check metadata latency and restart integrity
+        run: |
+          set -o pipefail
+          cargo test --locked --release --target "$TARGET" --test journeys load::metadata_load -- --ignored --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/load.log"
+          grep -F '1 passed; 0 failed' "$RUNNER_TEMP/load.log"
       - name: Verify 1.17 descriptor and both client-server directions
         if: matrix.arch == 'amd64'
         run: bash tests/protocol-compat.sh --release --target "$TARGET"

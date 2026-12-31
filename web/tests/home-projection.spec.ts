@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 主页统计、同秒跨仓事件与受权限约束的资源详情。
- * [OUTPUT]: 保留大整数与采样标志，验证最新五条、精确评论、资源短链接跳转与脱敏降级。
+ * [OUTPUT]: 保留大整数与采样标志，验证最新五条、单次聚合内工作项去重、精确评论、资源短链接跳转与脱敏降级。
  * [POS]: 主页服务端投影回归，真实 TLS 与账号隔离由 live 套件覆盖。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -103,4 +103,29 @@ test("omits inaccessible repositories, restricted commit details, mismatched com
   expect(items).toHaveLength(4);
   expect(items[1]).toMatchObject({ href: "/alice/demo", reference: "docs/stable" });
   expect(JSON.stringify(items)).not.toMatch(/hidden|Draft|unrelated|excerpt|oid|aaaaaaa/);
+});
+
+test("shares one item read only for the same repository and activity request", async () => {
+  const reads: string[] = [];
+  const client: Client = {
+    async listEvents() { return {}; }, async readCode() { return {}; }, async getRelease() { return {}; },
+    async getItem(token, query) {
+      reads.push(`${token}/${query.repo}/${query.number}`);
+      return { kind: "issue", title: String(query.repo) };
+    },
+    async listCommentPage(_, query) {
+      const id = String(Number(query.after) + 1);
+      return { comments: [{ id, author: "alice", body: "body " + id }] };
+    },
+  };
+  const candidates = [first, first, second].map((repo, index) => ({
+    ...event(repo.id, index, "comment", String(index + 1), "1"),
+    repoId: repo.id, repo: repo.owner + "/" + repo.name,
+  }));
+  for (const viewer of ["one", "two"]) {
+    const items = await describeActivities(client, viewer, candidates);
+    expect(items.map(item => item.title)).toEqual(["r2", "r1", "r1"]);
+    expect(items.map(item => item.excerpt)).toEqual(["body 3", "body 2", "body 1"]);
+  }
+  expect(reads).toEqual(["one/r2/1", "one/r1/1", "two/r2/1", "two/r1/1"]);
 });

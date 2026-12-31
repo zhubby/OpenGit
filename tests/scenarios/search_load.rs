@@ -1,5 +1,5 @@
 // [INPUT]: 隔离 SQLite 实例、回环 gRPC 客户端和合成的多仓代码
-// [OUTPUT]: 构建和单文件更新可见延迟、单仓与跨仓检索分位数、数据库大小和服务 RSS
+// [OUTPUT]: 构建和单文件更新可见延迟、单仓与跨仓检索 p50、p95、p99、数据库大小和服务 RSS
 // [POS]: 按需运行搜索基准，同时核对跨批次行号、长行片段和增量结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -98,11 +98,12 @@ async fn measure(server: &Server, token: &str, repos: &[String]) {
     samples.sort_unstable();
     let percentile = |n: usize| samples[(samples.len() * n).div_ceil(100) - 1];
     eprintln!(
-        "repos={} samples={} p50_us={} p95_us={} max_us={}",
+        "repos={} samples={} p50_us={} p95_us={} p99_us={} max_us={}",
         repos.len(),
         samples.len(),
         percentile(50),
         percentile(95),
+        percentile(99),
         samples.last().unwrap()
     );
 }

@@ -1,5 +1,5 @@
 // [INPUT]: 授权仓库、提交和相对路径
-// [OUTPUT]: 可达提交解析、通过作者邮箱关联的账号、受路径权限保护的提交详情和父提交补丁、代码查询、归档流和文件与引用写入
+// [OUTPUT]: 可达提交解析、通过作者邮箱关联的账号、按请求复用路径规则的目录与代码过滤、提交详情和父提交补丁、代码查询、归档流和文件与引用写入
 // [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -89,12 +89,18 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
             ensure!(x.base.is_empty() || git::oid(&x.base), bad("parent oid"));
         }
     }
-    if matches!(
-        x.action.as_str(),
-        "tree" | "log" | "diff" | "search" | "security"
-    ) {
-        crate::path_rules::guard_scope(c, &r, &x.path, "read")?;
-    }
+    // 规则和团队归属只在本次读事务内复用，后续请求会重新鉴权。
+    let rules = match x.action.as_str() {
+        "tree" | "log" | "diff" | "search" | "security" => {
+            let rules = crate::path_rules::all_applicable(c, &r, "read")?;
+            ensure!(
+                !x.path.is_empty() || rules.is_empty(),
+                blocked("path-restricted access requires a path")
+            );
+            rules
+        }
+        _ => Vec::new(),
+    };
     let rev = if x.action == "refs" {
         String::new()
     } else {
@@ -133,8 +139,14 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
         "commit-diff" => x.base,
         _ => String::new(),
     };
-    if matches!(x.action.as_str(), "file" | "blame" | "security") && !x.path.is_empty() {
-        crate::path_rules::check(c, &r, &x.path, "read")?;
+    match x.action.as_str() {
+        "file" | "blame" => crate::path_rules::check(c, &r, &x.path, "read")?,
+        "security" if !x.path.is_empty() => crate::path_rules::check_applicable(&rules, &x.path)?,
+        "log" => ensure!(
+            rules.is_empty(),
+            blocked("log is unavailable while path rules are active")
+        ),
+        _ => (),
     }
     let mut authors = Vec::new();
     let (mut data, truncated) = opengit_git::query_with_authors(
@@ -157,12 +169,10 @@ pub fn read_code(c: &Ctx, x: CodeQuery) -> R<CodeData> {
     )
     .map_err(|_| absent())?;
     if x.action == "tree" {
-        data = crate::path_rules::filter_tree(c, &r, &x.path, data)?;
+        data = crate::path_rules::filter_tree(&rules, &x.path, data);
     }
-    if matches!(x.action.as_str(), "log" | "diff" | "search") {
-        // These responses can contain paths beyond the requested prefix. Filter
-        // every path-bearing line before returning it to a path-restricted user.
-        data = crate::path_rules::filter_code_output(c, &r, &x.path, x.action.as_str(), data)?;
+    if matches!(x.action.as_str(), "diff" | "search") {
+        data = crate::path_rules::filter_code_output(&rules, &x.action, data);
     }
     let mut author_logins = HashMap::new();
     let mut cache = CommitAuthors::default();

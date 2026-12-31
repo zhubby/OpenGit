@@ -1,16 +1,24 @@
 // [INPUT]: 用户、组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 原生和单仓委托授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
+// [OUTPUT]: 按 ID 或所有者与名称定位仓库、原生和单仓委托授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, identity::owns, store::*};
 impl Ctx<'_> {
     pub fn lookup(&self, key: &str) -> R<Repository> {
-        let (body, cursor): (String, i64) = self.db.query_row(
-            "SELECT body,rowid FROM repos WHERE id=?1 OR owner||'/'||name=?1",
-            [&key.to_ascii_lowercase()],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        // 仓库 ID 不含斜杠。分别使用现有唯一索引，避免每次授权时拼接并扫描所有路径。
+        let key = key.to_ascii_lowercase();
+        let read = |r: &Row| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?));
+        let (body, cursor) = if let Some((owner, name)) = key.split_once('/') {
+            self.db.query_row(
+                "SELECT body,rowid FROM repos WHERE owner=? AND name=?",
+                params![owner, name],
+                read,
+            )?
+        } else {
+            self.db
+                .query_row("SELECT body,rowid FROM repos WHERE id=?", [&key], read)?
+        };
         let mut repo: Repository = decode(&body)?;
         repo.cursor = cursor;
         Ok(repo)

@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与委托映射、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
+// [OUTPUT]: 实例与格式检查、连接复用、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
 // [POS]: 业务 RPC 在阻塞线程池访问存储，搜索和任务心跳使用独立事务，外部心跳以令牌行锁协调撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -154,6 +154,7 @@ pub struct App {
     pub(crate) languages: Arc<crate::repository_summary::LanguageCache>,
     sqlite: Option<Arc<SqliteWriter>>,
     _lock: Arc<File>,
+    connections: Arc<crate::database::Connections>,
     slots: Arc<Semaphore>,
     pub streams: Arc<Semaphore>,
     pub(crate) rotation_key: Arc<ring::hmac::Key>,
@@ -422,6 +423,7 @@ impl App {
             search_index: Arc::default(),
             languages: Arc::default(),
             _lock: Arc::new(guard),
+            connections: Arc::default(),
             slots: Arc::new(Semaphore::new(32)),
             streams: Arc::new(Semaphore::new(8)),
             rotation_key: Arc::new(
@@ -522,7 +524,7 @@ impl App {
         let result = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let _writer = writer;
-            let mut db = connect(&app.root)?;
+            let mut db = app.connections.take(&app.root)?;
             let tx = db.begin(mode)?;
             let c = match auth(&tx, &app.root, &digest) {
                 Ok(c) => c,
@@ -571,6 +573,7 @@ impl App {
             let wake = c.webhook_queued.get() || !repo.is_empty();
             drop(c);
             tx.commit()?;
+            app.connections.put(db);
             if mail {
                 app.mail_wake.notify_one();
             }

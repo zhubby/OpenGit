@@ -1,4 +1,4 @@
-// [INPUT]: 已授权的目标仓、MR、版本上界和可选的版本内游标
+// [INPUT]: 已授权的目标仓、无需工作项附件的 MR、版本上界和可选的版本内游标
 // [OUTPUT]: 独立评审分页、按源提交归组的评审与行内讨论，允许新客户端续读超大版本
 // [POS]: 在同一只读事务中按行号分批取正文，保留旧客户端的整版语义
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -178,7 +178,7 @@ impl History<'_> {
 
 pub(crate) fn list_review_history(c: &Ctx, x: ReviewHistoryQuery) -> R<ReviewHistory> {
     let repo = c.repo(&x.repo, 1)?;
-    let item = issues::load(c, &repo.id, x.number)?;
+    let item = issues::item_record(c, &repo.id, x.number)?;
     ensure!(item.kind == "mr", bad("MR required"));
     let (resume, pos) = Position::parse(&repo.id, &x)?;
     let count = if resume != 0 { 1 } else { limit(x.limit) };
@@ -268,7 +268,7 @@ pub(crate) fn list_review_page(c: &Ctx, x: ReviewPageQuery) -> R<ReviewPage> {
     );
     let r = c.repo(&x.repo, 1)?;
     ensure!(
-        issues::load(c, &r.id, x.number)?.kind == "mr",
+        issues::item_record(c, &r.id, x.number)?.kind == "mr",
         bad("MR required")
     );
     let count = limit(x.limit);

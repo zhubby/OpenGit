@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: 项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
+ * [OUTPUT]: 可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、探针、Admin 实例授权、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据，不读取已有登录配置。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 
 import { spawn } from "node:child_process";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
@@ -127,7 +127,10 @@ async function ready(check, process, description) {
   throw new Error(`${description} did not become ready.\n${process.output()}`);
 }
 
-const binary = name => path.join(root, "target", "release", name);
+const performanceRun = process.argv.includes("--performance");
+const binaryDirectory = performanceRun && process.env.OPENGIT_PERF_BIN_DIR
+  ? path.resolve(process.env.OPENGIT_PERF_BIN_DIR) : path.join(root, "target", "release");
+const binary = name => path.join(binaryDirectory, name);
 const og = async (args, options = {}) => command(binary("og"), args, { ...options, env: options.env ?? ownerEnv });
 const jsonOg = async (args, options = {}) => JSON.parse((await og([...args, "--json"], options)).output);
 
@@ -139,6 +142,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
 const logs = [];
 try {
   await mkdir(reportDirectory, { recursive: true });
+  if (performanceRun && (process.env.OPENGIT_PERF_BIN_DIR || process.env.OPENGIT_PERF_WEB_DIR) && !process.argv.includes("--skip-build")) {
+    throw new Error("Explicit performance artifacts require --skip-build.");
+  }
   if (!process.argv.includes("--skip-build")) {
     console.log("Building OpenGit and the production Web application.");
     await command("cargo", ["build", "--locked", "--release", "--bins"], { timeout: 600_000, log: "rust-build.log" });
@@ -266,11 +272,13 @@ try {
   });
   await new Promise((resolve, reject) => { proxy.once("error", reject); proxy.listen(0, "127.0.0.1", resolve); });
   const origin = `https://127.0.0.1:${proxy.address().port}`;
-  fixture = await importFixture({ tls, temporary, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
-  logs.push(["worker.log", fixture.worker]);
-  await fixture.ready();
+  if (!performanceRun) {
+    fixture = await importFixture({ tls, temporary, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
+    logs.push(["worker.log", fixture.worker]);
+    await fixture.ready();
+  }
   const webEnv = {
-    ...fixture.config,
+    ...fixture?.config,
     ...env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", OPENGIT_WEB_DATA_SOURCE: "remote",
     OPENGIT_HANDBOOK_DIR: path.join(root, "target", "mdbook"),
     OPENGIT_GRPC_TARGET: host, OPENGIT_GRPC_TLS: "true", OPENGIT_GRPC_SERVER_NAME: "localhost",
@@ -282,10 +290,12 @@ try {
     OPENGIT_GIT_SSH_ORIGIN: `ssh://${serverEnvironment.OPENGIT_GIT_SSH_LISTEN}`,
     HOSTNAME: "127.0.0.1", PORT: String(backendPort),
   };
-  const standalone = path.join(web, ".next", "standalone");
-  await cp(path.join(web, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true, force: true });
-  await cp(path.join(web, "public"), path.join(standalone, "public"), { recursive: true, force: true });
-  const nextArguments = [path.join(web, ".next", "standalone", "server.js")];
+  const build = performanceRun && process.env.OPENGIT_PERF_WEB_DIR ? path.resolve(process.env.OPENGIT_PERF_WEB_DIR) : web;
+  const standalone = performanceRun ? path.join(temporary, "standalone") : path.join(web, ".next", "standalone");
+  if (performanceRun) await cp(path.join(build, ".next", "standalone"), standalone, { recursive: true });
+  await cp(path.join(build, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true, force: true });
+  await cp(path.join(build, "public"), path.join(standalone, "public"), { recursive: true, force: true });
+  const nextArguments = [path.join(standalone, "server.js")];
   const startWeb = environment => daemon(process.execPath, nextArguments, environment, path.dirname(nextArguments[0]));
   next = startWeb(webEnv);
   logs.push(["web.log", next]);
@@ -299,21 +309,6 @@ try {
   if (liveProbe.status !== 200 || liveProbe.body.data?.live !== true || readyProbe.status !== 200 || readyProbe.body.data?.ready !== true) {
     throw new Error("The disposable Web live/ready probes did not become healthy.");
   }
-  await checkCustomCredentialDialog(origin, (await readFile(tokenFile, "utf8")).trim());
-  report.customCredentialDialog = true;
-  await stopDaemon(next);
-  next = startWeb({ ...webEnv, OPENGIT_COMPATIBLE_VERSION: "incompatible-acceptance-version" });
-  logs.push(["web-incompatible-version.log", next]);
-  await ready(async () => (await probeResponse("/api/live")).status === 200, next, "Web BFF compatibility failure check");
-  const incompatibleProbe = await probeResponse("/api/ready");
-  if (incompatibleProbe.status !== 503 || incompatibleProbe.body.error?.message !== "Web readiness is unavailable.") {
-    throw new Error("The disposable Web readiness probe accepted an incompatible OpenGit version.");
-  }
-  await stopDaemon(next);
-  next = startWeb(webEnv);
-  logs.push(["web-compatible-version.log", next]);
-  await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
-  report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
   let webRestarts = 0;
   const restartWeb = async whileStopped => {
     await stopDaemon(next);
@@ -322,11 +317,14 @@ try {
     logs.push([`web-restart-${++webRestarts}.log`, next]);
     await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Restarted Web BFF");
   };
-  console.log("Checking private repository import, unattended queue recovery, expired sessions, LFS and history resume.");
-  report.imports = await fixture.test({ origin, restartWeb, alice: (await readFile(tokenFile, "utf8")).trim(), reader: (await readFile(tokenFiles.reader, "utf8")).trim() });
-  console.log("Import integration passed", report.imports);
-  if (process.argv.includes("--imports-only")) { report.status = "passed"; } else {
-  if (process.argv.includes("--slow-consumer")) {
+  let upstreamRestarts = 0;
+  const restartCore = async () => {
+    await stopDaemon(server);
+    server = daemon(binary("opengit"), [], serverEnvironment);
+    logs.push([`opengit-restart-${++upstreamRestarts}.log`, server]);
+    await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit with ready gRPC channel");
+  };
+  const runSlowConsumer = async () => {
     const repository = "alice/web-slow-consumer";
     await og(["repo", "create", "web-slow-consumer", "--description", "Disposable paused SSE transport acceptance"]);
     await og(["issue", "create", "-R", repository, "--title", "Slow SSE consumer", "--body", "Real bounded transport fault."]);
@@ -335,6 +333,49 @@ try {
       token: (await readFile(tokenFile, "utf8")).trim(), repository, webOrigin: `http://127.0.0.1:${backendPort}`, publicOrigin: origin,
       onProgress: progress => console.log(`Slow-consumer progress ${JSON.stringify(progress)}`),
     });
+  };
+  if (performanceRun) {
+    report.probes = { live: true, ready: true };
+    report.artifacts = {
+      coreSha256: createHash("sha256").update(await readFile(binary("opengit"))).digest("hex"),
+      webBuildId: (await readFile(path.join(standalone, ".next", "BUILD_ID"), "utf8")).trim(),
+    };
+    const { measurePerformance } = await import("./integration-performance.mjs");
+    const connection = {
+      target: host, caFile: path.join(tls, "ca.crt"), protoFile: path.join(root, "proto", "opengit.proto"),
+      token: (await readFile(tokenFile, "utf8")).trim(), repository: report.repository,
+    };
+    upstreamStreams = integrationStreams(connection);
+    report.performance = await measurePerformance({
+      origin, repository: connection.repository, token: connection.token,
+      waitForRelease: upstreamStreams.release, restartWeb, restartCore,
+    });
+    if (process.argv.includes("--slow-consumer")) await runSlowConsumer();
+    report.status = "passed";
+  } else {
+    await checkCustomCredentialDialog(origin, (await readFile(tokenFile, "utf8")).trim());
+    report.customCredentialDialog = true;
+    await stopDaemon(next);
+    next = startWeb({ ...webEnv, OPENGIT_COMPATIBLE_VERSION: "incompatible-acceptance-version" });
+    logs.push(["web-incompatible-version.log", next]);
+    await ready(async () => (await probeResponse("/api/live")).status === 200, next, "Web BFF compatibility failure check");
+    const incompatibleProbe = await probeResponse("/api/ready");
+    if (incompatibleProbe.status !== 503 || incompatibleProbe.body.error?.message !== "Web readiness is unavailable.") {
+      throw new Error("The disposable Web readiness probe accepted an incompatible OpenGit version.");
+    }
+    await stopDaemon(next);
+    next = startWeb(webEnv);
+    logs.push(["web-compatible-version.log", next]);
+    await ready(async () => (await probeResponse("/api/ready")).status === 200, next, "Web BFF readiness after compatibility recovery");
+    report.probes = { live: true, ready: true, incompatibleVersionRejected: true, compatibilityRecovery: true };
+    console.log("Checking private repository import, unattended queue recovery, expired sessions, LFS and history resume.");
+    report.imports = await fixture.test({ origin, restartWeb, alice: (await readFile(tokenFile, "utf8")).trim(), reader: (await readFile(tokenFiles.reader, "utf8")).trim() });
+    console.log("Import integration passed", report.imports);
+    if (process.argv.includes("--imports-only")) report.status = "passed";
+  }
+  if (!performanceRun && !process.argv.includes("--imports-only")) {
+  if (process.argv.includes("--slow-consumer")) {
+    await runSlowConsumer();
     // 慢读仓库只用于故障证据。删除它的全局事件后再跑审计分页，避免验收数据互相污染。
     await stopDaemon(server);
     const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));
@@ -351,17 +392,11 @@ try {
     logs.push(["opengit-after-slow-consumer.log", server]);
     await ready(async () => /^opengit 127\.0\.0\.1:\d+/m.test(server.output()), server, "OpenGit after slow-consumer fault");
   }
-  let upstreamRestarts = 0;
   upstreamStreams = integrationStreams({ target: host, caFile: path.join(tls, "ca.crt"), protoFile: path.join(root, "proto", "opengit.proto"), token: (await readFile(tokenFile, "utf8")).trim(), repository: report.repository });
   control = await integrationControl({
     og, userEnvironments, repository: report.repository, secondRepository, sessionDatabase: webEnv.WEB_SESSION_DB, upstreamStreams,
     restartWeb,
-    restartOpenGit: async () => {
-      await stopDaemon(server);
-      server = daemon(binary("opengit"), [], serverEnvironment);
-      logs.push([`opengit-restart-${++upstreamRestarts}.log`, server]);
-      await ready(async () => (await probeResponse("/api/ready")).status === 200, server, "Restarted OpenGit with ready gRPC channel");
-    },
+    restartOpenGit: restartCore,
     rotateOpenGitEpoch: async () => {
       await stopDaemon(server);
       const database = new DatabaseSync(path.join(serverEnvironment.OPENGIT_DATA, "meta.db"));

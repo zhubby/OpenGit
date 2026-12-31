@@ -1,14 +1,14 @@
 /**
- * [INPUT]: Authenticated repository event snapshot query with decimal cursor.
- * [OUTPUT]: Redacted event history and the upstream epoch/cursor metadata.
- * [POS]: Polling and SSE recovery BFF endpoint.
+ * [INPUT]: 真实会话、仓库路径、代次与十进制游标。
+ * [OUTPUT]: 脱敏历史、上游代次与分页游标，整页校验后一次签发上界。
+ * [POS]: 用于轮询和 SSE 断线恢复的 BFF 端点。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { currentSession } from "@/lib/auth/session";
 import { projectEvent, projectRepository, repoName, requestClient, upstreamFailure, strictNonNegativeInt } from "@/lib/api/opengit";
-import { recordIssuedEvent, validateEventCursor } from "@/lib/events/cursor-store";
+import { recordIssuedEvents, validateEventCursor } from "@/lib/events/cursor-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,25 +84,14 @@ export async function GET(
     if (epoch !== "" && responseEpoch !== epoch) {
       return jsonFailure(request, 409, "CONFLICT", "Event history must be resynchronized.", false, true);
     }
-    const cursorEpoch = responseEpoch;
-    if (events.length) {
-      for (const event of events) {
-        recordIssuedEvent({
-          sessionId: session.id,
-          login: session.login,
-          repoId: repositoryId,
-          epoch: cursorEpoch,
-          sessionExpiresAt: session.expiresAt,
-        }, event.id);
-      }
-    } else if (!hasCursor) {
-      recordIssuedEvent({
+    if (events.length || !hasCursor) {
+      recordIssuedEvents({
         sessionId: session.id,
         login: session.login,
         repoId: repositoryId,
-        epoch: cursorEpoch,
+        epoch: responseEpoch,
         sessionExpiresAt: session.expiresAt,
-      }, "0");
+      }, events.length ? events.map(event => event.id) : ["0"]);
     }
     const nextAfter = events.length ? events[events.length - 1].id : after;
     return jsonSuccess(request, { events }, 200, { epoch: responseEpoch, ...(events.length ? { nextAfter } : {}) });

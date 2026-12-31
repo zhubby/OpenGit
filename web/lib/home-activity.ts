@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号可见的仓库、事件及按权限读取的工作项、评论、提交和发布。
- * [OUTPUT]: 按全局事件 ID 倒排的五条主页活动，附资源短链接和有界纯文本摘要。
+ * [OUTPUT]: 按全局事件 ID 倒排的五条主页活动，在当前请求内合并同一工作项读取，附资源短链接和有界纯文本摘要。
  * [POS]: 仅服务端使用。原始 detail、推送选项、访问规则和完整正文不进入页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,13 +73,16 @@ function refChange(detail: string) {
   } catch { return; }
 }
 
-async function describe(client: ActivityClient, token: string, { repoId: repo, detail, ...event }: Candidate): Promise<ActivityItem> {
+async function describe(client: ActivityClient, token: string, { repoId: repo, detail, ...event }: Candidate, items: Map<string, Promise<RpcValue>>): Promise<ActivityItem> {
   const root = repositoryPath(event.repo);
   const item: ActivityItem = { ...event, kind: "repository", href: root };
   const { action, number } = event;
   try {
     if (number) {
-      const record = await client.getItem(token, { repo, number });
+      const key = `${repo}/${number}`;
+      const read = items.get(key) ?? client.getItem(token, { repo, number });
+      items.set(key, read);
+      const record = await read;
       if (record.kind !== "mr" && record.kind !== "issue") return item;
       const mr = record.kind === "mr";
       item.kind = action === "comment" ? "comment" : record.kind;
@@ -131,5 +134,6 @@ async function describe(client: ActivityClient, token: string, { repoId: repo, d
 }
 
 export async function describeActivities(client: ActivityClient, token: string, candidates: Candidate[]) {
-  return Promise.all(latestActivities(candidates).map(candidate => describe(client, token, candidate)));
+  const items = new Map<string, Promise<RpcValue>>();
+  return Promise.all(latestActivities(candidates).map(candidate => describe(client, token, candidate, items)));
 }

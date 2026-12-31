@@ -1,5 +1,5 @@
-// [INPUT]: 真实服务和 og 进程、私有仓库中的 分页评论、多个 MR 版本与行内回复
-// [OUTPUT]: 评论数量及字节分页、最新快照、版本历史续读、令牌作用域与逐页撤权断言
+// [INPUT]: 真实服务和 og 进程、私有仓库中的分页评论、多个 MR 版本与行内回复
+// [OUTPUT]: 评论附件和通知分页、字节预算、最新快照、版本历史续读、令牌作用域与逐页撤权断言
 // [POS]: 在隔离目录和回环服务中对比 gRPC、终端与 JSON 结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -50,8 +50,44 @@ async fn paged_discussions() {
         limit,
         latest: false,
     };
+    call!(
+        c,
+        &bob,
+        set_preference,
+        Preference {
+            repo: "ALICE/Discussions".into(),
+            watch: true,
+            ..Default::default()
+        }
+    );
     let mut expected = Vec::new();
     for index in 1..=201 {
+        let mut attachment_ids = Vec::new();
+        if matches!(index, 50 | 51 | 201) {
+            for name in ["one.txt", "two.txt"] {
+                let uploaded = call!(
+                    c,
+                    &alice,
+                    upload_issue_attachment,
+                    tokio_stream::iter([
+                        IssueAttachmentChunk {
+                            meta: Some(IssueAttachmentUpload {
+                                repo: repo.clone(),
+                                name: name.into(),
+                                size: 1,
+                                ..Default::default()
+                            }),
+                            data: vec![],
+                        },
+                        IssueAttachmentChunk {
+                            meta: None,
+                            data: vec![1]
+                        },
+                    ])
+                );
+                attachment_ids.push(uploaded.id);
+            }
+        }
         expected.push(call!(
             c,
             &alice,
@@ -60,10 +96,47 @@ async fn paged_discussions() {
                 repo: repo.clone(),
                 number: issue.number,
                 body: format!("Issue comment {index}"),
+                attachment_ids,
                 ..Default::default()
             }
         ));
     }
+    for index in [49, 50, 200] {
+        let comment = &expected[index];
+        assert_eq!(comment.attachments.len(), 2);
+        assert!(
+            comment
+                .attachments
+                .iter()
+                .all(|entry| entry.comment == comment.id)
+        );
+    }
+    let inbox = |after| Inbox {
+        after,
+        limit: 2,
+        unread: true,
+        ..Default::default()
+    };
+    let notices = call!(c, &bob, list_notifications, inbox(0)).notifications;
+    assert_eq!(notices.len(), 2);
+    let first_id = notices[0].event.as_ref().unwrap().id;
+    let next = notices[1].event.as_ref().unwrap().id;
+    assert!(first_id < next);
+    call!(
+        c,
+        &bob,
+        mark_read,
+        Inbox {
+            id: first_id,
+            ..Default::default()
+        }
+    );
+    let unread = call!(c, &bob, list_notifications, inbox(0)).notifications;
+    assert_eq!(unread[0], notices[1]);
+    assert_eq!(
+        unread[1],
+        call!(c, &bob, list_notifications, inbox(next)).notifications[0]
+    );
     let read = call!(
         c,
         &bob,
@@ -242,6 +315,39 @@ async fn paged_discussions() {
     assert_eq!(outdated.comments[0].id, large[0].id);
     assert!(outdated.comments[0].outdated);
     call!(c, &alice, set_collaborator, grant(0));
+    // 旧仓库的几百条通知已不可见，应从当前位置继续扫描，直到命中下一仓库。
+    let visible = call!(
+        c,
+        &alice,
+        create_repository,
+        NewRepo {
+            name: "visible".into(),
+            ..Default::default()
+        }
+    );
+    call!(
+        c,
+        &alice,
+        set_collaborator,
+        Grant {
+            repo: visible.id.clone(),
+            ..grant(1)
+        }
+    );
+    call!(
+        c,
+        &alice,
+        create_issue,
+        NewItem {
+            repo: visible.id.clone(),
+            title: "@bob".into(),
+            body: "@bob".into(),
+            ..Default::default()
+        }
+    );
+    let remaining = call!(c, &bob, list_notifications, inbox(next)).notifications;
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].event.as_ref().unwrap().repo, visible.id);
     for revoked in [
         query(issue.number, first.next, 50),
         query(mr.number, first_large.next, 50),

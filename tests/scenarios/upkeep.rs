@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、真实 og 和 gRPC 客户端、临时损坏和忙碌仓库
-// [OUTPUT]: 定期巡检、手动回收、权限、错误隔离、监控取样和重启回读
+// [OUTPUT]: 定期巡检、手动回收、权限、错误隔离、监控取样、共享流名额和重启回读
 // [POS]: 服务端空 PATH，支持 SQLite 和独立 PostgreSQL
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -298,4 +298,26 @@ async fn active_streams() {
     );
     assert_eq!(report.completed, 1);
     assert!(!exists(&dir, junk));
+}
+
+pub(super) async fn check_attachment_capacity(c: &mut Client, token: &str, repo: &str) {
+    let upload = c
+        .upload_issue_attachment(req(
+            token,
+            tokio_stream::iter([IssueAttachmentChunk::default()]),
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(upload.code(), Code::ResourceExhausted);
+    let download = c
+        .download_issue_attachment(req(
+            token,
+            IssueAttachmentKey {
+                repo: repo.into(),
+                id: "missing".into(),
+            },
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(download.code(), Code::ResourceExhausted);
 }

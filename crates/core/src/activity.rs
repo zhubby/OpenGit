@@ -1,9 +1,10 @@
 // [INPUT]: 审计事件、存储代次和个人订阅
-// [OUTPUT]: 通知、Webhook 共用事件投影、最新仓库事件快照、事件续读、管理员统计与事件订阅
+// [OUTPUT]: 按仓复核可见性的通知页、Webhook 共用事件投影、最新仓库事件快照、事件续读、管理员统计与事件订阅
 // [POS]: 订阅逐批复核身份和读取权限，所有查询按当前可见性过滤，恢复后拒绝过期游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{store::*, transport::*};
+use std::collections::HashMap;
 pub fn set_preference(c: &Ctx, mut x: Preference) -> R<Preference> {
     x.repo = c.repo(&x.repo, 1)?.id;
     c.db.execute(
@@ -53,12 +54,22 @@ fn event_page(c: &Ctx, mut events: Vec<Event>) -> R<Events> {
     Ok(Events { events, epoch })
 }
 pub fn events(c: &Ctx, repo: &str, n: i64, after: i64, size: i64) -> R<Events> {
-    let events = list(
-        c.db,
-        "SELECT * FROM events WHERE (?1='' OR repo=?1) AND (?2=0 OR number=?2) AND id>?3 ORDER BY id LIMIT ?4",
-        params![repo, n, after, limit(size)],
-        row,
-    )?;
+    // 将全局审计和按仓续读分开，后者可以直接定位 event_repo(repo,id)。
+    let events = if repo.is_empty() {
+        list(
+            c.db,
+            "SELECT * FROM events WHERE id>?1 AND (?2=0 OR number=?2) ORDER BY id LIMIT ?3",
+            params![after, n, limit(size)],
+            row,
+        )?
+    } else {
+        list(
+            c.db,
+            "SELECT * FROM events WHERE repo=?1 AND id>?2 AND (?3=0 OR number=?3) ORDER BY id LIMIT ?4",
+            params![repo, after, n, limit(size)],
+            row,
+        )?
+    };
     event_page(c, events)
 }
 pub fn list_events(c: &Ctx, x: EventQuery) -> R<Events> {
@@ -120,28 +131,39 @@ pub fn stats(c: &Ctx, _: Empty) -> R<HealthInfo> {
 pub fn list_notifications(c: &Ctx, x: Inbox) -> R<Notifications> {
     let mut out = Notifications::default();
     let mut cursor = x.after;
+    let count = limit(x.limit) as usize;
+    let mut batch = count;
     loop {
         let page = list(
             c.db,
-            "SELECT e.*,i.seen FROM inbox i JOIN events e ON event=id WHERE login=? AND id>? AND (NOT ? OR NOT seen) ORDER BY id LIMIT 200",
-            params![c.user, cursor, x.unread],
+            "SELECT e.*,i.seen FROM inbox i JOIN events e ON i.event=e.id
+             WHERE i.login=? AND i.event>? AND (NOT ? OR NOT i.seen) ORDER BY i.event LIMIT ?",
+            params![c.user, cursor, x.unread, batch as i64],
             |r| Ok((row(r)?, r.get(7)?)),
         )?;
-        if page.is_empty() {
-            break;
-        }
+        let done = page.len() < batch;
+        // 同一只读事务内复用本批仓库的授权和维护租约，下一次 RPC 重新检查。
+        let mut visible = HashMap::new();
         for (e, read) in page {
             cursor = e.id;
-            if c.repo(&e.repo, 1).is_ok() {
+            if *visible
+                .entry(e.repo.clone())
+                .or_insert_with(|| c.repo(&e.repo, 1).is_ok())
+            {
                 out.notifications.push(Notice {
                     event: Some(e),
                     read,
                 });
             }
-            if out.notifications.len() >= limit(x.limit) as usize {
+            if out.notifications.len() == count {
                 return Ok(out);
             }
         }
+        if done {
+            break;
+        }
+        // 仅在可见性过滤后仍缺少记录时扩大扫描范围。
+        batch = 200;
     }
     Ok(out)
 }

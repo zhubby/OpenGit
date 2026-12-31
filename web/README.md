@@ -1,6 +1,6 @@
 <!--
 [INPUT]: web 目录、静态样例、真实 OpenGit 多用户临时实例和本地 Chromium、Firefox、WebKit。
-[OUTPUT]: 项目续页、建仓幂等与请求标识、GitHub 风格短路由、字体缓存、个人主页固定双栏与近期活动、顶栏分组搜索、多仓保存查询和刷新续读、代码与符号搜索、星标仓库、仓库标题导航、合并请求与发布独立创建页、独立 Git 标签页、仓库概览与 README 渲染、独立代码统计标签页、源码高亮、提交历史与差异、克隆地址与分支归档、组织概览与像素建筑图标、组织设置分栏、独立通知页、成员检索与角色下拉交互、顶部即时通知、单栏全宽收件箱、导航反馈与 React Bits 动效、个人资料与公开仓库列表、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号邮箱、密码与会话期限、设置读取重试与健康刷新、仓库设置分栏、访问权限与 Webhook、分类型代码托管凭证、自建 GitLab HTTP 直接导入、预检确认和任务恢复、管理员手册与健康审计、议题富文本与标签管理、真实协作工作流、验收入口、探针、SSE 故障和清理边界。
+[OUTPUT]: 项目续页、建仓幂等与请求标识、GitHub 风格短路由、字体缓存、个人主页固定双栏与近期活动、顶栏分组搜索、多仓保存查询和刷新续读、代码与符号搜索、星标仓库、仓库标题导航、合并请求与发布独立创建页、独立 Git 标签页、仓库概览与 README 渲染、独立代码统计标签页、源码高亮、提交历史与差异、克隆地址与分支归档、组织概览与像素建筑图标、组织设置分栏、独立通知页、成员检索与角色下拉交互、顶部即时通知、单栏全宽收件箱、导航反馈与 React Bits 动效、个人资料与公开仓库列表、随机头像、界面偏好与邮件通知、个人 SSH 公钥、账号邮箱、密码与会话期限、设置读取重试与健康刷新、仓库设置分栏、访问权限与 Webhook、分类型代码托管凭证、自建 GitLab HTTP 直接导入、预检确认和任务恢复、管理员手册与健康审计、议题富文本与标签管理、真实协作工作流、验收入口、Web 性能基线与退化检查、探针、SSE 故障和清理边界。
 [POS]: 前端开发、原型回归与真实验收说明，区分当前要求和此前阶段结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -303,6 +303,23 @@ npm run test:integration:p05 -- --skip-build
 已有与当前源码一致的 Rust release 和 Web 生产构建时，可以使用 `npm run test:integration:local -- --skip-build`。无论成功还是失败，入口都会尝试撤销本次创建的测试令牌、关闭控制服务、停止自有进程并删除临时配置、凭据和数据，不读取已有 `og` 登录配置。脱敏日志、Playwright JSON 和清理状态保存到忽略提交的 `playwright-report/integration-local-<timestamp>/`，以 `summary.json` 回读十四套测试数、通过数、`skipped`/`unexpected`/`flaky` 均为零及清理结果。任一测试失败、跳过、flaky 或清理异常都会返回非零退出码，撤销或清理异常另记入 `cleanupErrors`。
 
 `npm run test:integration` 运行全部十四套。完整入口会设置 `OPENGIT_TEST_REQUIRE_EXTENDED=1`，缺少必要身份、第二仓库、写入许可、临时密码账号许可或 runner 私有控制入口时直接失败。不要用仅运行基础用例或跳过扩展用例的结果声明完整验收。
+
+### Web 性能基线与发布前检查
+
+在 `web/` 下运行 `npm run test:performance`。该命令构建 release 二进制及 Web 生产包，单独启动临时 SQLite、HTTPS 和 Chromium，复用上文的四身份双仓数据及清理流程。无需启动导入进程，也不执行完整十四套验收。已有构建可加 `-- --skip-build`。默认使用 `../target/release` 和当前 Web 工程的 `.next`。可设置 `OPENGIT_PERF_BIN_DIR` 和 `OPENGIT_PERF_WEB_DIR` 分别指定含 `opengit`、`og` 的目录和含 `.next`、`public` 的工程目录，指定后必须加 `--skip-build`。每次都将生产包复制到临时目录运行。
+
+- 在同一台机器上固定构建、浏览器版本、电源模式及并发背景负载。首轮首页导航单列在 `performance.cold`，随后 20 次完整导航使用同一浏览器上下文，记录 TTFB 和首次内容绘制 FCP，同时检查可见仓库链接。FCP 可能早于交互就绪。
+- 在已登录页面按固定顺序轮流请求仓库、含 55 条评论的 Issue 和事件历史。每类预热 3 次，随后各测 100 次。计时从发起 `fetch` 到完成 JSON 解析，检查仓库、首屏评论、严格递增的事件 ID 及分页游标。
+- 订阅后串行写入 20 条评论，每次从发起写入计至读取对应的 SSE 帧。再做 20 次离线写入，从携带已确认 ID 和 epoch 重新开流计至收到重播。最后分别重启 Web 和 Core，记录恢复就绪及重播耗时。回读全部 42 条新增事件并确认关闭流后上游占用归零。任一失败立即中止。
+- 报告位于 `playwright-report/integration-local-<timestamp>/summary.json`。`artifacts` 记录 Core 二进制的 SHA-256 和 Web 的构建 ID。每项 `performance.latencyMs` 使用最近秩法输出 p50、p95、p99 和最大值，单位为毫秒。每轮 20 次的 p99 即最大值。使用 `npm run test:performance -- --skip-build --slow-consumer` 在性能用例后追加一次真实暂停读取与重新快照，详见上文。该模式为故障注入关闭了临时实例的限流，报告不能用于默认限速基线。
+
+发布前基准与候选各构建一次，随后使用 `--skip-build` 交替运行各三次，保留所有报告，将六个 `summary.json` 路径按顺序传给检查脚本。例如将报告另存到 `baseline/` 和 `candidate/` 后执行以下命令。
+
+```sh
+npm run check:performance -- baseline/1.json baseline/2.json baseline/3.json candidate/1.json candidate/2.json candidate/3.json
+```
+
+[检查脚本](scripts/check-performance.mjs)拒绝重复报告、环境或负载不一致、异常、清理或重启验证不完整的结果。每项比较三轮 p95 中位数，候选相对基准增加超过 30% 且绝对增加超过 5 毫秒时返回非零状态并阻止发布。两项阈值用于隔离本地计时抖动，不能推导公网延迟保证。
 
 ### 连接已有隔离实例运行基础十一项
 

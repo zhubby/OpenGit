@@ -1,5 +1,5 @@
 // [INPUT]: Issue 或评论附件元数据、分块流和绑定目标
-// [OUTPUT]: 按仓库配额校验的不可变附件上传、下载、查询与原子绑定
+// [OUTPUT]: 受流并发和仓库配额限制的不可变附件上传、下载、按评论页查询与原子绑定
 // [POS]: 附件内容保存于 blobs 目录，数据库只保存归属、大小和摘要
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
@@ -157,11 +157,51 @@ pub(crate) fn attach_comment(c: &Ctx, comment: &mut Discussion) -> R<()> {
     Ok(())
 }
 
+// 只接收已授权仓库中同一工作项的连续评论页，兼容最新页的倒序读取。
+pub(crate) fn attach_comments(
+    c: &Ctx,
+    repo: &Repository,
+    number: i64,
+    comments: &mut [Discussion],
+) -> R<()> {
+    let (Some(first), Some(last)) = (comments.first(), comments.last()) else {
+        return Ok(());
+    };
+    let start = first.id.min(last.id);
+    let end = first.id.max(last.id);
+    let attachments = c.db.rows(
+        "SELECT a.id,a.repo,a.number,a.comment,a.name,a.size,a.sha256,a.content_type,a.author,a.created
+         FROM issue_attachments a JOIN comments c ON c.id=a.comment AND c.repo=a.repo AND c.number=a.number
+         WHERE a.repo=? AND a.number=? AND a.comment BETWEEN ? AND ?
+         ORDER BY a.comment,a.created,a.id",
+        params![repo.id, number, start, end],
+        attachment,
+    )?;
+    let mut batches = std::collections::HashMap::<_, Vec<_>>::new();
+    for a in attachments {
+        batches.entry(a.comment).or_default().push(a);
+    }
+    for comment in comments {
+        ensure!(
+            comment.repo == repo.id && comment.number == number,
+            Status::data_loss("invalid stored comment")
+        );
+        comment.attachments = batches.remove(&comment.id).unwrap_or_default();
+        comment.attachment_ids = comment.attachments.iter().map(|a| a.id.clone()).collect();
+    }
+    Ok(())
+}
+
 pub async fn upload(
     app: &App,
     req: Request<tonic::Streaming<IssueAttachmentChunk>>,
 ) -> Result<Response<IssueAttachment>, Status> {
     let digest = bearer(&req)?;
+    let _permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| full())?;
     let mut input = req.into_inner();
     let first = tokio::time::timeout(Duration::from_secs(10), input.message())
         .await
@@ -229,6 +269,11 @@ pub async fn download(
     req: Request<IssueAttachmentKey>,
 ) -> Result<Response<Stream<Chunk>>, Status> {
     let digest = bearer(&req).unwrap_or_default();
+    let permit = app
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| full())?;
     let key = req.into_inner();
     let a = app
         .run(digest.clone(), move |c| {
@@ -242,6 +287,7 @@ pub async fn download(
     let path = app.root.join("blobs").join(&a.id);
     let app = app.clone();
     Ok(pipe(move |tx| async move {
+        let _permit = permit;
         let mut file = tokio::fs::File::open(path)
             .await
             .map_err(|error| Status::internal(error.to_string()))?;

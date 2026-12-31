@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Web 会话身份、仓库事件代次与客户端确认或上游签发的事件 ID。
- * [OUTPUT]: SQLite 持久化绑定游标、递增签发上界、按会话或账号清理、定期过期与冷初始化失败后重试。
+ * [OUTPUT]: SQLite 持久化绑定游标、逐帧或整页递增签发上界、按会话或账号清理、定期过期与冷初始化失败后重试。
  * [POS]: 单 Web 实例的 SSE 持久恢复边界，初始化完整成功后才缓存连接。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -214,9 +214,14 @@ export function recordIssuedEvent(key: EventCursorKey, eventId: string, now = Da
 }
 
 export function recordIssuedEvents(key: EventCursorKey, eventIds: string[], now = Date.now()): EventCursor | null {
-  let result: EventCursor | null = null;
-  for (const eventId of eventIds) result = recordIssuedEvent(key, eventId, now);
-  return result;
+  // 先校验完整页面，避免无效页面部分推进游标。数据库只保存最大签发 ID。
+  let highest: bigint | null = null;
+  for (const id of eventIds) {
+    const parsed = parseId(id);
+    if (parsed === null) throw new Error("Event ID is outside the non-negative int64 range.");
+    if (highest === null || parsed > highest) highest = parsed;
+  }
+  return highest === null ? null : recordIssuedEvent(key, highest.toString(), now);
 }
 
 /** Refresh idle expiry for an established cursor without advancing it. */

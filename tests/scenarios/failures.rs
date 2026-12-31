@@ -384,6 +384,7 @@ async fn subscriptions_share_stream_capacity() {
         "RESOURCE_EXHAUSTED"
     );
     assert_eq!(full.metadata().get("x-opengit-retryable").unwrap(), "true");
+    super::upkeep::check_attachment_capacity(&mut c, &token, &query.repo).await;
     drop(streams);
     for _ in 0..20 {
         if c.subscribe(req(&token, query.clone())).await.is_ok() {

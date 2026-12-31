@@ -1,5 +1,5 @@
 // [INPUT]: 临时数据库、独立进程与真实 Git 客户端
-// [OUTPUT]: 从格式 5 和 7 升级至格式 35，验证账号邮箱回填、历史片段清理、迁移失败重试、部署隔离与托管一致性
+// [OUTPUT]: 从格式 5 和 7 升级至格式 35，验证账号邮箱回填、历史片段清理、迁移失败重试、运行中卷标记与部署隔离
 // [POS]: 与发布和协议测试共享回环客户端
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -379,6 +379,16 @@ async fn data_directory_is_portable_and_bound_to_engine() {
     assert!(health.schema_version >= 5);
     assert_eq!(original.join("meta.db").is_file(), !pg);
     assert_eq!(original.join("postgres.id").is_file(), pg);
+    if pg {
+        let marker = original.join("postgres.id");
+        let contents = fs::read(&marker).unwrap();
+        fs::remove_file(&marker).unwrap();
+        assert!(c.health(Empty {}).await.is_err());
+        fs::write(&marker, b"wrong volume").unwrap();
+        assert!(c.health(Empty {}).await.is_err());
+        fs::write(&marker, contents).unwrap();
+        assert!(c.health(Empty {}).await.unwrap().into_inner().ready);
+    }
     drop(server);
     fs::rename(original, &moved).unwrap();
     if pg {

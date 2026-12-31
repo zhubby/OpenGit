@@ -1,5 +1,5 @@
 // [INPUT]: 已解析的提交 ID、相对路径和查询参数
-// [OUTPUT]: 有界代码数据、按路径和模式过滤的提交历史与完整记录的作者回调、父提交补丁、模板列表和 tar/ZIP 归档
+// [OUTPUT]: 有界目录和代码数据、复用首父路径条目的提交历史与完整记录的作者回调、父提交补丁、模板列表和 tar/ZIP 归档
 // [POS]: 只读取对象库，不检出文件或执行过滤器
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -145,10 +145,14 @@ pub fn query_with_authors(
                 } else {
                     repo.find_tree(field(q.path)?)?
                 };
+                let odb = repo.odb()?;
                 for e in tree.iter() {
+                    if out.0.len() > MAX {
+                        break;
+                    }
                     let kind = e.kind().ok_or_else(|| anyhow::anyhow!("object type"))?;
                     let size = if kind == ObjectType::Blob {
-                        repo.odb()?.read_header(e.id())?.0.to_string()
+                        odb.read_header(e.id())?.0.to_string()
                     } else {
                         "-".into()
                     };
@@ -168,19 +172,31 @@ pub fn query_with_authors(
                 walk.push(id)?;
                 let mut skip = q.skip;
                 let mut limit = q.limit;
+                // 连续提交只读一次路径条目。合并历史中遍历顺序可能改变，必须按提交 ID 核对。
+                let mut parent_entry = None;
                 for rev in walk {
                     if limit == 0 || out.0.len() > MAX {
                         break;
                     }
-                    let c = repo.find_commit(rev?)?;
+                    let rev = rev?;
+                    if q.path.is_empty() && skip > 0 {
+                        skip -= 1;
+                        continue;
+                    }
+                    let c = repo.find_commit(rev)?;
                     if !q.path.is_empty() {
                         let key = Path::new(q.path);
-                        let previous = if c.parent_count() == 0 {
+                        let current = match parent_entry {
+                            Some((parent, value)) if parent == rev => value,
+                            _ => entry(&c.tree()?, key)?,
+                        };
+                        parent_entry = if c.parent_count() == 0 {
                             None
                         } else {
-                            entry(&c.parent(0)?.tree()?, key)?
+                            let parent = c.parent(0)?;
+                            Some((parent.id(), entry(&parent.tree()?, key)?))
                         };
-                        if entry(&c.tree()?, key)? == previous {
+                        if current == parent_entry.and_then(|(_, value)| value) {
                             continue;
                         }
                     }
@@ -609,6 +625,36 @@ mod tests {
             query(dir.path(), patch(&root.to_string(), ""))?,
             (vec![], false)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn filtered_history_compares_each_commit_to_its_own_first_parent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let a = ("a", &b"a"[..], 0o100644);
+        let b = ("b", &b"b"[..], 0o100644);
+        let root = commit(&repo, &[], &[])?;
+        let left = commit(&repo, &[root], &[a])?;
+        let right = commit(&repo, &[root], &[b])?;
+        let tip = commit(&repo, &[left, right], &[a, b])?.to_string();
+        for (path, expected) in [
+            ("a", vec![left.to_string()]),
+            ("b", vec![tip.clone(), right.to_string()]),
+        ] {
+            let (data, truncated) = query(
+                dir.path(),
+                Query {
+                    action: "log",
+                    path,
+                    ..patch(&tip, "")
+                },
+            )?;
+            assert!(!truncated);
+            let log = String::from_utf8(data)?;
+            let ids: Vec<_> = log.lines().map(|line| &line[..40]).collect();
+            assert_eq!(ids, expected);
+        }
         Ok(())
     }
 

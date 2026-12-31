@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、工作项、历史导入、索引与时间线
-// [OUTPUT]: Issue 和 MR 共用的防重用编号、评论、筛选、指派和通知，议题指派候选分页和按存在性校验的标签写入
+// [OUTPUT]: Issue 和 MR 共用的防重用编号、批量评论附件、筛选、指派和通知，议题指派候选分页和按存在性校验的标签写入
 // [POS]: 评审模块复用此处的版本和关联校验
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -84,12 +84,21 @@ fn expand_assignee(item: &mut Item) {
     }
 }
 
-pub fn load(c: &Ctx, repo: &str, n: i64) -> R<Item> {
-    let mut item = decode(&c.db.query_row(
+// 讨论、时间线与评审只用工作项本身，避免重复授权并读取未返回的附件。
+pub(crate) fn item_record(c: &Ctx, repo: &str, n: i64) -> R<Item> {
+    let item: Item = decode(&c.db.query_row(
         "SELECT body FROM items WHERE repo=? AND number=?",
         params![repo, n],
         |r| r.get::<_, String>(0),
     )?)?;
+    ensure!(
+        item.repo == repo && item.number == n,
+        Status::data_loss("invalid stored item")
+    );
+    Ok(item)
+}
+pub fn load(c: &Ctx, repo: &str, n: i64) -> R<Item> {
+    let mut item = item_record(c, repo, n)?;
     expand_assignee(&mut item);
     crate::issue_attachments::attach_item(c, &mut item)?;
     Ok(item)
@@ -360,7 +369,7 @@ pub fn list_items(c: &Ctx, x: Filter) -> R<Items> {
      OR EXISTS(SELECT 1 FROM assignees a WHERE a.repo=items.repo AND a.number=items.number AND a.login=?6))
  AND (?7='' OR EXISTS(SELECT 1 FROM json_each(body,'$.labels') WHERE value=?7))
  AND (?8='' OR json_extract(body,'$.milestone')=?8)
- AND (CASE WHEN length(?9)<3 THEN instr(lower(json_extract(body,'$.title')||char(10)||json_extract(body,'$.body')),lower(?9))>0 ELSE number IN(SELECT number FROM search WHERE repo=?1 AND search MATCH ?10) END)
+ AND (?9='' OR CASE WHEN length(?9)<3 THEN instr(lower(json_extract(body,'$.title')||char(10)||json_extract(body,'$.body')),lower(?9))>0 ELSE number IN(SELECT number FROM search WHERE repo=?1 AND search MATCH ?10) END)
  ORDER BY number LIMIT ?11",
     "SELECT body FROM items WHERE repo=?1 AND number>?2
     AND (?3='' OR body::jsonb->>'kind'=?3) AND (?4='' OR body::jsonb->>'state'=?4)
@@ -368,7 +377,7 @@ pub fn list_items(c: &Ctx, x: Filter) -> R<Items> {
         OR EXISTS(SELECT 1 FROM assignees a WHERE a.repo=items.repo AND a.number=items.number AND a.login=?6))
     AND (?7='' OR (body::jsonb->'labels') @> jsonb_build_array(?7))
     AND (?8='' OR body::jsonb->>'milestone'=?8)
-    AND number IN (SELECT number FROM search WHERE repo=?1 AND strpos(lower(content),lower(?9))>0)
+    AND (?9='' OR number IN (SELECT number FROM search WHERE repo=?1 AND strpos(lower(content),lower(?9))>0))
     ORDER BY number LIMIT ?11"),params![r.id,x.after,x.kind,x.state,x.author,x.assignee,x.label,x.milestone,x.query,format!("\"{}\"",x.query.replace('"',"\"\"")),limit(x.limit)])?;
     for item in &mut items {
         expand_assignee(item);
@@ -381,7 +390,7 @@ pub fn comment(c: &Ctx, mut x: Discussion) -> R<Discussion> {
     x.repo = r.id.clone();
     let mut parent = String::new();
     if x.number > 0 {
-        parent = load(c, &r.id, x.number)?.author;
+        parent = item_record(c, &r.id, x.number)?.author;
     } else {
         ensure!(!x.oid.is_empty(), bad("commit required"));
     }
@@ -509,7 +518,7 @@ pub fn list_comments(c: &Ctx, x: ItemKey) -> R<Discussions> {
         params![r.id, x.number],
     )?;
     if x.number > 0 {
-        let item = load(c, &r.id, x.number)?;
+        let item = item_record(c, &r.id, x.number)?;
         if item.kind == "mr" {
             let head = crate::merge::heads(c, &r, &item)
                 .map(|v| v.0)
@@ -519,13 +528,13 @@ pub fn list_comments(c: &Ctx, x: ItemKey) -> R<Discussions> {
             }
         }
     }
-    for comment in &mut comments {
-        crate::issue_attachments::attach_comment(c, comment)?;
+    for batch in comments.chunks_mut(200) {
+        crate::issue_attachments::attach_comments(c, &r, x.number, batch)?;
     }
     Ok(Discussions { comments })
 }
 pub fn timeline(c: &Ctx, x: ItemKey) -> R<Events> {
     let r = c.repo(&x.repo, 1)?;
-    load(c, &r.id, x.number)?;
+    item_record(c, &r.id, x.number)?;
     activity::events(c, &r.id, x.number, 0, 200)
 }

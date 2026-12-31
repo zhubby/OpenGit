@@ -397,6 +397,20 @@ Rust release 全部包 117 项通过，标准负载测试 1 项 opt-in 保持 ig
 
 当次 1.17 验收中，PostgreSQL Compose 覆盖已通过 `docker compose config --quiet`，本机没有可用 PostgreSQL 容器镜像，因此没有把 PostgreSQL Web/Core Compose 启动冒充为端到端通过。生产 HTTPS 反向代理、跨主机恢复、多 Web 副本、低资源和长时压力也未在该轮执行。本地验收使用 `WEB_COOKIE_SECURE=false` 仅为回环 HTTP，生产必须设置 HTTPS `WEB_ORIGIN` 并保持 Secure Cookie。
 
+## 2026-12-31 · 1.18.3 性能基线与压力回归
+
+本轮所有性能报告保存在忽略目录 `target/perf-1183/`，原始 JSON 未纳入提交。基线为 1.18.2 release 二进制，候选为当前工作区 release 构建。macOS ARM64 主机有 10 个逻辑 CPU 和 32 GiB 内存，使用 Rust 1.100.1、Git 2.56.1、PostgreSQL 17.11。报告由独立临时 SQLite 或 PostgreSQL 数据库生成，服务只监听回环地址，未读取常驻配置。
+
+- 双引擎各五轮、每轮 30 个 RPC 样本和 5 轮 Git 样本的性能门禁通过。`python3 tests/check-performance.py target/perf-1183/pairs` 重算分位数并拒绝缺失报告、重复 `run_id` 和归档 p95 人为升高的负例。低干扰 SQLite 另以 60 个样本和单轮 Git 操作各运行五轮。
+- 低干扰 SQLite 五轮 p95 中位数为 `ListCommentPage` 4.24→0.98 ms、`ListNotifications` 3.22→0.73 ms、`SearchResources` 3.59→2.35 ms、目录 2.40→1.50 ms、归档 10.26→9.43 ms、上传 12.49→10.19 ms、下载 2.48→1.73 ms。Git clone 106.21→102.79 ms、push 94.88→92.39 ms、fetch 94.26→91.95 ms。候选资源结束中位数 RSS 25.7 MiB、最多 22 个文件描述符和 5 条观测连接，基线为 25.1 MiB、19 个文件描述符和 4 条观测连接。
+- 配对报告中的 PostgreSQL 关键 p95 为评论 38.33→2.83 ms、通知 35.66→2.60 ms、搜索 9.94→4.30 ms。计划检查确认仓库主键、评论 `thread`、事件 `event_repo` 和通知 `inbox_pkey` 被使用。按仓库读取避免了旧的所有者加名称拼接全表扫描。
+- Web 三轮性能门禁通过。仓库、Issue、事件历史 p95 中位数分别为 8.4→6.4、23.4→10.4、14.9→9.0 ms。首页 FCP 140→120 ms，SSE 实时送达 508.3→504.5 ms，重播 11.3→10.0 ms。慢读测试生成 6,500 条评论，回读 33 页、6,502 条快照事件，重连 200，取消后活动流为零。
+- release Rust 工作区通过 144 个 journeys 测试、22 个 core 测试、79 个 Web 相关或协议场景以及其余 crate 测试，4 个受控负载仍保持 ignored。严格 Clippy、fmt、性能脚本 ruff 和 Web 性能门禁均通过。CI Linux AMD64/ARM64 增加元数据短压、p95 200 ms、零错误和重启完整性检查，并设置 `pipefail`。
+- 十分钟完整 SQLite 元数据压力共完成 171,290 次请求，读 154,161、写 17,129，零错误，合并 p95 11.46 ms，RSS 采样峰值约 27.2 MiB，队列归零。重启后逐条核对 10,000 条初始工单和 17,129 条确认写入，零不匹配。短压 120 次请求同样零错误，重启核对 12 条写入。
+- macOS 运行 128 个 8 MiB 随机文件的大仓库传输通过，源和克隆 HEAD 一致，服务进程树峰值 RSS 332,224 KiB，归档取消后 55 ms 释放名额。四仓 40 万行索引搜索通过，p95 164.6 ms，结束 RSS 35,104 KiB。PostgreSQL 备份、恢复、写屏障、共享流容量和卷标记专项 7 项通过。
+
+这些结果来自同机回环和隔离 TLS。Git push/fetch 的 PostgreSQL 候选结果有本机抖动，不能据此宣称所有传输提速。大仓库的 Linux procfs、2 核和 2 GiB 资源门槛仍需在对应发布环境重跑。公网 Ingress、跨主机恢复、多 Web 副本和外部对象存储未在本轮验证。最后一轮 Compose 和完整 Web 122 项验收使用早于本轮数据库探活修正的构建，未重复运行常驻集群。
+
 ## 2026-12-31 1.18.2 清理、Compose 与 HTTPS 回归
 
 本轮在当前工作区源码上重新构建 Linux AMD64 Core 离线包和 Web 生产镜像，随后运行 `packaging/check-deploy.sh`。Core 使用 `x86_64-unknown-linux-gnu` 目标和 Homebrew `x86_64-linux-gnu-gcc` linker，Web 使用 `web/Dockerfile` 的 `linux/amd64` 生产构建。两个 Compose 项目均为一次性随机项目，退出时删除容器、卷、网络和临时密钥。

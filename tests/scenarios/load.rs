@@ -1,5 +1,5 @@
 // [INPUT]: 回环地址上的真实服务、临时 SQLite 实例、各自独立的账号邮箱和 gRPC 连接
-// [OUTPUT]: 读写耗时、失败率、空闲 RSS、重启后逐笔核对和未确认写入追查
+// [OUTPUT]: 读写耗时分位数、失败率、RSS、文件描述符、磁盘和队列采样、重启后逐笔核对和未确认写入追查
 // [POS]: 按需运行元数据负载，Linux 的 budget::resource_budget 复用完整规模
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -211,9 +211,67 @@ async fn worker(
     stats
 }
 
-fn p95(values: &mut [Duration]) -> Duration {
+fn distribution(name: &str, values: &mut [Duration]) -> Duration {
     values.sort_unstable();
-    values[(values.len() * 95).div_ceil(100) - 1]
+    let rank = |p: usize| values[(values.len() * p).div_ceil(100) - 1];
+    let slow = values
+        .iter()
+        .filter(|v| **v > Duration::from_millis(200))
+        .count();
+    eprintln!(
+        "{name} samples={} p50_us={} p95_us={} p99_us={} max_us={} over_200ms={slow}",
+        values.len(),
+        rank(50).as_micros(),
+        rank(95).as_micros(),
+        rank(99).as_micros(),
+        values.last().unwrap().as_micros()
+    );
+    rank(95)
+}
+
+fn resources(pid: u32, root: &Path, elapsed: Duration) {
+    let output = |cmd: &str, args: &[&str]| {
+        let out = Command::new(cmd).args(args).output().ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+    let process = pid.to_string();
+    let rss = output("ps", &["-o", "rss=", "-p", &process]);
+    let fds = fs::read_dir(format!("/proc/{pid}/fd"))
+        .ok()
+        .map(|v| v.count())
+        .or_else(|| {
+            output("lsof", &["-nP", "-Ff", "-p", &process]).map(|s| {
+                s.lines()
+                    .filter(|line| {
+                        line.strip_prefix('f')
+                            .is_some_and(|n| n.parse::<u64>().is_ok())
+                    })
+                    .count()
+            })
+        });
+    let disk = output("du", &["-sk", root.to_str().unwrap()])
+        .and_then(|s| s.split_whitespace().next().map(String::from));
+    let db = rusqlite::Connection::open_with_flags(
+        root.join("meta.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let queue: i64 = db
+        .query_row(
+            "SELECT count(*) FROM platform_tasks WHERE state IN ('queued','running')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    eprintln!(
+        "sample seconds={} rss_kib={} fds={} disk_kib={} queue={queue}",
+        elapsed.as_secs(),
+        rss.as_deref().unwrap_or("NA"),
+        fds.map_or_else(|| "NA".into(), |n| n.to_string()),
+        disk.as_deref().unwrap_or("NA")
+    );
 }
 
 async fn verify(c: &mut Client, admin: &str, items: &[Item]) -> usize {
@@ -338,6 +396,8 @@ pub(super) async fn run(full: bool) {
     let items = Arc::new(items);
     let mut tasks = tokio::task::JoinSet::new();
     let mut stats = Stats::default();
+    let pid = server.0.id();
+    resources(pid, tmp.path(), Duration::ZERO);
     let start = Instant::now();
     let until = start + Duration::from_secs(seconds);
     for (id, client) in clients.into_iter().enumerate() {
@@ -349,7 +409,18 @@ pub(super) async fn run(full: bool) {
             until,
         ));
     }
-    while let Some(result) = tasks.join_next().await {
+    let mut interval = tokio::time::interval(Duration::from_secs(30));
+    interval.tick().await;
+    loop {
+        let result = tokio::select! {
+            result = tasks.join_next() => result,
+            _ = interval.tick() => {
+                let root = tmp.path().to_path_buf();
+                tokio::task::spawn_blocking(move || resources(pid, &root, start.elapsed())).await.unwrap();
+                continue;
+            }
+        };
+        let Some(result) = result else { break };
         let partial = result.unwrap();
         assert!(!partial.writes.is_empty());
         stats.reads.extend(partial.reads);
@@ -359,13 +430,14 @@ pub(super) async fn run(full: bool) {
         stats.errors += partial.errors;
     }
     let elapsed = start.elapsed();
+    resources(pid, tmp.path(), elapsed);
     drop(server);
     let reads = stats.reads.len();
     let writes = stats.writes.len();
-    let read_p95 = p95(&mut stats.reads);
-    let write_p95 = p95(&mut stats.writes);
+    let read_p95 = distribution("read", &mut stats.reads);
+    let write_p95 = distribution("write", &mut stats.writes);
     stats.reads.extend(stats.writes);
-    let all_p95 = p95(&mut stats.reads);
+    let all_p95 = distribution("combined", &mut stats.reads);
     eprintln!(
         "elapsed={elapsed:?} reads={reads} writes={writes} errors={} error_rate={:.6} read_p95={read_p95:?} write_p95={write_p95:?} p95={all_p95:?}",
         stats.errors,

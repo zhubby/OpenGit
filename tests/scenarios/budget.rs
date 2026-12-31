@@ -1,6 +1,6 @@
-// [INPUT]: Linux procfs 与真实 Git、gRPC 测试环境
+// [INPUT]: Linux procfs 或 macOS ps 与真实 Git、gRPC 测试环境
 // [OUTPUT]: 元数据基准、大仓库传输峰值内存与慢读中断后的会话回收时间
-// [POS]: 重型测试在独立离线容器显式运行
+// [POS]: 重型测试在独立临时目录显式运行，Linux 资源门槛在隔离容器验证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
@@ -11,6 +11,22 @@ async fn resource_budget() {
     load::run(true).await;
 }
 
+#[cfg(target_os = "macos")]
+fn rss_tree(pid: u32) -> u64 {
+    // 服务端空 PATH，嵌入式 Git 只在当前进程中执行。
+    let out = Command::new("ps")
+        .args(["-o", "rss=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+#[cfg(target_os = "linux")]
 fn rss_tree(pid: u32) -> u64 {
     let rss = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
     let own = rss
