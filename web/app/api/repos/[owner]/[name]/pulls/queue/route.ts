@@ -1,10 +1,10 @@
 /**
  * [INPUT]: 当前会话、仓库路径和合并队列游标或队列操作。
- * [OUTPUT]: 脱敏的合并队列条目，或取消/重试后的状态。
+ * [OUTPUT]: 脱敏队列、下一页位置和当前维护能力，取消或重试成功仅返回 204。
  * [POS]: ListMergeQueue/CancelMerge/RetryMerge 的固定 BFF 边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { jsonFailure, jsonSuccess, noContent } from "@/lib/api/errors";
+import { jsonFailure, jsonSuccess, noContent, requestId } from "@/lib/api/errors";
 import { isSession, repoName, requireSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
 import { csrfFailure, readJsonBody } from "@/lib/api/security";
 import { queryFields } from "@/lib/reviews-live/api";
@@ -34,9 +34,15 @@ export async function GET(request: Request, context: Context) {
   const limit = strictNonNegativeInt(query.get("limit") ?? "50");
   if (after && !/^[1-9]\d*:[1-9]\d*$/.test(after) || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200)) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid merge queue pagination.");
   try {
-    const result = await requestClient(request).listMergeQueue(session.token, { repo, after, limit }, request.headers.get("x-request-id") ?? undefined);
+    const client = requestClient(request);
+    const id = requestId(request);
+    const result = await client.listMergeQueue(session.token, { repo, after, limit }, id);
     const entries = Array.isArray(result.entries) ? result.entries.map(value => project(value as Record<string, unknown>)) : [];
-    return jsonSuccess(request, { entries }, 200, { next: text(result.next) || null });
+    // 空队列无需额外能力查询。查询失败只关闭维护入口，写入仍由 Core 逐次授权。
+    const capabilities = entries.length ? await client.getCapabilities(session.token, { repo }, id).catch(() => null) : null;
+    const canManage = Number(capabilities?.role) >= 4 && Array.isArray(capabilities?.capabilities)
+      && capabilities.capabilities.includes("reviews.write");
+    return jsonSuccess(request, { entries }, 200, { next: text(result.next) || null, canManage });
   } catch (error) { return upstreamFailure(request, error); }
 }
 

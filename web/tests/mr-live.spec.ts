@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS runner 的四种身份、真实 BFF 与一次性独立仓库。
- * [OUTPUT]: MR 短路由、编号边界、富文本新建和编辑、分支及 Fork 选择、快照、评审通知跳转、撤回、保护合并和讨论验收。
+ * [OUTPUT]: MR 短路由、编号边界、富文本新建和编辑、分支及 Fork 选择、快照、评审通知跳转、撤回、保护合并、队列权限与操作结果回读、讨论验收。
  * [POS]: 只修改 runner 自建临时数据，不接受常驻实例的默认写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,6 +84,39 @@ test.describe("real merge request and review", () => {
     await login(request, "reader"); expect((await write(request, f.path, { title: "x", body: "", head: "feature/mr", base: "main" })).status()).toBe(403);
     expect((await request.get(f.page + "/new", { maxRedirects: 0 })).status()).toBe(404);
     expect(original.status.head).toBe(f.head);
+  });
+
+  test("limits queue actions by role and confirms cancellation after the response is lost", async ({ page, request }) => {
+    const f = await fixture();
+    await login(page.request);
+    const mr = await create(page.request, f);
+    await rpc("SetRules", { repo: f.repo, requireMr: true, approvals: "1" });
+    await rpc("MergeWith", { spec: { repo: f.repo, number: mr.number, head: f.head, base: f.main }, method: "merge", enqueue: true });
+    const queuePath = f.path + "/queue";
+    await login(request, "reader");
+    const readOnly = await request.get(queuePath);
+    expect((await readOnly.json()).meta.canManage).toBe(false);
+    expect((await write(request, queuePath, { number: mr.number, action: "cancel" })).status()).toBe(403);
+    await page.goto(f.page);
+    const queue = page.getByRole("region", { name: "Merge queue" });
+    await expect(page.getByRole("navigation", { name: "Repository navigation" })).toHaveAttribute("data-stream-status", "LIVE");
+    await expect(queue.getByRole("button", { name: "Retry", exact: true })).toBeDisabled();
+    const attempts: string[] = [];
+    await page.route("**" + queuePath, async route => {
+      attempts.push(route.request().method());
+      const response = await route.fetch();
+      expect(response.status()).toBe(204);
+      await route.abort();
+    });
+    await queue.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(queue.getByRole("alert")).toBeVisible();
+    await expect(queue.getByRole("status").filter({ hasText: "OPEN" })).toBeVisible();
+    await expect(queue.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+    expect((await detail(page.request, queuePath)).entries).toEqual([]);
+    expect((await detail(page.request, f.path + "/" + mr.number)).item.state).toBe("open");
+    await queue.getByRole("button", { name: "Refresh queue" }).press("Enter");
+    await expect(queue.getByText("No queued merge requests.")).toBeVisible();
+    expect(attempts).toEqual(["POST"]);
   });
 
   test("renders a browser create, diff, discussion and confirmed merge workflow", async ({ page }) => {
@@ -287,11 +320,43 @@ test.describe("real merge request and review", () => {
     const aggregate = await detail(request, path); expect(aggregate.comments).toHaveLength(50); expect(aggregate.commentsMore).toBe(true); expect(aggregate.history.nextCursor).not.toBe("");
   });
 
+  test("recovers a committed inline comment through its receipt without resending", async ({ page }) => {
+    const f = await fixture(); await login(page.request);
+    const mr = await create(page.request, f), path = `${f.path}/${mr.number}`;
+    await page.goto(`${f.page}/${mr.number}`);
+    let writes = 0;
+    await page.route(`**${path}/comments`, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      writes++;
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort("failed");
+    });
+    const body = page.getByLabel("Comment on merge request", { exact: true });
+    await body.fill("Check lost inline response");
+    await page.getByLabel("File path (optional inline comment)").fill("review.txt");
+    await page.getByLabel("Line", { exact: true }).fill("1");
+    const confirmation = page.waitForResponse(response => response.url().endsWith(`/api/repos/${f.repo}/receipts`));
+    await page.getByRole("button", { name: "Post comment", exact: true }).press("Enter");
+    expect((await confirmation).status()).toBe(200);
+    await expect(body).toHaveValue("");
+    await expect(page.getByRole("region", { name: "Discussion", exact: true })).toContainText("Check lost inline response");
+    const restored = await detail(page.request, path);
+    expect(restored.comments.filter((entry: Value) => entry.body === "Check lost inline response")).toHaveLength(1);
+    expect(writes).toBe(1);
+  });
+
   test("keeps browser draft on stale edit and supports Chinese mobile review pages", async ({ page }) => {
     const f = await fixture(); await login(page.request); const mr = await create(page.request, f); const path = `${f.path}/${mr.number}`;
     await page.goto(`${f.page}/${mr.number}`); await page.getByRole("button", { name: "Edit", exact: true }).click(); await page.getByLabel("Title", { exact: true }).fill("Preserved stale browser draft");
     expect((await write(page.request, path, { version: mr.version, title: "Concurrent update" }, "PATCH")).status()).toBe(200);
     await page.getByRole("button", { name: "Save changes", exact: true }).click(); await expect(page.getByRole("main").getByRole("alert")).toContainText("version has changed"); await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Preserved stale browser draft");
+    const save = page.getByRole("button", { name: "Save changes", exact: true });
+    await expect(page.getByText("Concurrent update", { exact: true })).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect((await detail(page.request, path)).item.title).toBe("Concurrent update");
+    await page.getByRole("button", { name: "Keep my draft" }).press("Enter");
+    await save.press("Enter");
+    await expect.poll(async () => (await detail(page.request, path)).item.title).toBe("Preserved stale browser draft");
     const original = (await (await page.request.get("/api/account/preferences")).json()).data.language;
     try {
       const headers = await proof(page.request); expect((await page.request.patch("/api/account/preferences", { headers, data: { language: "zh-CN" } })).status()).toBe(200);

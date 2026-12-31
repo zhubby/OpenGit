@@ -1,16 +1,113 @@
 /**
- * [INPUT]: 仓库路径及初始合并队列。
- * [OUTPUT]: 队列条目、分页、取消和重试操作，操作结果从 API 重新读取。
- * [POS]: MR 列表中的队列管理面板。
+ * [INPUT]: 仓库、首屏合并队列和 Core 声明的维护能力。
+ * [OUTPUT]: 按服务端游标续读队列，重试或取消后回读队列和 MR，失败时禁止自动重放。
+ * [POS]: MR 列表中的队列管理面板。解除退避不表示合并完成。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { DisplayTime } from "@/components/localized-data";
 import { Button } from "@/components/ui/button";
+import { RequestFailure, useRetrySeconds } from "@/components/ui/request-failure";
+import { asFailure, browserWrite, readFailure, type WriteFailure } from "@/lib/api/browser-write";
+import { mergeFetch } from "@/lib/reviews-live/browser";
+import { repositoryPath } from "@/lib/resource-routes";
+
 type Entry = { number: string; method: string; head: string; created: string; state: string; failures: string; reason: string; retryAt: string };
-export function MergeQueuePanel({ repo, initial }: { repo: string; initial: Entry[] }) {
-  const [entries, setEntries] = useState(initial); const [busy, setBusy] = useState(""); const [error, setError] = useState("");
-  async function load() { const response = await fetch(`/api/repos/${repo.split("/").map(encodeURIComponent).join("/")}/pulls/queue?limit=50`, { cache: "no-store" }); if (!response.ok) throw new Error(); setEntries((await response.json()).data.entries); }
-  async function action(number: string, action: "cancel" | "retry") { setBusy(`${action}:${number}`); setError(""); try { const csrf = await fetch("/api/auth/csrf", { cache: "no-store" }); const token = (await csrf.json()).data?.token; const response = await fetch(`/api/repos/${repo.split("/").map(encodeURIComponent).join("/")}/pulls/queue`, { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": token }, body: JSON.stringify({ number, action }) }); if (!response.ok) throw new Error(); await load(); } catch { setError("Unable to update the merge queue."); } finally { setBusy(""); } }
-  return <section className="panel" aria-label="Merge queue"><div className="panel-heading"><h2 className="section-label">Merge queue</h2><Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void load()}>Refresh</Button></div>{error && <p role="alert" className="border-b border-destructive p-3 text-xs text-destructive">{error}</p>}{entries.length ? <div className="divide-y divide-border">{entries.map(entry => <article key={entry.number} className="grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><div><p className="font-semibold">!{entry.number} · {entry.method} · {entry.state}</p><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{entry.head}</p>{entry.reason && <p className="mt-1 text-xs text-[var(--amber)]">{entry.reason}</p>}</div><div className="flex gap-2"><Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void action(entry.number, "retry")}>Retry</Button><Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void action(entry.number, "cancel")}>Cancel</Button></div></article>)}</div> : <p className="p-5 text-sm text-muted-foreground">No queued merge requests.</p>}</section>;
+export type QueuePage = { data: { entries: Entry[] }; meta: { next: string | null; canManage: boolean } };
+type Command = { number: string; action: "retry" | "cancel" };
+
+export function MergeQueuePanel({ repo, initial }: { repo: string; initial: QueuePage }) {
+  const t = useTranslations("reviews");
+  const [page, setPage] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<WriteFailure>();
+  const [position, setPosition] = useState("");
+  const [result, setResult] = useState<{ number: string; state: string }>();
+  const lock = useRef(false);
+  const checking = useRef<{ number: string; uncertain?: WriteFailure } | undefined>(undefined);
+  const { waiting } = useRetrySeconds(failure?.retryAt);
+  const api = `/api/repos/${repo.split("/").map(encodeURIComponent).join("/")}/pulls`;
+  const url = api + "/queue";
+  const path = repositoryPath(repo) + "/pulls/";
+  const { data: { entries }, meta: { next, canManage } } = page;
+
+  async function load(after = "", command?: Command) {
+    if (lock.current || (failure?.retryAt ?? 0) > Date.now()) return;
+    lock.current = true;
+    setBusy(true);
+    setPosition(after);
+    setFailure(undefined);
+    setResult(undefined);
+    try {
+      if (command) {
+        try {
+          await browserWrite<void>(url, "POST", command);
+          checking.current = { number: command.number };
+        }
+        catch (cause) {
+          const problem = asFailure(cause);
+          if (!problem.uncertain) throw problem;
+          checking.current = { number: command.number, uncertain: problem };
+          if (problem.retryAt) throw problem;
+        }
+      }
+      const params = new URLSearchParams({ limit: "50", ...(after ? { after } : {}) });
+      const response = await fetch(url + "?" + params, { cache: "no-store" });
+      if (!response.ok) throw await readFailure(response);
+      const current = await response.json() as QueuePage;
+      if (after) {
+        const seen = new Set(entries.map(entry => entry.number));
+        current.data.entries = [...entries, ...current.data.entries.filter(entry => !seen.has(entry.number))];
+      }
+      setPage(current);
+      if (checking.current) {
+        const { number, uncertain } = checking.current;
+        const { item } = await mergeFetch<{ item: { state: string } }>(api + "/" + number);
+        setResult({ number, state: item.state });
+        setFailure(uncertain);
+        checking.current = undefined;
+      }
+    } catch (cause) {
+      const problem = asFailure(cause);
+      if (problem.kind === "forbidden") {
+        setPage({ data: { entries: [] }, meta: { next: null, canManage: false } });
+        checking.current = undefined;
+      }
+      setFailure(problem);
+    } finally { lock.current = false; setBusy(false); }
+  }
+
+  return <section className="panel min-w-0" aria-label={t("queue_title")} aria-busy={busy}>
+    <div className="panel-heading flex-wrap gap-2">
+      <h2 className="section-label">{t("queue_title")}</h2>
+      <Button size="sm" variant="outline" disabled={busy || waiting || failure?.kind === "forbidden"} onClick={() => void load()}>{t("queue_reload")}</Button>
+    </div>
+    {busy && <p role="status" className="p-3 text-xs">{t("queue_progress")}</p>}
+    {failure && <RequestFailure failure={failure} onRetry={busy ? undefined : () => void load(failure.resyncRequired ? "" : position)} />}
+    {failure && failure.kind !== "forbidden" && !result && <p className="px-4 py-2 text-xs">{t("queue_readback")}</p>}
+    {result && <p role="status" className="p-3 text-xs">
+      <Link className="terminal-link" prefetch={false} href={path + result.number}>!{result.number}</Link>
+      {" · "}{t(result.state === "merged" ? "MERGED" : result.state === "closed" ? "CLOSED" : "OPEN")}
+      {!failure && " · " + t("queue_status")}
+    </p>}
+    {entries.length ? <div className="divide-y divide-border">{entries.map(entry => {
+      const state = ["backoff", "queued", "retry_due"].includes(entry.state) ? entry.state : "other";
+      return <article key={entry.number} className="grid min-w-0 gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="min-w-0">
+          <p className="font-semibold"><Link prefetch={false} className="terminal-link" href={path + entry.number}>!{entry.number}</Link> · {entry.method} · {t("queue_" + state)}</p>
+          <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{entry.head}</p>
+          {entry.reason && <p className="mt-1 break-all text-xs text-[var(--amber)]">{entry.reason} · {t("queue_retries", { count: entry.failures })}</p>}
+          {state === "backoff" && <p className="text-xs">{t("queue_retry_at")} <DisplayTime value={new Date(Number(entry.retryAt) * 1000).toISOString()} /></p>}
+        </div>
+        {canManage && <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={busy || !!failure || state !== "backoff"} onClick={() => void load("", { number: entry.number, action: "retry" })}>{t("queue_retry")}</Button>
+          <Button size="sm" variant="outline" disabled={busy || !!failure || state === "other"} onClick={() => void load("", { number: entry.number, action: "cancel" })}>{t("queue_cancel")}</Button>
+        </div>}
+      </article>;
+    })}</div> : !failure && !busy && <p className="p-5 text-sm text-muted-foreground">{t("queue_none")}</p>}
+    {next && <Button className="m-4" variant="outline" disabled={busy || !!failure} onClick={() => void load(next)}>{t("queue_more")}</Button>}
+  </section>;
 }
