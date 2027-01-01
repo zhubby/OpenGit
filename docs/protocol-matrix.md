@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 的固定基线描述符、当前 Protobuf、Rust 服务、Go SDK、og 与 Web BFF。
-[OUTPUT]: 已发布基线与站点协议的适用范围、错误、能力、分页、幂等、事件恢复和可复跑的验收入口。
+[OUTPUT]: 已发布基线与 1.18.6 站点协议的适用范围、错误、能力、分页、幂等、事件恢复和可复跑的验收入口。
 [POS]: 客户端接入与版本回归共用，字段定义以 proto/ 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,9 @@
 
 ## 版本和证据
 
-1.18.1 继续使用 [opengit.v1.OpenGit](../proto/opengit.proto)。仓库没有正式的 1.17 标签，选取自托管验收后的提交 `6a714a95d4eb644fbff2d53aaaf2f8af9c02f6e4` 作为 1.17 源码基线。该提交的 Go 绑定目录 `sdk/go/opengit/v1` 对应 Git tree `6296e3e5563050dd6665ce710d432ce14754eb4a`。基线的 Cargo 版本为 `1.14.11`，格式 33。正式版 `1.18.5` 使用格式 35。当前主线使用格式 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 242 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
+1.18.1 继续使用 [opengit.v1.OpenGit](../proto/opengit.proto)。仓库没有正式的 1.17 标签，选取自托管验收后的提交 `6a714a95d4eb644fbff2d53aaaf2f8af9c02f6e4` 作为 1.17 源码基线。该提交的 Go 绑定目录 `sdk/go/opengit/v1` 对应 Git tree `6296e3e5563050dd6665ce710d432ce14754eb4a`。基线的 Cargo 版本为 `1.14.11`，格式 33。
+
+正式版 1.18.5 使用格式 35，提供 237 个 RPC。1.18.6 使用格式 36，移除 `ResolveMappedUser` 和 `ExchangeMappedToken`，新增七个[站点 RPC](auth.md#codehub-站点用户映射)。依赖单仓委托的客户端须升级并重新授权。运行 `python3 packaging/check-candidate.py --self-test` 可核对 242 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
 
 | 客户端或检查 | 对端 | 实际覆盖 | 回归入口 |
 | --- | --- | --- | --- |

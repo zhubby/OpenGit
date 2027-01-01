@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 1.18.6 站点凭据、1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,14 +13,14 @@
 
 - `Health`、激活、接受邀请、注册、密码登录（含二次验证）、邮箱验证和密码重置的公开入口允许不带访问令牌。部分只读 RPC 允许匿名读取公开仓库，具体方法见 [Core 的匿名读取清单](../crates/core/src/store.rs)。受保护调用携带 `authorization: Bearer <token>`。名称统一小写。repo 接受 owner/name 或稳定 ID。
 - 普通个人令牌默认有效 90 天。MintToken 的 role 为 1 至 5。角色按读取、分流、写入、维护、管理递增。显式授权与团队授权取最高级，再与令牌范围求交。实例管理员不会自动获得私有仓库读取权。受限令牌的 scope 仍与 role、仓库范围、服务标志和当前主体权限同时生效。
-- `GetTokenIdentity` 返回当前令牌的 `capabilities`、`token_status` 和 `token_expires`。`token_status` 为 `active` 或 `expired`，过期令牌只允许查询自身身份，`capabilities` 为空，其他 RPC 仍返回未认证。撤销令牌或禁用账号直接返回未认证，不保留身份查询入口。
+- `GetTokenIdentity` 返回当前令牌的 `capabilities`、`token_status` 和 `token_expires`。`token_status` 为 `active` 或 `expired`，普通令牌过期后只允许查询自身身份，`capabilities` 为空，其他 RPC 仍返回未认证。1.18.6 的[站点管理凭据和短期用户凭据](auth.md#codehub-站点用户映射)过期后不可自查。撤销令牌或禁用账号也会直接返回未认证。
 - `GetCapabilities` 按实例或指定仓库计算 provider-neutral SCM 能力，返回协议版本、实例指纹、实际仓库 ID、有效 role、scope 和能力名。仓库查询使用 `members.*`、`policy.*`，实例查询使用 `organization.members.*`、`organization.policy.*`。客户端应以返回值决定可用入口，不把 GitLab、GitHub 或 OpenGit 的平台名称当作权限判断。
 - `Register`、`Activate` 和 `AcceptInvite` 请求都需要新增字段 `email`。省略邮箱的旧客户端无法创建账号。`PasswordLogin.login` 接受用户名或邮箱。`GetAccountEmail` 和 `UpdateAccountEmail` 仅供本人完整令牌使用，详情见[账号邮箱](auth.md#账号邮箱与-git-提交)。
 - 使用 Invite 与 AcceptInvite 创建账号。先 SetMember 加入组织，再用 SetTeamMember 分配团队。团队名称随成员关系建立。SetCollaborator 授权用户或团队，角色 0 撤销。最后一名有效所有者不能退出。
 - 仓库和工作项修改传入当前 version。更新只修改提供的 optional 字段。ListRepositories 使用末项 cursor，ListItems 使用末项 number。ListUsers 的 after 为偏移量。默认 50 条，上限 200 条。
 - `Repository` 的 `stars`、`updated` 和 `language` 是只读仓库摘要。`stars` 统计所有已星标账号，`updated` 为最近一次成功推送的 Unix 秒，空仓库回退建仓事件，`language` 按默认分支文件扩展名推断。旧客户端会忽略这些追加字段，受路径读规则限制的仓库返回 `Unknown`。
 - `GetRepository` 和 `ListRepositories` 在 [`Repository.upstream_id`](../proto/repository.proto)（字段 22）中返回当前身份可见的直接上游仓库稳定 ID。如果当前仓库并非 Fork，或令牌只能访问该 Fork，字段为空字符串。Web 将此只读字段与目标仓库的 `id` 比较，筛选可写的直接 Fork。创建合并请求时核心仍会校验权限和派生关系。旧版核心不返回该字段，升级时先更新核心，再更新 Web 及其协议文件。
-- `CreateRepository`、`CreateIssue`、`CommitFiles`、`CrossMerge` 等写入支持 `idempotency-key`，详见[支持的方法及权限](../crates/core/src/receipts.rs)。同一身份和方法下的键不可跨仓复用。委托令牌换发和单仓恢复后的行为见[幂等写入与回执](protocol-matrix.md#幂等写入与回执)。
+- `CreateRepository`、`CreateIssue`、`CommitFiles`、`CrossMerge` 等写入支持 `idempotency-key`，详见[支持的方法及权限](../crates/core/src/receipts.rs)。同一身份和方法下的键不可跨仓复用。站点用户凭据换发和单仓恢复后的行为见[幂等写入与回执](protocol-matrix.md#幂等写入与回执)。
 - [Web 仓库导入](imports.md)依赖 Health 的 `repository_import` 和 `import_empty_guard`。完整个人身份可调用 `AuthorizeRepositoryImport` 和 `RevokeRepositoryImport`。授权仅驻内存，最长 900 秒，不能用于普通管理 RPC。写入须对指定私有空仓原子推送已确认的引用清单，并携带 `opengit.import-empty=<version>`。只读核验可查引用和清单内的 LFS 对象。字段与摘要格式见 [imports.proto](../proto/imports.proto)。
 - Git Smart HTTP 使用 Basic，用户名为账号名，密码为访问令牌。令牌范围和角色上限仍生效。仅本机回环允许明文。HTTP 端口提供 Git 原生协议和 [LFS](lfs.md)。
 - SSH 使用 git 用户。AddSshKey 传入 title、public_key。只接受 OpenSSH 格式的 Ed25519 公钥。ListSshKeys 查看自己的登记记录。DeleteSshKey 传入记录 id。三个操作均需不限仓库的完整个人令牌。

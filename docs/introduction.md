@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 使用、部署、迁移与验收指南。
-[OUTPUT]: 1.18.5 使用指南、升级与实例维护入口。
+[OUTPUT]: 1.18.6 使用指南、格式 36 升级与实例维护入口。
 [POS]: mdBook 首页，版本范围与项目 README 保持一致。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,9 @@
 
 OpenGit 是一个自托管的 Git 服务。你可以在网页上管理仓库、跟踪 Issue 和评审代码，用 Git 通过 SSH 或 HTTPS 同步提交，也可以用 `og` 或 gRPC 执行自动化任务。
 
-本手册以 [OpenGit 1.18.5](https://github.com/zhubby/OpenGit/releases/tag/v1.18.5) 为基线。升级到数据格式 35 前，请阅读[备份与回退要求](deploy.md#1185-升级与回退)。旧版可查阅 [1.14.11 手册](https://github.com/zhubby/OpenGit/tree/v1.14.11/docs)和 [1.6.1 手册](https://github.com/zhubby/OpenGit/tree/v1.6.1/docs)。
+本手册适用于 [OpenGit 1.18.6](https://github.com/zhubby/OpenGit/releases/tag/v1.18.6)。升级前请先阅读[格式 36 的备份与回退要求](deploy.md#1186-升级与回退)。使用旧单仓委托的集成需要改用[站点用户映射](auth.md#codehub-站点用户映射)并重新授权。
+
+本版修复了[在线备份](operations.md#在线备份)在引用提交后可能被误拒绝的问题，并延长了 [PostgreSQL 迁移语句的时限](database.md#升级当前实例)。旧版可查阅 [1.18.5 手册](https://github.com/zhubby/OpenGit/tree/v1.18.5/docs)、 [1.14.11 手册](https://github.com/zhubby/OpenGit/tree/v1.14.11/docs)和 [1.6.1 手册](https://github.com/zhubby/OpenGit/tree/v1.6.1/docs)。
 
 ## 第一个仓库
 
