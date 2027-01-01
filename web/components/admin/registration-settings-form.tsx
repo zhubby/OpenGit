@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 实例注册策略、管理员修改的注册方式和邮箱验证开关。
- * [OUTPUT]: 带版本保存并回读注册策略，冲突或写入结果不明时仅可重载核对。
+ * [OUTPUT]: 通过主题下拉菜单选择注册方式，带版本保存并回读策略，冲突或写入结果不明时仅可重载核对。
  * [POS]: Admin 系统配置中的独立注册策略表单，演示模式只展示默认值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import { RefreshCw, Save, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/notify";
+import { Select } from "@/components/ui/select";
 import { projectRegistrationPolicy, registrationModes, type RegistrationPolicy } from "@/lib/admin/registration";
 import { asFailure, browserWrite, readFailure } from "@/lib/api/browser-write";
 
@@ -92,17 +93,9 @@ export function RegistrationSettingsForm({ demo }: { demo: boolean }) {
       <h2 className="section-label"><UserPlus aria-hidden />{t("title")}</h2>
     </header>
     {draft && <fieldset disabled={disabled} className="grid min-w-0 gap-4 p-4 sm:grid-cols-2 sm:p-5">
-      <label className="grid min-w-0 gap-2">
-        {t("mode")}
-        <select name="mode" value={draft.mode} aria-describedby="registration-effect"
-          className="h-11 w-full min-w-0 border border-border bg-background px-3 hover:border-primary"
-          onChange={event => {
-            setDraft({ ...draft, mode: event.target.value as RegistrationPolicy["mode"] });
-            setProblem("");
-          }}>
-          {registrationModes.map(mode => <option key={mode} value={mode}>{t(mode)}</option>)}
-        </select>
-      </label>
+      <Select name="mode" label={t("mode")} value={draft.mode} disabled={disabled} describedBy="registration-effect"
+        options={registrationModes.map(value => ({ value, label: t(value) }))}
+        onChange={mode => { setDraft({ ...draft, mode }); setProblem(""); }} />
       <label className="flex min-h-11 items-center gap-2 self-end">
         <input type="checkbox" name="requireEmailVerify" className="size-4 shrink-0 accent-primary"
           checked={draft.requireEmailVerify} disabled={draft.mode !== "open"} aria-describedby="registration-effect"

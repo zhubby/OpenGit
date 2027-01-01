@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 系统配置默认值、磁盘预留字节数、极端数值、缺失字段、超大版本号和 Web 演示模式。
- * [OUTPUT]: 验证配置读写边界、额外响应字段隔离、管理员导航及只读表单。
+ * [OUTPUT]: 验证配置读写边界、额外响应字段隔离、管理员导航、只读表单和邮箱字段对齐。
  * [POS]: 系统配置纯函数与演示回归，真实管理员授权和保存另由集成套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,4 +73,27 @@ test("admin settings preview lists every default and stays read-only", async ({ 
   await expect(form.getByRole("button", { name: "Restore defaults" })).toBeDisabled();
   await expect(form.getByRole("button", { name: "Save changes" })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("SMTP fields align across the server and credentials rows and stack on phones", async ({ page }) => {
+  test.skip(!!process.env.OPENGIT_TEST_URL, "Requires fixture mode.");
+  await page.goto("/admin/settings?section=mail");
+  const fields = ["Sender address", "SMTP host", "Connection security", "Port", "SMTP username", "SMTP password"];
+  const boxes = await Promise.all(fields.map(name => page.getByLabel(name, { exact: true }).evaluate(element => {
+    const { left, right, top, height } = element.getBoundingClientRect();
+    return { left, right, top, height };
+  })));
+  const [sender, host, security, port, username, password] = boxes;
+  for (const box of boxes) expect(box.height).toBe(sender.height);
+  if (page.viewportSize()!.width >= 768) {
+    expect([host.left, host.right]).toEqual([username.left, username.right]);
+    expect([security.left, port.right]).toEqual([password.left, password.right]);
+    expect([security.top, port.top]).toEqual([host.top, host.top]);
+    expect(username.top).toBe(password.top);
+  } else if (page.viewportSize()!.width < 480) {
+    for (const [i, box] of boxes.entries()) {
+      expect([box.left, box.right]).toEqual([sender.left, sender.right]);
+      if (i) expect(box.top).toBeGreaterThan(boxes[i - 1].top + boxes[i - 1].height);
+    }
+  }
 });

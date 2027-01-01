@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 表单字段、辅助说明关联、当前值和带可选图标的单选列表。
- * [OUTPUT]: 支持表单、弹窗内展开和紧凑工具栏的主题化下拉菜单、键盘导航与可提交的表单值。
+ * [OUTPUT]: 与单行输入框同高的主题下拉菜单、键盘导航与可提交的表单值，支持多行选项、弹窗和紧凑工具栏。
  * [POS]: 共享选择器。焦点保留在组合框，以 aria-activedescendant 标记浏览项。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,7 +89,7 @@ export function Select<T extends string>({ name, label, options, value, onChange
         aria-activedescendant={open ? id + "-" + active : undefined} aria-haspopup="listbox"
         onClick={() => open ? setActive(null) : show()} onKeyDown={keyDown} onBlur={() => setActive(null)}
         className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 border border-border px-3 text-left hover:border-primary aria-expanded:border-primary disabled:opacity-60",
-          compact ? "bg-card py-2 text-[13px]" : "bg-background py-3 text-sm")}>
+          compact ? "bg-card py-2 text-[13px]" : "bg-background py-2.5 text-sm")}>
         {current?.icon}
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{current?.label}</span>
         <ChevronDown aria-hidden className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180 text-primary")} />

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 注册模式、邮箱验证标志、int64 版本号和只读演示页。
- * [OUTPUT]: 校验策略投影和输入限制，并确认演示页不会读取真实策略或提交更改。
+ * [OUTPUT]: 校验策略投影、输入限制和主题下拉框，确认演示页不会读取真实策略或提交更改。
  * [POS]: Admin 注册配置的字段与演示回归，真实管理员操作由集成测试覆盖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,10 +41,11 @@ test("registration policy preview shows read-only defaults without requests", as
   });
   await page.goto("/admin/settings?section=registration");
   const form = page.locator("#registration-settings");
-  const mode = form.getByRole("combobox");
-  await expect(mode).toHaveValue("open");
+  const mode = form.getByRole("combobox", { name: "Registration mode" });
+  await expect(form.locator("select")).toHaveCount(0);
+  await expect(mode).toHaveText("Open registration");
+  await expect(mode).toHaveAccessibleDescription("Anyone can register and sign in without verifying their email address.");
   await expect(mode).toBeDisabled();
-  await expect(mode.locator("option")).toHaveCount(4);
   await expect(form.getByRole("checkbox")).not.toBeChecked();
   await expect(form.getByRole("checkbox")).toBeDisabled();
   await expect(form.getByRole("button", { name: "Save registration policy" })).toBeDisabled();

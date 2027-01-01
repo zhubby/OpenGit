@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已脱敏的系统邮箱配置、管理员输入的 SMTP 参数和单个测试收件地址。
- * [OUTPUT]: 保存发信配置、使用已启用的配置发送测试邮件和反馈结果，保存后清空密码。
- * [POS]: 系统邮箱的两个独立表单，测试请求只向同源 Admin BFF 提交收件地址。
+ * [OUTPUT]: 对齐服务器和认证字段，保存发信配置、清空密码，使用已启用的配置发送测试邮件和反馈结果。
+ * [POS]: 系统配置内的邮箱设置与测试表单，测试请求只向同源 Admin BFF 提交收件地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -107,41 +107,39 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
       <h2 className="section-label"><Mail aria-hidden />{t("smtp")}</h2>
       <span className={saved.enabled ? "text-xs text-primary" : "text-xs text-muted-foreground"}>{t(saved.enabled ? "active" : "inactive")}</span>
     </header>
-    <fieldset disabled={disabled} className="grid min-w-0 gap-5 p-4 sm:p-5">
-      <label className="flex min-h-8 items-center gap-3 font-semibold">
+    <fieldset disabled={disabled} className="grid min-w-0 gap-x-4 gap-y-5 p-4 sm:p-5 md:grid-cols-2">
+      <label className="col-span-full flex min-h-8 items-center gap-3 font-semibold">
         <input type="checkbox" className="size-4 accent-primary" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
         {t("enable")}
       </label>
-      <label className="grid min-w-0 gap-2">{t("sender")}
+      <label className="col-span-full grid min-w-0 gap-2">{t("sender")}
         <input type="email" className={field} placeholder="opengit@example.org" maxLength={254} required
           value={sender} onChange={event => setSender(event.target.value)} />
       </label>
-      <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem]">
+      <label className="grid min-w-0 gap-2">{t("host")}
+        <input className={field} placeholder="smtp.example.org" maxLength={253} required value={host}
+          onChange={event => { setHost(event.target.value); setPasswordEntered(false); }} />
+      </label>
+      <div className="grid min-w-0 gap-x-4 gap-y-5 min-[480px]:grid-cols-[minmax(0,1fr)_7rem]">
         <Select<MailSecurity> label={t("security")} value={security} disabled={disabled}
           options={[{ value: "starttls", label: "STARTTLS" }, { value: "tls", label: "TLS" }, { value: "local", label: t("local") }]} onChange={changeSecurity} />
-        <label className="grid min-w-0 gap-2">{t("host")}
-          <input className={field} placeholder="smtp.example.org" maxLength={253} required value={host}
-            onChange={event => { setHost(event.target.value); setPasswordEntered(false); }} />
-        </label>
         <label className="grid min-w-0 gap-2">{t("port")}
           <input className={field} type="number" min={1} max={65535} required value={port}
             onChange={event => { setPort(event.target.value); setPasswordEntered(false); }} />
         </label>
       </div>
-      {local ? <p className="text-xs leading-5 text-[var(--amber)]">{t("localHelp")}</p> : <>
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <label className="grid min-w-0 gap-2">{t("username")}
-            <input className={field} maxLength={256} autoComplete="off" value={username}
-              onChange={event => { setUsername(event.target.value); setPasswordEntered(false); }} />
-          </label>
-          <label className="grid min-w-0 gap-2">{t("password")}
-            <input key={JSON.stringify([host, port, security, username])} ref={password} className={field}
-              type="password" autoComplete="new-password" maxLength={1024} aria-describedby="smtp-auth-help"
-              onChange={event => setPasswordEntered(!!event.target.value)}
-              required={!!username.trim() && !reusable} placeholder={reusable ? t("retained") : ""} />
-          </label>
-        </div>
-        <p id="smtp-auth-help" className="-mt-2 text-xs leading-5 text-muted-foreground">{t(reusable ? "passwordHelp" : "authHelp")}</p>
+      {local ? <p className="col-span-full text-xs leading-5 text-[var(--amber)]">{t("localHelp")}</p> : <>
+        <label className="grid min-w-0 gap-2">{t("username")}
+          <input className={field} maxLength={256} autoComplete="off" value={username}
+            onChange={event => { setUsername(event.target.value); setPasswordEntered(false); }} />
+        </label>
+        <label className="grid min-w-0 gap-2">{t("password")}
+          <input key={JSON.stringify([host, port, security, username])} ref={password} className={field}
+            type="password" autoComplete="new-password" maxLength={1024} aria-describedby="smtp-auth-help"
+            onChange={event => setPasswordEntered(!!event.target.value)}
+            required={!!username.trim() && !reusable} placeholder={reusable ? t("retained") : ""} />
+        </label>
+        <p id="smtp-auth-help" className="col-span-full -mt-2 text-xs leading-5 text-muted-foreground">{t(reusable ? "passwordHelp" : "authHelp")}</p>
       </>}
     </fieldset>
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 sm:px-5">
