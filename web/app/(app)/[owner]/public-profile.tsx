@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 当前身份、已核实的公开个人资料、可见组织及个人名下的公开仓库。
- * [OUTPUT]: 个人简介、仅本人可见的项目和编辑入口、按更新时间排列的公开仓库列表。
+ * [INPUT]: 当前身份、已核实的公开个人资料、可见组织的图标种子及个人名下的公开仓库。
+ * [OUTPUT]: 个人简介、带图标的组织列表、仅本人可见的项目和编辑入口、按更新时间排列的公开仓库列表。
  * [POS]: 所有者详情中的个人视图，演示模式按成员目录解析资料。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,8 +8,10 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ArrowUpRight, Building2, FolderGit2, Globe, UserRound } from "lucide-react";
 import { RepoRow } from "@/components/app-shell";
+import { OrganizationIcon } from "@/components/organization-icon";
 import { Avatar } from "@/components/pixels";
 import { OwnerProjectsLink } from "@/components/projects/owner-projects-link";
+import { organizations as readOrganizations } from "@/lib/access/data";
 import type { PublicProfile } from "@/lib/account/public-profile";
 import { currentSession } from "@/lib/auth/session";
 import { getMembers, organizations as fixtureOrganizations } from "@/lib/directory";
@@ -41,6 +43,10 @@ export async function PublicProfileView({ profile, repositories }: { profile: Pu
   const demo = webDataMode() === "fixtures";
   const session = demo ? null : await currentSession();
   const own = (demo ? "alice" : session?.login)?.toLowerCase() === profile.login.toLowerCase();
+  // 目录只补充图标，成员关系以公开资料为准。目录不可用时按组织名绘制。
+  const directory = demo ? fixtureOrganizations
+    : session && profile.organizations.length ? await readOrganizations(session.token).catch(() => []) : [];
+  const iconSeeds = new Map(directory.map(org => [org.name, org.avatarSeed]));
   const t = await getTranslations("account");
   return <div className="grid w-full grid-cols-1 items-start gap-6 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
     <section className="panel h-fit" aria-labelledby="public-profile-heading">
@@ -56,10 +62,15 @@ export async function PublicProfileView({ profile, repositories }: { profile: Pu
         </a>}
       </div>
       {profile.organizations.length > 0 && <div className="border-b border-border p-5">
-        <h2 className="section-label"><Building2 size={16} aria-hidden />{t("organizations")}</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {profile.organizations.map(org => <Link key={org} href={ownerHref(org)} className="terminal-link">{org}</Link>)}
-        </div>
+        <h2 id="profile-organizations-heading" className="section-label"><Building2 size={16} aria-hidden />{t("organizations")}</h2>
+        <ul aria-labelledby="profile-organizations-heading" className="mt-3 grid gap-1">
+          {profile.organizations.map(org => <li key={org}>
+            <Link href={ownerHref(org)} className="terminal-link -mx-2 flex min-h-10 items-center gap-2.5 px-2 hover:bg-muted focus-visible:bg-muted [&>svg]:size-6 [&>svg]:shrink-0">
+              <OrganizationIcon name={org} seed={iconSeeds.get(org)} />
+              <span className="min-w-0">{org}</span>
+            </Link>
+          </li>)}
+        </ul>
       </div>}
       {session && own && <div className="p-5">
         <Link href="/account/preferences" className="terminal-link inline-flex items-center gap-1">
