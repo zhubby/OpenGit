@@ -482,6 +482,9 @@
   },
   "objectStorage": {
     "title": "Issue and comment attachments",
+    "edit": "Edit object storage",
+    "view": "View object storage",
+    "verify": "Open the form and reload the settings to verify the current storage location.",
     "local": "Using local disk",
     "s3": "Using S3",
     "scope": "Changes apply immediately to new images and files. Existing attachments stay where they are. Git repositories, LFS and release assets are unaffected.",

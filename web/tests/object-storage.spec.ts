@@ -1,6 +1,6 @@
 /**
  * [INPUT]: S3 目标与只写凭据、Core 设置快照以及双语只读系统配置页。
- * [OUTPUT]: 校验密钥脱敏、版本和目标边界、凭据复用、禁用语义与窄屏预览。
+ * [OUTPUT]: 校验密钥脱敏、版本和目标边界、凭据复用、禁用语义、双语弹窗布局与关闭后的焦点恢复。
  * [POS]: 纯函数检查不访问存储服务。演示页只在本地样例模式运行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,7 +58,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe("Object storage pre
   test.use({ locale });
   test.skip(!!process.env.OPENGIT_TEST_URL, "Requires fixture mode.");
 
-  test("opens the read-only settings without requesting secrets or enabling writes", async ({ page }) => {
+  test("opens and dismisses the read-only dialog without requesting secrets or enabling writes", async ({ page }) => {
     const text = (en: string, zh: string) => locale === "en" ? en : zh;
     const requests: string[] = [];
     const errors: string[] = [];
@@ -70,8 +70,16 @@ for (const locale of ["en", "zh-CN"] as const) test.describe("Object storage pre
     await page.goto("/admin/settings");
     await page.getByRole("link", { name: text("Object storage", "对象存储"), exact: true }).click();
     await expect(page).toHaveURL("/admin/settings?section=object-storage");
-    const form = page.getByRole("form", { name: text("Issue and comment attachments", "议题与评论附件") });
-    await expect(form.getByText(text("Using local disk", "当前使用本地磁盘"))).toBeVisible();
+    const summary = page.getByRole("region", { name: text("Issue and comment attachments", "议题与评论附件") });
+    const trigger = summary.getByRole("button", { name: text("View object storage", "查看对象存储配置") });
+    const dialog = page.getByRole("dialog", { name: text("Object storage", "对象存储"), exact: true });
+    const form = dialog.getByRole("form");
+    await expect(summary.getByText(text("Using local disk", "当前使用本地磁盘"))).toBeVisible();
+    await expect(page.locator('#object-storage-settings, input[type="password"]')).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await trigger.click();
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    expect(await dialog.evaluate(element => element.matches(":modal") && element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect(form.getByText(text("Default settings are read-only.", "仅可查看默认配置。"))).toBeVisible();
     await expect(form.locator('[name="enabled"]')).not.toBeChecked();
     await expect(form.locator('[name="pathStyle"]')).toBeChecked();
@@ -79,7 +87,17 @@ for (const locale of ["en", "zh-CN"] as const) test.describe("Object storage pre
     await expect(form.locator('input[type="password"]')).toHaveCount(2);
     for (const key of ["accessKeyId", "secretAccessKey"]) await expect(form.locator('[name="' + key + '"]')).toHaveValue("");
     await expect(form.getByRole("button", { name: text("Test connection", "测试连接") })).toBeDisabled();
-    await expect(form.locator("input:enabled, button:enabled")).toHaveCount(0);
+    await expect(form.locator("input:enabled")).toHaveCount(0);
+    await expect(form.getByRole("button", { name: text("Save changes", "保存更改") })).toBeDisabled();
+    for (const action of ["Escape", text("Cancel", "取消"), text("Close", "关闭")]) {
+      if (action === "Escape") await page.keyboard.press(action);
+      else {
+        await trigger.click();
+        await dialog.getByRole("button", { name: action, exact: true }).click();
+      }
+      await expect(page.locator('#object-storage-settings, input[type="password"]')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(requests).toEqual([]);
     expect(errors).toEqual([]);
