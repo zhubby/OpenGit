@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前仓库、讨论分类、首批主题及当前会话权限。
- * [OUTPUT]: 双语讨论列表、按状态与分类检索、游标续页及按需发帖。
+ * [OUTPUT]: 双语讨论列表、按状态与分类检索、加载提示、游标续页及按需发帖。
  * [POS]: 仓库讨论区，搜索交给服务端匹配主题和回复。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -93,7 +93,7 @@ export function ForumPage({ repo, initial, categories, access, sampleReplies }: 
           </Link>)}
         </div>
         {!list.rows.length && <EmptyList icon={MessagesSquare} heading={t("noTopics")} description={t("topicsHint")}
-          filtered={filtered} reset={list.reset} />}
+          pending={list.pending} filtered={filtered} reset={list.reset} />}
         {list.next !== "0" && <More disabled={list.disabled} onClick={list.more} />}
       </section>
     </>}

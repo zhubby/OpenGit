@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库协作页面的标题、权限、检索条件和同源读写操作。
- * [OUTPUT]: 统一目录工具栏、空态、确认框、请求状态与双语错误回显。
+ * [OUTPUT]: 统一目录工具栏、加载与空态、确认框、请求状态与双语错误回显。
  * [POS]: Wiki 和讨论区共用的客户端控件，失败不自动重放写请求。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -102,10 +102,12 @@ export function DirectorySearch({ label, query, onChange, onSearch, disabled, ch
   </form>;
 }
 
-export function EmptyList({ icon: Icon, heading, description, filtered, reset }: {
-  icon: LucideIcon; heading: string; description: string; filtered: boolean; reset: () => void;
+export function EmptyList({ icon: Icon, heading, description, filtered, reset, pending }: {
+  icon: LucideIcon; heading: string; description: string; filtered: boolean; reset: () => void; pending: boolean;
 }) {
   const t = useTranslations("knowledge");
+  const common = useTranslations("common");
+  if (pending) return <p role="status" className="px-5 py-14 text-center text-sm text-muted-foreground">{common("loading")}</p>;
   const Glyph = filtered ? SearchX : Icon;
   return <div className="flex flex-col items-center gap-3 px-5 py-14 text-center">
     <Glyph className="size-9 text-muted-foreground" strokeWidth={1.5} aria-hidden />

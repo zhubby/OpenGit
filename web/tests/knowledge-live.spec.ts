@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仅限可丢弃的 TLS 实例、仓库所有者和读者的短期登录文件。
- * [OUTPUT]: 双语 Wiki 历史恢复、讨论版本、检索、行内回复、读者权限和窄屏验收。
+ * [OUTPUT]: 双语 Wiki 历史恢复、慢查询期间的空态、讨论版本、检索、行内回复、读者权限和窄屏验收。
  * [POS]: 真实 Web 和 Core 协作测试，不向非测试环境提交内容。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -44,6 +44,27 @@ test.describe("Wiki", () => {
     const path = "开发指南/环境 " + crypto.randomUUID().slice(0, 8);
     const body = "## 准备工作\n\n运行 **cargo test**。\n\n```sh\ncargo test --workspace\n```";
     await page.goto(`/${repo}/wiki`);
+    const search = page.getByRole("searchbox", { name: "搜索标题、路径或正文" });
+    const empty = page.getByText("没有符合条件的结果", { exact: true });
+    await search.fill(crypto.randomUUID());
+    await search.press("Enter");
+    await expect(empty).toBeVisible();
+    // 上一次查询没有结果时，下一次请求完成前不能提前提供无效的清除按钮。
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const key = crypto.randomUUID();
+    await page.route(url => url.pathname === `/api/repos/${repo}/wiki` && url.searchParams.get("q") === key,
+      async route => { await gate; await route.continue(); }, { times: 1 });
+    await search.fill(key);
+    await search.press("Enter");
+    try {
+      await expect(page.getByRole("region", { name: "页面目录" })).toHaveAttribute("aria-busy", "true");
+      await expect(empty).toBeHidden();
+      await expect(button(page, "清除筛选")).toBeHidden();
+    } finally { release(); }
+    await expect(empty).toBeVisible();
+    await button(page, "清除筛选").click();
+    await expect(search).toHaveValue("");
     await button(page, "新建页面").click();
     await page.getByLabel("页面路径").fill(path);
     await page.getByLabel("页面标题").fill(title);

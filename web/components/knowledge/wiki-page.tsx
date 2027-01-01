@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前仓库、访问权限、首页摘要及续页快照。
- * [OUTPUT]: 双语 Wiki 检索、含已删除页面的目录和按需展开的新建表单。
+ * [OUTPUT]: 双语 Wiki 检索、加载提示、含已删除页面的目录和按需展开的新建表单。
  * [POS]: 仓库 Wiki 列表，写入成功跳到实际页面。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -88,7 +88,7 @@ export function WikiPage({ repo, access, initial }: { repo: string; access: Acce
           })}
         </div>
         {!list.rows.length && <EmptyList icon={BookOpen} heading={t("noPages")} description={t("pagesHint")}
-          filtered={!!list.filters.q} reset={list.reset} />}
+          pending={list.pending} filtered={!!list.filters.q} reset={list.reset} />}
         {list.next !== "0" && <More disabled={list.disabled} onClick={list.more} />}
       </section>
     </>}
