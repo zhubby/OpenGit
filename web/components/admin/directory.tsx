@@ -1,32 +1,117 @@
 /**
- * [INPUT]: 已授权的组织或项目目录投影、查询状态和分页游标。
- * [OUTPUT]: Admin 组织与项目只读管理界面及本地化分页入口。
- * [POS]: 仅展示脱敏摘要，不提供 P1 写入操作。
+ * [INPUT]: 经授权的组织或项目目录投影、当前筛选和翻页链接。
+ * [OUTPUT]: 组织管理、项目管理的紧凑列表、管理操作和组织聚合详情。
+ * [POS]: 复用管理导航与分页，窄屏按行排列统计和项目 ID。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { Building2, FolderKanban, Users, Boxes } from "lucide-react";
+import { Boxes, FolderKanban, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { OrganizationIcon } from "@/components/organization-icon";
+import { directoryPageSize } from "@/lib/admin/directory";
 import type { AdminOrganizationPage, AdminOrganizationSummary, AdminProjectPage } from "@/lib/admin/types";
+import { webDataMode } from "@/lib/opengit/data-source";
+import { DirectoryActions } from "./directory-actions";
 import { AdminNavigation } from "./navigation";
+import { AdminPagination, type AdminPaginationProps } from "./pagination";
 
-function Stat({ label, value, Icon }: { label: string; value: string; Icon: typeof Users }) {
-  return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon size={13} aria-hidden />{label} {value}</span>;
-}
+type DirectoryProps = { query: string; limit: number; pagination: AdminPaginationProps };
 
-export function AdminOrganizationsView({ page, query = "", basePath = "/admin/organizations" }: { page: AdminOrganizationPage; query?: string; basePath?: string }) {
+function DirectoryHeader({ kind, query, limit, owner, children }: Pick<DirectoryProps, "query" | "limit"> & {
+  kind: "organizations" | "projects";
+  owner?: string;
+  children?: ReactNode;
+}) {
   const t = useTranslations("admin");
-  return <><AdminNavigation active="organizations" handbook />
-    <header className="mb-5"><p className="mb-2 text-xs tracking-widest text-primary">{t("admin_control_plane")}</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("organizationsTitle")}</h1><p className="mt-2 text-sm text-muted-foreground">{t("organizationsDescription")}</p></header>
-    <form className="panel mb-5 flex flex-wrap gap-2 p-3" method="get"><label className="sr-only" htmlFor="admin-org-q">{t("search")}</label><input id="admin-org-q" name="q" defaultValue={query} placeholder={t("searchOrganizations")} className="min-h-11 min-w-[220px] flex-1 border border-border bg-background px-3 text-sm" /><button className="min-h-11 border border-primary px-4 text-xs text-primary" type="submit">{t("search")}</button></form>
-    <section className="grid gap-3">{page.organizations.map(org => <OrganizationCard key={org.name} org={org} />)}{!page.organizations.length && <p className="panel p-6 text-sm text-muted-foreground">{t("noOrganizations")}</p>}</section>
-    <Pagination href={basePath} next={page.nextAfter} label={t("next_page")} />
+  const title = kind === "organizations" ? t("organizationsTitle") : t("projectsTitle");
+  const placeholder = kind === "organizations" ? t("searchOrganizations") : t("searchProjects");
+  return <>
+    <AdminNavigation active={kind} />
+    <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="font-pixel text-2xl font-semibold">{title}</h1>
+      {kind === "organizations" ? <DirectoryActions kind={kind} demo={webDataMode() !== "remote"} />
+        : <DirectoryActions kind={kind} demo={webDataMode() !== "remote"} defaultOwner={owner} />}
+    </header>
+    <form className="mb-3 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={title}>
+      {limit !== directoryPageSize && <input type="hidden" name="limit" value={limit} />}
+      <input aria-label={placeholder} name="q" type="search" defaultValue={query} placeholder={placeholder}
+        maxLength={200} className="min-h-9 min-w-0 flex-1 basis-44 border border-border bg-background px-3 text-sm" />
+      {children}
+      <button className="min-h-9 border border-primary px-4 text-xs text-primary hover:bg-muted" type="submit">{t("search")}</button>
+    </form>
   </>;
 }
 
-function OrganizationCard({ org }: { org: AdminOrganizationSummary }) {
+const listStyle = "divide-y divide-border border-y border-border text-sm";
+const rowStyle = "grid min-w-0 grid-cols-1 items-center gap-x-4 gap-y-1 px-3 py-2 hover:bg-muted/20 md:py-1";
+const descriptionStyle = "truncate text-xs text-muted-foreground";
+
+export function AdminOrganizationsView({ page, query, limit, pagination }: DirectoryProps & { page: AdminOrganizationPage }) {
   const t = useTranslations("admin");
-  return <article className="panel min-w-0 p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><Link href={`/admin/organizations/${encodeURIComponent(org.name)}`} className="break-all text-lg font-semibold hover:text-primary">{org.name}</Link><p className="mt-1 break-words text-sm text-muted-foreground">{org.description || t("noDescription")}</p></div><Building2 size={20} className="text-primary" aria-hidden /></div><div className="mt-4 flex flex-wrap gap-x-5 gap-y-2"><Stat label={t("owner")} value={org.owner || "—"} Icon={Users} /><Stat label={t("members")} value={org.members} Icon={Users} /><Stat label={t("repositories")} value={org.repositories} Icon={Boxes} /><Stat label={t("projects")} value={org.projects} Icon={FolderKanban} /></div></article>;
+  return <>
+    <DirectoryHeader kind="organizations" query={query} limit={limit} />
+    <section aria-label={t("organizationsTitle")} className={listStyle}>
+      {page.organizations.map(org => <article key={org.name} aria-label={org.name}
+        className={`${rowStyle} md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto]`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <OrganizationIcon name={org.name} seed={org.avatarSeed} />
+          <div className="min-w-0">
+            <Link href={`/admin/organizations/${encodeURIComponent(org.name)}`} prefetch={false}
+              className="break-all font-semibold hover:text-primary">{org.name}</Link>
+            <p className={descriptionStyle} title={org.description}>{org.description || t("noDescription")}</p>
+          </div>
+        </div>
+        <dl className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs md:grid md:grid-cols-[1.5fr_1fr_1.2fr_1fr]">
+          {[[t("owner"), org.owner || "—"], [t("members"), org.members], [t("repositories"), org.repositories],
+            [t("projects"), org.projects]].map(([label, value]) =>
+            <div key={label} className="flex min-w-0 flex-wrap gap-x-1">
+              <dt className="text-muted-foreground">{label}</dt><dd className="break-all tabular-nums">{value}</dd>
+            </div>)}
+        </dl>
+        <DirectoryActions kind="organizations" item={org} demo={webDataMode() !== "remote"}
+          previous={page.organizations.length === 1 && !pagination.nextHref ? pagination.previousHref : null} />
+      </article>)}
+      {!page.organizations.length && <p className="p-3 text-muted-foreground">{t("noOrganizations")}</p>}
+    </section>
+    <AdminPagination {...pagination} />
+  </>;
+}
+
+export function AdminProjectsView({ page, query, owner, includeClosed, limit, pagination }: DirectoryProps & {
+  page: AdminProjectPage;
+  owner: string;
+  includeClosed: boolean;
+}) {
+  const t = useTranslations("admin");
+  return <>
+    <DirectoryHeader kind="projects" owner={owner} query={query} limit={limit}>
+      <input name="owner" aria-label={t("owner")} defaultValue={owner} placeholder={t("owner")} maxLength={80}
+        className="min-h-9 w-40 min-w-0 grow border border-border bg-background px-3 text-sm sm:grow-0" />
+      <label className="inline-flex min-h-9 items-center gap-2 px-1 text-xs">
+        <input type="checkbox" name="closed" value="1" defaultChecked={includeClosed} />{t("includeClosed")}
+      </label>
+    </DirectoryHeader>
+    <section aria-label={t("projectsTitle")} className={listStyle}>
+      {page.projects.map(project => <article key={project.id} aria-label={project.owner + "/" + project.name}
+        className={`${rowStyle} max-md:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_auto_auto]`}>
+        <div className="min-w-0">
+          <h2 className="break-all font-semibold"><span className="font-normal text-muted-foreground">{project.owner}/</span>{project.name}</h2>
+          <p className={descriptionStyle} title={project.description}>{project.description || t("noDescription")}</p>
+        </div>
+        <p className="col-span-2 row-start-2 break-all text-xs text-muted-foreground md:col-span-1 md:row-auto md:truncate" title={project.id}>
+          {t("projectId")} {project.id}
+        </p>
+        <span className={`justify-self-end border px-2 py-0.5 text-xs ${project.closed ? "border-border text-muted-foreground" : "border-primary text-primary"}`}>
+          {project.closed ? t("closed") : t("open")}
+        </span>
+        <DirectoryActions kind="projects" item={project} demo={webDataMode() !== "remote"} includeClosed={includeClosed}
+          previous={page.projects.length === 1 && !pagination.nextHref ? pagination.previousHref : null} />
+      </article>)}
+      {!page.projects.length && <p className="p-3 text-muted-foreground">{t("noProjects")}</p>}
+    </section>
+    <AdminPagination {...pagination} />
+  </>;
 }
 
 export function AdminOrganizationView({ organization }: { organization: AdminOrganizationSummary }) {
@@ -37,12 +122,27 @@ export function AdminOrganizationView({ organization }: { organization: AdminOrg
     { label: t("repositories"), value: organization.repositories, Icon: Boxes },
     { label: t("projects"), value: organization.projects, Icon: FolderKanban },
   ];
-  return <><AdminNavigation active="organizations" handbook /><header className="mb-6"><p className="mb-2 text-xs tracking-widest text-primary">{t("organizationDetail")}</p><h1 className="break-all font-pixel text-4xl font-semibold sm:text-5xl">{organization.name}</h1><p className="mt-2 text-sm text-muted-foreground">{organization.description || t("noDescription")}</p></header><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.map(({ label, value, Icon }) => <div className="panel p-5" key={label}><Icon size={18} className="text-primary" aria-hidden /><p className="mt-3 text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-xl font-semibold">{value}</p></div>)}</div><Link className="terminal-link mt-6 inline-flex min-h-11 items-center" href="/admin/organizations">← {t("backToOrganizations")}</Link></>;
+  return <>
+    <AdminNavigation active="organizations" />
+    <header className="mb-5">
+      <p className="mb-2 text-xs tracking-widest text-primary">{t("organizationDetail")}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="break-all font-pixel text-3xl font-semibold">{organization.name}</h1>
+        <DirectoryActions kind="organizations" item={organization} detail demo={webDataMode() !== "remote"} />
+      </div>
+      <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{organization.description || t("noDescription")}</p>
+    </header>
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {stats.map(({ label, value, Icon }) => <div className="panel min-w-0 p-3" key={label}>
+        <Icon size={18} className="text-primary" aria-hidden />
+        <p className="mt-2 text-xs text-muted-foreground">{label}</p>
+        <p className="mt-1 break-all text-xl font-semibold">{value}</p>
+      </div>)}
+    </div>
+    <div className="mt-4 flex flex-wrap justify-between gap-2">
+      <Link className="terminal-link inline-flex min-h-11 items-center" href="/admin/organizations">← {t("backToOrganizations")}</Link>
+      <Link className="terminal-link inline-flex min-h-11 items-center" prefetch={false}
+        href={`/admin/projects?owner=${encodeURIComponent(organization.name)}&closed=1`}>{t("directoryActions.manageProjects")} →</Link>
+    </div>
+  </>;
 }
-
-export function AdminProjectsView({ page, query = "", owner = "", includeClosed = false, basePath = "/admin/projects" }: { page: AdminProjectPage; query?: string; owner?: string; includeClosed?: boolean; basePath?: string }) {
-  const t = useTranslations("admin");
-  return <><AdminNavigation active="projects" handbook /><header className="mb-5"><p className="mb-2 text-xs tracking-widest text-primary">{t("admin_control_plane")}</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("projectsTitle")}</h1><p className="mt-2 text-sm text-muted-foreground">{t("projectsDescription")}</p></header><form className="panel mb-5 flex flex-wrap gap-2 p-3" method="get"><input name="q" defaultValue={query} placeholder={t("searchProjects")} className="min-h-11 min-w-[180px] flex-1 border border-border bg-background px-3 text-sm" /><input name="owner" defaultValue={owner} placeholder={t("owner")} className="min-h-11 w-40 border border-border bg-background px-3 text-sm" /><label className="inline-flex min-h-11 items-center gap-2 px-2 text-xs"><input type="checkbox" name="closed" value="1" defaultChecked={includeClosed} />{t("includeClosed")}</label><button className="min-h-11 border border-primary px-4 text-xs text-primary" type="submit">{t("search")}</button></form><section className="grid gap-3">{page.projects.map(project => <article className="panel min-w-0 p-5" key={project.id}><div className="flex flex-wrap justify-between gap-2"><div><p className="text-xs text-muted-foreground">{project.owner}</p><h2 className="break-all text-lg font-semibold">{project.name}</h2></div><span className={`border px-2 py-1 text-xs ${project.closed ? "border-muted-foreground text-muted-foreground" : "border-primary text-primary"}`}>{project.closed ? t("closed") : t("open")}</span></div><p className="mt-2 break-words text-sm text-muted-foreground">{project.description || t("noDescription")}</p><p className="mt-4 text-xs text-muted-foreground">{t("projectId")} {project.id}</p></article>)}{!page.projects.length && <p className="panel p-6 text-sm text-muted-foreground">{t("noProjects")}</p>}</section><Pagination href={basePath} next={page.nextAfter} label={t("next_page")} /></>;
-}
-
-function Pagination({ href, next, label }: { href: string; next: string | null; label: string }) { return next ? <a className="terminal-link mt-5 inline-flex min-h-11 items-center" href={`${href}?after=${encodeURIComponent(next)}`}>{label} →</a> : null; }

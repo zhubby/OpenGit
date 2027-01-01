@@ -16,7 +16,7 @@ export function AdminNavigation({ active }: { active: "health" | "audit" | "sett
     { key: "mail" as const, href: "/admin/mail", label: t("mailTitle"), Icon: Mail },
     { key: "organizations" as const, href: "/admin/organizations", label: t("organizationsTitle"), Icon: Building2 },
     { key: "projects" as const, href: "/admin/projects", label: t("projectsTitle"), Icon: FolderKanban },
-    { key: "users" as const, href: "/admin/users", label: "Users", Icon: UsersRound },
+    { key: "users" as const, href: "/admin/users", label: t("usersTitle"), Icon: UsersRound },
     { key: "operations" as const, href: "/admin/operations", label: "Operations", Icon: Wrench },
   ];
   return <nav aria-label={t("admin_navigation")} className="panel mb-5 flex flex-wrap gap-1 p-1">

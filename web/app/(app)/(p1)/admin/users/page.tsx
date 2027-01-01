@@ -1,21 +1,46 @@
 /**
- * [INPUT]: Admin 会话和用户目录查询。
- * [OUTPUT]: 用户和令牌控制页。
- * [POS]: Admin 控制台。
+ * [INPUT]: 管理员会话、用户名查询、页大小和目录偏移。
+ * [OUTPUT]: 用户管理页、当前操作人及保留筛选条件的翻页链接。
+ * [POS]: 远端逐次鉴权，演示目录仅供只读预览。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { currentSession } from "@/lib/auth/session";
-import { webDataMode } from "@/lib/opengit/data-source";
-import { openGitClient } from "@/lib/opengit/grpc";
 import { AdminUsersView } from "@/components/admin/users";
+import { readAdminUsersPage } from "@/lib/admin/server";
+import { userQuery } from "@/lib/admin/users";
+import { webDataMode } from "@/lib/opengit/data-source";
+
 export const dynamic = "force-dynamic";
-export async function generateMetadata() { return { title: (await getTranslations("admin"))("users") }; }
-export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  if (webDataMode() !== "remote") return <AdminUsersView initialUsers={[{ login: "alice", display: "Alice", disabled: false, admin: true }]} query={(await searchParams).q} />;
-  const session = await currentSession(); if (!session || !session.admin) redirect("/login"); const q = (await searchParams).q ?? "";
-  const result = await openGitClient().listUsers(session.token, { after: "0", limit: "200", query: q, deleted: false });
-  const users = Array.isArray(result.users) ? result.users.map(value => { const row = value as Record<string, unknown>; return { login: String(row.login ?? ""), display: String(row.display ?? ""), disabled: row.disabled === true, admin: row.admin === true, avatarSeed: String(row.avatarSeed ?? row.avatar_seed ?? "") }; }) : [];
-  return <AdminUsersView initialUsers={users} query={q} />;
+export async function generateMetadata() { return { title: (await getTranslations("admin"))("usersTitle") }; }
+
+export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    if (typeof value !== "string") notFound();
+    params.set(key, value);
+  }
+  const input = userQuery(params);
+  if (!input) notFound();
+  const { query, after, limit } = input;
+  const offset = BigInt(after);
+  const demo = webDataMode() !== "remote";
+  const { users, viewer, nextAfter } = demo ? {
+    users: offset === BigInt(0) && "alice".includes(query.toLowerCase())
+      ? [{ login: "alice", display: "Alice", admin: true, disabled: false, avatarSeed: "" }] : [],
+    viewer: "alice", nextAfter: null,
+  } : await readAdminUsersPage(input);
+
+  function href(cursor: string) {
+    const search = new URLSearchParams();
+    if (query) search.set("q", query);
+    if (limit !== 20) search.set("limit", String(limit));
+    if (cursor !== "0") search.set("after", cursor);
+    return "/admin/users" + (search.size ? "?" + search : "");
+  }
+  const page = Number(offset / BigInt(limit)) + 1;
+  return <AdminUsersView users={users} viewer={viewer} demo={demo} query={query} limit={limit} pagination={{
+    firstHref: href("0"), previousHref: offset > BigInt(0) ? href(String(offset > BigInt(limit) ? offset - BigInt(limit) : 0)) : null,
+    nextHref: nextAfter ? href(nextAfter) : null, page: Number.isSafeInteger(page) ? page : null,
+  }} />;
 }

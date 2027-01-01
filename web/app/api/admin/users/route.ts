@@ -1,26 +1,73 @@
 /**
- * [INPUT]: 实例管理员会话、用户查询分页和停用状态变更。
- * [OUTPUT]: 脱敏用户目录或 204 状态。
- * [POS]: Admin 用户控制 BFF，始终重新验证管理员身份。
+ * [INPUT]: 管理员会话、用户目录分页或单项账号操作及 CSRF 证明。
+ * [OUTPUT]: 用户摘要或写入结果，撤销失效会话并在删号后清理当前实例的第三方凭证。
+ * [POS]: 每次请求重新核验实例管理员身份，禁止自行改权、禁用或删除。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { jsonFailure, jsonSuccess, noContent } from "@/lib/api/errors";
-import { isSession, requestClient, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
+import { accountEmail } from "@/lib/account/email";
 import { requireAdministrator } from "@/lib/admin/api";
-import { csrfFailure, readJsonBody } from "@/lib/api/security";
-export const runtime = "nodejs"; export const dynamic = "force-dynamic";
-const project = (value: Record<string, unknown>) => ({ login: String(value.login ?? ""), display: String(value.display ?? ""), disabled: value.disabled === true, admin: value.admin === true, avatarSeed: String(value.avatarSeed ?? value.avatar_seed ?? "") });
+import { loadAdminUsers, projectAdminUser, userQuery } from "@/lib/admin/users";
+import { jsonFailure, jsonSuccess, noContent, requestId } from "@/lib/api/errors";
+import { isSession, pathPart, requestClient, upstreamFailure } from "@/lib/api/opengit";
+import { csrfFailure } from "@/lib/api/security";
+import { revokeLoginSessions } from "@/lib/auth/session";
+import { objectBody, stringField } from "@/lib/api/validation";
+import { account, removeAccountCredentials } from "@/lib/imports/storage";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
-  const session = await requireAdministrator(request); if (!isSession(session)) return session;
-  const query = new URL(request.url).searchParams; const after = strictNonNegativeInt(query.get("after") ?? "0"); const limit = strictNonNegativeInt(query.get("limit") ?? "50"); const q = query.get("q") ?? "";
-  if (after === null || limit === null || BigInt(limit) < BigInt(1) || BigInt(limit) > BigInt(200) || q.length > 200 || [...query.keys()].some(key => !["after", "limit", "q"].includes(key))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid user query.");
-  try { const result = await requestClient(request).listUsers(session.token, { after, limit, query: q, deleted: false }, request.headers.get("x-request-id") ?? undefined); return jsonSuccess(request, { users: Array.isArray(result.users) ? result.users.map(value => project(value as Record<string, unknown>)) : [] }, 200, { nextAfter: after }); } catch (error) { return upstreamFailure(request, error); }
+  const session = await requireAdministrator(request);
+  if (!isSession(session)) return session;
+  const query = userQuery(new URL(request.url).searchParams);
+  if (!query) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid user query.");
+  try {
+    const { users, nextAfter } = await loadAdminUsers(session.token, query, requestId(request));
+    return jsonSuccess(request, { users }, 200, { nextAfter });
+  } catch (error) { return upstreamFailure(request, error); }
 }
-export async function PATCH(request: Request) {
-  const denied = await csrfFailure(request); if (denied) return denied;
-  const session = await requireAdministrator(request); if (!isSession(session)) return session;
-  let value: unknown; try { value = await readJsonBody(request, 8192); } catch { return jsonFailure(request, 400, "BAD_REQUEST", "Invalid user body."); }
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value as object).some(key => !["login", "disabled"].includes(key))) return jsonFailure(request, 400, "BAD_REQUEST", "Invalid user body.");
-  const body = value as Record<string, unknown>; if (typeof body.login !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(body.login) || typeof body.disabled !== "boolean") return jsonFailure(request, 400, "BAD_REQUEST", "Invalid user body.");
-  try { await requestClient(request).setDisabled(session.token, { login: body.login, disabled: body.disabled }, request.headers.get("x-request-id") ?? undefined); return noContent(request); } catch (error) { return upstreamFailure(request, error); }
+
+const fields = {
+  POST: ["login", "email", "password", "admin"],
+  PATCH: ["login", "disabled", "admin"],
+  DELETE: ["login", "confirmLogin"],
+};
+
+async function write(request: Request) {
+  const denied = await csrfFailure(request);
+  if (denied) return denied;
+  const session = await requireAdministrator(request);
+  if (!isSession(session)) return session;
+  const invalid = () => jsonFailure(request, 400, "BAD_REQUEST", "Invalid user operation.");
+  if (new URL(request.url).search || request.headers.has("idempotency-key")) return invalid();
+  const body = await objectBody(request, fields[request.method as keyof typeof fields]);
+  if (body instanceof Response) return body;
+  const login = typeof body.login === "string" && pathPart(body.login);
+  if (!login) return invalid();
+  if (request.method !== "POST" && login === session.login) return jsonFailure(request, 403, "FORBIDDEN", "Cannot modify your own account here.");
+  try {
+    const client = requestClient(request);
+    const id = requestId(request);
+    if (request.method === "POST") {
+      const email = accountEmail(body.email);
+      const { password, admin = false } = body;
+      if (!email || !stringField(password, 256) || Buffer.byteLength(password) < 8 || typeof admin !== "boolean") return invalid();
+      const user = await client.adminCreateUser(session.token, { login, email, password, admin }, id);
+      return jsonSuccess(request, { user: projectAdminUser(user) }, 201);
+    }
+    if (request.method === "DELETE") {
+      if (body.confirmLogin !== login) return invalid();
+      await client.adminDeleteUser(session.token, { login }, id);
+    } else if (typeof body.disabled === "boolean" && !("admin" in body)) {
+      await client.setDisabled(session.token, { login, disabled: body.disabled }, id);
+    } else if (typeof body.admin === "boolean" && !("disabled" in body)) {
+      await client.adminSetUserRole(session.token, { login, admin: body.admin }, id);
+    } else return invalid();
+    if (request.method === "DELETE" || body.disabled === true || "admin" in body) revokeLoginSessions(login);
+    if (request.method === "DELETE") removeAccountCredentials(account(login));
+    return noContent(request);
+  } catch (error) { return upstreamFailure(request, error); }
 }
+
+export { write as POST, write as PATCH, write as DELETE };

@@ -1,22 +1,88 @@
 /**
- * [INPUT]: Admin 用户目录和状态写入回调。
- * [OUTPUT]: 可搜索、可停用/启用的用户管理表。
- * [POS]: 实例管理员控制台。
+ * [INPUT]: 已授权的用户摘要、当前登录名、搜索条件和分页链接。
+ * [OUTPUT]: 紧凑的双语用户管理列表，所有写操作通过确认弹窗执行。
+ * [POS]: 实例管理控制台。本人及演示账号只读，操作后由服务端重新读取目录。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
-import { useState } from "react";
-import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
-import { AdminNavigation } from "./navigation";
 
-type User = { login: string; display: string; disabled: boolean; admin: boolean; avatarSeed?: string };
-export function AdminUsersView({ initialUsers, query = "" }: { initialUsers: User[]; query?: string }) {
-  const [users, setUsers] = useState(initialUsers); const [error, setError] = useState(""); const [pending, setPending] = useState<string | null>(null);
-  async function toggle(user: User) {
-    setPending(user.login); setError("");
-    try { await browserWrite(`/api/admin/users`, "PATCH", { login: user.login, disabled: !user.disabled }); setUsers(rows => rows.map(row => row.login === user.login ? { ...row, disabled: !row.disabled } : row)); }
-    catch (cause) { setError(cause instanceof WriteFailure ? `Unable to update ${user.login}.` : "Unable to update user."); }
-    finally { setPending(null); }
+import { UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import type { AdminUser } from "@/lib/admin/users";
+import { AdminNavigation } from "./navigation";
+import { AdminPagination, type AdminPaginationProps } from "./pagination";
+import { UserDialog, type UserAction } from "./user-dialog";
+
+type Props = {
+  users: AdminUser[];
+  query: string;
+  limit: number;
+  demo: boolean;
+  viewer: string;
+  pagination: AdminPaginationProps;
+};
+
+const columns = "grid min-w-0 items-center gap-x-3 gap-y-1 px-3 md:grid-cols-[minmax(0,1fr)_10rem_6rem_15rem]";
+const actionStyle = "min-h-9 px-2 hover:bg-muted hover:text-primary disabled:opacity-50 md:min-h-8";
+
+export function AdminUsersView({ users, query, limit, demo, viewer, pagination }: Props) {
+  const t = useTranslations("admin");
+  const u = useTranslations("admin.userManagement");
+  const router = useRouter();
+  const [action, setAction] = useState<UserAction | null>(null);
+  const [refreshing, startTransition] = useTransition();
+
+  function refresh() {
+    const previous = pagination.previousHref;
+    startTransition(() => {
+      if (action?.kind === "delete" && users.length === 1 && !pagination.nextHref && previous) {
+        router.replace(previous, { scroll: false });
+      } else router.refresh();
+    });
   }
-  return <><AdminNavigation active="users" handbook /><header className="mb-5"><p className="mb-2 text-xs tracking-widest text-primary">ADMIN CONTROL PLANE</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">Users</h1><p className="mt-2 text-sm text-muted-foreground">Search accounts and change the disabled state.</p></header><form className="panel mb-5 flex gap-2 p-3" method="get"><input name="q" defaultValue={query} placeholder="Search users" className="min-h-11 min-w-0 flex-1 border border-border bg-background px-3 text-sm" /><button type="submit" className="min-h-11 border border-primary px-4 text-xs text-primary">Search</button></form>{error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}<section className="panel overflow-x-auto"><table className="w-full min-w-[42rem] text-left text-sm"><thead className="border-b border-border text-xs text-muted-foreground"><tr><th className="p-3">Login</th><th className="p-3">Display</th><th className="p-3">Role</th><th className="p-3">Status</th><th className="p-3 text-right">Action</th></tr></thead><tbody>{users.map(user => <tr key={user.login} className="border-b border-border last:border-0"><td className="p-3 font-semibold">{user.login}</td><td className="p-3">{user.display || "—"}</td><td className="p-3">{user.admin ? "Admin" : "User"}</td><td className="p-3">{user.disabled ? "Disabled" : "Active"}</td><td className="p-3 text-right"><button type="button" disabled={pending === user.login} onClick={() => void toggle(user)} className="min-h-9 border border-border px-3 text-xs hover:border-primary hover:text-primary">{pending === user.login ? "Saving…" : user.disabled ? "Enable" : "Disable"}</button></td></tr>)}</tbody></table>{!users.length && <p className="p-6 text-sm text-muted-foreground">No users found.</p>}</section></>;
+
+  return <>
+    <AdminNavigation active="users" />
+    <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="font-pixel text-2xl font-semibold">{t("usersTitle")}</h1>
+      <Button size="sm" disabled={demo || refreshing} onClick={() => setAction({ kind: "create" })}>
+        <UserPlus aria-hidden />{u("create")}
+      </Button>
+    </header>
+    <form className="mb-3 flex gap-2" method="get" role="search" aria-label={t("usersTitle")}>
+      <input type="search" name="q" maxLength={200} defaultValue={query} aria-label={u("search")} placeholder={u("search")}
+        className="min-h-9 min-w-0 flex-1 border border-border bg-background px-3 text-sm" />
+      {limit !== 20 && <input type="hidden" name="limit" value={limit} />}
+      <button type="submit" className="min-h-9 border border-primary px-4 text-xs text-primary hover:bg-muted">{t("search")}</button>
+    </form>
+    <section aria-label={t("usersTitle")} aria-busy={refreshing} className="divide-y divide-border border-y border-border text-xs">
+      <div className={columns + " hidden bg-muted/40 py-2 text-muted-foreground md:grid"}>
+        <span>{u("login")}</span><span>{u("role")}</span><span>{u("status")}</span><span className="text-right">{u("actions")}</span>
+      </div>
+      {users.map(user => <article key={user.login} aria-label={user.login} className={columns + " grid-cols-[1fr_auto] py-2 hover:bg-muted/20 md:py-1"}>
+        <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-2 md:col-span-1">
+          <h2 className="break-all text-sm font-semibold">{user.login}</h2>
+          {user.display && user.display !== user.login && <span className="truncate text-muted-foreground" title={user.display}>{user.display}</span>}
+        </div>
+        <span>{u(user.admin ? "admin" : "user")}</span>
+        <span className={user.disabled ? "text-muted-foreground" : "text-primary"}>{u(user.disabled ? "disabled" : "active")}</span>
+        <div className="col-span-full flex min-h-8 flex-wrap items-center justify-end gap-1 md:col-span-1">
+          {user.login === viewer || demo ? <span className="text-muted-foreground">{u(demo ? "preview" : "self")}</span>
+            : <>
+              <button className={actionStyle} disabled={refreshing} onClick={() => setAction({ kind: "role", user })}>{u("assign")}</button>
+              <button className={actionStyle} disabled={refreshing} onClick={() => setAction({ kind: user.disabled ? "enable" : "disable", user })}>
+                {u(user.disabled ? "enable" : "disable")}
+              </button>
+              <button className={actionStyle + " text-destructive hover:underline"} disabled={refreshing} onClick={() => setAction({ kind: "delete", user })}>{u("delete")}</button>
+            </>}
+        </div>
+      </article>)}
+      {!users.length && <p className="p-4 text-muted-foreground">{u("empty")}</p>}
+    </section>
+    <AdminPagination {...pagination} />
+    {action && <UserDialog action={action} onClose={() => setAction(null)} onSaved={refresh} />}
+  </>;
 }

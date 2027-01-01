@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 独立 Web 数据目录、当前上游实例和个人账号。
- * [OUTPUT]: 导入请求摘要、本地导入任务、全局排队与租约索引和加密第三方令牌的持久存储。
+ * [OUTPUT]: 导入请求摘要、本地导入任务、全局排队与租约索引、加密第三方令牌的持久存储与账号删除后的凭证清理。
  * [POS]: 读取前核对平台和规范化实例地址。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -175,6 +175,10 @@ export function saveCredential(user: string, row: Credential, token: string): bo
 
 export function removeCredential(user: string, id: string, version: number) {
   return database().prepare("DELETE FROM source_tokens WHERE id=? AND account=? AND version=?").run(id, user, version).changes === 1;
+}
+
+export function removeAccountCredentials(user: string) {
+  database().prepare("DELETE FROM source_tokens WHERE account=?").run(user);
 }
 
 export function sourceToken(user: string, id: string, { instance, provider }: Instance) {

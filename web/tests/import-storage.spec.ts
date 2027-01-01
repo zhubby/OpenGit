@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时新旧 SQLite 凭证记录、随机测试令牌和人工快照。
- * [OUTPUT]: 四类平台、自建 GitLab HTTP 直连与凭证作用域校验、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约、平台重试耗尽、取消和恢复回归。
+ * [OUTPUT]: 四类平台、自建 GitLab HTTP 直连与凭证作用域校验、删号凭证隔离、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约、平台重试耗尽、取消和恢复回归。
  * [POS]: 无网络访问，测试进程使用独立的临时目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { actionJob, admit, createJob, platformTaskId, failQueued, jobById, queuedJobs, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
-import { account, credentials, database, randomId, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
+import { account, credentials, database, randomId, removeAccountCredentials, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
 import { credentialErrors, instanceRoot, parseSource, sameInstance } from "../lib/imports/source";
 import { instances } from "../lib/imports/instances";
 import { dispatch, recoverImports } from "../lib/imports/scheduler";
@@ -163,6 +163,19 @@ test("encrypts tokens, binds account and metadata, and rejects stale rotations",
   expect(removeCredential("alice", id, 1)).toBe(false);
   expect(removeCredential("alice", id, 2)).toBe(true);
   expect(() => sourceToken("alice", id, github)).toThrow();
+});
+
+test("removes all saved credentials only for the deleted instance account", () => {
+  const deleted = JSON.stringify(["one", "", "departed"]);
+  const other = JSON.stringify(["two", "", "departed"]);
+  for (const user of [deleted, other]) {
+    for (const label of ["first", "second"]) {
+      expect(saveCredential(user, { id: randomId(), label, ...github, version: 0 }, originalToken)).toBe(true);
+    }
+  }
+  removeAccountCredentials(deleted);
+  expect(credentials(deleted)).toHaveLength(0);
+  expect(credentials(other)).toHaveLength(2);
 });
 
 test("binds confirmation to the snapshot and protects jobs from cancellation races", () => {

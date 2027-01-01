@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 组织短路由与管理标签、仓库设置的访问权限标签和管理员目录页面的本地样例。
- * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知、成员和团队页的共享设置导航、直接成员只读筛选、仓库权限继承、角色门禁和审计分页回归。
+ * [OUTPUT]: 组织图标与成员头像区分、组织详情、通知、成员和团队页的共享设置导航、直接成员只读筛选、仓库权限继承、角色门禁、管理列表筛选、只读操作和分页回归。
  * [POS]: 静态原型验收，不覆盖真实服务端授权、审计 API 或写入。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -155,6 +155,66 @@ test("admin health role preview exposes a simulated forbidden member view", asyn
   await expect(page.getByText("Admin access required")).toBeVisible();
   await page.getByRole("button", { name: "Admin" }).click();
   await expect(page.getByText("18,420")).toBeVisible();
+});
+
+test("admin organization management keeps search on paging and resets the cursor when searching", async ({ page }) => {
+  await page.goto("/admin/organizations?limit=1&q=i");
+  const navigation = page.getByRole("navigation", { name: "Admin navigation" });
+  await expect(navigation.getByRole("link", { name: "Organization management" })).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("link", { name: "Project management" })).toHaveAttribute("href", "/admin/projects");
+  await expect(navigation.getByRole("link", { name: "User management" })).toHaveAttribute("href", "/admin/users");
+  const list = page.getByRole("region", { name: "Organization management" });
+  const pages = page.getByRole("navigation", { name: "List pagination" });
+  await expect(page.getByRole("button", { name: "New organization" })).toBeDisabled();
+  await expect(list.getByRole("button", { name: "Edit" })).toBeDisabled();
+  await expect(list.getByRole("article")).toHaveCount(1);
+  await expect(list.getByRole("link", { name: "infra" })).toHaveAttribute("href", "/admin/organizations/infra");
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await pages.getByRole("link", { name: "Next page" }).click();
+  await expect(list.getByRole("link", { name: "studio" })).toBeVisible();
+  await expect(pages).toContainText("Page 2");
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
+  await expect(page.getByRole("searchbox")).toHaveValue("i");
+  await pages.getByRole("link", { name: "Previous page" }).click();
+  await expect(list.getByRole("link", { name: "infra" })).toBeVisible();
+  await pages.getByRole("link", { name: "Next page" }).click();
+  await expect(pages).toContainText("Page 2");
+  await page.getByRole("searchbox").fill("POLICY");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(list.getByRole("link", { name: "infra" })).toBeVisible();
+  await expect(pages).toContainText("Page 1");
+  expect(new URL(page.url()).searchParams.has("after")).toBe(false);
+  await list.getByRole("link", { name: "infra" }).click();
+  await expect(page.getByRole("heading", { name: "infra", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Manage organization projects" })).toHaveAttribute("href", "/admin/projects?owner=infra&closed=1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("admin project management combines owner, keyword and closed filters with cursor paging", async ({ page }) => {
+  await page.goto("/admin/projects?limit=1&q=o&closed=1");
+  const list = page.getByRole("region", { name: "Project management" });
+  const pages = page.getByRole("navigation", { name: "List pagination" });
+  const search = page.getByRole("search", { name: "Project management" });
+  await expect(page.getByRole("button", { name: "New project" })).toBeDisabled();
+  await expect(list.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
+  await expect(list.getByRole("heading")).toHaveText("studio/roadmap");
+  await pages.getByRole("link", { name: "Next page" }).click();
+  await expect(list.getByRole("heading")).toHaveText("infra/operations");
+  await expect(list.getByRole("button", { name: "Reopen" })).toBeDisabled();
+  await expect(list.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(search.getByRole("checkbox")).toBeChecked();
+  await expect(search.getByRole("searchbox")).toHaveValue("o");
+  await pages.getByRole("link", { name: "First page" }).click();
+  await expect(list.getByRole("heading")).toHaveText("studio/roadmap");
+  await search.getByRole("textbox", { name: "Owner" }).fill("infra");
+  await search.getByRole("button").click();
+  await expect(list.getByRole("heading")).toHaveText("infra/operations");
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await search.getByRole("checkbox").uncheck();
+  await search.getByRole("button").click();
+  await expect(list).toContainText("No projects match the query.");
 });
 
 test("audit log filters categories and paginates results", async ({ page }) => {

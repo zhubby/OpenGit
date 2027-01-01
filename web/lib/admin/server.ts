@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端当前会话、真实 Profile 与管理员数据。
- * [OUTPUT]: 账号、受保护的健康、系统配置、邮件设置和审计页面数据。
+ * [OUTPUT]: 账号、受保护的健康、系统配置、邮件设置、用户管理和审计页面数据。
  * [POS]: 页面逐次授权，匿名跳转登录，普通用户隐藏管理资源，故障不回退样例。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -9,8 +9,9 @@ import { status } from "@grpc/grpc-js";
 import { notFound, redirect } from "next/navigation";
 import { currentSession, type Session } from "@/lib/auth/session";
 import { OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
-import { projectSystemSettings } from "./settings";
 import { projectMailSettings } from "@/lib/mail";
+import { projectSystemSettings } from "./settings";
+import { loadAdminUsers, type UserQuery } from "./users";
 import { assertAdministrator, liveProfile } from "./access";
 import { loadAdminAudit, loadAdminHealth, loadAdminOrganization, loadAdminOrganizations, loadAdminProjects } from "./data";
 
@@ -73,4 +74,11 @@ export async function readAdminOrganizationPage(org: string) {
 export async function readAdminProjectsPage(input: { owner?: string; query?: string; after?: string; limit?: number; includeClosed?: boolean }) {
   try { const session = await pageAdministrator(); return await loadAdminProjects(session.token, input); }
   catch (error) { return pageFailure(error); }
+}
+
+export async function readAdminUsersPage(input: UserQuery) {
+  try {
+    const session = await pageAdministrator();
+    return { ...await loadAdminUsers(session.token, input), viewer: session.login };
+  } catch (error) { return pageFailure(error); }
 }
