@@ -1,4 +1,4 @@
-// [INPUT]: Protobuf 服务 trait、系统与部署配置、实例用户、组织和项目管理、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
+// [INPUT]: Protobuf 服务 trait、系统与部署配置、实例用户、仓库、组织和项目管理、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
 // [OUTPUT]: OpenGit 服务实现及幂等回执响应类型，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、符号检索、个人查询、讨论、Wiki、在线备份、运维监控与历史导入
 // [POS]: 单仓和全局调用进入事务执行器，快照、维护与测试邮件分阶段执行，流式调用保留背压并统一标注开流和终态错误
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -229,6 +229,11 @@ mail::get_email_preferences(Empty) -> EmailPreferences;
 mail::update_email_preferences(EmailPreferences) -> EmailPreferences;
 mail::verify_email(EmailVerification) -> EmailPreferences;
 identity::list_users(Page) -> Users;
+admin_users::admin_list_users(Page) -> AdminUsers;
+admin_repositories::admin_list_repositories(AdminRepositoryQuery) -> AdminRepositories;
+admin_repositories::admin_create_repository(NewRepo) -> AdminRepository;
+admin_repositories::admin_update_repository(AdminRepositoryPatch) -> AdminRepository;
+admin_repositories::admin_set_repository_deleted(AdminRepositoryDeletion) -> AdminRepository;
 admin_users::admin_create_user(AdminCreateUserRequest) -> User;
 admin_users::admin_set_user_role(AdminUserRole) -> User;
 admin_users::set_disabled(User) -> Empty;

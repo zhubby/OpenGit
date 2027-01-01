@@ -13,6 +13,6 @@
 - opengit-archive.sh 在受信主机调用 og 和 restic，执行加密归档、保留和独立恢复。
 - check-archive.py 用临时目录或本机 S3 验证归档、实例隔离、部分上传与恢复。
 
-- [check-candidate.py](check-candidate.py) 核对含测试邮件、用户、组织与项目管理、部署配置、系统运行参数和 Web 事件流限额查询的 256 个 RPC 和协议描述符、格式 36 追加迁移、已发布迁移与版本，核验架构、三镜像来源、容器内程序和 Docker 归档，逐项比对离线包中的四个程序及独立协议文件，记录源码、Web 和制品摘要，支持清单复验。
+- [check-candidate.py](check-candidate.py) 核对含测试邮件、账号邮箱目录、用户、组织、仓库与项目管理、部署配置、系统运行参数和 Web 事件流限额查询的 261 个 RPC 和协议描述符、格式 36 追加迁移、已发布迁移与版本，核验架构、三镜像来源、容器内程序和 Docker 归档，逐项比对离线包中的四个程序及独立协议文件，记录源码、Web 和制品摘要，支持清单复验。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

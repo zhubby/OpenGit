@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织和项目操作确认、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
+ * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织、仓库和项目操作确认、回收站恢复与账号邮箱隔离、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import { readFileSync } from "node:fs";
 import { checkDeployment } from "./helpers/admin-deployment";
+import { checkAdminRepositories } from "./helpers/admin-repositories";
 import { checkOperations } from "./helpers/admin-operations";
 import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
@@ -98,7 +99,7 @@ test.describe("real Admin authorization and data", () => {
   test.setTimeout(90_000);
 
   test("requires authentication for Admin APIs and redirects anonymous pages to login", async ({ request, page }) => {
-    for (const path of ["/api/admin/operations", "/api/admin/health", "/api/admin/audit"]) await failure(await request.get(path), 401, "UNAUTHORIZED");
+    for (const path of ["/api/admin/operations", "/api/admin/health", "/api/admin/audit", "/api/admin/repositories"]) await failure(await request.get(path), 401, "UNAUTHORIZED");
     await failure(await request.get("/docs/searchindex.js"), 401, "UNAUTHORIZED");
     await page.goto("/account/audit");
     await expect(page).toHaveURL(/\/login$/);
@@ -113,7 +114,7 @@ test.describe("real Admin authorization and data", () => {
     await control("grant", { login: "outsider", role: "admin" });
     try {
       for (const token of [tokens.READER_, tokens.WRITER_, tokens.OUTSIDER_]) await asToken(browser, token, async context => {
-        for (const path of ["/api/admin/operations", "/api/admin/health", "/api/admin/audit", "/api/admin/mail"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
+        for (const path of ["/api/admin/operations", "/api/admin/health", "/api/admin/audit", "/api/admin/mail", "/api/admin/users", "/api/admin/repositories"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
         const page = await context.newPage();
         expect((await context.request.get("/admin/health")).status()).toBe(404);
         await unavailable(page, "/admin/operations");
@@ -225,10 +226,11 @@ test.describe("real Admin authorization and data", () => {
         await expect(page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Health", exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.locator('nav a[href="/docs/index.html"]')).toHaveCount(0);
         await expect(page.getByText("ADMIN SESSION · LIVE", { exact: true })).toBeVisible();
+        const reloaded = page.waitForEvent("load");
         const refresh = page.waitForRequest(request => request.isNavigationRequest()
           && request.method() === "GET" && new URL(request.url()).pathname === "/admin/health");
         await page.getByRole("button", { name: "Refresh health data" }).click();
-        await refresh;
+        await Promise.all([refresh, reloaded]);
         await expect(page.getByRole("link", { name: "Open audit log" })).toHaveAttribute("href", "/account/audit");
         await expect(page.getByLabel("Admin demo role")).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -237,7 +239,8 @@ test.describe("real Admin authorization and data", () => {
         await expect(menu.getByRole("menuitem")).toHaveText(["Stars", "Personal settings", "Documentation", "Admin"]);
         await expect(menu.getByRole("menuitem", { name: "Documentation", exact: true })).toBeInViewport({ ratio: 1 });
         await expect(menu.getByRole("menuitem", { name: "Audit log", exact: true })).toHaveCount(0);
-        await page.keyboard.press("Escape");
+        await menu.getByRole("menuitem", { name: "Documentation", exact: true }).press("Escape");
+        await expect(menu).toBeHidden();
         await page.getByLabel("alice account", { exact: true }).click();
         await page.getByRole("menuitem", { name: "Personal settings", exact: true }).click();
         await page.getByRole("link", { name: "Audit log", exact: true }).click();
@@ -342,7 +345,7 @@ test.describe("real Admin authorization and data", () => {
       expect(search.headers()["cache-control"]).toContain("no-store");
       await control("seed-admin", { admin: false });
       try {
-        for (const path of ["/api/admin/health", "/api/admin/audit", "/api/admin/mail"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
+        for (const path of ["/api/admin/health", "/api/admin/audit", "/api/admin/mail", "/api/admin/users", "/api/admin/repositories"]) await failure(await context.request.get(path), 403, "FORBIDDEN");
         expect((await context.request.get("/admin/health")).status()).toBe(404);
         expect((await context.request.get("/api/session")).status()).toBe(200);
         for (const path of ["/docs/index.html", "/docs/cluster.html", `/docs/${index}`]) {
@@ -486,7 +489,19 @@ test.describe("real Admin authorization and data", () => {
     expect(result.data.users).toHaveLength(1);
     const last = await (await request.get("/api/admin/users?limit=1&q=alice")).json();
     expect(last.meta.nextAfter).toBeNull();
-    expect(Object.keys(last.data.users[0]).sort()).toEqual(["admin", "avatarSeed", "disabled", "display", "login"]);
+    expect(Object.keys(last.data.users[0]).sort()).toEqual(["admin", "avatarSeed", "disabled", "display", "email", "login"]);
+    expect(last.data.users[0].email).toBe("alice@example.test");
+    await expect(first).toContainText(last.data.users[0].email);
+  });
+
+  test("manages repositories across owners with confirmations and trash recovery", async ({ page, browser }) => {
+    await login(page.request);
+    await asToken(browser, tokens.READER_, async ({ request }) => {
+      expect((await request.get("/admin/repositories")).status()).toBe(404);
+      const headers = await proof(request);
+      await failure(await request.post("/api/admin/repositories", { headers, data: {} }), 403, "FORBIDDEN");
+      await checkAdminRepositories(page, request, proof);
+    });
   });
 
   test("rejects non-admin, unconfirmed, mixed and self-directed account changes", async ({ request, browser }) => {
@@ -566,7 +581,7 @@ test.describe("real Admin authorization and data", () => {
       try {
         await page.goto("/admin/users?q=" + name);
         const nav = page.getByRole("navigation", { name: "管理导航" });
-        for (const label of ["组织管理", "项目管理", "用户管理"]) await expect(nav.getByRole("link", { name: label })).toBeVisible();
+        for (const label of ["组织管理", "仓库管理", "项目管理", "用户管理"]) await expect(nav.getByRole("link", { name: label })).toBeVisible();
         await page.getByRole("button", { name: "新增用户" }).click();
         await dialog.getByLabel("用户名", { exact: true }).fill(name);
         await dialog.getByLabel("账号邮箱").fill(email);
@@ -579,6 +594,7 @@ test.describe("real Admin authorization and data", () => {
         await button("下一步").click();
         await confirm("确认新增");
         await expect(row).toContainText("普通用户");
+        await expect(row).toContainText(email);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await verifyAccess(false);
         for (const [role, label] of [["实例管理员", "确认授予管理员权限"], ["普通用户", "确认撤销管理员权限"]]) {

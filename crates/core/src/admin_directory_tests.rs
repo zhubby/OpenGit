@@ -1,13 +1,18 @@
-// [INPUT]: 临时 SQLite 实例、管理员、普通所有者、受限凭据与待确认的组织和项目
-// [OUTPUT]: 组织和项目管理权限、过期确认、归属保护、删除与审计回归
+// [INPUT]: 临时 SQLite 实例、管理员、普通所有者、受限凭据、账号邮箱与待确认的组织、仓库和项目
+// [OUTPUT]: 管理员邮箱可见性、仓库筛选和生命周期、组织与项目管理权限、过期确认、归属保护和审计回归
 // [POS]: 使用真实迁移和领域写入，核对管理权限与成员权限相互独立
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{identity, org, projects, store::*};
+use crate::{
+    account_email, admin_repositories::*, admin_users::admin_list_users, identity, org, projects,
+    repos, store::*,
+};
 use tonic::Code;
 
 fn fixture(root: &Path) -> R<Connection> {
-    fs::create_dir(root.join("pending"))?;
+    for dir in ["pending", "repos", "tmp"] {
+        fs::create_dir(root.join(dir))?;
+    }
     let mut db = Connection::local(root)?;
     crate::migrations::prepare(root, &mut db, Some(id()))?;
     db.execute_batch(
@@ -60,7 +65,7 @@ fn expect_code<T>(result: R<T>, code: Code) {
 }
 
 #[test]
-fn directory_writes_require_a_complete_instance_administrator() -> R<()> {
+fn directory_operations_require_a_complete_instance_administrator() -> R<()> {
     let root = tempfile::tempdir()?;
     let db = fixture(root.path())?;
     let admin = || caller(&db, root.path(), "alice");
@@ -80,6 +85,26 @@ fn directory_writes_require_a_complete_instance_administrator() -> R<()> {
         },
         Ctx { cap: 4, ..admin()? },
     ] {
+        expect_code(
+            admin_list_users(&c, Page::default()),
+            Code::PermissionDenied,
+        );
+        expect_code(
+            admin_list_repositories(&c, AdminRepositoryQuery::default()),
+            Code::PermissionDenied,
+        );
+        expect_code(
+            admin_create_repository(&c, NewRepo::default()),
+            Code::PermissionDenied,
+        );
+        expect_code(
+            admin_update_repository(&c, AdminRepositoryPatch::default()),
+            Code::PermissionDenied,
+        );
+        expect_code(
+            admin_set_repository_deleted(&c, AdminRepositoryDeletion::default()),
+            Code::PermissionDenied,
+        );
         expect_code(
             org::admin_update_organization(&c, AdminOrgUpdate::default()),
             Code::PermissionDenied,
@@ -101,6 +126,328 @@ fn directory_writes_require_a_complete_instance_administrator() -> R<()> {
             Code::PermissionDenied,
         );
     }
+    Ok(())
+}
+
+#[test]
+fn only_admin_directory_includes_account_email_and_excludes_notification_email() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let db = fixture(root.path())?;
+    let admin = caller(&db, root.path(), "alice")?;
+    let bob = caller(&db, root.path(), "bob")?;
+    account_email::create(&db, "bob", "Bob@Example.org")?;
+    account_email::assign_placeholder(&db, "disabled")?;
+    db.execute_batch(
+        "INSERT INTO email_preferences(login,email,enabled,verified)
+            VALUES ('bob','notifications@example.org',TRUE,TRUE);",
+    )?;
+    let rows = admin_list_users(&admin, Page::default())?.users;
+    assert_eq!(
+        rows.iter().map(|u| u.login.as_str()).collect::<Vec<_>>(),
+        ["alice", "bob", "disabled"]
+    );
+    assert!(rows[0].admin && rows[0].email.is_empty());
+    assert_eq!(rows[1].email, "bob@example.org");
+    assert!(rows[2].disabled && rows[2].email.ends_with("@users.invalid"));
+    let page = Page {
+        after: 1,
+        limit: 1,
+        ..Default::default()
+    };
+    assert_eq!(admin_list_users(&admin, page)?.users, rows[1..2]);
+    let query = Page {
+        query: "BOB".into(),
+        ..Default::default()
+    };
+    account_email::update_account_email(
+        &bob,
+        AccountEmail {
+            email: "updated@example.org".into(),
+            placeholder: false,
+        },
+    )?;
+    let changed = admin_list_users(&admin, query)?.users;
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].email, "updated@example.org");
+    for viewer in [&admin, &bob] {
+        let public = identity::list_users(viewer, Page::default())?;
+        assert!(
+            public
+                .users
+                .iter()
+                .all(|user| serde_json::json!(user).get("email").is_none())
+        );
+        assert!(!encode(&public)?.contains("@example.org"));
+        let profile = identity::profile(
+            viewer,
+            User {
+                login: "bob".into(),
+                ..Default::default()
+            },
+        )?;
+        assert!(serde_json::json!(profile).get("email").is_none());
+    }
+    Ok(())
+}
+
+fn repository(owner: &str, name: &str) -> NewRepo {
+    NewRepo {
+        owner: owner.into(),
+        name: name.into(),
+        ..Default::default()
+    }
+}
+
+fn archive(repo: &AdminRepository, archived: bool) -> AdminRepositoryPatch {
+    AdminRepositoryPatch {
+        repo: repo.id.clone(),
+        version: repo.version,
+        archived: Some(archived),
+        ..Default::default()
+    }
+}
+
+fn trash(repo: &AdminRepository, deleted: bool) -> AdminRepositoryDeletion {
+    AdminRepositoryDeletion {
+        repo: repo.id.clone(),
+        version: repo.version,
+        confirm_name: format!("{}/{}", repo.owner, repo.name),
+        deleted: Some(deleted),
+    }
+}
+
+#[test]
+fn repository_directory_filters_before_pagination_and_rechecks_code_visibility() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let db = fixture(root.path())?;
+    let admin = caller(&db, root.path(), "alice")?;
+    let bob = caller(&db, root.path(), "bob")?;
+    team(&bob)?;
+    for owner in ["missing", "disabled", "gone"] {
+        expect_code(
+            admin_create_repository(&admin, repository(owner, "demo")),
+            Code::NotFound,
+        );
+    }
+    expect_code(
+        repos::create_repository(&admin, repository("team", "demo")),
+        Code::PermissionDenied,
+    );
+    let private = repos::create_repository(&bob, repository("team", "demo-one"))?;
+    assert_eq!(private.role, 5);
+    admin_create_repository(&admin, repository("bob", "demo-two"))?;
+    let archived = admin_create_repository(&admin, repository("team", "other"))?;
+    let archived = admin_update_repository(&admin, archive(&archived, true))?;
+    let public = admin_create_repository(
+        &admin,
+        NewRepo {
+            public: true,
+            ..repository("team", "demo-three")
+        },
+    )?;
+    let query = AdminRepositoryQuery {
+        owner: "TEAM".into(),
+        query: "DEMO".into(),
+        limit: 1,
+        ..Default::default()
+    };
+    let first = admin_list_repositories(&admin, query.clone())?;
+    assert_eq!(first.repositories.len(), 1);
+    assert_eq!(first.repositories[0].id, private.id);
+    assert!(!first.repositories[0].can_read);
+    assert_eq!(first.next_after, private.cursor);
+    let second = admin_list_repositories(
+        &admin,
+        AdminRepositoryQuery {
+            after: first.next_after,
+            ..query
+        },
+    )?;
+    assert_eq!(second.next_after, 0);
+    assert!(public.can_read);
+    assert_eq!(second.repositories, [public]);
+    let by_state = |state: &str| {
+        admin_list_repositories(
+            &admin,
+            AdminRepositoryQuery {
+                owner: "team".into(),
+                state: state.into(),
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(by_state("")?.repositories.len(), 3);
+    assert_eq!(by_state("active")?.repositories.len(), 2);
+    assert_eq!(by_state("archived")?.repositories, [archived]);
+    assert!(by_state("deleted")?.repositories.is_empty());
+    expect_code(by_state("all"), Code::InvalidArgument);
+    expect_code(admin.repo(&private.id, 1), Code::NotFound);
+    assert_eq!(bob.repo(&private.id, 1)?.role, 5);
+    Ok(())
+}
+
+#[test]
+fn repository_lifecycle_checks_version_name_and_state_without_granting_access() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let db = fixture(root.path())?;
+    let admin = caller(&db, root.path(), "alice")?;
+    let bob = caller(&db, root.path(), "bob")?;
+    let original = admin_create_repository(&admin, repository("bob", "demo"))?;
+    assert!(!original.can_read);
+    expect_code(admin.repo(&original.id, 1), Code::NotFound);
+    assert_eq!(bob.repo(&original.id, 1)?.role, 5);
+    let patch = AdminRepositoryPatch {
+        repo: original.id.clone(),
+        version: original.version,
+        name: Some("renamed".into()),
+        description: Some("new description".into()),
+        public: Some(true),
+        archived: None,
+    };
+    expect_code(
+        admin_update_repository(
+            &admin,
+            AdminRepositoryPatch {
+                repo: "bob/demo".into(),
+                ..patch.clone()
+            },
+        ),
+        Code::InvalidArgument,
+    );
+    expect_code(
+        admin_update_repository(
+            &admin,
+            AdminRepositoryPatch {
+                archived: Some(true),
+                ..patch.clone()
+            },
+        ),
+        Code::InvalidArgument,
+    );
+    let changed = admin_update_repository(&admin, patch.clone())?;
+    assert_eq!(changed.name, "renamed");
+    assert_eq!(changed.description, "new description");
+    assert!(changed.public && changed.can_read);
+    assert_eq!(admin.repo("bob/renamed", 1)?.role, 1);
+    expect_code(
+        admin_update_repository(&admin, patch.clone()),
+        Code::Aborted,
+    );
+    expect_code(
+        admin_set_repository_deleted(&admin, trash(&original, true)),
+        Code::Aborted,
+    );
+    let archived = admin_update_repository(&admin, archive(&changed, true))?;
+    assert!(archived.archived);
+    expect_code(
+        admin_update_repository(
+            &admin,
+            AdminRepositoryPatch {
+                version: archived.version,
+                ..patch
+            },
+        ),
+        Code::FailedPrecondition,
+    );
+    expect_code(bob.repo(&original.id, 5), Code::FailedPrecondition);
+    let opened = admin_update_repository(&admin, archive(&archived, false))?;
+    assert!(!opened.archived);
+    expect_code(
+        admin_set_repository_deleted(
+            &admin,
+            AdminRepositoryDeletion {
+                confirm_name: "bob/demo".into(),
+                ..trash(&opened, true)
+            },
+        ),
+        Code::InvalidArgument,
+    );
+    expect_code(
+        admin_set_repository_deleted(&admin, trash(&opened, false)),
+        Code::Aborted,
+    );
+    let deleted = admin_set_repository_deleted(&admin, trash(&opened, true))?;
+    assert!(deleted.deleted > 0 && !deleted.can_read);
+    expect_code(bob.repo(&original.id, 1), Code::NotFound);
+    expect_code(
+        admin_update_repository(&admin, archive(&deleted, true)),
+        Code::NotFound,
+    );
+    assert!(
+        admin_list_repositories(&admin, AdminRepositoryQuery::default())?
+            .repositories
+            .is_empty()
+    );
+    let bin = admin_list_repositories(
+        &admin,
+        AdminRepositoryQuery {
+            state: "deleted".into(),
+            ..Default::default()
+        },
+    )?;
+    assert_eq!(bin.repositories, std::slice::from_ref(&deleted));
+    expect_code(
+        admin_set_repository_deleted(
+            &admin,
+            AdminRepositoryDeletion {
+                confirm_name: "renamed".into(),
+                ..trash(&deleted, false)
+            },
+        ),
+        Code::InvalidArgument,
+    );
+    let restored = admin_set_repository_deleted(&admin, trash(&deleted, false))?;
+    assert!(restored.can_read && restored.deleted == 0);
+    assert_eq!(bob.repo("bob/renamed", 1)?.id, original.id);
+    assert_eq!(admin.repo(&original.id, 1)?.role, 1);
+    let actions: Vec<String> = list(
+        &db,
+        "SELECT action FROM events WHERE actor='alice' AND repo=? ORDER BY id",
+        [&original.id],
+        |r| r.get(0),
+    )?;
+    assert_eq!(
+        actions,
+        [
+            "repository.created",
+            "repository.updated",
+            "repository.updated",
+            "repository.updated",
+            "repository.deleted",
+            "repository.restored"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn repository_restore_does_not_reactivate_deploy_keys_or_webhooks() -> R<()> {
+    let root = tempfile::tempdir()?;
+    let db = fixture(root.path())?;
+    let admin = caller(&db, root.path(), "alice")?;
+    let original = admin_create_repository(&admin, repository("bob", "demo"))?;
+    db.execute_batch(
+        "INSERT INTO ssh_keys VALUES('deploy','bob','fingerprint','deploy','',0),
+                                    ('personal','bob','personal','personal','',0);",
+    )?;
+    db.execute(
+        "INSERT INTO ssh_policy VALUES('deploy',?,1,0,0)",
+        [&original.id],
+    )?;
+    db.execute(
+        "INSERT INTO webhooks VALUES('hook',?,'https://example.test/','','[]',TRUE,1)",
+        [&original.id],
+    )?;
+    let deleted = admin_set_repository_deleted(&admin, trash(&original, true))?;
+    admin_set_repository_deleted(&admin, trash(&deleted, false))?;
+    let keys: Vec<String> = list(&db, "SELECT id FROM ssh_keys", [], |r| r.get(0))?;
+    assert_eq!(keys, ["personal"]);
+    let hooks: i64 = db.query_row(
+        "SELECT count(*) FROM webhooks WHERE repo=?",
+        [&original.id],
+        |r| r.get(0),
+    )?;
+    assert_eq!(hooks, 0);
     Ok(())
 }
 

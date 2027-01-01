@@ -1,4 +1,4 @@
-// [INPUT]: 仓库标识、成员授权、路径规则、可达提交查询和文件变更
+// [INPUT]: 管理员目录、仓库生命周期确认、仓库标识、成员授权、路径规则、可达提交查询和文件变更
 // [OUTPUT]: 仓库与可见 Fork 上游、代码统计、双向与无状态 Git 帧、代码数据、提交作者账号映射和原始文件流
 // [POS]: opengit.v1 仓库及代码消息，由 opengit.proto 公开导入，保留字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -48,6 +48,44 @@ message Repository {
   string upstream_id = 22;
 }
 message Repositories { repeated Repository repositories = 1; }
+// 管理目录仅返回管理所需的元数据，不授予代码、成员或规则访问权。
+message AdminRepository {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string description = 4;
+  bool public = 5;
+  string branch = 6;
+  bool archived = 7;
+  int64 deleted = 8;
+  int64 version = 9;
+  bool can_read = 10;
+}
+message AdminRepositoryQuery {
+  string owner = 1;
+  string query = 2;
+  int64 after = 3;
+  int64 limit = 4;
+  // 空值包含正常与已归档仓库。active、archived、deleted 分别单独筛选。
+  string state = 5;
+}
+message AdminRepositories { repeated AdminRepository repositories = 1; int64 next_after = 2; }
+message AdminRepositoryPatch {
+  string repo = 1;
+  int64 version = 2;
+  optional string name = 3;
+  optional string description = 4;
+  optional bool public = 5;
+  // 归档或取消归档必须单独提交。
+  optional bool archived = 6;
+}
+message AdminRepositoryDeletion {
+  string repo = 1;
+  int64 version = 2;
+  // 删除和恢复都核对完整的 owner/name。
+  string confirm_name = 3;
+  optional bool deleted = 4;
+}
 message RepositoryLanguageStat {
   string language = 1;
   int64 files = 2;

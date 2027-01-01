@@ -1,5 +1,5 @@
 # [INPUT]: main、拉取请求、稳定版本标签和锁定的 Cargo 依赖
-# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包、候选清单与镜像发布前交叉校验、双库 TLS、备份与迁移修复及格式 36 升级与回滚说明
+# [OUTPUT]: 1.17 双向协议回归、元数据短压与重启检查、Go SDK 与真实服务联调、mdBook 手册检查、复用已测试导入进程与 Git 适配器的真实协作验收、Web 个人设置、邮件与双语字体探针、双平台离线包、含管理仓库与账号邮箱接口的候选清单与镜像发布前交叉校验、双库 TLS、备份与迁移修复及格式 36 升级与回滚说明
 # [POS]: 编译和测试仅有读权限。浏览器安装分阶段限时，只有标签发布任务取得写权限。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI and release
@@ -306,7 +306,7 @@ jobs:
             (map(.source) | unique | length == 1) and
             (map(.contract) | unique | length == 1) and
             all(.[]; .commit == $sha and .version == $version and .dirty == false and
-                (.source | test("^[a-f0-9]{64}$")) and .contract.rpc == 242 and .contract.schema == 36 and
+                (.source | test("^[a-f0-9]{64}$")) and .contract.rpc == 261 and .contract.schema == 36 and
                 all(.core,.web,.importer; .source == $source and (.id | test("^sha256:[a-f0-9]{64}$"))))' \
             candidate-amd64.json candidate-arm64.json
           for arch in amd64 arm64; do

@@ -1,5 +1,5 @@
 // [INPUT]: 登录、账号邮箱、邀请、账号认证、令牌请求、测试邮件收件地址与管理员创建用户和分配角色的请求
-// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和站点身份、工号匹配与操作凭据
+// [OUTPUT]: 个人资料、头像、管理员账号目录、本人邮箱与系统发信配置、凭证、当前令牌身份和站点身份、工号匹配与操作凭据
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -104,6 +104,16 @@ message TokenIdentity {
 // language 为 auto、zh-CN 或 en；auto 跟随当前浏览器，不保存推导结果。
 message UserPreferences { string language = 1; }
 message Users { repeated User users = 1; }
+// 管理员专用，账号邮箱不进入 User、Profile 和普通 ListUsers。
+message AdminUser {
+  string login = 1;
+  string display = 2;
+  bool disabled = 3;
+  bool admin = 4;
+  string avatar_seed = 5;
+  string email = 6;
+}
+message AdminUsers { repeated AdminUser users = 1; }
 
 // 公开资料查询。登录名为空时只允许服务端在本人上下文中补全。
 message ProfileQuery { string login = 1; }

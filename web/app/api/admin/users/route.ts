@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 管理员会话、用户目录分页或单项账号操作及 CSRF 证明。
- * [OUTPUT]: 用户摘要或写入结果，撤销失效会话并在删号后清理当前实例的第三方凭证。
+ * [OUTPUT]: 含账号邮箱的用户摘要或写入结果，撤销失效会话并在删号后清理当前实例的第三方凭证。
  * [POS]: 每次请求重新核验实例管理员身份，禁止自行改权、禁用或删除。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -54,7 +54,7 @@ async function write(request: Request) {
       const { password, admin = false } = body;
       if (!email || !stringField(password, 256) || Buffer.byteLength(password) < 8 || typeof admin !== "boolean") return invalid();
       const user = await client.adminCreateUser(session.token, { login, email, password, admin }, id);
-      return jsonSuccess(request, { user: projectAdminUser(user) }, 201);
+      return jsonSuccess(request, { user: projectAdminUser({ ...user, email }) }, 201);
     }
     if (request.method === "DELETE") {
       if (body.confirmLogin !== login) return invalid();

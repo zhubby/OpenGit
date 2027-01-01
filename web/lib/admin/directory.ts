@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 组织和项目管理的 GET 参数、上游名称或 int64 游标。
+ * [INPUT]: 组织、仓库和项目管理的 GET 参数、上游名称或 int64 游标。
  * [OUTPUT]: 已校验的查询条件、保留筛选的翻页地址及演示分页与组织摘要。
  * [POS]: 服务端页面共享。只把当前游标交给上游，回退记录不参与权限判断。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -12,7 +12,7 @@ import { strictNonNegativeInt } from "@/lib/api/opengit";
 export type DirectoryParams = Record<string, string | string[] | undefined>;
 export const directoryPageSize = 20;
 
-export function directoryQuery(kind: "organizations" | "projects", params: DirectoryParams) {
+export function directoryQuery(kind: "organizations" | "projects" | "repositories", params: DirectoryParams) {
   function read(key: string) {
     const value = params[key] ?? "";
     if (typeof value !== "string") notFound();
@@ -24,7 +24,9 @@ export function directoryQuery(kind: "organizations" | "projects", params: Direc
     return strictNonNegativeInt(value) ?? notFound();
   }
   const query = read("q").trim();
-  const owner = kind === "projects" ? read("owner").trim() : "";
+  const owner = kind !== "organizations" ? read("owner").trim() : "";
+  const state = kind === "repositories" ? read("state") : "";
+  if (!["", "active", "archived", "deleted"].includes(state)) notFound();
   const closed = kind === "projects" ? read("closed") : "";
   if (closed && closed !== "0" && closed !== "1") notFound();
   const includeClosed = closed === "1";
@@ -41,6 +43,7 @@ export function directoryQuery(kind: "organizations" | "projects", params: Direc
     const search = new URLSearchParams();
     if (query) search.set("q", query);
     if (owner) search.set("owner", owner);
+    if (state) search.set("state", state);
     if (includeClosed) search.set("closed", "1");
     if (limit !== directoryPageSize) search.set("limit", String(limit));
     if (start) search.set("after", start);
@@ -60,7 +63,7 @@ export function directoryQuery(kind: "organizations" | "projects", params: Direc
       nextHref: next ? href(next, after ? [...history, after] : [], page && page + 1) : null,
     };
   }
-  return { input: { query, owner, includeClosed, after: after || undefined, limit }, pagination };
+  return { state, input: { query, owner, includeClosed, after: after || undefined, limit }, pagination };
 }
 
 export function fixturePage<T>(rows: T[], limit: number, cursor: (row: T) => string) {

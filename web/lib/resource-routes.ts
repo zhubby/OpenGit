@@ -1,6 +1,6 @@
 /**
  * [INPUT]: OpenGit 所有者名、仓库名、发布标签及已解码的页面路径段。
- * [OUTPUT]: 生成并严格解析唯一短地址，仅对与现有系统路径冲突的所有者或发布名称转义，admin/mail 使用普通仓库路径。
+ * [OUTPUT]: 生成并严格解析唯一短地址，仅对与现有系统路径冲突的所有者或发布名称转义，保留 admin/repositories 管理路径及 admin/mail 普通仓库路径。
  * [POS]: 页面、客户端导航和搜索结果共用，不改变 API 与 Git 地址。
  * [PROTOCOL]: 新增系统路径时同步检查 Rust 搜索链接、路由规范及回归。
  */
@@ -12,7 +12,7 @@ const reservedPages = new Set([
   "favicon.ico", "ridge.svg",
 ]);
 const reservedPairs = new Set([
-  "new/import", "organizations/new", "admin/health", "admin/settings", "admin/projects", "admin/organizations", "admin/users", "admin/operations",
+  "new/import", "organizations/new", "admin/health", "admin/settings", "admin/projects", "admin/repositories", "admin/organizations", "admin/users", "admin/operations",
   "account/preferences", "account/security", "account/ssh-keys", "account/credentials",
   "account/notifications", "account/interface", "account/audit", "account/tokens",
   "brand/opengit-logo.png", "brand/opengit-logo.svg", "brand/opengit-logo-64.png", "brand/opengit-logo-128.png",

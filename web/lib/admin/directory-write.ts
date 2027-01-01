@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 同源管理员请求、允许字段和组织或项目资料。
+ * [INPUT]: 同源管理员请求、允许字段和组织、仓库或项目资料。
  * [OUTPUT]: 经过身份复核的单次写入结果与统一错误投影，限制名称和简介的字节长度。
- * [POS]: 组织与项目管理的共用 BFF 边界，具体路由显式构造 RPC 请求。
+ * [POS]: 组织、仓库与项目管理的共用 BFF 边界，具体路由显式构造 RPC 请求。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { jsonFailure, requestId } from "@/lib/api/errors";

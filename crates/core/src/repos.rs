@@ -1,5 +1,5 @@
 // [INPUT]: 未删除的用户和组织、仓库表和 Git 裸仓库
-// [OUTPUT]: 按 ID 或所有者与名称定位仓库、原生和站点项目授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
+// [OUTPUT]: 普通与管理员入口共用仓库生命周期写入、按 ID 或所有者与名称定位仓库、原生和站点项目授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -148,6 +148,10 @@ pub fn create_repository(c: &Ctx, x: NewRepo) -> R<Repository> {
         c.require("repository:write")?;
     }
     ensure!(owns(c, &owner)?, denied());
+    insert_repository(c, x, owner)
+}
+
+pub(super) fn insert_repository(c: &Ctx, x: NewRepo, owner: String) -> R<Repository> {
     let mut r = Repository {
         id: id(),
         owner,
@@ -217,7 +221,7 @@ pub(crate) fn visible_repositories(c: &Ctx, x: Page) -> R<Repositories> {
     Ok(out)
 }
 pub fn update_repository(c: &Ctx, x: RepoPatch) -> R<Repository> {
-    let mut r = c.repo(&x.repo, 1)?;
+    let r = c.repo(&x.repo, 1)?;
     ensure!(r.role >= 4, denied());
     ensure!(r.version == x.version, stale());
     c.writable(&r.id)?;
@@ -227,6 +231,10 @@ pub fn update_repository(c: &Ctx, x: RepoPatch) -> R<Repository> {
     if x.archived.is_some() || x.public.is_some() || x.name.is_some() || x.branch.is_some() {
         ensure!(r.role == 5, denied());
     }
+    apply_patch(c, r, x)
+}
+
+pub(super) fn apply_patch(c: &Ctx, mut r: Repository, x: RepoPatch) -> R<Repository> {
     if let Some(v) = x.archived {
         r.archived = v;
     }
@@ -380,14 +388,18 @@ pub fn set_rules(c: &Ctx, mut x: Rules) -> R<Repository> {
     save(c, r, "rules.changed")
 }
 pub fn delete_repository(c: &Ctx, x: Repo) -> R<Empty> {
-    let mut r = c.repo(&x.repo, 1)?;
+    let r = c.repo(&x.repo, 1)?;
     ensure!(r.role == 5, denied());
     c.writable(&r.id)?;
+    soft_delete(c, r)?;
+    Ok(Empty {})
+}
+
+pub(super) fn soft_delete(c: &Ctx, mut r: Repository) -> R<Repository> {
     r.deleted = now();
     crate::keys::revoke_deploy_keys(c, &r.id)?;
     c.db.execute("DELETE FROM webhooks WHERE repo=?", [&r.id])?;
-    save(c, r, "repository.deleted")?;
-    Ok(Empty {})
+    save(c, r, "repository.deleted")
 }
 fn deleted(c: &Ctx, key: &str) -> R<Repository> {
     let mut r = c.lookup(key)?;
@@ -396,7 +408,9 @@ fn deleted(c: &Ctx, key: &str) -> R<Repository> {
     Ok(r)
 }
 pub fn restore_repository(c: &Ctx, x: Repo) -> R<Repository> {
-    let mut r = deleted(c, &x.repo)?;
+    restore(c, deleted(c, &x.repo)?)
+}
+pub(super) fn restore(c: &Ctx, mut r: Repository) -> R<Repository> {
     r.deleted = 0;
     save(c, r, "repository.restored")
 }

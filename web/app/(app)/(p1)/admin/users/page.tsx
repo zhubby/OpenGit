@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 管理员会话、用户名查询、页大小和目录偏移。
- * [OUTPUT]: 用户管理页、当前操作人及保留筛选条件的翻页链接。
+ * [OUTPUT]: 含账号邮箱的用户管理页、当前操作人及保留筛选条件的翻页链接。
  * [POS]: 远端逐次鉴权，演示目录仅供只读预览。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -27,7 +27,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
   const demo = webDataMode() !== "remote";
   const { users, viewer, nextAfter } = demo ? {
     users: offset === BigInt(0) && "alice".includes(query.toLowerCase())
-      ? [{ login: "alice", display: "Alice", admin: true, disabled: false, avatarSeed: "" }] : [],
+      ? [{ login: "alice", display: "Alice", email: "alice@example.test", admin: true, disabled: false, avatarSeed: "" }] : [],
     viewer: "alice", nextAfter: null,
   } : await readAdminUsersPage(input);
 

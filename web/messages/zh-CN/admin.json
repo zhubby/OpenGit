@@ -279,6 +279,7 @@
   "mail": {
     "description": "配置此实例用于发送邮箱验证码和通知邮件的 SMTP 服务器。",
     "smtp": "SMTP 设置",
+    "edit": "编辑 SMTP 设置",
     "active": "发信已开启",
     "inactive": "发信已关闭",
     "enable": "开启系统发信",
@@ -313,6 +314,58 @@
     "testRateLimit": "测试邮件发送过于频繁，请稍后重试。",
     "testUnconfirmed": "无法确认测试邮件是否已发送，请先检查收件箱再重试。",
     "testFailure": "未能发送测试邮件，请检查 SMTP 设置和收件邮箱。"
+  },
+  "repositoriesTitle": "仓库管理",
+  "repositoryManagement": {
+    "manageOwned": "管理组织仓库",
+    "search": "搜索所有者或仓库名",
+    "state": "仓库状态",
+    "all": "全部仓库",
+    "active": "正常",
+    "archived": "已归档",
+    "deleted": "回收站",
+    "public": "公开",
+    "private": "私有",
+    "empty": "没有符合条件的仓库。",
+    "create": "新增仓库",
+    "edit": "编辑",
+    "archive": "归档",
+    "unarchive": "取消归档",
+    "delete": "删除",
+    "restore": "恢复",
+    "title": {
+      "create": "新增仓库",
+      "edit": "编辑仓库",
+      "archive": "归档仓库",
+      "unarchive": "取消归档",
+      "delete": "删除仓库",
+      "restore": "恢复仓库"
+    },
+    "confirm": {
+      "create": "确认新增",
+      "edit": "确认保存",
+      "archive": "确认归档",
+      "unarchive": "确认取消归档",
+      "delete": "移入回收站",
+      "restore": "确认恢复"
+    },
+    "success": {
+      "create": "已新增 {name}。",
+      "edit": "已更新 {name}。",
+      "archive": "已归档 {name}。",
+      "unarchive": "已取消归档 {name}。",
+      "delete": "已将 {name} 移入回收站。",
+      "restore": "已恢复 {name}。"
+    },
+    "impact": {
+      "archive": "归档后仓库将变为只读，之后可取消归档。",
+      "unarchive": "取消归档后，具有写入权限的用户可继续修改仓库。",
+      "delete": "移入回收站会撤销部署密钥并删除 Webhook。恢复仓库时，这些配置不会恢复。",
+      "restore": "仓库将恢复到原所有者名下的原路径。部署密钥和 Webhook 需要重新配置。"
+    },
+    "publicWarning": "所有人都将能读取此仓库及其提交历史。",
+    "renameWarning": "仓库地址将随名称更新，原 Git 地址仍可使用。",
+    "blocked": "仓库正在使用中或状态已变更，请刷新列表后重试。"
   },
   "directoryActions": {
     "manageProjects": "管理组织项目",

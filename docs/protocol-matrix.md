@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 的固定基线描述符、当前 Protobuf、Rust 服务、Go SDK、og 与 Web BFF。
-[OUTPUT]: 已发布基线、1.18.6 站点协议、部署配置、系统配置、测试邮件与组织、项目、用户管理 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
+[OUTPUT]: 已发布基线、1.18.6 站点协议、部署配置、系统配置、测试邮件与组织、项目、仓库、用户管理 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
 [POS]: 客户端接入与版本回归共用，字段定义以 proto/ 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,7 +13,7 @@
 
 正式版 1.18.5 使用格式 35，提供 237 个 RPC。1.18.6 使用格式 36，移除 `ResolveMappedUser` 和 `ExchangeMappedToken`，新增七个[站点 RPC](auth.md#codehub-站点用户映射)，共 242 个 RPC。依赖单仓委托的客户端须升级并重新授权。
 
-当前源码新增 `SendTestEmail`、三项用户管理、五项组织与项目管理、三项[系统配置](upkeep.md#系统配置与限流)和两项[部署配置](upkeep.md#部署配置) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 256 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
+当前源码新增 `SendTestEmail`、四项用户管理、四项仓库管理、五项组织与项目管理、三项[系统配置](upkeep.md#系统配置与限流)和两项[部署配置](upkeep.md#部署配置) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 261 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
 
 `GetDeploymentSettings(Empty)` 返回 Core 保存的设置、当前使用的额外 Webhook 源和运行快照。快照中的 `active` 表示实际监听端口与证书组，`applied` 是启动时采用的覆盖值。`UpdateDeploymentSettings(DeploymentPatch)` 每次以同一 Core 版本更新 `network` 或 `webhooks` 一组，旧版本返回 `ABORTED`。两者只接受具备完整权限的实例管理员。Web 的导入来源和对外入口使用独立的本地版本。
 
@@ -76,8 +76,9 @@
 
 | 接口 | 下一页的输入与结束条件 |
 | --- | --- |
-| `ListUsers` | `after` 是按用户名排序的偏移量，按已返回的用户数累加 |
+| `ListUsers`、`AdminListUsers` | `after` 是按用户名排序的偏移量，按已返回的用户数累加 |
 | `AdminListOrganizations`、`AdminListProjects` | 保留筛选条件，把 `next_after` 回传给 `after`。组织按名称分页，空串结束。项目按创建顺序分页，0 结束 |
+| `AdminListRepositories` | 按仓库行号升序，保留 `query`、`owner` 和 `state`，把 `next_after` 回传给 `after`，0 结束 |
 | `ListRepositories`、`ListProjects` | 回传末项 `cursor`，空页结束。Web 仓库列表使用 `meta.nextAfter`，项目列表使用 `data.next`，项目空页返回字符串 `"0"` |
 | `ListItems`、`ListNotifications` | 分别用末项 `number` 与末条通知的 `event.id` |
 | `ListHistoryMappings`、`ListPlatformTasks` | 历史导入按末项 `seq`，平台任务按末项字符串 `id`，保留原仓库、来源或任务类型 |
@@ -97,7 +98,13 @@
 - `AdminCreateProject(NewProject)` 必须指定已启用的用户或组织。`AdminUpdateProject(ProjectPatch)` 可修改名称、简介和关闭状态。两者均返回 `Project`。`AdminDeleteProject(AdminProjectDelete)` 另需 `confirm_name` 精确匹配当前的 `owner/name`，成功返回 `Empty`。更新和删除均须在 `project` 中传稳定 ID，并携带当前 `version`。
 - 组织资料或项目版本不匹配时返回 `ABORTED`，确认最新状态后再提交。
 
-[用户管理](auth.md#组织管理项目管理与用户管理)要求完整的实例管理员个人令牌。`AdminCreateUser(AdminCreateUserRequest)` 和 `AdminSetUserRole(AdminUserRole)` 返回 `User`，变更角色时必须显式设置 `admin`。`SetDisabled(User)` 和 `AdminDeleteUser(Login)` 返回 `Empty`。这些操作不支持幂等键，结果未知时先查询用户。请同步升级 Core 和 Web 协议文件。
+[仓库管理](auth.md#仓库管理)仅接受完整的实例管理员个人令牌。四个接口均不支持幂等键。写入结果不明时请先重新查询。
+
+- `AdminListRepositories(AdminRepositoryQuery)` 返回跨所有者的仓库摘要。`query` 按 `owner/name` 子串匹配，`owner` 为精确匹配。`state` 为空时包含正常与已归档仓库，传 `active`、`archived` 或 `deleted` 可单独筛选。`can_read` 反映当前调用者的仓库读取权限，管理权限本身不授予代码访问权。
+- `AdminCreateRepository(NewRepo)` 须指定已启用的用户或组织。`AdminUpdateRepository(AdminRepositoryPatch)` 可修改 `name`、`description` 和 `public`，归档状态 `archived` 必须单独提交。
+- `AdminSetRepositoryDeleted(AdminRepositoryDeletion)` 要求 `confirm_name` 与当前 `owner/name` 完全一致。显式传 `deleted=true` 软删除，传 `deleted=false` 恢复。三项写入均返回 `AdminRepository`。修改已有仓库时，`repo` 使用稳定 ID，`version` 必须匹配当前版本，过期返回 `ABORTED`。
+
+[用户管理](auth.md#组织管理项目管理与用户管理)要求完整的实例管理员个人令牌。`AdminListUsers(Page)` 返回带账号邮箱的 `AdminUsers`。普通 `ListUsers` 和 `Profile` 不返回该邮箱。`AdminCreateUser(AdminCreateUserRequest)` 和 `AdminSetUserRole(AdminUserRole)` 返回 `User`，变更角色时必须显式设置 `admin`。`SetDisabled(User)` 和 `AdminDeleteUser(Login)` 返回 `Empty`。这些操作不支持幂等键，结果未知时先查询用户。请同步升级 Core 和 Web 协议文件。
 
 [测试邮件](auth.md#邮件通知)只允许完整的实例管理员个人令牌调用。请求只含 `recipient`。SMTP 接受后返回 `Empty`，不支持幂等键或回执查询。旧服务返回 `UNIMPLEMENTED` 时需升级 Core。
 

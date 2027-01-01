@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、持久化 Web 会话、多用户令牌和临时故障控制端。
- * [OUTPUT]: 仓库短路由的导航同步状态、跨仓与跨会话并发、共享订阅、后台释放、真实 SSE 代次恢复、单会话 64 条独立订阅、管理员动态限额、磁盘预留恢复、维护、注册、邮箱和部署配置分区及满额轮询与恢复、绝对到期、大 ID、撤权和资源释放验收。
+ * [OUTPUT]: 仓库短路由的导航同步状态、跨仓与跨会话并发、共享订阅、后台释放、真实 SSE 代次恢复、单会话 64 条独立订阅、管理员动态限额、磁盘预留恢复、维护、注册、SMTP 设置弹窗和部署配置分区及满额轮询与恢复、绝对到期、大 ID、撤权和资源释放验收。
  * [POS]: 扩展 live 套件，在一次性实例中验证限流和注册方式下拉菜单的键盘操作、保存与回读。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -518,7 +518,10 @@ test.describe("real SSE recovery", () => {
         }
       }
       await sections.getByRole("link", { name: "System email" }).click();
+      await page.getByRole("button", { name: "Edit SMTP settings" }).click();
       await expect(page.getByPlaceholder("smtp.example.org")).toBeEnabled();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       await sections.getByRole("link", { name: "Deployment" }).click();
       await expect(page.getByRole("heading", { name: "Deployment status" })).toBeVisible();
       await expect(page.locator("#deployment-settings").getByRole("form")).toHaveCount(4);

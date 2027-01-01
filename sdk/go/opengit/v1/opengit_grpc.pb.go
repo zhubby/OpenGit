@@ -1,4 +1,4 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、组织与项目管理请求、带版本的运行参数与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、仓库、组织与项目管理请求、带版本的运行参数与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
 // [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -280,6 +280,11 @@ const (
 	OpenGit_GetDeploymentSettings_FullMethodName           = "/opengit.v1.OpenGit/GetDeploymentSettings"
 	OpenGit_UpdateDeploymentSettings_FullMethodName        = "/opengit.v1.OpenGit/UpdateDeploymentSettings"
 	OpenGit_GetEventStreamLimits_FullMethodName            = "/opengit.v1.OpenGit/GetEventStreamLimits"
+	OpenGit_AdminListUsers_FullMethodName                  = "/opengit.v1.OpenGit/AdminListUsers"
+	OpenGit_AdminListRepositories_FullMethodName           = "/opengit.v1.OpenGit/AdminListRepositories"
+	OpenGit_AdminCreateRepository_FullMethodName           = "/opengit.v1.OpenGit/AdminCreateRepository"
+	OpenGit_AdminUpdateRepository_FullMethodName           = "/opengit.v1.OpenGit/AdminUpdateRepository"
+	OpenGit_AdminSetRepositoryDeleted_FullMethodName       = "/opengit.v1.OpenGit/AdminSetRepositoryDeleted"
 )
 
 // OpenGitClient is the client API for OpenGit service.
@@ -569,6 +574,12 @@ type OpenGitClient interface {
 	GetDeploymentSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*DeploymentSettings, error)
 	UpdateDeploymentSettings(ctx context.Context, in *DeploymentPatch, opts ...grpc.CallOption) (*DeploymentSettings, error)
 	GetEventStreamLimits(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EventStreamLimits, error)
+	// 仅完整实例管理员可读取带账号邮箱的目录和跨所有者仓库摘要。代码仍按普通仓库权限读取。
+	AdminListUsers(ctx context.Context, in *Page, opts ...grpc.CallOption) (*AdminUsers, error)
+	AdminListRepositories(ctx context.Context, in *AdminRepositoryQuery, opts ...grpc.CallOption) (*AdminRepositories, error)
+	AdminCreateRepository(ctx context.Context, in *NewRepo, opts ...grpc.CallOption) (*AdminRepository, error)
+	AdminUpdateRepository(ctx context.Context, in *AdminRepositoryPatch, opts ...grpc.CallOption) (*AdminRepository, error)
+	AdminSetRepositoryDeleted(ctx context.Context, in *AdminRepositoryDeletion, opts ...grpc.CallOption) (*AdminRepository, error)
 }
 
 type openGitClient struct {
@@ -3211,6 +3222,56 @@ func (c *openGitClient) GetEventStreamLimits(ctx context.Context, in *Empty, opt
 	return out, nil
 }
 
+func (c *openGitClient) AdminListUsers(ctx context.Context, in *Page, opts ...grpc.CallOption) (*AdminUsers, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminUsers)
+	err := c.cc.Invoke(ctx, OpenGit_AdminListUsers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminListRepositories(ctx context.Context, in *AdminRepositoryQuery, opts ...grpc.CallOption) (*AdminRepositories, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRepositories)
+	err := c.cc.Invoke(ctx, OpenGit_AdminListRepositories_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminCreateRepository(ctx context.Context, in *NewRepo, opts ...grpc.CallOption) (*AdminRepository, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRepository)
+	err := c.cc.Invoke(ctx, OpenGit_AdminCreateRepository_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminUpdateRepository(ctx context.Context, in *AdminRepositoryPatch, opts ...grpc.CallOption) (*AdminRepository, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRepository)
+	err := c.cc.Invoke(ctx, OpenGit_AdminUpdateRepository_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminSetRepositoryDeleted(ctx context.Context, in *AdminRepositoryDeletion, opts ...grpc.CallOption) (*AdminRepository, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRepository)
+	err := c.cc.Invoke(ctx, OpenGit_AdminSetRepositoryDeleted_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // OpenGitServer is the server API for OpenGit service.
 // All implementations must embed UnimplementedOpenGitServer
 // for forward compatibility.
@@ -3498,6 +3559,12 @@ type OpenGitServer interface {
 	GetDeploymentSettings(context.Context, *Empty) (*DeploymentSettings, error)
 	UpdateDeploymentSettings(context.Context, *DeploymentPatch) (*DeploymentSettings, error)
 	GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error)
+	// 仅完整实例管理员可读取带账号邮箱的目录和跨所有者仓库摘要。代码仍按普通仓库权限读取。
+	AdminListUsers(context.Context, *Page) (*AdminUsers, error)
+	AdminListRepositories(context.Context, *AdminRepositoryQuery) (*AdminRepositories, error)
+	AdminCreateRepository(context.Context, *NewRepo) (*AdminRepository, error)
+	AdminUpdateRepository(context.Context, *AdminRepositoryPatch) (*AdminRepository, error)
+	AdminSetRepositoryDeleted(context.Context, *AdminRepositoryDeletion) (*AdminRepository, error)
 	mustEmbedUnimplementedOpenGitServer()
 }
 
@@ -4275,6 +4342,21 @@ func (UnimplementedOpenGitServer) UpdateDeploymentSettings(context.Context, *Dep
 }
 func (UnimplementedOpenGitServer) GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetEventStreamLimits not implemented")
+}
+func (UnimplementedOpenGitServer) AdminListUsers(context.Context, *Page) (*AdminUsers, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListUsers not implemented")
+}
+func (UnimplementedOpenGitServer) AdminListRepositories(context.Context, *AdminRepositoryQuery) (*AdminRepositories, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListRepositories not implemented")
+}
+func (UnimplementedOpenGitServer) AdminCreateRepository(context.Context, *NewRepo) (*AdminRepository, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateRepository not implemented")
+}
+func (UnimplementedOpenGitServer) AdminUpdateRepository(context.Context, *AdminRepositoryPatch) (*AdminRepository, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateRepository not implemented")
+}
+func (UnimplementedOpenGitServer) AdminSetRepositoryDeleted(context.Context, *AdminRepositoryDeletion) (*AdminRepository, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminSetRepositoryDeleted not implemented")
 }
 func (UnimplementedOpenGitServer) mustEmbedUnimplementedOpenGitServer() {}
 func (UnimplementedOpenGitServer) testEmbeddedByValue()                 {}
@@ -8823,6 +8905,96 @@ func _OpenGit_GetEventStreamLimits_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_AdminListUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Page)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminListUsers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminListUsers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminListUsers(ctx, req.(*Page))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminListRepositories_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRepositoryQuery)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminListRepositories(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminListRepositories_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminListRepositories(ctx, req.(*AdminRepositoryQuery))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminCreateRepository_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NewRepo)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminCreateRepository(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminCreateRepository_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminCreateRepository(ctx, req.(*NewRepo))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminUpdateRepository_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRepositoryPatch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminUpdateRepository(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminUpdateRepository_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminUpdateRepository(ctx, req.(*AdminRepositoryPatch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminSetRepositoryDeleted_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRepositoryDeletion)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminSetRepositoryDeleted(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminSetRepositoryDeleted_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminSetRepositoryDeleted(ctx, req.(*AdminRepositoryDeletion))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // OpenGit_ServiceDesc is the grpc.ServiceDesc for OpenGit service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -9813,6 +9985,26 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEventStreamLimits",
 			Handler:    _OpenGit_GetEventStreamLimits_Handler,
+		},
+		{
+			MethodName: "AdminListUsers",
+			Handler:    _OpenGit_AdminListUsers_Handler,
+		},
+		{
+			MethodName: "AdminListRepositories",
+			Handler:    _OpenGit_AdminListRepositories_Handler,
+		},
+		{
+			MethodName: "AdminCreateRepository",
+			Handler:    _OpenGit_AdminCreateRepository_Handler,
+		},
+		{
+			MethodName: "AdminUpdateRepository",
+			Handler:    _OpenGit_AdminUpdateRepository_Handler,
+		},
+		{
+			MethodName: "AdminSetRepositoryDeleted",
+			Handler:    _OpenGit_AdminSetRepositoryDeleted_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

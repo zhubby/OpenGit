@@ -1,4 +1,4 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、组织与项目管理请求、带版本的运行参数与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、仓库、组织与项目管理请求、带版本的运行参数与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
 // [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -307,6 +307,12 @@ service OpenGit {
   rpc GetDeploymentSettings(Empty) returns (DeploymentSettings);
   rpc UpdateDeploymentSettings(DeploymentPatch) returns (DeploymentSettings);
   rpc GetEventStreamLimits(Empty) returns (EventStreamLimits);
+  // 仅完整实例管理员可读取带账号邮箱的目录和跨所有者仓库摘要。代码仍按普通仓库权限读取。
+  rpc AdminListUsers(Page) returns (AdminUsers);
+  rpc AdminListRepositories(AdminRepositoryQuery) returns (AdminRepositories);
+  rpc AdminCreateRepository(NewRepo) returns (AdminRepository);
+  rpc AdminUpdateRepository(AdminRepositoryPatch) returns (AdminRepository);
+  rpc AdminSetRepositoryDeleted(AdminRepositoryDeletion) returns (AdminRepository);
 }
 message ForkSpec { string repo = 1; string owner = 2; string name = 3; bool template = 4; }
 // 作者指定已审阅的快照版本和确切的 Fork 源提交，避免误发布后续推送。

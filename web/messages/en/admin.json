@@ -279,6 +279,7 @@
   "mail": {
     "description": "Configure the SMTP server that sends verification codes and notification emails for this instance.",
     "smtp": "SMTP settings",
+    "edit": "Edit SMTP settings",
     "active": "Sending enabled",
     "inactive": "Sending disabled",
     "enable": "Enable outgoing email",
@@ -313,6 +314,58 @@
     "testRateLimit": "Too many test emails. Wait a moment and try again.",
     "testUnconfirmed": "Could not confirm whether the test email was sent. Check the recipient’s inbox before trying again.",
     "testFailure": "Could not send the test email. Check the SMTP settings and recipient address."
+  },
+  "repositoriesTitle": "Repository management",
+  "repositoryManagement": {
+    "manageOwned": "Manage organization repositories",
+    "search": "Search by owner or repository name",
+    "state": "Repository status",
+    "all": "All repositories",
+    "active": "Active",
+    "archived": "Archived",
+    "deleted": "Trash",
+    "public": "Public",
+    "private": "Private",
+    "empty": "No matching repositories.",
+    "create": "New repository",
+    "edit": "Edit",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "delete": "Delete",
+    "restore": "Restore",
+    "title": {
+      "create": "New repository",
+      "edit": "Edit repository",
+      "archive": "Archive repository",
+      "unarchive": "Unarchive repository",
+      "delete": "Delete repository",
+      "restore": "Restore repository"
+    },
+    "confirm": {
+      "create": "Confirm creation",
+      "edit": "Confirm changes",
+      "archive": "Confirm archive",
+      "unarchive": "Confirm unarchive",
+      "delete": "Move to trash",
+      "restore": "Confirm restore"
+    },
+    "success": {
+      "create": "Created {name}.",
+      "edit": "Updated {name}.",
+      "archive": "Archived {name}.",
+      "unarchive": "Unarchived {name}.",
+      "delete": "Moved {name} to trash.",
+      "restore": "Restored {name}."
+    },
+    "impact": {
+      "archive": "The repository will become read-only. You can unarchive it later.",
+      "unarchive": "Users with write access will be able to make changes again.",
+      "delete": "Moving this repository to trash revokes its deploy keys and removes its webhooks. Restoring it will not bring them back.",
+      "restore": "The repository will return to its original owner and path. Deploy keys and webhooks must be configured again."
+    },
+    "publicWarning": "Anyone will be able to read this repository, including its history.",
+    "renameWarning": "The repository URL will change. Existing Git URLs will keep working.",
+    "blocked": "The repository is busy or its status has changed. Refresh the list before trying again."
   },
   "directoryActions": {
     "manageProjects": "Manage organization projects",

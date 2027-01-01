@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前加密会话与服务端数据源配置。
- * [OUTPUT]: 改密表单、当前会话到期时间与退出入口，未登录时跳转登录。
+ * [OUTPUT]: 改密弹窗入口、邮箱验证、双重身份验证、当前会话到期时间与退出入口，未登录时跳转登录。
  * [POS]: 应用共享顶栏下的账户安全独立页面。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/auth/session";
 import { SettingsDashboard } from "@/components/account/settings-dashboard";
-import { PasswordForm } from "@/components/password-form";
+import { ChangePasswordButton } from "@/components/account/change-password-dialog";
 import { DisplayTime } from "@/components/localized-data";
 import { LogoutButton } from "@/components/logout-button";
 import { TwoFactorSettings } from "@/components/two-factor-settings";
@@ -23,14 +23,17 @@ export default async function SecurityPage() {
   if (!session) redirect("/login");
   const auth = await getTranslations("auth");
   return <SettingsDashboard active="security" login={session.login} display={session.display} session={session}>
-    <section className="panel w-full min-w-0 overflow-hidden" aria-labelledby="password-heading">
-      <header className="panel-heading">
-        <h2 id="password-heading" className="section-label"><LockKeyhole aria-hidden />{auth("changePassword")}</h2>
-      </header>
-      <div className="w-full min-w-0 space-y-5 p-4 sm:p-6">
-        {session.login === "opengit" && <p className="text-sm leading-6 text-[var(--amber)]">{t("securityHelp")}</p>}
-        <PasswordForm mode="password" />
+    <section className="panel flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6" aria-labelledby="password-heading">
+      <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-3">
+        <LockKeyhole size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+        <div>
+          <h2 id="password-heading" className="text-sm font-semibold">{auth("password")}</h2>
+          {session.login === "opengit"
+            ? <p className="mt-1 text-xs leading-5 text-[var(--amber)]">{t("securityHelp")}</p>
+            : <p className="mt-1 text-xs leading-5 text-muted-foreground">{auth("changeHint")}</p>}
+        </div>
       </div>
+      <ChangePasswordButton />
     </section>
     <EmailVerificationSettings />
     <TwoFactorSettings />

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 系统配置默认值、磁盘预留字节数、极端数值、缺失字段、超大版本号和 Web 演示模式。
- * [OUTPUT]: 验证配置读写边界、额外响应字段隔离、管理员导航、只读表单和邮箱字段对齐。
+ * [OUTPUT]: 验证配置读写边界、额外响应字段隔离、管理员导航、只读表单和邮箱弹窗布局与焦点恢复。
  * [POS]: 系统配置纯函数与演示回归，真实管理员授权和保存另由集成套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -78,8 +78,17 @@ test("admin settings preview lists every default and stays read-only", async ({ 
 test("SMTP fields align across the server and credentials rows and stack on phones", async ({ page }) => {
   test.skip(!!process.env.OPENGIT_TEST_URL, "Requires fixture mode.");
   await page.goto("/admin/settings?section=mail");
+  const edit = page.getByRole("button", { name: "Edit SMTP settings" });
+  await expect(page.getByLabel("SMTP host")).toHaveCount(0);
+  await expect(edit).toBeEnabled();
+  await edit.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "SMTP settings" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save settings" })).toBeDisabled();
+  await expect(dialog.getByLabel("SMTP host")).toBeDisabled();
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   const fields = ["Sender address", "SMTP host", "Connection security", "Port", "SMTP username", "SMTP password"];
-  const boxes = await Promise.all(fields.map(name => page.getByLabel(name, { exact: true }).evaluate(element => {
+  const boxes = await Promise.all(fields.map(name => dialog.getByLabel(name, { exact: true }).evaluate(element => {
     const { left, right, top, height } = element.getBoundingClientRect();
     return { left, right, top, height };
   })));
@@ -96,4 +105,7 @@ test("SMTP fields align across the server and credentials rows and stack on phon
       if (i) expect(box.top).toBeGreaterThan(boxes[i - 1].top + boxes[i - 1].height);
     }
   }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
 });

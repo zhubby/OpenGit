@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 经授权的组织或项目目录投影、当前筛选和翻页链接。
- * [OUTPUT]: 组织管理、项目管理的紧凑列表、管理操作和组织聚合详情。
+ * [OUTPUT]: 组织与项目列表、按组织查看仓库的入口、管理操作和组织聚合详情。
  * [POS]: 复用管理导航与分页，窄屏按行排列统计和项目 ID。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -141,6 +141,8 @@ export function AdminOrganizationView({ organization }: { organization: AdminOrg
     </div>
     <div className="mt-4 flex flex-wrap justify-between gap-2">
       <Link className="terminal-link inline-flex min-h-11 items-center" href="/admin/organizations">← {t("backToOrganizations")}</Link>
+      <Link className="terminal-link inline-flex min-h-11 items-center" prefetch={false}
+        href={`/admin/repositories?owner=${encodeURIComponent(organization.name)}`}>{t("repositoryManagement.manageOwned")} →</Link>
       <Link className="terminal-link inline-flex min-h-11 items-center" prefetch={false}
         href={`/admin/projects?owner=${encodeURIComponent(organization.name)}&closed=1`}>{t("directoryActions.manageProjects")} →</Link>
     </div>

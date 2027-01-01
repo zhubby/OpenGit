@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS 实例、管理员和收件人、关注仓库与仅回环的 SMTP 接收器。
- * [OUTPUT]: 验证系统邮箱分区权限、旧入口无跳转、凭据脱敏、测试邮件的成功与拒收、收件地址确认、真实通知投递与停用。
+ * [OUTPUT]: 验证系统邮箱分区权限、双语配置弹窗与草稿清除、旧入口无跳转、凭据脱敏、测试邮件的成功与拒收、收件地址确认、真实通知投递与停用。
  * [POS]: 完整一次性 runner 专用，绝不连接外部邮件服务或现有集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -99,20 +99,52 @@ test.describe("real email delivery", () => {
       await expect(address).toBeDisabled();
       await expect(send).toBeDisabled();
       expect((await admin.post(testMail, { headers: await proof(admin), data: { recipient } })).status()).toBe(412);
-      await expect(page.getByLabel("SMTP password")).toHaveValue("");
+      const edit = page.getByRole("button", { name: "Edit SMTP settings" });
+      const dialog = page.getByRole("dialog", { name: "SMTP settings" });
+      const password = dialog.getByLabel("SMTP password");
+      const host = dialog.getByLabel("SMTP host");
+      await expect(page.getByLabel("SMTP password")).toHaveCount(0);
+      await edit.click();
+      await expect(dialog.getByLabel("Sender address")).toBeFocused();
+      await expect(password).toHaveValue("");
+      await expect(password).toHaveAttribute("placeholder", "Password saved");
       expect((await page.content()).includes(secret)).toBe(false);
+      await password.fill(crypto.randomUUID());
+      await host.fill("unused.example.test");
+      await expect(password).toHaveValue("");
+      await expect(password).toHaveAttribute("required", "");
+      await password.fill(crypto.randomUUID());
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(edit).toBeFocused();
+      await edit.click();
+      await expect(password).toHaveValue("");
+      await expect(host).toHaveValue(local.host);
+      await expect(password).not.toHaveAttribute("required");
       await page.getByRole("combobox", { name: "Connection security" }).click();
       await page.getByRole("option", { name: "Local relay" }).click();
       await page.getByLabel("Port", { exact: true }).fill(String(smtp.port));
       await page.getByRole("checkbox", { name: "Enable outgoing email" }).check();
+      await host.fill("invalid_host");
+      await dialog.getByRole("button", { name: "Save settings" }).click();
+      await expect(dialog.getByRole("alert")).toHaveText("Check the SMTP server, sender address and credentials.");
+      await host.fill(local.host);
       await page.getByRole("button", { name: "Save settings" }).click();
       await expect(page.locator('[data-notify="success"]')).toHaveText("Email settings saved.");
+      await expect(dialog).toHaveCount(0);
+      await expect(edit).toBeFocused();
+      await expect(page.getByRole("region", { name: "SMTP settings" })).toContainText("Sending enabled");
       expect((await (await admin.get(system)).json()).data).toEqual({ ...local, enabled: true, hasPassword: false });
       await address.fill(recipient);
-      await page.getByLabel("Sender address").fill("unsaved@example.test");
-      await expect(send).toBeDisabled();
-      await expect(page.getByText("Save your changes before sending a test email.")).toBeVisible();
-      await page.getByLabel("Sender address").fill(sender);
+      await edit.click();
+      await dialog.getByLabel("Sender address").fill("unsaved@example.test");
+      await expect(page.locator('form[aria-labelledby="test-email-heading"] button[type="submit"]')).toBeDisabled();
+      await expect(dialog.getByText("Save your changes before sending a test email.")).toBeVisible();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(edit).toBeFocused();
+      await expect(address).toHaveValue(recipient);
+      await expect(send).toBeEnabled();
+      await expect(page.getByRole("region", { name: "SMTP settings" })).toContainText(sender);
       expect(smtp.messages).toHaveLength(0);
       const accepted = page.waitForResponse(response => new URL(response.url()).pathname === testMail);
       await send.click();
@@ -136,6 +168,12 @@ test.describe("real email delivery", () => {
         await compact.goto(mailSection);
         await expect(compact).toHaveURL(mailSection);
         await expect(compact.locator("html")).toHaveAttribute("lang", "zh-CN");
+        await compact.getByRole("button", { name: "编辑 SMTP 设置" }).click();
+        const compactDialog = compact.getByRole("dialog", { name: "SMTP 设置" });
+        await expect(compactDialog.getByLabel("发件邮箱")).toHaveValue(sender);
+        expect(await compactDialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+        await compactDialog.getByRole("button", { name: "关闭" }).click();
+        await expect(compactDialog).toHaveCount(0);
         await compact.getByLabel("收件邮箱").fill(rejectedRecipient);
         const rejected = compact.waitForResponse(response => new URL(response.url()).pathname === testMail);
         await compact.getByRole("button", { name: "发送测试邮件" }).click();

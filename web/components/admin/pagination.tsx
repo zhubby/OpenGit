@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 管理列表的首、前、后页地址与可选的当前页码。
  * [OUTPUT]: 支持键盘和窄屏的双语翻页导航，边界操作不可用。
- * [POS]: 组织、项目和用户管理共用，整页加载以重新检查管理员权限。
+ * [POS]: 组织、仓库、项目和用户管理共用，整页加载以重新检查管理员权限。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { ChevronLeft, ChevronRight, ChevronsLeft } from "lucide-react";

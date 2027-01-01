@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头、认证失败响应与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
- * [OUTPUT]: 运维、只读组织详情、管理目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、讨论区和 Wiki 的双语标题、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、访问令牌弹窗、原文和三视口布局回归。
+ * [OUTPUT]: 运维、只读组织详情、仓库管理、账号邮箱、SMTP 弹窗、管理目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、讨论区和 Wiki 的双语标题、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、访问令牌弹窗、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖管理导航和个人设置直达系统邮箱分区的链接，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/alice/demo/tags": ["repository", "tags_title"],
   "/alice/demo/forum": ["repository", "forum"], "/alice/demo/wiki": ["repository", "wiki"],
   "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
+  "/admin/repositories": ["admin", "repositoriesTitle"],
   "/admin/users": ["admin", "usersTitle"], "/admin/operations": ["admin", "operations"],
   "/alice/demo/commits": ["history", "title"],
   "/alice/demo/issues": ["issues", "issues"], "/alice/demo/pulls": ["reviews", "merge_requests_label"],
@@ -57,6 +58,7 @@ function expectedTitle(locale: string, route: string): string {
     "/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
     "/alice/demo/stats": ["repository", "code_statistics_title", { name: "alice/demo" }],
     "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
+    "/admin/repositories": ["admin", "repositoriesTitle"],
     "/admin/organizations/infra": ["admin", "organizationDetailTitle", { org: "infra" }],
     "/admin/operations": ["admin", "operations"], "/admin/users": ["admin", "usersTitle"],
     "/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
@@ -192,7 +194,22 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       await expect(admin.getByRole("link", { name: mail, exact: true })).toHaveCount(0);
       await expect(admin.getByRole("link", { name: translated(locale, "admin", "settingsTitle"), exact: true })).toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("link", { name: mail, exact: true })).toHaveAttribute("aria-current", "page");
+      const edit = page.getByRole("button", { name: locale === "en" ? "Edit SMTP settings" : "编辑 SMTP 设置" });
+      await expect(page.getByPlaceholder("smtp.example.org")).toHaveCount(0);
+      await edit.click();
       await expect(page.getByPlaceholder("smtp.example.org")).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(edit).toBeFocused();
+    }
+    if (route === "/admin/repositories") {
+      await expect(page.getByRole("button", { name: locale === "en" ? "New repository" : "新增仓库", exact: true })).toBeDisabled();
+      await expect(page.getByRole("article", { name: "infra/tools" }).getByRole("link")).toHaveCount(0);
+      await expect(page.getByRole("article", { name: "infra/legacy" })).toContainText(locale === "en" ? "Archived" : "已归档");
+      await expect(page.getByRole("article", { name: "alice/demo" }).getByRole("link")).toHaveAttribute("href", "/alice/demo");
+    }
+    if (route === "/admin/users") {
+      await expect(page.getByRole("article", { name: "alice", exact: true })).toContainText("alice@example.test");
     }
     if (route === "/admin/organizations/infra") {
       const actions = page.locator("header").filter({ has: page.locator("h1") }).getByRole("button");
@@ -200,6 +217,7 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
       await expect(actions.nth(0)).toBeDisabled();
       await expect(actions.nth(1)).toBeDisabled();
       await expect(page.locator('a[href="/admin/projects?owner=infra&closed=1"]')).toBeVisible();
+      await expect(page.locator('a[href="/admin/repositories?owner=infra"]')).toBeVisible();
     }
     if (route.endsWith("/settings?tab=access")) {
       await expect(page.getByRole("tab", { name: translated(locale, "repository", "access"), exact: true })).toHaveAttribute("aria-selected", "true");

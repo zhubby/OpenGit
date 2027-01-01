@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者与仓库名称、系统路径冲突、原始标签和非法路径段。
- * [OUTPUT]: 短链接生成和反向解析、系统路径冲突与 admin/mail 普通仓库路径、发布创建页冲突与编码回归。
+ * [OUTPUT]: 短链接生成和反向解析、仓库管理路径冲突与 admin/mail 普通仓库路径、发布创建页冲突与编码回归。
  * [POS]: Web 页面、搜索和导航共用路由规则的纯函数测试。
  * [PROTOCOL]: 新增系统路径时同步更新路由规范和 Rust 搜索回归。
  */
@@ -24,7 +24,7 @@ test("only actual system route collisions escape the owner", () => {
     expect(parseOwnerSegment("~" + name, "demo")).toBeNull();
   }
   for (const [owner, repo] of [["new", "import"], ["organizations", "new"], ["admin", "health"], ["admin", "settings"],
-    ["admin", "users"], ["admin", "operations"], ["account", "security"], ["account", "tokens"]]) {
+    ["admin", "repositories"], ["admin", "users"], ["admin", "operations"], ["account", "security"], ["account", "tokens"]]) {
     expect(repositoryHref(owner, repo)).toBe(`/~${owner}/${repo}`);
     expect(parseOwnerSegment(`~${owner}`, repo)).toBe(owner);
     expect(parseOwnerSegment(owner, repo)).toBeNull();

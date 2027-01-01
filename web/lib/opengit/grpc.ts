@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 私有 OpenGit gRPC 配置、部署配置、系统运行参数与注册策略、账号邮箱、测试邮件收件地址、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员用户、组织与项目管理及统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员账号邮箱、仓库、组织与项目管理及统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界，保留请求 ID、错误元数据与创建操作回执所需的原协议解码器。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -183,6 +183,11 @@ export type ReadonlyOpenGitClient = {
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
   listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
   listUsers(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminListUsers(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminListRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminCreateRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminUpdateRepository(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminSetRepositoryDeleted(token: string, input: Message, requestId?: string): Promise<Message>;
   adminCreateUser(token: string, input: Message, requestId?: string): Promise<Message>;
   adminSetUserRole(token: string, input: Message, requestId?: string): Promise<Message>;
   adminDeleteUser(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -426,6 +431,11 @@ export function openGitClient(): ReadonlyOpenGitClient {
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
     listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
     listUsers: (token, input, requestId) => unary(client, "listUsers", input, token, requestId),
+    adminListUsers: (token, input, requestId) => unary(client, "adminListUsers", input, token, requestId),
+    adminListRepositories: (token, input, requestId) => unary(client, "adminListRepositories", input, token, requestId),
+    adminCreateRepository: (token, input, requestId) => unary(client, "adminCreateRepository", input, token, requestId),
+    adminUpdateRepository: (token, input, requestId) => unary(client, "adminUpdateRepository", input, token, requestId),
+    adminSetRepositoryDeleted: (token, input, requestId) => unary(client, "adminSetRepositoryDeleted", input, token, requestId),
     adminCreateUser: (token, input, requestId) => unary(client, "adminCreateUser", input, token, requestId),
     adminSetUserRole: (token, input, requestId) => unary(client, "adminSetUserRole", input, token, requestId),
     adminDeleteUser: (token, input, requestId) => unary(client, "adminDeleteUser", input, token, requestId),

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权的用户摘要、当前登录名、搜索条件和分页链接。
- * [OUTPUT]: 紧凑的双语用户管理列表，所有写操作通过确认弹窗执行。
+ * [OUTPUT]: 双语用户管理列表，账号邮箱在窄屏移至用户名下方，所有写操作通过确认弹窗执行。
  * [POS]: 实例管理控制台。本人及演示账号只读，操作后由服务端重新读取目录。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -25,7 +25,7 @@ type Props = {
   pagination: AdminPaginationProps;
 };
 
-const columns = "grid min-w-0 items-center gap-x-3 gap-y-1 px-3 md:grid-cols-[minmax(0,1fr)_10rem_6rem_15rem]";
+const columns = "min-w-0 items-center gap-x-3 gap-y-1 px-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem_5rem_15rem]";
 const actionStyle = "min-h-9 px-2 hover:bg-muted hover:text-primary disabled:opacity-50 md:min-h-8";
 
 export function AdminUsersView({ users, query, limit, demo, viewer, pagination }: Props) {
@@ -59,17 +59,20 @@ export function AdminUsersView({ users, query, limit, demo, viewer, pagination }
       <button type="submit" className="min-h-9 border border-primary px-4 text-xs text-primary hover:bg-muted">{t("search")}</button>
     </form>
     <section aria-label={t("usersTitle")} aria-busy={refreshing} className="divide-y divide-border border-y border-border text-xs">
-      <div className={columns + " hidden bg-muted/40 py-2 text-muted-foreground md:grid"}>
-        <span>{u("login")}</span><span>{u("role")}</span><span>{u("status")}</span><span className="text-right">{u("actions")}</span>
+      <div className={columns + " hidden bg-muted/40 py-2 text-muted-foreground lg:grid"}>
+        <span>{u("login")}</span><span>{u("email")}</span><span>{u("role")}</span><span>{u("status")}</span><span className="text-right">{u("actions")}</span>
       </div>
-      {users.map(user => <article key={user.login} aria-label={user.login} className={columns + " grid-cols-[1fr_auto] py-2 hover:bg-muted/20 md:py-1"}>
-        <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-2 md:col-span-1">
+      {users.map(user => <article key={user.login} aria-label={user.login} className={columns + " grid grid-cols-[minmax(0,1fr)_auto] py-2 hover:bg-muted/20 lg:py-1"}>
+        <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-2 lg:col-span-1">
           <h2 className="break-all text-sm font-semibold">{user.login}</h2>
           {user.display && user.display !== user.login && <span className="truncate text-muted-foreground" title={user.display}>{user.display}</span>}
         </div>
+        <span className="col-span-full min-w-0 break-all text-muted-foreground lg:col-span-1">
+          <span className="sr-only">{u("email")} </span><bdi>{user.email || "—"}</bdi>
+        </span>
         <span>{u(user.admin ? "admin" : "user")}</span>
         <span className={user.disabled ? "text-muted-foreground" : "text-primary"}>{u(user.disabled ? "disabled" : "active")}</span>
-        <div className="col-span-full flex min-h-8 flex-wrap items-center justify-end gap-1 md:col-span-1">
+        <div className="col-span-full flex min-h-8 flex-wrap items-center justify-end gap-1 lg:col-span-1">
           {user.login === viewer || demo ? <span className="text-muted-foreground">{u(demo ? "preview" : "self")}</span>
             : <>
               <button className={actionStyle} disabled={refreshing} onClick={() => setAction({ kind: "role", user })}>{u("assign")}</button>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱保存与响应丢失核对、个人令牌创建和撤销、改密撤权、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱保存与响应丢失核对、个人令牌创建和撤销、改密弹窗校验与撤权、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -44,6 +44,7 @@ test.describe("real password authentication", () => {
     await page.locator('a[href="/account/security"]').click();
     await expect(page.locator('a[href="/account/credentials"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "Account security" })).toBeVisible();
+    await expect(page.getByText("Change the initial administrator password before sharing remote access.")).toBeVisible();
     const session = (await context.cookies()).find(value => value.name === "__Host-opengit_session");
     expect(session?.httpOnly && session.secure).toBe(true);
     const lifetime = 30 * 24 * 60 * 60;
@@ -267,10 +268,41 @@ test.describe("real password authentication", () => {
     try {
       expect((await post(other.request, "login", { login, password })).status()).toBe(200);
       await page.goto("/account/security");
-      await page.getByLabel("Current password", { exact: true }).fill(password);
-      await page.getByLabel("New password", { exact: true }).fill(replacement);
-      await page.getByLabel("Confirm password", { exact: true }).fill(replacement);
-      await page.getByRole("button", { name: "Change password", exact: true }).click();
+      const trigger = page.getByRole("button", { name: "Change password", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Change password" });
+      const current = dialog.getByLabel("Current password", { exact: true });
+      const next = dialog.getByLabel("New password", { exact: true });
+      const confirmation = dialog.getByLabel("Confirm password", { exact: true });
+      const submit = dialog.getByRole("button", { name: "Change password", exact: true });
+      await expect(page.locator("#current-password")).toHaveCount(0);
+      await trigger.click();
+      await expect(current).toBeFocused();
+      await submit.click();
+      await expect(current).toHaveAccessibleDescription("Enter your current password.");
+      await expect(current).toBeFocused();
+      await current.fill(password);
+      await submit.click();
+      await expect(next).toHaveAccessibleDescription("Enter a new password.");
+      await next.fill(replacement);
+      await submit.click();
+      await expect(confirmation).toHaveAccessibleDescription("Confirm your new password.");
+      await confirmation.fill("different password");
+      await submit.click();
+      await expect(dialog.getByRole("alert")).toHaveText("Passwords do not match.");
+      await expect(confirmation).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      for (const field of [current, next, confirmation]) await expect(field).toHaveValue("");
+      await expect(dialog.getByRole("alert")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await current.fill(password);
+      await next.fill(replacement);
+      await confirmation.fill(replacement);
+      await submit.click();
       await expect(page).toHaveURL("/login?passwordChanged=1");
       await expect(page.getByRole("status")).toContainText("Password changed.");
       await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");

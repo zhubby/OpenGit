@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS OpenGit、真实 BFF、带邮箱的可丢弃账号和隔离故障控制入口。
- * [OUTPUT]: 共享顶栏与头像生成、公开资料弹窗保存通知与仓库空状态、凭证弹窗与设置导航、主题语言下拉、独立安全页改密后重新登录和退出、双设备头像和语言持久化、设置页标题和刷新后单次通知、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
+ * [OUTPUT]: 共享顶栏与头像生成、公开资料弹窗保存通知与仓库空状态、凭证弹窗与设置导航、主题语言下拉、双语改密弹窗与窄屏重新登录和退出、双设备头像和语言持久化、设置页标题和刷新后单次通知、账号隔离、CSRF、故障草稿恢复与 Web 重启验收。
  * [POS]: 在一次性环境区分保存重试与整页读取重试，不读取或修改常驻集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -175,6 +175,15 @@ test.describe("real personal language preferences", () => {
     await expect(page).toHaveURL(/\/account\/security$/);
     await expect(page.locator('a[href="/account/credentials"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "账户安全", level: 1, exact: true })).toBeVisible();
+    const changePassword = page.getByRole("button", { name: "修改密码", exact: true });
+    await changePassword.click();
+    const passwordDialog = page.getByRole("dialog", { name: "修改密码" });
+    await passwordDialog.getByRole("button", { name: "修改密码", exact: true }).click();
+    await expect(passwordDialog.getByRole("alert")).toHaveText("请输入当前密码。");
+    await expect(passwordDialog.getByLabel("当前密码", { exact: true })).toBeFocused();
+    await passwordDialog.getByRole("button", { name: "取消" }).click();
+    await expect(passwordDialog).toHaveCount(0);
+    await expect(changePassword).toBeFocused();
     await page.getByRole("link", { name: "第三方凭证管理" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("第三方凭证管理");
     await expect(page.getByRole("link", { name: "第三方凭证管理" })).toHaveAttribute("aria-current", "page");
@@ -204,12 +213,19 @@ test.describe("real personal language preferences", () => {
     await security.press("Enter");
     await expect(page).toHaveURL("/account/security");
     await expect(page.getByRole("region", { name: "Current session" }).locator("time")).toBeVisible();
-    await expect(current).toBeVisible();
+    await expect(current).toHaveCount(0);
+    const trigger = page.getByRole("button", { name: "Change password", exact: true });
+    await trigger.focus();
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Change password" });
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await expect(current).toBeFocused();
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     const replacement = randomUUID();
     await current.fill(account.password);
-    await page.getByLabel("New password", { exact: true }).fill(replacement);
-    await page.getByLabel("Confirm password").fill(replacement);
-    await page.getByRole("button", { name: "Change password" }).click();
+    await dialog.getByLabel("New password", { exact: true }).fill(replacement);
+    await dialog.getByLabel("Confirm password").fill(replacement);
+    await dialog.getByRole("button", { name: "Change password" }).click();
     await expect(page).toHaveURL("/login?passwordChanged=1");
     await expect(page.getByRole("status")).toContainText("Sign in again with your new password.");
     expect((await page.request.get("/api/session")).status()).toBe(401);
