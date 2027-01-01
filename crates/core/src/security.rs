@@ -1,5 +1,5 @@
 // [INPUT]: 议题指派候选、评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查和站点映射、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、站点凭据期限和映射、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -159,10 +159,7 @@ impl Ctx<'_> {
             !crate::site_users::is_manager(self) || permission == "site:manage",
             denied()
         );
-        ensure!(
-            self.token.is_empty() || self.token_expires > now(),
-            unauth()
-        );
+        ensure!(self.token.is_empty() || self.token_active(), unauth());
         if !self.permissions.is_empty() {
             ensure!(self.permissions.iter().any(|s| s == permission), denied());
         }
@@ -170,10 +167,7 @@ impl Ctx<'_> {
     }
     pub(crate) fn require_any(&self, permissions: &[&str]) -> R<()> {
         ensure!(!crate::site_users::is_manager(self), denied());
-        ensure!(
-            self.token.is_empty() || self.token_expires > now(),
-            unauth()
-        );
+        ensure!(self.token.is_empty() || self.token_active(), unauth());
         if !self.permissions.is_empty() {
             ensure!(
                 permissions
@@ -185,7 +179,7 @@ impl Ctx<'_> {
         Ok(())
     }
     pub(crate) fn authorize(&self, method: &str) -> R<()> {
-        if !self.token.is_empty() && self.token_expires <= now() {
+        if !self.token.is_empty() && !self.token_active() {
             ensure!(method == "get_token_identity", unauth());
         }
         if matches!(

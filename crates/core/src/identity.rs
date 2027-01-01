@@ -1,5 +1,5 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、站点凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、永久和限时站点凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权与站点管理能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -12,6 +12,7 @@ pub(crate) fn instance_fingerprint(c: &Ctx) -> R<String> {
 
 pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
     ensure!(!c.token.is_empty(), unauth());
+    let active = c.token_active();
     Ok(TokenIdentity {
         login: c.user.clone(),
         service: c.service,
@@ -19,17 +20,12 @@ pub fn get_token_identity(c: &Ctx, _: Empty) -> R<TokenIdentity> {
         scopes: c.permissions.clone(),
         repo: c.scope.clone(),
         instance_fingerprint: instance_fingerprint(c)?,
-        capabilities: if c.token_expires > now() {
+        capabilities: if active {
             crate::security::capabilities(c, c.cap, true)
         } else {
             Vec::new()
         },
-        token_status: if c.token_expires > now() {
-            "active"
-        } else {
-            "expired"
-        }
-        .into(),
+        token_status: if active { "active" } else { "expired" }.into(),
         token_expires: c.token_expires,
     })
 }
@@ -65,21 +61,22 @@ pub fn health(c: &Ctx, _: Empty) -> R<HealthInfo> {
         ..Default::default()
     })
 }
-pub(crate) fn credential(ttl: i64) -> Credential {
-    Credential {
+pub(crate) fn credential(ttl: i64, site: bool) -> R<Credential> {
+    let expires = match ttl {
+        -1 if site => 0,
+        0 => now() + 90 * 86400,
+        1.. => now() + ttl.min(365 * 86400),
+        _ => return Err(bad("invalid token ttl")),
+    };
+    Ok(Credential {
         token: format!("og_{}{}", id(), id()),
         id: id(),
-        expires: now()
-            + if ttl == 0 {
-                90 * 86400
-            } else {
-                ttl.clamp(1, 365 * 86400)
-            },
+        expires,
         rotation: None,
-    }
+    })
 }
 pub(crate) fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential> {
-    let value = credential(t.ttl);
+    let value = credential(t.ttl, crate::site_users::manager_spec(&t))?;
     db.execute("INSERT INTO tokens(id,digest,login,repo,role,expires,service,name) VALUES(?,?,?,?,?,?,?,?)",params![value.id,hash(&value.token),login,t.repo,t.role,value.expires,t.service,t.name])?;
     crate::security::validate(&t.scopes)?;
     if !t.scopes.is_empty() {
@@ -328,13 +325,18 @@ fn rotation_repo(c: &Ctx, previous: &str) -> R<Option<Repository>> {
 
 // 预签发只返回一次密钥。确认前不写入令牌表，不能提前上报 CI 结果。
 pub fn prepare_service_token_rotation(c: &Ctx, x: ServiceTokenRequest) -> R<Credential> {
-    rotation_repo(c, &x.id)?;
-    let mut value = credential(x.ttl);
+    let site = rotation_repo(c, &x.id)?.is_none();
+    let mut value = credential(x.ttl, site)?;
+    let confirm_before = now() + 300;
     let mut rotation = ServiceTokenRotation {
         previous_id: x.id,
         id: value.id.clone(),
         expires: value.expires,
-        confirm_before: (now() + 300).min(value.expires),
+        confirm_before: if value.expires == 0 {
+            confirm_before
+        } else {
+            confirm_before.min(value.expires)
+        },
         digest: hash(&value.token),
         proof: vec![],
     };

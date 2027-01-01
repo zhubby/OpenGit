@@ -1,5 +1,5 @@
 // [INPUT]: 独立回环实例、两个个人账号、站点服务凭据及平台用户
-// [OUTPUT]: 站点能力探测、自动创建与重试、跨仓读写、真实操作作者、凭据轮换、备份恢复与即时撤权验证
+// [OUTPUT]: 站点能力探测、自动创建与重试、跨仓读写、真实操作作者、永久站点凭据、轮换、备份恢复与即时撤权验证
 // [POS]: SQLite 和 PostgreSQL 共用真实 gRPC 服务，不访问外部实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -63,9 +63,25 @@ async fn site_provision_and_revoke() {
     let (_server, mut c) = start(root.path()).await;
     let a = activate(&mut c).await;
     let b = invite(&mut c, &a).await;
-    let spec = manager();
+    let spec = TokenSpec {
+        ttl: -1,
+        ..manager()
+    };
     let platform = call!(c, &a, mint_token, spec.clone());
+    assert_eq!(platform.expires, 0);
     let d = &platform.token;
+    let identity = call!(c, d, get_token_identity, Empty {});
+    assert_eq!(identity.token_status, "active");
+    assert_eq!(identity.token_expires, 0);
+    for service in [false, true] {
+        let invalid = TokenSpec {
+            role: 1,
+            ttl: -1,
+            service,
+            ..Default::default()
+        };
+        assert!(c.mint_token(req(&a, invalid)).await.is_err());
+    }
     for (token, expected) in [(&a, false), (d, true)] {
         let caps = call!(c, token, get_capabilities, CapabilityQuery::default());
         assert_eq!(
@@ -84,6 +100,10 @@ async fn site_provision_and_revoke() {
     let repo = repository(&mut c, &a, "project").await;
     let other = repository(&mut c, &a, "other").await;
     for invalid in [
+        TokenSpec {
+            ttl: -2,
+            ..spec.clone()
+        },
         TokenSpec {
             service: false,
             ..spec.clone()
@@ -104,7 +124,7 @@ async fn site_provision_and_revoke() {
         assert!(c.mint_token(req(&a, invalid)).await.is_err());
     }
     let owned = repository(&mut c, &b, "personal").await;
-    assert!(c.mint_token(req(&b, manager())).await.is_err());
+    assert!(c.mint_token(req(&b, spec.clone())).await.is_err());
     let t = exchange(&repo, &m);
     assert!(c.exchange_user_token(req(d, t.clone())).await.is_err());
     let unauthorized = SiteProjectMember {
@@ -457,22 +477,27 @@ async fn site_backup_rotation_and_rename() {
         }
     )
     .id;
-    let platform = call!(c, &a, mint_token, manager());
+    let mut limited = manager();
+    limited.ttl = 30;
+    let platform = call!(c, &a, mint_token, limited);
     let x = request();
     let m = call!(c, &platform.token, resolve_site_user, x.clone());
     let mut t = exchange(&repo, &m);
     t.owner = org.name.clone();
     call!(c, &platform.token, sync_project_member, member(&t, 3));
+    assert!(platform.expires > 0);
     let first = call!(c, &platform.token, exchange_user_token, t.clone());
+    assert_eq!(first.expires, platform.expires);
     let next = call!(
         c,
         &a,
         prepare_service_token_rotation,
         ServiceTokenRequest {
             id: platform.id,
-            ttl: 3600
+            ttl: -1
         }
     );
+    assert_eq!(next.expires, 0);
     call!(c, &a, rotate_service_token, next.rotation.unwrap());
     assert!(
         c.get_token_identity(req(&first.token, Empty {}))

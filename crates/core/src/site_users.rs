@@ -1,5 +1,5 @@
 // [INPUT]: 实例管理员签发的站点身份、受信外部账号、项目成员和本次操作
-// [OUTPUT]: 站点一对一身份、可撤销的独立成员授权和最长 60 秒的用户凭据
+// [OUTPUT]: 可选永久站点管理凭据、站点一对一身份、可撤销的独立成员授权和最长 60 秒的用户凭据
 // [POS]: 站点从服务令牌解析。映射与授权在全局事务中变更，用户操作复核原生权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,20 +14,17 @@ fn exact_scopes(scopes: &[String]) -> bool {
         && scopes.iter().any(|s| s == "code:read")
 }
 
+pub(crate) fn manager_spec(spec: &TokenSpec) -> bool {
+    spec.service && spec.role == 1 && spec.repo.is_empty() && exact_scopes(&spec.scopes)
+}
+
 pub(crate) fn register_integration(c: &Ctx, spec: &TokenSpec) -> R<()> {
     ensure!(
         !spec.scopes.iter().any(|s| s == "repository:create"),
         denied()
     );
     if spec.scopes.iter().any(|s| s == MANAGE) {
-        ensure!(
-            c.admin
-                && spec.service
-                && spec.role == 1
-                && spec.repo.is_empty()
-                && exact_scopes(&spec.scopes),
-            denied()
-        );
+        ensure!(c.admin && manager_spec(spec), denied());
         ensure!(name(&spec.name)? == spec.name, bad("site integration id"));
         c.db.execute(
             "INSERT INTO site_integrations(id) VALUES(?) ON CONFLICT DO NOTHING",
@@ -41,7 +38,7 @@ pub(crate) fn site_id(c: &Ctx, token: &str) -> R<Option<String>> {
     c.db.query_row(
         "SELECT i.id FROM tokens t JOIN site_integrations i ON i.id=t.name
          JOIN principals p ON p.name=t.login JOIN token_scopes s ON s.id=t.id
-         WHERE t.id=? AND t.service AND t.role=1 AND t.repo='' AND t.expires>?
+         WHERE t.id=? AND t.service AND t.role=1 AND t.repo='' AND (t.expires=0 OR t.expires>?)
            AND p.kind='user' AND p.admin AND NOT p.disabled
            AND s.scopes IN ('code:read,site:manage','site:manage,code:read')",
         params![token, now()],
@@ -400,9 +397,11 @@ pub(crate) fn exchange_user_token(c: &Ctx, x: UserTokenRequest) -> R<Credential>
         ..auth(c.db, c.root, "")?
     };
     check_grant(&user, &x.owner, &mapping)?;
-    let mut value = crate::identity::credential(60);
+    let mut value = crate::identity::credential(60, false)?;
     value.id.insert_str(0, TOKEN_PREFIX);
-    value.expires = value.expires.min(c.token_expires);
+    if c.token_expires != 0 {
+        value.expires = value.expires.min(c.token_expires);
+    }
     c.db.execute(
         "DELETE FROM tokens WHERE substr(id,1,5)='site:' AND expires<=?",
         [&now()],
@@ -434,6 +433,11 @@ pub(crate) fn check_create(c: &Ctx, owner: &str) -> R<()> {
 }
 
 impl Ctx<'_> {
+    // 只有已通过站点身份校验的管理令牌才允许零到期时间。
+    pub(crate) fn token_active(&self) -> bool {
+        self.token_expires > now() || (self.token_expires == 0 && is_manager(self))
+    }
+
     pub(crate) fn mapped(&self) -> bool {
         self.token.starts_with(TOKEN_PREFIX)
     }

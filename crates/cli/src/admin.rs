@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话、账号、仓库、令牌范围和 OpenSSH 公钥
-// [OUTPUT]: 在线备份、实例监控、指标导出与维护、统计、审计、账号与仓库管理、私有令牌文件、站点集成和部署密钥轮换
+// [OUTPUT]: 在线备份、实例监控、指标导出与维护、统计、审计、账号与仓库管理、私有令牌文件、可选永久站点凭据、站点集成和部署密钥轮换
 // [POS]: 令牌仅落入新文件，服务令牌持久化后才激活并迁移 CI 规则
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -185,6 +185,9 @@ pub(super) enum Token {
         role: i64,
         #[arg(long,default_value_t=7776000,value_parser=clap::value_parser!(i64).range(1..=31536000))]
         ttl: i64,
+        /// 仅实例管理员可为站点管理凭据指定永久有效
+        #[arg(long, conflicts_with = "ttl")]
+        permanent: bool,
         #[arg(long)]
         service: bool,
         #[arg(long = "scope", value_delimiter = ',')]
@@ -197,6 +200,9 @@ pub(super) enum Token {
         output: PathBuf,
         #[arg(long,default_value_t=7776000,value_parser=clap::value_parser!(i64).range(1..=31536000))]
         ttl: i64,
+        /// 仅实例管理员可为站点管理凭据指定永久有效
+        #[arg(long, conflicts_with = "ttl")]
+        permanent: bool,
         #[arg(long)]
         yes: bool,
     },
@@ -218,7 +224,20 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
                 |t| {
                     format!(
                         "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                        t.id, t.name, t.repo, t.role, t.service, t.expires, t.last_used
+                        t.id,
+                        t.name,
+                        t.repo,
+                        t.role,
+                        t.service,
+                        if t.expires == 0
+                            && t.service
+                            && t.scopes.iter().any(|s| s == "site:manage")
+                        {
+                            "永久".to_owned()
+                        } else {
+                            t.expires.to_string()
+                        },
+                        t.last_used
                     )
                 },
             );
@@ -233,6 +252,7 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
             output,
             role,
             ttl,
+            permanent,
             service,
             scopes,
         } => {
@@ -242,7 +262,7 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
                     name,
                     repo,
                     role,
-                    ttl,
+                    ttl: if permanent { -1 } else { ttl },
                     service,
                     scopes,
                 },
@@ -254,6 +274,7 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
             id,
             output,
             ttl,
+            permanent,
             yes,
         } => {
             ensure!(yes, "轮换令牌需要 --yes");
@@ -267,7 +288,7 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
                     name: old.name,
                     repo: old.repo,
                     role: old.role,
-                    ttl,
+                    ttl: if permanent { -1 } else { ttl },
                     service: old.service,
                     scopes: old.scopes,
                 },
@@ -282,6 +303,7 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    let permanent = spec.ttl == -1;
     let credential = if let Some(id) = previous.as_ref().filter(|_| spec.service) {
         let prepared = rpc!(
             cx,
@@ -297,6 +319,10 @@ pub(super) async fn token(cx: &mut Client, action: Token) -> Result<()> {
         rpc!(cx, mint_token, spec)
     };
     let save = || -> Result<()> {
+        ensure!(
+            permanent == (credential.expires == 0),
+            "服务端返回的令牌有效期与请求不符"
+        );
         writeln!(file, "{}", credential.token)?;
         file.as_file().sync_all()?;
         file.persist_noclobber(&output)?;

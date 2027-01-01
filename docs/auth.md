@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号邮箱、密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 站点用户映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证与补发、密码找回、TOTP 与挑战失效、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
+[OUTPUT]: 站点凭据期限与用户映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证与补发、密码找回、TOTP 与挑战失效、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航与真实门禁与安全运维契约。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -56,8 +56,12 @@
 CodeHub 只使用站点管理协议。OpenGit 需要数据库格式 36 和本节七个 RPC。已发布的 1.18.5 不包含这组接口。管理员先在可信主机签发站点令牌，再将它写入对应站点的服务端凭据存储。站点接入和用户映射均可在零项目状态下完成。
 
 ```sh
-og auth token create codehub --role 1 --service --scope code:read,site:manage --ttl 86400 -o /secure/codehub.token
+og auth token create codehub --role 1 --service --scope code:read,site:manage --permanent -o /secure/codehub.token
 ```
+
+只有实例管理员可以为无仓库绑定、角色为 1、范围恰好为 `code:read,site:manage` 的服务令牌指定 `--permanent`。永久凭据没有到期日，仍可轮换或撤销。轮换时须再次指定 `--permanent`。如果需要限定期限，将它替换为 `--ttl 秒数`。两者都省略时默认 90 天。
+
+在 `MintToken` 和 `PrepareServiceTokenRotation` 中，`ttl = -1` 表示申请永久站点凭据，`ttl = 0` 采用默认期限，正数最多按 365 天计算。永久站点凭据的 `expires` 和身份自查的 `token_expires` 均为 0。轮换确认窗口仍为 5 分钟以内，映射用户凭据仍最多有效 60 秒。
 
 令牌名称 `codehub` 是稳定的集成标识，同一 OpenGit 实例中不同受信平台必须使用不同名称。使用小写字母、数字、点、短横线或下划线，首字符为字母或数字，不能以点结尾或含连续的点，最长 80 字节。站点授权允许平台为账号换发个人身份，仅授予可信平台。平台凭据只用于站点操作与仓库目录，不允许直接读代码、执行 Git 或业务写入。
 
