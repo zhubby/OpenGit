@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 实时管理员身份与脱敏的系统发信配置。
- * [OUTPUT]: SMTP 配置表单或明确只读的演示预览。
+ * [OUTPUT]: SMTP 配置及测试邮件表单或明确只读的演示预览。
  * [POS]: Admin 管理页，真实模式每次独立复核实例管理员权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,7 +21,7 @@ export default async function AdminMailPage() {
     enabled: false, host: "", port: 465, security: "tls" as const, username: "", sender: "", hasPassword: false,
   };
   return <>
-    <AdminNavigation active="mail" handbook={remote} />
+    <AdminNavigation active="mail" />
     <div className="mb-5">
       <p className="mb-2 flex items-center gap-2 text-xs tracking-widest text-primary"><ShieldCheck size={15} aria-hidden />{t("admin_control_plane")}</p>
       <h1 className="font-pixel text-4xl font-semibold sm:text-5xl">{t("mailTitle")}</h1>

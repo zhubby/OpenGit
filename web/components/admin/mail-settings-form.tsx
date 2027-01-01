@@ -1,18 +1,18 @@
 /**
- * [INPUT]: 已脱敏的系统邮箱配置与管理员输入的 SMTP 参数。
- * [OUTPUT]: 发信开关、传输安全、认证配置与顶部成功通知，密码在提交后清空。
- * [POS]: 管理员系统邮箱表单，仅向同源 Admin BFF 写入。
+ * [INPUT]: 已脱敏的系统邮箱配置、管理员输入的 SMTP 参数和单个测试收件地址。
+ * [OUTPUT]: 保存发信配置、使用已启用的配置发送测试邮件和反馈结果，保存后清空密码。
+ * [POS]: 系统邮箱的两个独立表单，测试请求只向同源 Admin BFF 提交收件地址。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Mail, Save } from "lucide-react";
+import { Mail, Save, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/notify";
 import { Select } from "@/components/ui/select";
-import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
+import { asFailure, browserWrite } from "@/lib/api/browser-write";
 import type { MailSecurity, MailSettings } from "@/lib/mail";
 
 const field = "block h-11 w-full min-w-0 border border-border bg-background px-3 text-sm hover:border-primary";
@@ -27,14 +27,20 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
   const [security, setSecurity] = useState(initial.security);
   const [sender, setSender] = useState(initial.sender);
   const [username, setUsername] = useState(initial.username);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"save" | "test" | "">("");
+  const [recipient, setRecipient] = useState("");
+  const [testError, setTestError] = useState("");
+  const [passwordEntered, setPasswordEntered] = useState(false);
   const [ready, setReady] = useState(false);
   const [result, setResult] = useState<"invalid" | "forbidden" | "failure" | "">("");
   const password = useRef<HTMLInputElement>(null);
   const local = security === "local";
-  const reusable = saved.hasPassword && saved.host === host.trim() && saved.port === Number(port)
+  const sameServer = saved.host === host.trim() && saved.port === Number(port)
     && saved.username === username.trim() && saved.security === security;
-  const disabled = demo || pending || !ready;
+  const reusable = sameServer && saved.hasPassword;
+  const dirty = !sameServer || enabled !== saved.enabled || sender.trim() !== saved.sender || passwordEntered;
+  const disabled = demo || !!pending || !ready;
+  const testDisabled = disabled || !saved.enabled || dirty;
   useEffect(() => { setReady(true); }, []);
 
   function changeSecurity(next: MailSecurity) {
@@ -44,13 +50,16 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
       setHost("127.0.0.1");
     } else if (local) setHost("");
     setSecurity(next);
+    setPasswordEntered(false);
+    setTestError("");
     setResult("");
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
-    setPending(true);
+    setPending("save");
+    setTestError("");
     setResult("");
     try {
       const next = await browserWrite<MailSettings>("/api/admin/mail", "PATCH", {
@@ -65,15 +74,35 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
       setEnabled(next.enabled);
       notify.success(t("saved"));
     } catch (error) {
-      const kind = error instanceof WriteFailure ? error.kind : "unavailable";
+      const { kind } = asFailure(error);
       setResult(kind === "forbidden" ? "forbidden" : kind === "invalid" || kind === "conflict" ? "invalid" : "failure");
     } finally {
       if (password.current) password.current.value = "";
-      setPending(false);
+      setPasswordEntered(false);
+      setPending("");
     }
   }
 
-  return <form className="panel w-full text-sm" onSubmit={save} onChange={() => setResult("")} autoComplete="off">
+  async function sendTest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (testDisabled || !recipient.trim()) return;
+    setPending("test");
+    setTestError("");
+    try {
+      const result = await browserWrite<{ sent: boolean }>("/api/admin/mail/test", "POST", { recipient: recipient.trim() });
+      if (result?.sent === true) notify.success(t("testSent"));
+      else setTestError("testUnconfirmed");
+    } catch (error) {
+      const { status, kind, uncertain } = asFailure(error, true);
+      if (status === 429) setTestError("testRateLimit");
+      else if (kind === "forbidden") setTestError("testForbidden");
+      else if (kind === "invalid") setTestError("testInvalid");
+      else if (uncertain) setTestError("testUnconfirmed");
+      else setTestError("testFailure");
+    } finally { setPending(""); }
+  }
+
+  const settingsForm = <form className="panel w-full text-sm" onSubmit={save} onChange={() => { setResult(""); setTestError(""); }} autoComplete="off">
     <header className="panel-heading">
       <h2 className="section-label"><Mail aria-hidden />{t("smtp")}</h2>
       <span className={saved.enabled ? "text-xs text-primary" : "text-xs text-muted-foreground"}>{t(saved.enabled ? "active" : "inactive")}</span>
@@ -91,20 +120,24 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
         <Select<MailSecurity> label={t("security")} value={security} disabled={disabled}
           options={[{ value: "starttls", label: "STARTTLS" }, { value: "tls", label: "TLS" }, { value: "local", label: t("local") }]} onChange={changeSecurity} />
         <label className="grid min-w-0 gap-2">{t("host")}
-          <input className={field} placeholder="smtp.example.org" maxLength={253} required value={host} onChange={event => setHost(event.target.value)} />
+          <input className={field} placeholder="smtp.example.org" maxLength={253} required value={host}
+            onChange={event => { setHost(event.target.value); setPasswordEntered(false); }} />
         </label>
         <label className="grid min-w-0 gap-2">{t("port")}
-          <input className={field} type="number" min={1} max={65535} required value={port} onChange={event => setPort(event.target.value)} />
+          <input className={field} type="number" min={1} max={65535} required value={port}
+            onChange={event => { setPort(event.target.value); setPasswordEntered(false); }} />
         </label>
       </div>
       {local ? <p className="text-xs leading-5 text-[var(--amber)]">{t("localHelp")}</p> : <>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <label className="grid min-w-0 gap-2">{t("username")}
-            <input className={field} maxLength={256} autoComplete="off" value={username} onChange={event => setUsername(event.target.value)} />
+            <input className={field} maxLength={256} autoComplete="off" value={username}
+              onChange={event => { setUsername(event.target.value); setPasswordEntered(false); }} />
           </label>
           <label className="grid min-w-0 gap-2">{t("password")}
             <input key={JSON.stringify([host, port, security, username])} ref={password} className={field}
               type="password" autoComplete="new-password" maxLength={1024} aria-describedby="smtp-auth-help"
+              onChange={event => setPasswordEntered(!!event.target.value)}
               required={!!username.trim() && !reusable} placeholder={reusable ? t("retained") : ""} />
           </label>
         </div>
@@ -116,7 +149,30 @@ export function MailSettingsForm({ initial, demo }: { initial: MailSettings; dem
         {demo && <p className="text-[var(--amber)]">{t("preview")}</p>}
         {result && <p role="alert" className="text-destructive">{t(result)}</p>}
       </div>
-      <Button type="submit" className="h-11" disabled={disabled}><Save aria-hidden />{t(pending ? "saving" : "save")}</Button>
+      <Button type="submit" className="h-11" disabled={disabled}><Save aria-hidden />{t(pending === "save" ? "saving" : "save")}</Button>
     </div>
   </form>;
+
+  const testForm = <form className="panel mt-5 w-full text-sm" aria-labelledby="test-email-heading" onSubmit={sendTest} autoComplete="off">
+    <header className="panel-heading">
+      <h2 className="section-label" id="test-email-heading"><Send aria-hidden />{t("testTitle")}</h2>
+    </header>
+    <div className="grid min-w-0 gap-4 p-4 sm:p-5">
+      <p className="text-xs leading-5 text-muted-foreground" id="test-email-help">
+        {t(dirty ? "testUnsaved" : !saved.enabled && !demo ? "testDisabled" : "testHelp")}
+      </p>
+      <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="grid min-w-0 gap-2">{t("recipient")}
+          <input type="email" required maxLength={254} className={field} placeholder="you@example.org" disabled={testDisabled}
+            aria-describedby="test-email-help" value={recipient} onChange={event => { setRecipient(event.target.value); setTestError(""); }} />
+        </label>
+        <Button type="submit" variant="outline" className="h-11" disabled={testDisabled || !recipient.trim()}>
+          <Send aria-hidden />{t(pending === "test" ? "sending" : "sendTest")}
+        </Button>
+      </div>
+      {testError && <p role="alert" className="text-xs leading-5 text-destructive">{t(testError)}</p>}
+    </div>
+  </form>;
+
+  return <>{settingsForm}{testForm}</>;
 }

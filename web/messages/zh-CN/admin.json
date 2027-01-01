@@ -199,6 +199,19 @@
     "saved": "系统邮箱设置已保存。",
     "invalid": "请检查 SMTP 服务器、发件邮箱和身份认证信息。",
     "forbidden": "请使用管理员账号登录后再修改设置。",
-    "failure": "未能保存系统邮箱设置，请重试。"
+    "failure": "未能保存系统邮箱设置，请重试。",
+    "testTitle": "测试邮件",
+    "testHelp": "使用已保存的 SMTP 设置，向一个邮箱发送测试邮件。",
+    "testDisabled": "请先开启系统发信并保存设置，再发送测试邮件。",
+    "testUnsaved": "请先保存更改，再发送测试邮件。",
+    "recipient": "收件邮箱",
+    "sendTest": "发送测试邮件",
+    "sending": "发送中…",
+    "testSent": "SMTP 服务器已接受测试邮件，请查收。",
+    "testInvalid": "请输入一个有效的收件邮箱。",
+    "testForbidden": "请使用管理员账号登录后再发送测试邮件。",
+    "testRateLimit": "测试邮件发送过于频繁，请稍后重试。",
+    "testUnconfirmed": "无法确认测试邮件是否已发送，请先检查收件箱再重试。",
+    "testFailure": "未能发送测试邮件，请检查 SMTP 设置和收件邮箱。"
   }
 }

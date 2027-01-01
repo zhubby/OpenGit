@@ -199,6 +199,19 @@
     "saved": "Email settings saved.",
     "invalid": "Check the SMTP server, sender address and credentials.",
     "forbidden": "Sign in with an administrator account to edit these settings.",
-    "failure": "Could not save email settings. Try again."
+    "failure": "Could not save email settings. Try again.",
+    "testTitle": "Test email",
+    "testHelp": "Send a test email to one address using the saved SMTP settings.",
+    "testDisabled": "Enable outgoing email and save the settings before sending a test email.",
+    "testUnsaved": "Save your changes before sending a test email.",
+    "recipient": "Recipient address",
+    "sendTest": "Send test email",
+    "sending": "Sending…",
+    "testSent": "The SMTP server accepted the test email. Check the recipient’s inbox.",
+    "testInvalid": "Enter one valid recipient address.",
+    "testForbidden": "Sign in with an administrator account to send a test email.",
+    "testRateLimit": "Too many test emails. Wait a moment and try again.",
+    "testUnconfirmed": "Could not confirm whether the test email was sent. Check the recipient’s inbox before trying again.",
+    "testFailure": "Could not send the test email. Check the SMTP settings and recipient address."
   }
 }

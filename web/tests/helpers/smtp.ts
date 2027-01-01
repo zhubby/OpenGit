@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 隔离实例通过回环地址投递的本地测试邮件。
- * [OUTPUT]: 仅内存中可查的原文、动态端口和关闭方法。
+ * [OUTPUT]: 仅内存中可查的原文、指定测试地址的拒收响应、动态端口和关闭方法。
  * [POS]: 账号及通知邮件真实验收共用设施，不转发或落盘。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createServer, type Socket } from "node:net";
 
-export async function receiver() {
+export async function receiver(rejectRecipient?: string) {
   const messages: string[] = [];
   const sockets = new Set<Socket>();
   const server = createServer(socket => {
@@ -29,6 +29,8 @@ export async function receiver() {
             data = null;
             socket.write("250 accepted\r\n");
           } else data.push(line);
+        } else if (rejectRecipient && line === `RCPT TO:<${rejectRecipient}>`) {
+          socket.write("550 private relay detail\r\n");
         } else if (line === "DATA") {
           data = [];
           socket.write("354 send message\r\n");

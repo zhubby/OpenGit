@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS 实例、管理员和收件人、关注仓库与仅回环的 SMTP 接收器。
- * [OUTPUT]: 验证系统邮箱权限、凭据脱敏、设置通知、收件地址确认、真实通知投递与停用。
+ * [OUTPUT]: 验证系统邮箱权限、凭据脱敏、测试邮件的成功与拒收、收件地址确认、真实通知投递与停用。
  * [POS]: 完整一次性 runner 专用，绝不连接外部邮件服务或现有集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,7 @@ if (extended && (!control?.startsWith("http://127.0.0.1:") || !env.OPENGIT_TEST_
 }
 const preferences = "/api/account/notifications";
 const system = "/api/admin/mail";
+const testMail = system + "/test";
 
 async function proof(request: APIRequestContext) {
   const response = await request.get("/api/auth/csrf");
@@ -35,22 +36,30 @@ test.describe("real email delivery", () => {
   test.skip(!extended, "Requires the disposable TLS integration runner.");
   test.use({ ignoreHTTPSErrors: true });
 
-  test("protects system settings, verifies an address and sends a new inbox notification", async ({ page, browser }) => {
+  test("protects system settings, tests SMTP, verifies an address and sends a new inbox notification", async ({ page, browser }) => {
     test.setTimeout(90_000);
     const admin = page.request;
     const reader = await browser.newContext({ locale: "en", baseURL: env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true, viewport: { width: 320, height: 640 } });
     const user = reader.request;
-    const smtp = await receiver();
+    const rejectedRecipient = "reject@example.test";
+    const smtp = await receiver(rejectedRecipient);
     const email = "reader@example.test";
     const sender = "system@example.test";
+    const recipient = "test+admin@example.test";
     const local = { enabled: false, security: "local", host: "127.0.0.1", port: smtp.port, sender, username: "" };
     try {
       expect((await admin.get(system)).status()).toBe(401);
+      expect((await admin.post(testMail, { data: { recipient } })).status()).toBe(401);
       expect((await user.get(preferences)).status()).toBe(401);
       await login(admin, env.OPENGIT_TEST_TOKEN_FILE!);
       await login(user, env.OPENGIT_TEST_READER_TOKEN_FILE!);
       expect((await user.get(system)).status()).toBe(403);
       expect((await user.patch(system, { headers: await proof(user), data: local })).status()).toBe(403);
+      expect((await user.post(testMail, { headers: await proof(user), data: { recipient } })).status()).toBe(403);
+      expect((await admin.post(testMail, { data: { recipient } })).status()).toBe(403);
+      for (const data of [{}, { recipient, host: local.host }, { recipient: "bad" }, { recipient: recipient + "\r\nBcc: " + email }]) {
+        expect((await admin.post(testMail, { headers: await proof(admin), data })).status()).toBe(400);
+      }
       expect((await user.get("/admin/mail")).status()).toBe(404);
       expect((await admin.patch(system, { data: local })).status()).toBe(403);
       expect((await user.patch(preferences, { data: { email, enabled: true } })).status()).toBe(403);
@@ -74,6 +83,11 @@ test.describe("real email delivery", () => {
       }
       await page.goto("/admin/health");
       await page.getByRole("link", { name: "System email" }).click();
+      const address = page.getByLabel("Recipient address");
+      const send = page.getByRole("button", { name: "Send test email" });
+      await expect(address).toBeDisabled();
+      await expect(send).toBeDisabled();
+      expect((await admin.post(testMail, { headers: await proof(admin), data: { recipient } })).status()).toBe(412);
       await expect(page.getByLabel("SMTP password")).toHaveValue("");
       expect((await page.content()).includes(secret)).toBe(false);
       await page.getByRole("combobox", { name: "Connection security" }).click();
@@ -83,6 +97,43 @@ test.describe("real email delivery", () => {
       await page.getByRole("button", { name: "Save settings" }).click();
       await expect(page.locator('[data-notify="success"]')).toHaveText("Email settings saved.");
       expect((await (await admin.get(system)).json()).data).toEqual({ ...local, enabled: true, hasPassword: false });
+      await address.fill(recipient);
+      await page.getByLabel("Sender address").fill("unsaved@example.test");
+      await expect(send).toBeDisabled();
+      await expect(page.getByText("Save your changes before sending a test email.")).toBeVisible();
+      await page.getByLabel("Sender address").fill(sender);
+      expect(smtp.messages).toHaveLength(0);
+      const accepted = page.waitForResponse(response => new URL(response.url()).pathname === testMail);
+      await send.click();
+      const confirmation = await accepted;
+      expect(confirmation.request().postDataJSON()).toEqual({ recipient });
+      expect(confirmation.headers()["cache-control"]).toContain("no-store");
+      expect((await confirmation.json()).data).toEqual({ sent: true });
+      await expect(page.locator('[data-notify="success"]')).toContainText("The SMTP server accepted the test email.");
+      expect(smtp.messages).toHaveLength(1);
+      const message = smtp.messages.shift()!;
+      expect(message).toContain("Subject: OpenGit test email");
+      expect(message).toContain("From: " + sender);
+      expect(message).toContain("To: " + recipient);
+      expect(message.includes(secret)).toBe(false);
+      expect((await (await admin.get(system)).json()).data).toEqual({ ...local, enabled: true, hasPassword: false });
+      const compact = await browser.newPage({
+        locale: "zh-CN", baseURL: env.OPENGIT_TEST_URL, ignoreHTTPSErrors: true, viewport: { width: 320, height: 640 },
+        storageState: await page.context().storageState(),
+      });
+      try {
+        await compact.goto("/admin/mail");
+        await expect(compact.locator("html")).toHaveAttribute("lang", "zh-CN");
+        await compact.getByLabel("收件邮箱").fill(rejectedRecipient);
+        const rejected = compact.waitForResponse(response => new URL(response.url()).pathname === testMail);
+        await compact.getByRole("button", { name: "发送测试邮件" }).click();
+        const failure = await rejected;
+        expect(failure.status()).toBe(412);
+        expect(await failure.text()).not.toContain("private relay detail");
+        await expect(compact.getByRole("form", { name: "测试邮件" }).getByRole("alert")).toContainText("未能发送测试邮件");
+        expect(await compact.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      } finally { await compact.close(); }
+      expect(smtp.messages).toHaveLength(0);
 
       await account.goto("/account/preferences");
       await account.locator('nav a[href="/account/notifications"]').click();
