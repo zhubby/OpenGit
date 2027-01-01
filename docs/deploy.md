@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷、运行参数初值和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: 1.18.6 格式 36 升级回退、旧版迁移注意事项、正式包校验与镜像构建、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: 1.18.6 格式 36 升级回退、旧版迁移注意事项、正式包校验与镜像构建、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建与访问范围、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -251,7 +251,7 @@ docker run --rm -v /srv/opengit-recovered:/var/lib/opengit \
 
 ### Web BFF Helm 发布
 
-Web BFF 使用独立 Chart 和单副本 PVC。在源码根目录使用 mdBook 0.5.4 与 Python 3.9+ 构建手册，检查通过后将同一份产物打入 Web 镜像。手册包含集群部署记录，镜像应存放在受控仓库。实例管理员可从管理面板打开 `/docs`。章节、图表和搜索索引均逐请求校验权限。
+Web BFF 使用独立 Chart 和单副本 PVC。在源码根目录使用 mdBook 0.5.4 与 Python 3.9+ 构建手册，检查通过后将同一份产物打入 Web 镜像。所有已登录用户可从头像菜单的「文档」打开 `/docs`。章节、图表和搜索索引均逐请求核验登录身份。手册包含集群部署记录和内部地址，请在构建前核对内容的可见范围，并将镜像存放在受控仓库。
 
 ```sh
 mdbook build

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 首页新增和账户菜单、搜索框的交互就绪状态、鼠标与触屏操作以及键盘焦点。
- * [OUTPUT]: 验证搜索清空与仓库短路由跳转、新增、个人资料和星标仓库入口，菜单可关闭且在窄屏内完整显示。
+ * [OUTPUT]: 验证搜索清空与仓库短路由跳转、新增、个人资料和星标仓库入口，演示菜单隐藏文档，可关闭且在窄屏内完整显示。
  * [POS]: WebKit 桌面和触屏点击失焦回归，真实建仓表单由仓库 TLS 套件验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,6 +44,7 @@ test("dismisses on outside press, focus change and Escape", async ({ page }) => 
   await account.click();
   await expect(repository).toBeHidden();
   await expect(settings).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Documentation", exact: true })).toHaveCount(0);
   await page.getByRole("contentinfo").getByText(/^OpenGit /).click();
   await expect(settings).toBeHidden();
   await create.press("Enter");

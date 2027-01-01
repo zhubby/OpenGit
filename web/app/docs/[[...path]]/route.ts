@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 当前实例会话、手册相对路径和随 Web 镜像发布的 mdBook 产物。
- * [OUTPUT]: 逐请求复核管理员权限的章节、搜索索引与静态资源。
+ * [OUTPUT]: 所有已登录用户可读的章节、搜索索引与静态资源，逐请求复核身份。
  * [POS]: /docs 只读取构建好的手册，部署记录和索引不进入 public 或共享缓存。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { requireAdministrator } from "@/lib/admin/api";
-import { isSession } from "@/lib/api/opengit";
+import { liveProfile } from "@/lib/admin/access";
+import { isSession, requireSession, upstreamFailure } from "@/lib/api/opengit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,13 +40,15 @@ function redirect(location: string) {
 }
 
 export async function GET(request: Request, context: { params: Promise<{ path?: string[] }> }) {
-  const session = await requireAdministrator(request);
+  const session = await requireSession(request);
   const { path = [] } = await context.params;
   const name = path.at(-1);
-  if (!isSession(session)) {
-    if (session.status === 401 && (!name || name.endsWith(".html"))) return redirect("/login");
-    return session;
-  }
+  const needsLogin = (failure: Response) => failure.status === 401 && (!name || name.endsWith(".html"))
+    ? redirect("/login") : failure;
+  if (!isSession(session)) return needsLogin(session);
+  try {
+    await liveProfile(session, request.headers.get("x-request-id") ?? undefined);
+  } catch (error) { return needsLogin(upstreamFailure(request, error)); }
   if (!name) return redirect("/docs/index.html");
 
   const type = types[extname(name)];

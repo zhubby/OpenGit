@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 服务、og 客户端、Git 适配器和品牌标志。
-[OUTPUT]: 英文项目简介、1.18.6 下载与升级、源码构建、本机启动、首次激活、账号邮箱与 mdBook 手册入口和构建步骤。
+[OUTPUT]: 英文项目简介、1.18.6 下载与升级、源码构建、本机启动、首次激活、账号邮箱、登录用户文档入口与 mdBook 构建步骤。
 [POS]: 源码仓库与离线包共用的快速入门。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -60,6 +60,6 @@ mdbook build
 python3 packaging/check-mdbook.py
 ```
 
-Open `target/mdbook/index.html` offline or run `mdbook serve` for live preview. Add new chapters to `docs/SUMMARY.md`. Build the handbook before building the Web image or running the full Web integration suite. Instance administrators can open it from **Admin → Handbook** at `/docs`. The handbook includes deployment records and internal addresses. Review them before sharing the generated site.
+Open `target/mdbook/index.html` offline or run `mdbook serve` for live preview. Add new chapters to `docs/SUMMARY.md`. Build the handbook before building the Web image or running the full Web integration suite. Signed-in users can open `/docs` from **Documentation** in the account menu, just below **Personal settings**. The handbook includes deployment records and internal addresses. Review them before sharing the generated site.
 
 [Docker Compose and Helm](docs/deploy.md) · [PostgreSQL and upgrades](docs/database.md) · [Backups](docs/operations.md) · [GitHub and GitLab imports](docs/imports.md) · [Go SDK](sdk/go/README.md)

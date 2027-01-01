@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前路由、搜索数据、账户摘要和共享未读数量。
- * [OUTPUT]: 统一高度的顶栏、品牌、可展开搜索、新建组织和仓库入口及账户操作。
+ * [OUTPUT]: 统一高度的顶栏、品牌、可展开搜索、新建组织和仓库入口，以及含登录用户文档入口的账户菜单。
  * [POS]: 应用与个人设置共用的顶层导航，由应用布局统一提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
-import { Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, ShieldCheck, Star, Terminal } from "lucide-react";
+import { BookOpen, Building2, ChevronDown, LogIn, LogOut, PlugZap, Plus, Settings2, ShieldCheck, Star, Terminal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Repo } from "@/lib/fixtures";
 import type { ReleaseLink } from "@/lib/releases";
@@ -79,6 +79,12 @@ function AppActions({ account, unread, path, releases, searchRepos }: { account:
         <div className="grid gap-1 p-2">
           <Link className="flex min-h-10 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/stars" role="menuitem" aria-current={path === "/stars" ? "page" : undefined}><Star size={16} className="text-[var(--amber)]" aria-hidden /><span>{t("stars")}</span></Link>
           <Link className="flex min-h-10 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/account/preferences" role="menuitem"><Settings2 size={16} className="text-primary" aria-hidden /><span>{t("preferences")}</span></Link>
+          {!account.demo && (
+            // eslint-disable-next-line @next/next/no-html-link-for-pages -- mdBook 返回完整 HTML，需由浏览器整页加载。
+            <a className="flex min-h-10 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/docs/index.html" role="menuitem">
+              <BookOpen size={16} className="text-primary" aria-hidden /><span>{t("documentation")}</span>
+            </a>
+          )}
           {account.admin && <Link className="flex min-h-10 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/admin/health" role="menuitem"><ShieldCheck size={16} className="text-primary" aria-hidden /><span>{t("admin")}</span></Link>}
           {account.demo ? <>
             <Link className="flex min-h-10 items-center gap-3 px-3 py-2 hover:bg-muted focus:bg-muted" href="/login" role="menuitem"><LogIn size={16} className="text-muted-foreground" aria-hidden /><span>{t("loginPreview")}</span></Link>

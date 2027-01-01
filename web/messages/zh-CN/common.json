@@ -23,6 +23,7 @@
   "activate": "通过 og 接入",
   "security": "账户安全",
   "preferences": "个人设置",
+  "documentation": "文档",
   "audit": "审计日志",
   "uiCredit": "界面由 PxlKit 提供 ↗",
   "developerCredit": "开发者 {name}",

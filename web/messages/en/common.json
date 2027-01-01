@@ -23,6 +23,7 @@
   "activate": "Activate with og",
   "security": "Account security",
   "preferences": "Personal settings",
+  "documentation": "Documentation",
   "audit": "Audit log",
   "uiCredit": "UI by PxlKit ↗",
   "developerCredit": "Developed by {name}",
