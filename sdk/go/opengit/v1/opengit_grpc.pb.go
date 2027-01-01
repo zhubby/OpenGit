@@ -1,4 +1,4 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、带版本的运行参数、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、组织与项目管理请求、带版本的运行参数、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
 // [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -266,6 +266,15 @@ const (
 	OpenGit_AddProjectItem_FullMethodName                  = "/opengit.v1.OpenGit/AddProjectItem"
 	OpenGit_UpdateProjectItem_FullMethodName               = "/opengit.v1.OpenGit/UpdateProjectItem"
 	OpenGit_DeleteProjectItem_FullMethodName               = "/opengit.v1.OpenGit/DeleteProjectItem"
+	OpenGit_SendTestEmail_FullMethodName                   = "/opengit.v1.OpenGit/SendTestEmail"
+	OpenGit_AdminCreateUser_FullMethodName                 = "/opengit.v1.OpenGit/AdminCreateUser"
+	OpenGit_AdminSetUserRole_FullMethodName                = "/opengit.v1.OpenGit/AdminSetUserRole"
+	OpenGit_AdminDeleteUser_FullMethodName                 = "/opengit.v1.OpenGit/AdminDeleteUser"
+	OpenGit_AdminUpdateOrganization_FullMethodName         = "/opengit.v1.OpenGit/AdminUpdateOrganization"
+	OpenGit_AdminDeleteOrganization_FullMethodName         = "/opengit.v1.OpenGit/AdminDeleteOrganization"
+	OpenGit_AdminCreateProject_FullMethodName              = "/opengit.v1.OpenGit/AdminCreateProject"
+	OpenGit_AdminUpdateProject_FullMethodName              = "/opengit.v1.OpenGit/AdminUpdateProject"
+	OpenGit_AdminDeleteProject_FullMethodName              = "/opengit.v1.OpenGit/AdminDeleteProject"
 	OpenGit_GetSystemSettings_FullMethodName               = "/opengit.v1.OpenGit/GetSystemSettings"
 	OpenGit_UpdateSystemSettings_FullMethodName            = "/opengit.v1.OpenGit/UpdateSystemSettings"
 	OpenGit_GetEventStreamLimits_FullMethodName            = "/opengit.v1.OpenGit/GetEventStreamLimits"
@@ -539,6 +548,20 @@ type OpenGitClient interface {
 	AddProjectItem(ctx context.Context, in *ProjectItemInput, opts ...grpc.CallOption) (*ProjectItem, error)
 	UpdateProjectItem(ctx context.Context, in *ProjectItemPatch, opts ...grpc.CallOption) (*ProjectItem, error)
 	DeleteProjectItem(ctx context.Context, in *ProjectItemKey, opts ...grpc.CallOption) (*Empty, error)
+	// 仅实例管理员可用已保存并启用的系统邮箱发送测试邮件。成功表示 SMTP 服务器已接受邮件。
+	SendTestEmail(ctx context.Context, in *TestEmailRequest, opts ...grpc.CallOption) (*Empty, error)
+	// 仅实例管理员可创建本地账号、分配实例角色或删除账号。启用和禁用仍使用 SetDisabled。
+	AdminCreateUser(ctx context.Context, in *AdminCreateUserRequest, opts ...grpc.CallOption) (*User, error)
+	AdminSetUserRole(ctx context.Context, in *AdminUserRole, opts ...grpc.CallOption) (*User, error)
+	AdminDeleteUser(ctx context.Context, in *Login, opts ...grpc.CallOption) (*Empty, error)
+	// 完整实例管理员可跨所有者管理组织与项目资料，仓库和卡片权限保持独立。
+	AdminUpdateOrganization(ctx context.Context, in *AdminOrgUpdate, opts ...grpc.CallOption) (*Org, error)
+	// 传入变更前完整的组织资料，删除仍受仓库、项目与转移约束。
+	AdminDeleteOrganization(ctx context.Context, in *Org, opts ...grpc.CallOption) (*Empty, error)
+	AdminCreateProject(ctx context.Context, in *NewProject, opts ...grpc.CallOption) (*Project, error)
+	// 项目更新和删除均要求稳定 ID 和当前版本。
+	AdminUpdateProject(ctx context.Context, in *ProjectPatch, opts ...grpc.CallOption) (*Project, error)
+	AdminDeleteProject(ctx context.Context, in *AdminProjectDelete, opts ...grpc.CallOption) (*Empty, error)
 	GetSystemSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*SystemSettings, error)
 	UpdateSystemSettings(ctx context.Context, in *SystemSettings, opts ...grpc.CallOption) (*SystemSettings, error)
 	GetEventStreamLimits(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EventStreamLimits, error)
@@ -3044,6 +3067,96 @@ func (c *openGitClient) DeleteProjectItem(ctx context.Context, in *ProjectItemKe
 	return out, nil
 }
 
+func (c *openGitClient) SendTestEmail(ctx context.Context, in *TestEmailRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_SendTestEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminCreateUser(ctx context.Context, in *AdminCreateUserRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, OpenGit_AdminCreateUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminSetUserRole(ctx context.Context, in *AdminUserRole, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, OpenGit_AdminSetUserRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminDeleteUser(ctx context.Context, in *Login, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_AdminDeleteUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminUpdateOrganization(ctx context.Context, in *AdminOrgUpdate, opts ...grpc.CallOption) (*Org, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Org)
+	err := c.cc.Invoke(ctx, OpenGit_AdminUpdateOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminDeleteOrganization(ctx context.Context, in *Org, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_AdminDeleteOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminCreateProject(ctx context.Context, in *NewProject, opts ...grpc.CallOption) (*Project, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Project)
+	err := c.cc.Invoke(ctx, OpenGit_AdminCreateProject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminUpdateProject(ctx context.Context, in *ProjectPatch, opts ...grpc.CallOption) (*Project, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Project)
+	err := c.cc.Invoke(ctx, OpenGit_AdminUpdateProject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) AdminDeleteProject(ctx context.Context, in *AdminProjectDelete, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_AdminDeleteProject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) GetSystemSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*SystemSettings, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SystemSettings)
@@ -3342,6 +3455,20 @@ type OpenGitServer interface {
 	AddProjectItem(context.Context, *ProjectItemInput) (*ProjectItem, error)
 	UpdateProjectItem(context.Context, *ProjectItemPatch) (*ProjectItem, error)
 	DeleteProjectItem(context.Context, *ProjectItemKey) (*Empty, error)
+	// 仅实例管理员可用已保存并启用的系统邮箱发送测试邮件。成功表示 SMTP 服务器已接受邮件。
+	SendTestEmail(context.Context, *TestEmailRequest) (*Empty, error)
+	// 仅实例管理员可创建本地账号、分配实例角色或删除账号。启用和禁用仍使用 SetDisabled。
+	AdminCreateUser(context.Context, *AdminCreateUserRequest) (*User, error)
+	AdminSetUserRole(context.Context, *AdminUserRole) (*User, error)
+	AdminDeleteUser(context.Context, *Login) (*Empty, error)
+	// 完整实例管理员可跨所有者管理组织与项目资料，仓库和卡片权限保持独立。
+	AdminUpdateOrganization(context.Context, *AdminOrgUpdate) (*Org, error)
+	// 传入变更前完整的组织资料，删除仍受仓库、项目与转移约束。
+	AdminDeleteOrganization(context.Context, *Org) (*Empty, error)
+	AdminCreateProject(context.Context, *NewProject) (*Project, error)
+	// 项目更新和删除均要求稳定 ID 和当前版本。
+	AdminUpdateProject(context.Context, *ProjectPatch) (*Project, error)
+	AdminDeleteProject(context.Context, *AdminProjectDelete) (*Empty, error)
 	GetSystemSettings(context.Context, *Empty) (*SystemSettings, error)
 	UpdateSystemSettings(context.Context, *SystemSettings) (*SystemSettings, error)
 	GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error)
@@ -4080,6 +4207,33 @@ func (UnimplementedOpenGitServer) UpdateProjectItem(context.Context, *ProjectIte
 }
 func (UnimplementedOpenGitServer) DeleteProjectItem(context.Context, *ProjectItemKey) (*Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectItem not implemented")
+}
+func (UnimplementedOpenGitServer) SendTestEmail(context.Context, *TestEmailRequest) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SendTestEmail not implemented")
+}
+func (UnimplementedOpenGitServer) AdminCreateUser(context.Context, *AdminCreateUserRequest) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateUser not implemented")
+}
+func (UnimplementedOpenGitServer) AdminSetUserRole(context.Context, *AdminUserRole) (*User, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminSetUserRole not implemented")
+}
+func (UnimplementedOpenGitServer) AdminDeleteUser(context.Context, *Login) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteUser not implemented")
+}
+func (UnimplementedOpenGitServer) AdminUpdateOrganization(context.Context, *AdminOrgUpdate) (*Org, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateOrganization not implemented")
+}
+func (UnimplementedOpenGitServer) AdminDeleteOrganization(context.Context, *Org) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteOrganization not implemented")
+}
+func (UnimplementedOpenGitServer) AdminCreateProject(context.Context, *NewProject) (*Project, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateProject not implemented")
+}
+func (UnimplementedOpenGitServer) AdminUpdateProject(context.Context, *ProjectPatch) (*Project, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateProject not implemented")
+}
+func (UnimplementedOpenGitServer) AdminDeleteProject(context.Context, *AdminProjectDelete) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteProject not implemented")
 }
 func (UnimplementedOpenGitServer) GetSystemSettings(context.Context, *Empty) (*SystemSettings, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSystemSettings not implemented")
@@ -8385,6 +8539,168 @@ func _OpenGit_DeleteProjectItem_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_SendTestEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TestEmailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).SendTestEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_SendTestEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).SendTestEmail(ctx, req.(*TestEmailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminCreateUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminCreateUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminCreateUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminCreateUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminCreateUser(ctx, req.(*AdminCreateUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminSetUserRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminUserRole)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminSetUserRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminSetUserRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminSetUserRole(ctx, req.(*AdminUserRole))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminDeleteUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Login)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminDeleteUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminDeleteUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminDeleteUser(ctx, req.(*Login))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminUpdateOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminOrgUpdate)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminUpdateOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminUpdateOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminUpdateOrganization(ctx, req.(*AdminOrgUpdate))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminDeleteOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Org)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminDeleteOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminDeleteOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminDeleteOrganization(ctx, req.(*Org))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminCreateProject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NewProject)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminCreateProject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminCreateProject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminCreateProject(ctx, req.(*NewProject))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminUpdateProject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProjectPatch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminUpdateProject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminUpdateProject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminUpdateProject(ctx, req.(*ProjectPatch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_AdminDeleteProject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminProjectDelete)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).AdminDeleteProject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_AdminDeleteProject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).AdminDeleteProject(ctx, req.(*AdminProjectDelete))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_GetSystemSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Empty)
 	if err := dec(in); err != nil {
@@ -9373,6 +9689,42 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteProjectItem",
 			Handler:    _OpenGit_DeleteProjectItem_Handler,
+		},
+		{
+			MethodName: "SendTestEmail",
+			Handler:    _OpenGit_SendTestEmail_Handler,
+		},
+		{
+			MethodName: "AdminCreateUser",
+			Handler:    _OpenGit_AdminCreateUser_Handler,
+		},
+		{
+			MethodName: "AdminSetUserRole",
+			Handler:    _OpenGit_AdminSetUserRole_Handler,
+		},
+		{
+			MethodName: "AdminDeleteUser",
+			Handler:    _OpenGit_AdminDeleteUser_Handler,
+		},
+		{
+			MethodName: "AdminUpdateOrganization",
+			Handler:    _OpenGit_AdminUpdateOrganization_Handler,
+		},
+		{
+			MethodName: "AdminDeleteOrganization",
+			Handler:    _OpenGit_AdminDeleteOrganization_Handler,
+		},
+		{
+			MethodName: "AdminCreateProject",
+			Handler:    _OpenGit_AdminCreateProject_Handler,
+		},
+		{
+			MethodName: "AdminUpdateProject",
+			Handler:    _OpenGit_AdminUpdateProject_Handler,
+		},
+		{
+			MethodName: "AdminDeleteProject",
+			Handler:    _OpenGit_AdminDeleteProject_Handler,
 		},
 		{
 			MethodName: "GetSystemSettings",

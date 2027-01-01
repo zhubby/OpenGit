@@ -1,4 +1,4 @@
-// [INPUT]: 登录、账号邮箱、邀请、账号认证与令牌请求
+// [INPUT]: 登录、账号邮箱、邀请、账号认证、令牌请求、测试邮件收件地址与管理员创建用户和分配角色的请求
 // [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和站点身份、工号匹配与操作凭据
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -250,3 +250,16 @@ message SiteProjectMember {
   string owner = 4;
   int64 role = 5; // 0 撤销，1 至 5 设置此站点管理的授权
 }
+
+// 只接受单个收件地址。发件人、SMTP 参数和邮件内容由服务端提供。
+message TestEmailRequest { string recipient = 1; }
+
+// 实例管理员创建本地账号。只返回用户信息，不签发登录凭据。
+message AdminCreateUserRequest {
+  string login = 1;
+  string email = 2;
+  string password = 3;
+  bool admin = 4;
+}
+// 必须显式指定目标角色。true 为实例管理员，false 为普通用户。
+message AdminUserRole { string login = 1; optional bool admin = 2; }

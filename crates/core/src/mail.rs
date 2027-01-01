@@ -1,5 +1,5 @@
-// [INPUT]: 完整个人身份、组织通知开关、管理员 SMTP 配置和本人邮箱验证请求
-// [OUTPUT]: 只写凭据、限频验证与通过验证后启用的通知地址
+// [INPUT]: 完整个人身份、组织通知开关、管理员 SMTP 配置、测试收件地址和本人邮箱验证请求
+// [OUTPUT]: 只写凭据、即时测试邮件、限频验证与通过验证后启用的通知地址
 // [POS]: 系统发信和个人收信的权限边界，入队与业务操作同事务提交
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -11,6 +11,7 @@ use lettre::Address;
 
 #[path = "mail_delivery.rs"]
 mod delivery;
+pub(crate) use delivery::send_test_email;
 
 #[cfg(test)]
 #[path = "mail_tests.rs"]

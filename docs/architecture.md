@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 产品分期、Git 协议、gRPC 流、SQLite、PostgreSQL 和本地磁盘约束。
-[OUTPUT]: 服务边界、资源归属、在线调整维护计划、平台后台任务、写入、Webhook 和邮件投递与恢复规则。
+[OUTPUT]: 服务边界、资源归属、在线调整维护计划、平台后台任务、写入、Webhook、测试邮件和通知投递与恢复规则。
 [POS]: 为实施计划提供跨模块共用的约束。单实例独占数据卷。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -119,6 +119,7 @@ flowchart TB
 - 创建和有副作用的业务操作接受幂等键。按身份、方法、目标与请求摘要去重。重放先检查当前权限。同键不同内容返回冲突。长任务返回操作 ID，可查进度与终态。
 - 缺少凭证返回 `UNAUTHENTICATED`。无权发现资源返回 `NOT_FOUND`。可见但不可写返回 `PERMISSION_DENIED`。非法输入、名称冲突、版本过期、规则不满足和超配额分别返回 `INVALID_ARGUMENT`、`ALREADY_EXISTS`、`ABORTED`、`FAILED_PRECONDITION` 和 `RESOURCE_EXHAUSTED`。附稳定原因码和请求 ID。
 - 文件传输采用有界分块。取消时释放读者、工作线程和临时空间。客户端按终态判断成功。重连前先查询写入结果。Git 原生会话禁止自动重放。
+- 管理员调用 `SendTestEmail` 时，核心在事务内复核身份、读取已保存的 SMTP 配置，记录不含收件地址的 `mail.test_requested`。事务提交后使用同一 SMTP 传输发送一次，最多等待 20 秒，不进入队列，不自动重试。
 - 新站内通知与邮件队列同事务写入，投递按收件人和事件去重。核心在发送前复核收件地址、验证状态、账号、静音和仓库权限，事务外使用 lettre 发送。发送失败最多重试三次，租约超时后可重新领取。SMTP 已接受但结果未写回时可能重复投递。
 - 业务事件与状态同事务写入。按事件 ID 至少一次投递，消费者按 ID 去重。断点过期返回 `OUT_OF_RANGE`，先取新快照再续读。通知、索引和审计分开保留。审计不因用户删除通知而消失。
 

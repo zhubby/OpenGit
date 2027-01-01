@@ -1,6 +1,6 @@
-// [INPUT]: 个人或组织项目、看板列、迭代和跨仓 Issue/MR 请求
-// [OUTPUT]: 授权范围内的项目、按位置和体积分页的可见卡片和审计事件
-// [POS]: 在同一事务内复核项目权限和工作项所在仓库的实时可见性
+// [INPUT]: 个人或组织项目、管理员核对的项目 ID 与版本、看板列、迭代和跨仓 Issue/MR 请求
+// [OUTPUT]: 项目资料管理、按位置和体积分页的可见卡片和审计事件
+// [POS]: 实例管理员可管理全站项目资料，看板访问继续复核项目权限和工作项所在仓库的实时可见性
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{identity::owns, issues, iterations, store::*};
@@ -60,6 +60,22 @@ pub(crate) fn create_project(c: &Ctx, x: NewProject) -> R<Project> {
         name(&x.owner)?
     };
     ensure!(owns(c, &owner)?, denied());
+    insert_project(c, x, owner)
+}
+
+pub(crate) fn admin_create_project(c: &Ctx, x: NewProject) -> R<Project> {
+    c.unrestricted()?;
+    ensure!(c.admin, denied());
+    let owner = name(&x.owner)?;
+    c.db.query_row(
+        "SELECT 1 FROM principals WHERE name=? AND kind IN ('user','org') AND NOT disabled",
+        [&owner],
+        |_| Ok(()),
+    )?;
+    insert_project(c, x, owner)
+}
+
+fn insert_project(c: &Ctx, x: NewProject, owner: String) -> R<Project> {
     check_text(&x.description)?;
     let project = id();
     let cursor = c.event("", "project.created", &project, 0)?;
@@ -157,9 +173,35 @@ pub(crate) fn admin_list_projects(c: &Ctx, x: AdminProjectQuery) -> R<AdminProje
     })
 }
 
+// 这里只解析管理员确认过的稳定 ID，不能用相同名称选中重建后的项目。
+fn admin_project(c: &Ctx, id: &str, version: i64) -> R<Project> {
+    c.unrestricted()?;
+    ensure!(c.admin, denied());
+    ensure!(
+        version > 0 && id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        bad("project id and version")
+    );
+    let p = c.db.query_row(
+        "SELECT id,owner,name,description,closed,version,created,updated,seq FROM projects WHERE id=?",
+        [&id],
+        project_row,
+    )?;
+    ensure!(p.version == version, stale());
+    Ok(p)
+}
+
+pub(crate) fn admin_update_project(c: &Ctx, x: ProjectPatch) -> R<Project> {
+    let p = admin_project(c, &x.project, x.version)?;
+    apply_patch(c, p, x)
+}
+
 pub(crate) fn update_project(c: &Ctx, x: ProjectPatch) -> R<Project> {
-    let mut p = owned(c, &x.project)?;
+    let p = owned(c, &x.project)?;
     ensure!(p.version == x.version, stale());
+    apply_patch(c, p, x)
+}
+
+fn apply_patch(c: &Ctx, mut p: Project, x: ProjectPatch) -> R<Project> {
     ensure!(
         x.name.is_some() || x.description.is_some() || x.closed.is_some(),
         bad("empty project patch")
@@ -189,7 +231,26 @@ pub(crate) fn update_project(c: &Ctx, x: ProjectPatch) -> R<Project> {
 
 pub(crate) fn delete_project(c: &Ctx, x: ProjectKey) -> R<Empty> {
     let p = owned(c, &x.project)?;
-    c.db.execute("DELETE FROM projects WHERE id=?", [&p.id])?;
+    remove_project(c, p)
+}
+
+pub(crate) fn admin_delete_project(c: &Ctx, x: AdminProjectDelete) -> R<Empty> {
+    let p = admin_project(c, &x.project, x.version)?;
+    ensure!(
+        x.confirm_name == format!("{}/{}", p.owner, p.name),
+        bad("project confirmation")
+    );
+    remove_project(c, p)
+}
+
+fn remove_project(c: &Ctx, p: Project) -> R<Empty> {
+    ensure!(
+        c.db.execute(
+            "DELETE FROM projects WHERE id=? AND version=?",
+            params![p.id, p.version]
+        )? == 1,
+        stale()
+    );
     c.event("", "project.deleted", &p.id, 0)?;
     Ok(Empty {})
 }

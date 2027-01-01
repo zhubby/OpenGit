@@ -1,4 +1,4 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、带版本的运行参数、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、组织与项目管理请求、带版本的运行参数、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
 // [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -124,7 +124,6 @@ service OpenGit {
   rpc DeleteRepository(Repo) returns (Empty);
   rpc RestoreRepository(Repo) returns (Repository);
   rpc PurgeRepository(Repo) returns (Empty);
-
   rpc ForkRepository(ForkSpec) returns (Repository);
   rpc SyncFork(Repo) returns (Repository);
   rpc CrossMerge(CrossSpec) returns (Item);
@@ -270,7 +269,6 @@ service OpenGit {
   rpc ListKeyUsage(Empty) returns (DeployKeys);
   rpc VerifySignature(CodeQuery) returns (SignatureInfo);
   rpc MergePreview(ItemKey) returns (Commit);
-
   // 跨仓库项目与看板。
   rpc CreateProject(NewProject) returns (Project);
   rpc GetProject(ProjectKey) returns (Project);
@@ -291,6 +289,20 @@ service OpenGit {
   rpc AddProjectItem(ProjectItemInput) returns (ProjectItem);
   rpc UpdateProjectItem(ProjectItemPatch) returns (ProjectItem);
   rpc DeleteProjectItem(ProjectItemKey) returns (Empty);
+  // 仅实例管理员可用已保存并启用的系统邮箱发送测试邮件。成功表示 SMTP 服务器已接受邮件。
+  rpc SendTestEmail(TestEmailRequest) returns (Empty);
+  // 仅实例管理员可创建本地账号、分配实例角色或删除账号。启用和禁用仍使用 SetDisabled。
+  rpc AdminCreateUser(AdminCreateUserRequest) returns (User);
+  rpc AdminSetUserRole(AdminUserRole) returns (User);
+  rpc AdminDeleteUser(Login) returns (Empty);
+  // 完整实例管理员可跨所有者管理组织与项目资料，仓库和卡片权限保持独立。
+  rpc AdminUpdateOrganization(AdminOrgUpdate) returns (Org);
+  // 传入变更前完整的组织资料，删除仍受仓库、项目与转移约束。
+  rpc AdminDeleteOrganization(Org) returns (Empty);
+  rpc AdminCreateProject(NewProject) returns (Project);
+  // 项目更新和删除均要求稳定 ID 和当前版本。
+  rpc AdminUpdateProject(ProjectPatch) returns (Project);
+  rpc AdminDeleteProject(AdminProjectDelete) returns (Empty);
   rpc GetSystemSettings(Empty) returns (SystemSettings);
   rpc UpdateSystemSettings(SystemSettings) returns (SystemSettings);
   rpc GetEventStreamLimits(Empty) returns (EventStreamLimits);
@@ -777,3 +789,12 @@ message AdminProjects { repeated Project projects = 1; int64 next_after = 2; }
 // limit 默认 50，最多 200。下一页传回 next_after，空值表示末页。
 message IssueAssigneeQuery { string repo = 1; string query = 2; string after = 3; int64 limit = 4; }
 message IssueAssignees { repeated string logins = 1; string next_after = 2; }
+
+// expected 包含变更前的名称、简介和图标种子。未提供的新字段保留原值。
+message AdminOrgUpdate {
+  Org expected = 1;
+  optional string name = 2;
+  optional string description = 3;
+}
+// 删除时另行核对完整的 owner/name。
+message AdminProjectDelete { string project = 1; int64 version = 2; string confirm_name = 3; }

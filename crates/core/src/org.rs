@@ -1,24 +1,78 @@
-// [INPUT]: 组织名称、成员关系、仓库所有权和历史 Git 路径
-// [OUTPUT]: 组织通知设置读写、组织改名与仓库归属、组织删除及关联权限的事务性变更
+// [INPUT]: 组织名称、成员关系、仓库所有权、历史 Git 路径与管理员确认的原组织资料
+// [OUTPUT]: 组织通知设置读写、所有者或实例管理员修改组织资料、组织改名与仓库归属、组织删除及关联权限的事务性变更
 // [POS]: 改名保留旧 Git 地址，删除拒绝仍有仓库、项目或未决转移的组织
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
 use crate::{
-    identity::{organization_scope, owns},
+    identity::{admin_get_organization, organization_scope, owns},
     store::*,
 };
+
+// 在同一写事务内确认管理员看到的名称、简介及图标仍与当前组织相符。
+fn confirmed_organization(c: &Ctx, expected: Option<Org>) -> R<Org> {
+    c.unrestricted()?;
+    ensure!(c.admin, denied());
+    let expected = expected.ok_or_else(|| bad("missing organization snapshot"))?;
+    let current = admin_get_organization(c, expected.clone())?;
+    ensure!(current.organization.as_ref() == Some(&expected), stale());
+    Ok(expected)
+}
+
+pub(crate) fn admin_update_organization(c: &Ctx, x: AdminOrgUpdate) -> R<Org> {
+    let mut org = confirmed_organization(c, x.expected)?;
+    let target = x
+        .name
+        .as_deref()
+        .map(name)
+        .transpose()?
+        .filter(|n| *n != org.name);
+    let description = x.description.filter(|d| *d != org.description);
+    ensure!(
+        target.is_some() || description.is_some(),
+        bad("empty organization patch")
+    );
+    if let Some(text) = &description {
+        ensure!(
+            text.len() <= 4096 && !text.contains('\0'),
+            bad("description")
+        );
+    }
+    if let Some(target) = target {
+        org = rename(c, org.name, target)?;
+    }
+    if let Some(description) = description {
+        return update(
+            c,
+            OrgUpdate {
+                org: org.name,
+                description,
+                avatar_seed: String::new(),
+            },
+        );
+    }
+    Ok(org)
+}
+
+pub(crate) fn admin_delete_organization(c: &Ctx, expected: Org) -> R<Empty> {
+    let org = confirmed_organization(c, Some(expected))?;
+    remove(c, org.name)
+}
 
 pub fn update_organization(c: &Ctx, mut x: OrgUpdate) -> R<Org> {
     organization_scope(c, "members:write")?;
     x.org = name(&x.org)?;
     ensure!(owns(c, &x.org)?, denied());
     ensure!(x.org != c.user, denied());
+    ensure!(x.description.len() <= 4096, bad("description"));
+    update(c, x)
+}
+
+fn update(c: &Ctx, x: OrgUpdate) -> R<Org> {
     c.db.query_row(
         "SELECT 1 FROM principals WHERE name=? AND kind='org'",
         [&x.org],
         |_| Ok(()),
     )?;
-    ensure!(x.description.len() <= 4096, bad("description"));
     let seed = if x.avatar_seed.is_empty() {
         c.db.query_row(
             "SELECT avatar_seed FROM organization_profiles WHERE name=?",
@@ -52,6 +106,10 @@ pub fn rename_organization(c: &Ctx, x: OrgRename) -> R<Org> {
     let target = name(&x.name)?;
     ensure!(old != target, bad("organization name unchanged"));
     ensure!(owns(c, &old)?, denied());
+    rename(c, old, target)
+}
+
+fn rename(c: &Ctx, old: String, target: String) -> R<Org> {
     c.db.query_row(
         "SELECT 1 FROM principals WHERE name=? AND kind='org'",
         [&old],
@@ -174,6 +232,10 @@ pub fn delete_organization(c: &Ctx, x: Org) -> R<Empty> {
     organization_scope(c, "members:write")?;
     let org = name(&x.name)?;
     ensure!(owns(c, &org)?, denied());
+    remove(c, org)
+}
+
+fn remove(c: &Ctx, org: String) -> R<Empty> {
     c.db.query_row(
         "SELECT 1 FROM principals WHERE name=? AND kind='org'",
         [&org],

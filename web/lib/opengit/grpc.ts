@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 私有 OpenGit gRPC 配置、系统运行参数与注册策略、账号邮箱、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
- * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
+ * [INPUT]: 私有 OpenGit gRPC 配置、系统运行参数与注册策略、账号邮箱、测试邮件收件地址、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
+ * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员用户、组织与项目管理及统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界，保留请求 ID、错误元数据与创建操作回执所需的原协议解码器。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -130,7 +130,9 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
   const call = client[rpcName];
   if (!call) throw new OpenGitConfigError(`OpenGit method ${rpcName} is unavailable.`);
   return new Promise((resolveResponse, reject) => {
-    call.call(client, request, metadata(token, requestId, idempotencyKey), { deadline: new Date(Date.now() + 5_000) }, (error, response) => {
+    // 测试邮件等待 Core 的单次 SMTP 发送结果，预留 20 秒投递和事务、网络耗时。
+    const timeout = method === "sendTestEmail" ? 30_000 : 5_000;
+    call.call(client, request, metadata(token, requestId, idempotencyKey), { deadline: new Date(Date.now() + timeout) }, (error, response) => {
       if (error) {
         reject(new OpenGitGrpcError(error.code, "OpenGit request failed.", error.metadata));
         return;
@@ -173,12 +175,17 @@ export type ReadonlyOpenGitClient = {
   listOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
   adminListOrganizations(token: string, input: Message, requestId?: string): Promise<Message>;
   adminGetOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminUpdateOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminDeleteOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   updateOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   renameOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   deleteOrganization(token: string, input: Message, requestId?: string): Promise<Message>;
   setMember(token: string, input: Message, requestId?: string): Promise<Message>;
   listMembers(token: string, input: Message, requestId?: string): Promise<Message>;
   listUsers(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminCreateUser(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminSetUserRole(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminDeleteUser(token: string, input: Message, requestId?: string): Promise<Message>;
   setDisabled(token: string, input: Message, requestId?: string): Promise<Message>;
   mintToken(token: string, input: Message, requestId?: string): Promise<Message>;
   prepareServiceTokenRotation(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -263,6 +270,7 @@ export type ReadonlyOpenGitClient = {
   getEventStreamLimits(token: string, requestId?: string): Promise<Message>;
   getMailSettings(token: string, requestId?: string): Promise<Message>;
   updateMailSettings(token: string, input: Message, requestId?: string): Promise<Message>;
+  sendTestEmail(token: string, recipient: string, requestId?: string): Promise<Message>;
   getAccountEmail(token: string, requestId?: string): Promise<Message>;
   updateAccountEmail(token: string, input: Message, requestId?: string): Promise<Message>;
   getEmailPreferences(token: string, requestId?: string): Promise<Message>;
@@ -279,6 +287,9 @@ export type ReadonlyOpenGitClient = {
   getOperationReceipt(token: string, input: Message, requestId?: string): Promise<Message>;
   listRepositories(token: string, input: Message, requestId?: string): Promise<Message>;
   adminListProjects(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminCreateProject(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminUpdateProject(token: string, input: Message, requestId?: string): Promise<Message>;
+  adminDeleteProject(token: string, input: Message, requestId?: string): Promise<Message>;
   createProject(token: string, input: Message, requestId?: string): Promise<Message>;
   getProject(token: string, input: Message, requestId?: string): Promise<Message>;
   listProjects(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -405,12 +416,17 @@ export function openGitClient(): ReadonlyOpenGitClient {
     listOrganizations: (token, input, requestId) => unary(client, "listOrganizations", input, token, requestId),
     adminListOrganizations: (token, input, requestId) => unary(client, "adminListOrganizations", input, token, requestId),
     adminGetOrganization: (token, input, requestId) => unary(client, "adminGetOrganization", input, token, requestId),
+    adminUpdateOrganization: (token, input, requestId) => unary(client, "adminUpdateOrganization", input, token, requestId),
+    adminDeleteOrganization: (token, input, requestId) => unary(client, "adminDeleteOrganization", input, token, requestId),
     updateOrganization: (token, input, requestId) => unary(client, "updateOrganization", input, token, requestId),
     renameOrganization: (token, input, requestId) => unary(client, "renameOrganization", input, token, requestId),
     deleteOrganization: (token, input, requestId) => unary(client, "deleteOrganization", input, token, requestId),
     setMember: (token, input, requestId) => unary(client, "setMember", input, token, requestId),
     listMembers: (token, input, requestId) => unary(client, "listMembers", input, token, requestId),
     listUsers: (token, input, requestId) => unary(client, "listUsers", input, token, requestId),
+    adminCreateUser: (token, input, requestId) => unary(client, "adminCreateUser", input, token, requestId),
+    adminSetUserRole: (token, input, requestId) => unary(client, "adminSetUserRole", input, token, requestId),
+    adminDeleteUser: (token, input, requestId) => unary(client, "adminDeleteUser", input, token, requestId),
     setDisabled: (token, input, requestId) => unary(client, "setDisabled", input, token, requestId),
     mintToken: (token, input, requestId) => unary(client, "mintToken", input, token, requestId),
     prepareServiceTokenRotation: (token, input, requestId) => unary(client, "prepareServiceTokenRotation", input, token, requestId),
@@ -503,6 +519,7 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getEventStreamLimits: (token, requestId) => unary(client, "getEventStreamLimits", {}, token, requestId),
     getMailSettings: (token, requestId) => unary(client, "getMailSettings", {}, token, requestId),
     updateMailSettings: (token, input, requestId) => unary(client, "updateMailSettings", input, token, requestId),
+    sendTestEmail: (token, recipient, requestId) => unary(client, "sendTestEmail", { recipient }, token, requestId),
     getAccountEmail: (token, requestId) => unary(client, "getAccountEmail", {}, token, requestId),
     updateAccountEmail: (token, input, requestId) => unary(client, "updateAccountEmail", input, token, requestId),
     getEmailPreferences: (token, requestId) => unary(client, "getEmailPreferences", {}, token, requestId),
@@ -519,6 +536,9 @@ export function openGitClient(): ReadonlyOpenGitClient {
     getOperationReceipt: (token, input, requestId) => unary(client, "getOperationReceipt", input, token, requestId),
     listRepositories: (token, input, requestId) => unary(client, "listRepositories", input, token, requestId),
     adminListProjects: (token, input, requestId) => unary(client, "adminListProjects", input, token, requestId),
+    adminCreateProject: (token, input, requestId) => unary(client, "adminCreateProject", input, token, requestId),
+    adminUpdateProject: (token, input, requestId) => unary(client, "adminUpdateProject", input, token, requestId),
+    adminDeleteProject: (token, input, requestId) => unary(client, "adminDeleteProject", input, token, requestId),
     createProject: (token, input, requestId) => unary(client, "createProject", input, token, requestId),
     getProject: (token, input, requestId) => unary(client, "getProject", input, token, requestId),
     listProjects: (token, input, requestId) => unary(client, "listProjects", input, token, requestId),

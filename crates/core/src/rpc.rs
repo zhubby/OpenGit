@@ -1,6 +1,6 @@
-// [INPUT]: Protobuf 服务 trait、系统配置、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
+// [INPUT]: Protobuf 服务 trait、系统配置、实例用户、组织和项目管理、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
 // [OUTPUT]: OpenGit 服务实现及幂等回执响应类型，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、符号检索、个人查询、讨论、Wiki、在线备份、运维监控与历史导入
-// [POS]: 单仓和全局调用进入事务执行器，快照和维护分阶段执行，流式调用保留背压并统一标注开流和终态错误
+// [POS]: 单仓和全局调用进入事务执行器，快照、维护与测试邮件分阶段执行，流式调用保留背压并统一标注开流和终态错误
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
@@ -59,6 +59,12 @@ macro_rules! routes {
                     protocol::finish(result, &id)
                 }
             )*
+
+            async fn send_test_email(&self, req: Request<TestEmailRequest>) -> Result<Response<Empty>, Status> {
+                let request_id = protocol::request_id(&req);
+                let result = self.monitor.measure(crate::mail::send_test_email(self, req)).await;
+                protocol::finish(result, &request_id)
+            }
 
             async fn create_backup(&self, req: Request<BackupRequest>) -> Result<Response<BackupResult>, Status> {
                 let request_id = protocol::request_id(&req);
@@ -167,6 +173,9 @@ projects::create_project(NewProject) -> Project;
 projects::get_project(ProjectKey) -> Project;
 projects::list_projects(ProjectQuery) -> Projects;
 projects::admin_list_projects(AdminProjectQuery) -> AdminProjects;
+projects::admin_create_project(NewProject) -> Project;
+projects::admin_update_project(ProjectPatch) -> Project;
+projects::admin_delete_project(AdminProjectDelete) -> Empty;
 projects::update_project(ProjectPatch) -> Project;
 projects::delete_project(ProjectKey) -> Empty;
 projects::list_project_columns(ProjectKey) -> ProjectColumns;
@@ -218,7 +227,10 @@ mail::get_email_preferences(Empty) -> EmailPreferences;
 mail::update_email_preferences(EmailPreferences) -> EmailPreferences;
 mail::verify_email(EmailVerification) -> EmailPreferences;
 identity::list_users(Page) -> Users;
-identity::set_disabled(User) -> Empty;
+admin_users::admin_create_user(AdminCreateUserRequest) -> User;
+admin_users::admin_set_user_role(AdminUserRole) -> User;
+admin_users::set_disabled(User) -> Empty;
+admin_users::admin_delete_user(Login) -> Empty;
 identity::mint_token(TokenSpec) -> Credential;
 identity::prepare_service_token_rotation(ServiceTokenRequest) -> Credential;
 identity::rotate_service_token(ServiceTokenRotation) -> Empty;
@@ -231,6 +243,8 @@ identity::create_organization(Org) -> Org;
 identity::list_organizations(Empty) -> Orgs;
 identity::admin_list_organizations(AdminOrganizationQuery) -> AdminOrganizations;
 identity::admin_get_organization(Org) -> AdminOrganization;
+org::admin_update_organization(AdminOrgUpdate) -> Org;
+org::admin_delete_organization(Org) -> Empty;
 org::update_organization(OrgUpdate) -> Org;
 org::rename_organization(OrgRename) -> Org;
 org::delete_organization(Org) -> Empty;

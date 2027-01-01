@@ -1,6 +1,6 @@
-// [INPUT]: 按账号与事件去重的邮件队列、即时 SMTP 配置、有效验证码、组织通知开关和仓库可见性
-// [OUTPUT]: 事务外投递验证邮件和通知邮件，失败采用有界退避，过期租约可重新领取
-// [POS]: 常驻循环由 Apalis 托管，队列不存凭据、明文验证码或私有仓库内容
+// [INPUT]: 管理员测试请求、按账号与事件去重的邮件队列、已保存的 SMTP 配置、有效验证码、组织通知开关和仓库可见性
+// [OUTPUT]: 事务外单次发送测试邮件，验证与通知邮件通过队列投递，失败采用有界退避
+// [POS]: 即时诊断与 Apalis 常驻循环共用 SMTP 传输，队列不存凭据、明文验证码或私有仓库内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use super::*;
@@ -140,7 +140,7 @@ fn notice_allowed(c: &Ctx, task: &Task) -> R<bool> {
 }
 
 fn load(c: &Ctx, task: &Task) -> R<Option<Delivery>> {
-    let (mut config, sealed) = settings(c.db)?;
+    let (config, sealed) = settings(c.db)?;
     if !config.enabled || task.attempts >= 4 {
         return Ok(None);
     }
@@ -202,18 +202,7 @@ fn load(c: &Ctx, task: &Task) -> R<Option<Delivery>> {
                 format!("{token}\n\nUse this token within 10 minutes to reset your password."),
             )
         };
-        check_server(&config)?;
-        if !config.username.is_empty() {
-            config.password =
-                String::from_utf8(Keys::Mail.open(c.root, password_binding(&config), &sealed)?)?;
-        }
-        let message = Message::builder()
-            .from(address(&config.sender)?.into())
-            .to(address(&email)?.into())
-            .subject(subject)
-            .header(ContentType::TEXT_PLAIN)
-            .body(body)?;
-        return Ok(Some(Delivery { config, message }));
+        return prepare(c, config, &sealed, address(&email)?, subject, body).map(Some);
     }
     let Some((email, verified, zh)) =
         c.db.query_row(
@@ -265,18 +254,81 @@ fn load(c: &Ctx, task: &Task) -> R<Option<Delivery>> {
             ("OpenGit notification", "You have a new notification. Sign in to OpenGit and open Notifications to view it.".to_owned())
         }
     };
+    prepare(c, config, &sealed, address(&email)?, subject, body).map(Some)
+}
+
+fn prepare(
+    c: &Ctx,
+    mut config: MailSettings,
+    sealed: &str,
+    recipient: Address,
+    subject: &str,
+    body: String,
+) -> R<Delivery> {
     check_server(&config)?;
     if !config.username.is_empty() {
         config.password =
-            String::from_utf8(Keys::Mail.open(c.root, password_binding(&config), &sealed)?)?;
+            String::from_utf8(Keys::Mail.open(c.root, password_binding(&config), sealed)?)?;
     }
     let message = Message::builder()
         .from(address(&config.sender)?.into())
-        .to(address(&email)?.into())
+        .to(recipient.into())
         .subject(subject)
         .header(ContentType::TEXT_PLAIN)
         .body(body)?;
-    Ok(Some(Delivery { config, message }))
+    Ok(Delivery { config, message })
+}
+
+fn prepare_test(c: &Ctx, input: TestEmailRequest) -> R<Delivery> {
+    c.authorize("send_test_email")?;
+    c.unrestricted()?;
+    ensure!(c.admin, denied());
+    let recipient = address(&input.recipient)?;
+    let (config, sealed) = settings(c.db)?;
+    ensure!(config.enabled, blocked("system email disabled"));
+    crate::security::space(c.root, 0)?;
+    c.app
+        .ok_or_else(denied)?
+        .limits
+        .count_auth(format!("mail-test:{}", c.user), 3)?;
+    let preferences = crate::user_preferences::get_user_preferences(c, Empty {})?;
+    let (subject, body) = if preferences.language == "zh-CN" {
+        (
+            "OpenGit 测试邮件",
+            "OpenGit 管理员发送了这封测试邮件，用于检查系统邮箱的发信配置。",
+        )
+    } else {
+        (
+            "OpenGit test email",
+            "An OpenGit administrator sent this test email to check the outgoing mail settings.",
+        )
+    };
+    let delivery = prepare(c, config, &sealed, recipient, subject, body.to_owned())?;
+    c.access_log("mail.test_requested", "")?;
+    Ok(delivery)
+}
+
+pub(crate) async fn send_test_email(
+    app: &App,
+    request: Request<TestEmailRequest>,
+) -> Result<Response<Empty>, Status> {
+    app.peer(&request)?;
+    let digest = bearer(&request)?;
+    if request.metadata().contains_key("idempotency-key") {
+        return Err(Status::invalid_argument("unsupported idempotency key"));
+    }
+    let input = request.into_inner();
+    let delivery = app.run(digest, move |c| prepare_test(c, input)).await?;
+    // 事务提交后再连接 SMTP。测试邮件不入队，超时或拒收均不自动重试。
+    send_once(delivery).await?;
+    Ok(Response::new(Empty {}))
+}
+
+async fn send_once(delivery: Delivery) -> Result<(), Status> {
+    tokio::time::timeout(Duration::from_secs(20), send(delivery))
+        .await
+        .map_err(|_| Status::deadline_exceeded("SMTP delivery timed out"))?
+        .map_err(|_| Status::failed_precondition("SMTP delivery failed"))
 }
 
 async fn send(delivery: Delivery) -> R<()> {
@@ -295,10 +347,7 @@ async fn send(delivery: Delivery) -> R<()> {
         .port(config.port as u16)
         .timeout(Some(Duration::from_secs(10)))
         .build();
-    client
-        .send(delivery.message)
-        .await
-        .map_err(|_| blocked("SMTP delivery failed"))?;
+    client.send(delivery.message).await?;
     Ok(())
 }
 
@@ -339,10 +388,7 @@ impl App {
             .execute(String::new(), true, move |c| load(c, &loading))
             .await
         {
-            Ok(Some(delivery)) => !matches!(
-                tokio::time::timeout(Duration::from_secs(20), send(delivery)).await,
-                Ok(Ok(()))
-            ),
+            Ok(Some(delivery)) => send_once(delivery).await.is_err(),
             Ok(None) => false,
             Err(_) => true,
         };

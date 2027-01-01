@@ -1,5 +1,5 @@
 // [INPUT]: 临时 SQLite 实例、个人偏好、仅监听回环地址的 SMTP 接收端
-// [OUTPUT]: 配置权限、凭据绑定、验证频率、事务队列与真实 SMTP 投递回归
+// [OUTPUT]: 配置权限、凭据绑定、管理员测试邮件授权与限频、事务队列与真实 SMTP 投递回归
 // [POS]: Rust 核心的邮件边界测试，不接触外部发件服务器或收件人
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -164,6 +164,114 @@ async fn receive(listener: &TcpListener) -> R<String> {
         write.write_all(b"250 ok\r\n").await?;
     }
     Ok(data)
+}
+
+#[tokio::test]
+async fn test_email_checks_live_admin_and_sends_once_without_a_queue() -> R<()> {
+    use opengit_proto::api::open_git_server::OpenGit;
+    use tonic::Code;
+
+    let root = tempfile::tempdir()?;
+    let app = App::open(root.path())?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    let (admin, service) = app
+        .run(String::new(), |c| {
+            c.db.execute(
+                "INSERT INTO principals(name,kind,admin) VALUES('alice','user',true)",
+                [],
+            )?;
+            let issue = |service| {
+                crate::identity::issue(
+                    c.db,
+                    "alice",
+                    TokenSpec {
+                        role: 5,
+                        service,
+                        ..Default::default()
+                    },
+                )
+            };
+            Ok((issue(false)?, issue(true)?))
+        })
+        .await?;
+    let request = |credential: &Credential| {
+        let mut req = Request::new(TestEmailRequest {
+            recipient: "recipient@example.test".into(),
+        });
+        req.metadata_mut().insert(
+            "authorization",
+            format!("Bearer {}", credential.token).parse().unwrap(),
+        );
+        req.metadata_mut()
+            .insert("x-request-id", "test-mail".parse().unwrap());
+        req
+    };
+    let rejected = |req| async {
+        let err = app.send_test_email(req).await.unwrap_err();
+        assert_eq!(err.metadata().get("x-request-id").unwrap(), "test-mail");
+        err.code()
+    };
+    assert_eq!(rejected(request(&service)).await, Code::PermissionDenied);
+    assert_eq!(rejected(request(&admin)).await, Code::FailedPrecondition);
+    let mut keyed = request(&admin);
+    keyed
+        .metadata_mut()
+        .insert("idempotency-key", "no-replay".parse()?);
+    assert_eq!(rejected(keyed).await, Code::InvalidArgument);
+    app.run(hash(&admin.token), move |c| {
+        update_mail_settings(c, smtp(port))
+    })
+    .await?;
+    for recipient in [
+        "bad",
+        "a@example.test,b@example.test",
+        "a@example.test\r\nBcc: b@example.test",
+    ] {
+        let mut req = request(&admin);
+        req.get_mut().recipient = recipient.into();
+        assert_eq!(rejected(req).await, Code::InvalidArgument);
+    }
+
+    // 没有启动后台任务。SMTP 收件前先完成一次独立的写事务。
+    let relay = async {
+        let (mut stream, _) = timeout(Duration::from_secs(5), listener.accept()).await??;
+        app.run(String::new(), |c| {
+            assert_eq!(c.db.query_row(
+                "SELECT count(*) FROM audit_log WHERE action='mail.test_requested' AND actor='alice' AND repo=''",
+                [], |r| r.get::<_, i64>(0),
+            )?, 1);
+            Ok(())
+        }).await?;
+        stream.write_all(b"554 private relay error\r\n").await?;
+        Ok::<_, anyhow::Error>(())
+    };
+    let (reply, result) = tokio::join!(app.send_test_email(request(&admin)), relay);
+    result?;
+    let err = reply.unwrap_err();
+    assert_eq!(err.code(), Code::FailedPrecondition);
+    assert_eq!(err.message(), "SMTP delivery failed");
+    for _ in 0..2 {
+        let (reply, message) = tokio::join!(
+            app.send_test_email(request(&admin)),
+            timeout(Duration::from_secs(5), receive(&listener))
+        );
+        assert_eq!(reply?.metadata().get("x-request-id").unwrap(), "test-mail");
+        let message = message??;
+        assert!(message.contains("Subject: OpenGit test email"));
+        assert!(message.contains("To: recipient@example.test"));
+    }
+    assert_eq!(rejected(request(&admin)).await, Code::ResourceExhausted);
+    app.run(String::new(), |c| {
+        assert_eq!(c.db.query_row(
+            "SELECT (SELECT count(*) FROM mail_deliveries) + (SELECT count(*) FROM account_email_deliveries)
+                + (SELECT count(*) FROM email_preferences)", [], |r| r.get::<_, i64>(0),
+        )?, 0);
+        c.db.execute("UPDATE principals SET admin=false WHERE name='alice'", [])?;
+        Ok(())
+    }).await?;
+    assert_eq!(rejected(request(&admin)).await, Code::PermissionDenied);
+    Ok(())
 }
 
 #[tokio::test]

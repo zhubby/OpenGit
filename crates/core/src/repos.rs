@@ -1,4 +1,4 @@
-// [INPUT]: 用户、组织、仓库表和 Git 裸仓库
+// [INPUT]: 未删除的用户和组织、仓库表和 Git 裸仓库
 // [OUTPUT]: 按 ID 或所有者与名称定位仓库、原生和站点项目授权、只读摘要、维护互斥、规则、转移及删除时撤销外发订阅、清除与历史评审编号保留
 // [POS]: 代码、协作、订阅与附件共享可见性判定
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -295,9 +295,11 @@ pub fn transfer_repository(c: &Ctx, x: Transfer) -> R<Repository> {
         c.db.execute("DELETE FROM tokens WHERE repo=?", [&r.id])?;
         r.public = false;
     } else {
-        c.db.query_row("SELECT 1 FROM principals WHERE name=?", [&target], |_| {
-            Ok(())
-        })?;
+        c.db.query_row(
+            "SELECT 1 FROM principals WHERE name=? AND kind IN ('user','org')",
+            [&target],
+            |_| Ok(()),
+        )?;
         r.transfer_to = target;
     }
     save(c, r, "repository.transfer")

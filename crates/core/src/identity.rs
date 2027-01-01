@@ -1,5 +1,5 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
-// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、永久和限时站点凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
+// [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、无令牌开户、令牌生命周期、永久和限时站点凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
 // [POS]: 资料仅写入时检查磁盘预留，登录凭证只返回一次，权限每次重新计算，声明专用导入授权与站点管理能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -87,12 +87,15 @@ pub(crate) fn issue(db: &Connection, login: &str, t: TokenSpec) -> R<Credential>
     }
     Ok(value)
 }
-pub(crate) fn register(c: &Ctx, login: &str, email: &str, admin: bool) -> R<Credential> {
+pub(crate) fn create_user(c: &Ctx, login: &str, email: &str, admin: bool) -> R<()> {
     c.db.execute(
         "INSERT INTO principals(name,kind,admin) VALUES(?,'user',?)",
         params![login, admin],
     )?;
-    crate::account_email::create(c.db, login, email)?;
+    crate::account_email::create(c.db, login, email)
+}
+pub(crate) fn register(c: &Ctx, login: &str, email: &str, admin: bool) -> R<Credential> {
+    create_user(c, login, email, admin)?;
     c.event("", "registered", login, 0)?;
     issue(
         c.db,
@@ -217,34 +220,6 @@ pub fn list_users(c: &Ctx, x: Page) -> R<Users> {
             user_row,
         )?,
     })
-}
-pub fn set_disabled(c: &Ctx, x: User) -> R<Empty> {
-    ensure!(c.admin && x.login != c.user, denied());
-    ensure!(
-        c.db.execute(
-            "UPDATE principals SET disabled=? WHERE name=? AND kind='user'",
-            params![x.disabled, x.login]
-        )? == 1,
-        absent()
-    );
-    if x.disabled {
-        crate::git::check_revocation(c, &x.login)?;
-        owners(c)?;
-        crate::two_factor::revoke_pending(c.db, &x.login)?;
-        c.db.execute(
-            "DELETE FROM account_email_actions WHERE login=?",
-            [&x.login],
-        )?;
-        c.db.execute("DELETE FROM tokens WHERE login=?", [&x.login])?;
-        c.db.execute("DELETE FROM ssh_keys WHERE login=?", [&x.login])?;
-    }
-    c.event(
-        "",
-        if x.disabled { "disabled" } else { "enabled" },
-        &x.login,
-        0,
-    )?;
-    Ok(Empty {})
 }
 pub fn mint_token(c: &Ctx, mut x: TokenSpec) -> R<Credential> {
     c.unrestricted()?;
@@ -549,7 +524,7 @@ fn ensure_avatar_seed(seed: &str) -> R<String> {
 pub fn owns(c: &Ctx, owner: &str) -> R<bool> {
     Ok(c.user==owner||c.db.query_row("SELECT EXISTS(SELECT 1 FROM members WHERE org=? AND login=? AND role='owner' AND team='')",params![owner,c.user],|r|r.get::<_,bool>(0))?)
 }
-fn owners(c: &Ctx) -> R<()> {
+pub(crate) fn owners(c: &Ctx) -> R<()> {
     let missing:bool=c.db.query_row("SELECT EXISTS(SELECT 1 FROM principals o WHERE kind='org' AND NOT EXISTS (SELECT 1 FROM members JOIN principals ON login=name WHERE org=o.name AND team='' AND role='owner' AND NOT disabled))",[],|r|r.get(0))?;
     ensure!(!missing, blocked("last owner"));
     Ok(())

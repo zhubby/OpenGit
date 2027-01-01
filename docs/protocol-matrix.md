@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 的固定基线描述符、当前 Protobuf、Rust 服务、Go SDK、og 与 Web BFF。
-[OUTPUT]: 已发布基线、1.18.6 站点协议、系统配置 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
+[OUTPUT]: 已发布基线、1.18.6 站点协议、系统配置、测试邮件与组织、项目、用户管理 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
 [POS]: 客户端接入与版本回归共用，字段定义以 proto/ 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,7 +13,7 @@
 
 正式版 1.18.5 使用格式 35，提供 237 个 RPC。1.18.6 使用格式 36，移除 `ResolveMappedUser` 和 `ExchangeMappedToken`，新增七个[站点 RPC](auth.md#codehub-站点用户映射)，共 242 个 RPC。依赖单仓委托的客户端须升级并重新授权。
 
-当前源码新增三项[系统配置](upkeep.md#系统配置与限流) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 245 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
+当前源码新增 `SendTestEmail`、三项用户管理、五项组织与项目管理及三项[系统配置](upkeep.md#系统配置与限流) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 254 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
 
 | 客户端或检查 | 对端 | 实际覆盖 | 回归入口 |
 | --- | --- | --- | --- |
@@ -75,6 +75,7 @@
 | 接口 | 下一页的输入与结束条件 |
 | --- | --- |
 | `ListUsers` | `after` 是按用户名排序的偏移量，按已返回的用户数累加 |
+| `AdminListOrganizations`、`AdminListProjects` | 保留筛选条件，把 `next_after` 回传给 `after`。组织按名称分页，空串结束。项目按创建顺序分页，0 结束 |
 | `ListRepositories`、`ListProjects` | 回传末项 `cursor`，空页结束。Web 仓库列表使用 `meta.nextAfter`，项目列表使用 `data.next`，项目空页返回字符串 `"0"` |
 | `ListItems`、`ListNotifications` | 分别用末项 `number` 与末条通知的 `event.id` |
 | `ListHistoryMappings`、`ListPlatformTasks` | 历史导入按末项 `seq`，平台任务按末项字符串 `id`，保留原仓库、来源或任务类型 |
@@ -87,6 +88,16 @@
 [签名搜索游标](../crates/core/src/search_cursor.rs) 有效期 15 分钟。格式或签名无效、进程换密钥、跨 RPC 使用返回 `INVALID_ARGUMENT`。签名有效但已过期，或同一 RPC 的查询指纹改变，返回 `ABORTED`。两种情况都应重新查询首页。
 
 ## 幂等写入与回执
+
+[组织和项目管理](auth.md#组织管理项目管理与用户管理)的五个新增 RPC 要求完整的实例管理员个人令牌，不支持幂等键。提交结果不明时先重新查询。管理这些资料不会赋予调用者看板或仓库的读写权限。
+
+- 新建组织沿用 `CreateOrganization(Org)`，创建者成为所有者。`AdminUpdateOrganization(AdminOrgUpdate)` 的 `expected` 和 `AdminDeleteOrganization(Org)` 的请求都使用变更前的 `Org`（名称、简介、图标种子）。更新可另传新名称和简介，返回 `Org`。删除遵守[组织删除限制](org.md#删除)，成功返回 `Empty`。
+- `AdminCreateProject(NewProject)` 必须指定已启用的用户或组织。`AdminUpdateProject(ProjectPatch)` 可修改名称、简介和关闭状态。两者均返回 `Project`。`AdminDeleteProject(AdminProjectDelete)` 另需 `confirm_name` 精确匹配当前的 `owner/name`，成功返回 `Empty`。更新和删除均须在 `project` 中传稳定 ID，并携带当前 `version`。
+- 组织资料或项目版本不匹配时返回 `ABORTED`，确认最新状态后再提交。
+
+[用户管理](auth.md#组织管理项目管理与用户管理)要求完整的实例管理员个人令牌。`AdminCreateUser(AdminCreateUserRequest)` 和 `AdminSetUserRole(AdminUserRole)` 返回 `User`，变更角色时必须显式设置 `admin`。`SetDisabled(User)` 和 `AdminDeleteUser(Login)` 返回 `Empty`。这些操作不支持幂等键，结果未知时先查询用户。请同步升级 Core 和 Web 协议文件。
+
+[测试邮件](auth.md#邮件通知)只允许完整的实例管理员个人令牌调用。请求只含 `recipient`。SMTP 接受后返回 `Empty`，不支持幂等键或回执查询。旧服务返回 `UNIMPLEMENTED` 时需升级 Core。
 
 支持的方法以 [receipts.rs](../crates/core/src/receipts.rs) 为准。传入非空、最多 128 字节的 ASCII metadata `idempotency-key`。普通身份按令牌 ID、方法和键隔离。站点用户按映射 ID、所有者、仓库、角色和排序后的 scopes 确定身份。同一授权的短期令牌换发后可以取回原回执，不同仓库的回执相互隔离。
 
