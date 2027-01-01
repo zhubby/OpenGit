@@ -1,10 +1,10 @@
-# [INPUT]: v1.18.6 a46819b，保留永久站点凭据，格式 36，沿用 PostgreSQL、TLS 和应用卷，内部指标监听。
+# [INPUT]: 主线 29a7b39，支持 Admin 动态系统配置并保留永久站点凭据，格式 36，沿用 PostgreSQL、TLS 和应用卷，内部指标监听。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数、NodePort 和内部指标资源。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.18.6-a46819b@sha256:ef5de29102a05885aaefc28f78b393f5abb135f8c19e0dc069fd188f52964f72"
+  tag: "admin-29a7b39@sha256:54e2d00044120e6ed5cb2a8c3deb2d2c1ab9de0fc613e975292a366db3b68e74"
 database:
   mode: postgres
   existingSecret: opengit-postgres
