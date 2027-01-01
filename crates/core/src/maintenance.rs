@@ -1,5 +1,5 @@
-// [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和本地与远端不可变附件
-// [OUTPUT]: 在线与停服备份目标隔离、仓库及 Release/Issue 附件对象图校验与回收、整库和单仓恢复、原管理员优先恢复、清除原部署覆盖、邮件与 Webhook 停用、令牌与公钥失效及清理
+// [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和默认及外置资源文件
+// [OUTPUT]: 在线与停服备份目标隔离、仓库及 Release/Issue 附件与 LFS 对象图校验与回收、整库和单仓恢复、原管理员优先恢复、清除原部署覆盖、邮件与 Webhook 停用、令牌与公钥失效及清理
 // [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -30,7 +30,16 @@ fn db_usage(c: &Ctx) -> &'static str {
 pub fn usage(c: &Ctx, r: &Repository) -> R<i64> {
     let bytes: i64 =
         c.db.query_row(db_usage(c), params![&r.id, &r.id], |row| row.get(0))?;
+    // 默认 LFS 已计入裸仓目录，外置 LFS 逐仓计入逻辑大小。
+    let external: i64 = c.db.query_row(
+        "SELECT CAST(coalesce(sum(l.size),0) AS BIGINT) FROM lfs_objects l JOIN settings s
+        ON s.key='resource-ref/lfs/' || l.repo || '/' || l.oid WHERE l.repo=?",
+        [&r.id],
+        |row| row.get(0),
+    )?;
     Ok(bytes
+        .checked_add(external)
+        .ok_or_else(full)?
         .checked_add(size(&git::path(c, r))?)
         .ok_or_else(full)?)
 }
@@ -153,7 +162,12 @@ pub(crate) fn verify_one(root: &Path, db: &Connection, r: &Repository) -> R<()> 
             );
         }
     }
-    for asset in jsons::<Asset, _>(db, "SELECT body FROM assets WHERE repo=?", [&r.id])? {
+    for asset in jsons::<Asset, _>(
+        db,
+        "SELECT body FROM assets a WHERE repo=? AND NOT EXISTS
+        (SELECT 1 FROM settings WHERE key='resource-ref/release-assets/' || a.id)",
+        [&r.id],
+    )? {
         let path = root.join("blobs").join(&asset.id);
         let metadata = fs::symlink_metadata(&path)?;
         ensure!(
@@ -165,7 +179,8 @@ pub(crate) fn verify_one(root: &Path, db: &Connection, r: &Repository) -> R<()> 
     }
     for (id, size, sha256, location) in db.rows(
         "SELECT a.id,a.size,a.sha256,coalesce(s.value,'local') FROM issue_attachments a
-        LEFT JOIN settings s ON s.key='s3-attachment/' || a.id WHERE a.repo=?",
+        LEFT JOIN settings s ON s.key='s3-attachment/' || a.id WHERE a.repo=?
+        AND NOT EXISTS (SELECT 1 FROM settings WHERE key='resource-ref/issue-attachments/' || a.id)",
         [&r.id],
         |row| {
             Ok((

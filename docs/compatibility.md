@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 1.18.6 站点凭据、1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、对象存储、系统配置与分类传输上限、订阅查询并发与请求限频、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、管理员用户与仓库目录、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 1.18.6 站点凭据、1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、资源文件存储、系统配置与分类传输上限、订阅查询并发与请求限频、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、管理员用户与仓库目录、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -36,7 +36,7 @@
 - `ListEvents` 默认按事件 ID 升序翻页。首次查询可设 `latest=true`、`after=0` 并留空 `epoch`，读取当前可见仓库的最新 `limit` 条，页内仍按 ID 升序返回。继续读取时关闭 `latest`，传入末条 ID 和本页的 `epoch`。`Subscribe`、`Audit` 和带游标的查询均不接受 `latest=true`。旧核心会忽略新字段并返回最早一页，使用新版个人主页前应先升级核心。
 - `Subscribe` 断流后带最后确认的事件 ID 和 `epoch` 续读。代次改变后重新读取快照。每个 Core 实例默认最多接入 64 条订阅，订阅查询默认占用至多 4 个业务事务名额。文件传输独立计数，默认总上限为 96。各类别满足分类和总量上限时放行，等待超时或队列满时返回 `RESOURCE_EXHAUSTED`，LFS 繁忙使用 `UNAVAILABLE`。
 - `GetSystemSettings` 和 `UpdateSystemSettings` 需要实例管理员的完整个人凭据。更新时提交当前 `revision` 和全部运行参数。旧客户端省略维护周期、引用保留天数或最低可用空间时，服务端保留现值。版本不符返回 `ABORTED`，非法值返回 `INVALID_ARGUMENT`。成功返回新版本，响应丢失后请先回读。字段和生效范围见[系统配置与限流](upkeep.md#系统配置与限流)。
-- `GetObjectStorageSettings`、`TestObjectStorage` 和 `UpdateObjectStorageSettings` 仅供实例管理员使用。详见[请求与凭据规则](protocol-matrix.md#幂等写入与回执)。切换存储后仍通过原附件接口上传和下载。
+- `GetObjectStorageSettings`、`TestObjectStorage` 和 `UpdateObjectStorageSettings` 仅供实例管理员使用。详见[请求与凭据规则](protocol-matrix.md#幂等写入与回执)。切换[资源文件存储](upkeep.md#资源文件存储)后，议题附件、发布附件和 Git LFS 继续通过各自的原有接口上传和下载。
 - `GetEventStreamLimits` 需要登录并具备事件读取权限，仅返回 `web_subscriptions`、`web_readers` 和 `retry_seconds`。仓库权限仍由仓库查询和订阅分别验证。
 - 普通请求限频覆盖开流、重连和外部历史查询。已建立的订阅逐批复核身份、令牌范围和仓库读取权限，内部复核不再重复计入账号和令牌的请求次数。区分订阅满额和普通请求限频的方法见[续读与恢复](protocol-matrix.md#sse-续读与恢复)。
 - 仅仓库管理员可以调用 `Export`，按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。

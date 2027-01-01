@@ -1,10 +1,10 @@
 // [INPUT]: Issue 或评论附件元数据、分块流和绑定目标与在线磁盘预留
 // [OUTPUT]: 受文件类、总传输并发和仓库配额限制的不可变附件上传、下载、按评论页查询与原子绑定
-// [POS]: 按上传时的策略写入本地 blobs 或 S3，按附件 ID 读取原位置，远端传输在事务外进行
+// [POS]: 按上传时的策略写入实例默认位置、自定义磁盘或 S3，按附件 ID 读取原位置，远端传输在事务外进行
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
 use crate::{
-    object_storage,
+    object_storage::{self, Resource},
     store::*,
     stream_limits::Transfer,
     transport::{Stream, pipe},
@@ -258,15 +258,23 @@ pub async fn upload(
     file.flush().await.map_err(|_| full())?;
     file.sync_all().await.map_err(|_| full())?;
     drop(file);
-    let prepared = app
-        .run(digest.clone(), move |c| {
+    let expected = repo.clone();
+    object_storage::publish(
+        app,
+        digest,
+        Resource::Issue(id_value.clone()),
+        tmp,
+        move |c| {
             c.require("issues:write")?;
-            let r = c.repo(&repo, 1)?;
-            ensure!(r.id == repo, stale());
+            let r = c.repo(&expected, 1)?;
+            ensure!(r.id == expected, stale());
             ensure!(count <= r.quota - crate::maintenance::usage(c, &r)?, full());
+            Ok(())
+        },
+        move |c| {
             let a = IssueAttachment {
                 id: id_value,
-                repo: r.id,
+                repo,
                 number: 0,
                 comment: 0,
                 name: meta.name,
@@ -281,45 +289,12 @@ pub async fn upload(
                 created: now(),
                 bound: false,
             };
-            let remote = if let Some((revision, client)) = object_storage::reserve(c, &a.id)? {
-                Some((revision, client, tmp))
-            } else {
-                insert(c, &a)?;
-                tmp.persist_noclobber(c.root.join("blobs").join(&a.id))?;
-                None
-            };
-            Ok((a, remote))
-        })
-        .await?;
-    let (attachment, remote) = prepared;
-    let Some((revision, client, tmp)) = remote else {
-        return Ok(Response::new(attachment));
-    };
-    let key = attachment.id.clone();
-    let result = async {
-        client
-            .put(&key, tmp.path(), count as u64)
-            .await
-            .map_err(status)?;
-        app.run(digest, move |c| {
-            c.require("issues:write")?;
-            let r = c.repo(&attachment.repo, 1)?;
-            ensure!(
-                r.id == attachment.repo && c.user == attachment.author,
-                stale()
-            );
-            ensure!(count <= r.quota - crate::maintenance::usage(c, &r)?, full());
-            object_storage::finish(c, &attachment.id, revision)?;
-            insert(c, &attachment)?;
-            Ok(attachment)
-        })
-        .await
-    }
-    .await;
-    if result.is_err() {
-        object_storage::discard(app, &client, &key).await;
-    }
-    result.map(Response::new)
+            insert(c, &a)?;
+            Ok(a)
+        },
+    )
+    .await
+    .map(Response::new)
 }
 
 pub async fn download(
@@ -335,22 +310,13 @@ pub async fn download(
             let r = c.repo(&key.repo, 1)?;
             let a = row(c, &key.id, &r.id)?;
             ensure!(a.bound, absent());
-            let storage = object_storage::reader(c, &a.id)?;
+            let storage = object_storage::source(c, Resource::Issue(a.id.clone()), a.size)?;
             Ok((a, storage))
         })
         .await?;
-    let path = app.root.join("blobs").join(&a.id);
-    let app = app.clone();
     Ok(pipe(move |tx| async move {
         let _permit = permit;
-        let mut file: Box<dyn tokio::io::AsyncRead + Unpin + Send> = match storage {
-            Some(client) => Box::new(client.get(&a.id, a.size as u64).await.map_err(status)?),
-            None => Box::new(
-                tokio::fs::File::open(path)
-                    .await
-                    .map_err(|_| Status::data_loss("missing attachment"))?,
-            ),
-        };
+        let mut file = storage.open(a.size as u64).await.map_err(status)?;
         let mut buf = vec![0u8; 65536];
         let mut sha = Sha256::new();
         let mut count = 0_i64;
@@ -375,7 +341,6 @@ pub async fn download(
             count == a.size && hex::encode(sha.finalize()) == a.sha256,
             Status::data_loss("checksum")
         );
-        let _ = app;
         Ok(())
     }))
 }

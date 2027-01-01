@@ -1,13 +1,13 @@
 <!--
 [INPUT]: og 管理员会话、专用快照目录、restic 加密库、实例标识和恢复目标。
-[OUTPUT]: 定时归档、保留预演、失败排查和隔离恢复演练。
+[OUTPUT]: 定时归档、归档与资源凭据边界、保留预演、失败排查和隔离恢复演练。
 [POS]: 可选的主机侧运维脚本，沿用 OpenGit 在线快照及停服恢复格式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 定时加密归档与恢复
 
-`opengit-archive.sh` 先通过 `og admin backup` 生成一次[在线全量快照](operations.md#在线备份)，再用 restic 将新增数据块加密写入独立存储。每份归档都能直接恢复。服务端仍需为每次全量快照预留空间，原始明文快照不会自动删除。服务本身不需要 S3 凭据。
+`opengit-archive.sh` 先通过 `og admin backup` 生成一次[在线全量快照](operations.md#在线备份)，再用 restic 将新增数据块加密写入独立存储。每份归档都能直接恢复。服务端仍需为每次全量快照预留空间，原始明文快照不会自动删除。restic 的归档凭据只需提供给归档进程。若[资源文件存储](upkeep.md#资源文件存储)中仍有 S3 对象，Core 在制作快照时还需使用其独立的存储凭据。
 
 ## 准备归档主机
 

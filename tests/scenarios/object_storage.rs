@@ -1,5 +1,5 @@
 // [INPUT]: 回环 S3 测试服务、独立实例、真实 gRPC 和停服命令
-// [OUTPUT]: 对象存储配置权限与密钥轮换、Issue 和评论附件读写、切换、校验、备份恢复及回收回归
+// [OUTPUT]: 资源存储配置权限、三类前缀探测与密钥轮换、Issue 和评论附件读写、存储切换、旧登记兼容、校验、备份恢复及回收回归
 // [POS]: 仅使用临时测试凭据和自建目录，不接触外部桶
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -13,6 +13,9 @@ use tokio::{
     net::TcpListener,
 };
 
+#[path = "resource_storage.rs"]
+mod resources;
+
 const TEST_KEY: &str = "journey-test-access";
 const TEST_SECRET: &str = "journey-test-secret";
 const ROTATED: &str = "journey-rotated-access";
@@ -21,6 +24,7 @@ const ROTATED: &str = "journey-rotated-access";
 struct Bucket {
     objects: HashMap<String, Vec<u8>>,
     requests: Vec<(String, String)>,
+    deny_lfs: bool,
 }
 
 struct S3 {
@@ -50,9 +54,12 @@ impl S3 {
                 let mut parts = line.split_whitespace();
                 let method = parts.next().unwrap();
                 let (path, query) = parts.next().unwrap().split_once('?').unwrap();
-                let id = path
-                    .strip_prefix("/opengit/demo/issue-attachments/")
-                    .unwrap();
+                let object = path.strip_prefix("/opengit/demo/").unwrap();
+                let (kind, id) = object.split_once('/').unwrap();
+                assert!(matches!(
+                    kind,
+                    "issue-attachments" | "release-assets" | "lfs"
+                ));
                 assert!(id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()));
                 assert!(!query.contains(TEST_SECRET) && query.contains("X-Amz-Signature="));
                 let key = query
@@ -80,19 +87,21 @@ impl S3 {
                     let mut state = data.lock().unwrap();
                     state.requests.push((method.into(), key.into()));
                     match method {
-                        _ if !matches!(key, TEST_KEY | ROTATED) => {
+                        _ if !matches!(key, TEST_KEY | ROTATED)
+                            || (state.deny_lfs && kind == "lfs") =>
+                        {
                             ("403 Forbidden", b"denied".to_vec())
                         }
                         "PUT" => {
-                            state.objects.insert(id.into(), body);
+                            state.objects.insert(object.into(), body);
                             ("200 OK", vec![])
                         }
-                        "GET" => match state.objects.get(id) {
+                        "GET" => match state.objects.get(object) {
                             Some(bytes) => ("200 OK", bytes.clone()),
                             None => ("404 Not Found", vec![]),
                         },
                         "DELETE" => {
-                            state.objects.remove(id);
+                            state.objects.remove(object);
                             ("204 No Content", vec![])
                         }
                         _ => panic!("unexpected S3 method"),
@@ -134,6 +143,7 @@ impl S3 {
             access_key_id: TEST_KEY.into(),
             secret_access_key: TEST_SECRET.into(),
             revision: 0,
+            local_path: String::new(),
         }
     }
 
@@ -227,21 +237,19 @@ async fn settings_permissions_probe_and_rotation() {
     {
         let state = s3.bucket.lock().unwrap();
         assert!(state.objects.is_empty());
-        assert_eq!(
-            state
-                .requests
-                .iter()
-                .map(|(m, _)| m.as_str())
-                .collect::<Vec<_>>(),
-            ["PUT", "GET", "DELETE"]
-        );
+        for method in ["PUT", "GET", "DELETE"] {
+            assert_eq!(
+                state.requests.iter().filter(|(m, _)| m == method).count(),
+                3
+            );
+        }
     }
     assert_eq!(call!(c, &a, get_object_storage_settings, Empty {}), initial);
     assert!(!root.join("object-storage.key").exists());
     let saved = call!(c, &a, update_object_storage_settings, patch.clone());
     assert!(saved.enabled && saved.has_credentials && saved.revision == 1);
     assert_eq!(saved.endpoint, s3.endpoint);
-    assert_eq!(s3.requests(), 6);
+    assert_eq!(s3.requests(), 18);
     assert_eq!(
         c.update_object_storage_settings(req(&a, patch.clone()))
             .await
@@ -249,8 +257,19 @@ async fn settings_permissions_probe_and_rotation() {
             .code(),
         Code::Aborted
     );
-    assert_eq!(s3.requests(), 6);
+    assert_eq!(s3.requests(), 18);
     patch.revision = saved.revision;
+    s3.bucket.lock().unwrap().deny_lfs = true;
+    assert_eq!(
+        c.update_object_storage_settings(req(&a, patch.clone()))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+    assert_eq!(call!(c, &a, get_object_storage_settings, Empty {}), saved);
+    assert!(s3.bucket.lock().unwrap().objects.is_empty());
+    s3.bucket.lock().unwrap().deny_lfs = false;
     let mut invalid = patch.clone();
     invalid.access_key_id = "denied-access".into();
     let err = c
@@ -356,7 +375,14 @@ fn portable(backup: &Path, key: &IssueAttachmentKey, data: &[u8]) {
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
-    let remaining:i64=db.query_row("SELECT count(*) FROM settings WHERE key='object-storage' OR key LIKE 's3-attachment/%'",[],|r|r.get(0)).unwrap();
+    let remaining: i64 = db
+        .query_row(
+            "SELECT count(*) FROM settings WHERE key='object-storage' OR key LIKE 's3-attachment/%'
+         OR key LIKE 'resource-s3/%' OR key LIKE 'resource-disk/%' OR key LIKE 'resource-ref/%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert_eq!(remaining, 0);
 }
 
@@ -397,7 +423,8 @@ async fn issue_and_comment_storage_switch_backup_and_restore() {
     let bytes = vec![0xa5; 131073];
     let remote = upload(&mut c, &a, &repo, &bytes).await;
     assert!(!root.join("blobs").join(&remote.id).exists());
-    assert_eq!(s3.bucket.lock().unwrap().objects[&remote.id], bytes);
+    let remote_key = format!("issue-attachments/{}", remote.id);
+    assert_eq!(s3.bucket.lock().unwrap().objects[&remote_key], bytes);
     let requests = s3.requests();
     assert_eq!(
         download(&mut c, &a, &remote).await.unwrap_err().code(),
@@ -459,7 +486,7 @@ async fn issue_and_comment_storage_switch_backup_and_restore() {
             .lock()
             .unwrap()
             .objects
-            .get_mut(&remote.id)
+            .get_mut(&remote_key)
             .unwrap()[0] ^= 1
     };
     corrupt();
@@ -494,6 +521,30 @@ async fn issue_and_comment_storage_switch_backup_and_restore() {
     portable(&online, &remote, &bytes);
     drop(server);
 
+    // 停服后重建只有附件存储能力时的配置和位置记录，继续检验旧对象的读取与退役。
+    let saved = if root.join("postgres.id").exists() {
+        "(value::jsonb - 'local_path')::text"
+    } else {
+        "json_remove(value,'$.local_path')"
+    };
+    prepare_legacy_volume(
+        &root,
+        36,
+        &format!(
+            "UPDATE settings SET value={saved} WHERE key='object-storage';
+             DELETE FROM settings WHERE key LIKE 'resource-ref/issue-attachments/%';
+             UPDATE settings SET key=replace(key,'resource-s3/issue-attachments/','s3-attachment/'),
+             value='stored' WHERE key LIKE 'resource-s3/issue-attachments/%';"
+        ),
+    )
+    .await;
+    let (server, mut c, _) = spawn_server(&root, s3.command()).await;
+    let legacy = call!(c, &a, get_object_storage_settings, Empty {});
+    assert!(legacy.local_path.is_empty());
+    assert_eq!((legacy.remote_resources, legacy.remote_attachments), (1, 1));
+    assert_eq!(download(&mut c, &a, &remote).await.unwrap(), bytes);
+    drop(server);
+
     corrupt();
     s3.offline(&root, &["verify"], false).await;
     s3.offline(&root, &["backup", offline.to_str().unwrap()], false)
@@ -505,7 +556,7 @@ async fn issue_and_comment_storage_switch_backup_and_restore() {
         .await;
     portable(&offline, &remote, &bytes);
     // 恢复同一 ID 后附件转为本地。只回收原先登记的远端对象，保留同前缀的其他对象。
-    let unrelated = "b".repeat(32);
+    let unrelated = format!("issue-attachments/{}", "b".repeat(32));
     s3.bucket
         .lock()
         .unwrap()
@@ -525,7 +576,7 @@ async fn issue_and_comment_storage_switch_backup_and_restore() {
     s3.offline(&root, &["gc"], true).await;
     {
         let state = s3.bucket.lock().unwrap();
-        assert!(!state.objects.contains_key(&remote.id));
+        assert!(!state.objects.contains_key(&remote_key));
         assert_eq!(state.objects[&unrelated], b"other");
     }
     let (server, mut c, _) = spawn_server(&root, s3.command()).await;

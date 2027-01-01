@@ -1,5 +1,5 @@
 // [INPUT]: 调用者凭证、可选的仓库选择和带版本的系统限额、部署、维护与存储配置
-// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置、附件对象存储与部署状态和事件流限额
+// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置、资源文件存储与部署状态和事件流限额
 // [POS]: 实例管理员可读写配置，Web 事件流接入单独读取三项限额
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -144,7 +144,7 @@ message DeploymentSettings {
   bool webhook_ca_configured = 10;
 }
 
-// 仅影响 Issue 和评论的新附件。切回本地后保留读取已上传对象的配置。
+// 议题和评论附件、发布附件与 Git LFS 共用。切换后已有资源仍按原位置读取。
 message ObjectStorageSettings {
   uint64 revision = 1;
   bool enabled = 2;
@@ -154,11 +154,14 @@ message ObjectStorageSettings {
   string prefix = 6;
   bool path_style = 7;
   bool has_credentials = 8;
-  uint64 remote_attachments = 9;
+  uint64 remote_attachments = 9; // 仅统计议题和评论的 S3 登记，保留旧客户端语义。
+  string local_path = 10; // Core 本地绝对目录，空串表示使用实例默认位置。
+  uint64 remote_resources = 11; // 全部 S3 登记，包括上传中和待回收的对象。
 }
 
 // 凭据只写。两者均空时只允许复用原目标的凭据。
-// 关闭时只传 revision 和 enabled=false。测试与启用均先写入、读回和删除临时对象。
+// enabled=true 时使用 S3，不能传入本地目录。
+// enabled=false 时只传 revision、enabled 和可选的 local_path。
 message ObjectStoragePatch {
   uint64 revision = 1;
   bool enabled = 2;
@@ -169,4 +172,5 @@ message ObjectStoragePatch {
   bool path_style = 7;
   string access_key_id = 8;
   string secret_access_key = 9;
+  string local_path = 10; // 本地磁盘的绝对目录，空串恢复实例默认位置。
 }

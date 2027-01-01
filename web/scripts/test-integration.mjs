@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、可选的固定候选程序目录、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、个人和组织项目范围、真实看板和游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、国际化专项、议题回复、依赖选项、富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、隔离 HTTPS 对象存储试连、部署配置与重启、管理目录分页、组织、仓库和项目管理、账号邮箱与用户生命周期、SMTP 弹窗和回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、个人和组织项目范围、真实看板和游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、国际化专项、议题回复、依赖选项、富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、临时本地目录与隔离 HTTPS 对象存储读写测试、部署配置与重启、管理目录分页、组织、仓库和项目管理、账号邮箱与用户生命周期、SMTP 弹窗和回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据。SSE 持续负载与延迟基线分开记录。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { acceptanceDatabase } from "./integration-database.mjs";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -184,7 +184,7 @@ try {
   secrets.add(bootstrap);
   const webhookSecret = randomBytes(32).toString("hex");
   secrets.add(webhookSecret);
-  // 只接收试连生成的随机 32 字节对象，独立于真实存储。未清理的对象会使验收失败。
+  // 各资源前缀可同时探测一个随机 32 字节对象，未清理的对象会使验收失败。
   const probes = new Map();
   receiver = https.createServer({ cert: await readFile(path.join(tls, "tls.crt")), key: await readFile(path.join(tls, "tls.key")) }, async (request, response) => {
     try {
@@ -192,16 +192,19 @@ try {
       for await (const chunk of request) chunks.push(chunk);
       const body = Buffer.concat(chunks);
       const url = new URL(request.url, "https://localhost");
-      if (/^\/opengit-test\/issue-attachments\/[a-f0-9]{32}$/.test(url.pathname)) {
+      const probe = /^\/opengit-test\/(issue-attachments|release-assets|lfs)\/[a-f0-9]{32}$/.exec(url.pathname);
+      if (probe) {
         if (!url.searchParams.get("X-Amz-Signature")) return response.writeHead(403).end();
-        if (request.method === "PUT" && body.length === 32 && probes.size === 0) {
-          probes.set(url.pathname, body);
+        const category = probe[1];
+        const current = probes.get(category);
+        if (request.method === "PUT" && body.length === 32 && !current) {
+          probes.set(category, { key: url.pathname, body });
           return response.writeHead(200).end();
         }
-        if (!probes.has(url.pathname)) return response.writeHead(404).end();
-        if (request.method === "GET") return response.writeHead(200).end(probes.get(url.pathname));
+        if (current?.key !== url.pathname) return response.writeHead(404).end();
+        if (request.method === "GET") return response.writeHead(200).end(current.body);
         if (request.method === "DELETE") {
-          probes.delete(url.pathname);
+          probes.delete(category);
           return response.writeHead(204).end();
         }
         return response.writeHead(400).end();
@@ -221,6 +224,8 @@ try {
   const webhookOrigin = `https://localhost:${receiver.address().port}`;
   coreDatabase = acceptanceDatabase(temporary, env, postgres);
   report.database = coreDatabase.config.OPENGIT_DATABASE;
+  const resourceDirectory = path.join(await realpath(temporary), "resources");
+  await mkdir(resourceDirectory, { mode: 0o700 });
   const backupDirectory = path.join(temporary, "backups");
   await mkdir(backupDirectory, { mode: 0o700 });
   serverEnvironment = {
@@ -519,7 +524,7 @@ try {
       ...webEnv, NODE_EXTRA_CA_CERTS: path.join(tls, "ca.crt"), OPENGIT_TEST_URL: origin,
       OPENGIT_TEST_TOKEN_FILE: tokenFile, OPENGIT_TEST_REPO: report.repository,
       OPENGIT_TEST_SSH_ADDRESS: serverEnvironment.OPENGIT_GIT_SSH_LISTEN, OPENGIT_TEST_SSH_DIRECTORY: sshDirectory,
-      OPENGIT_TEST_SSH_REPORT: reportDirectory,
+      OPENGIT_TEST_SSH_REPORT: reportDirectory, OPENGIT_TEST_RESOURCE_DIR: resourceDirectory,
       OPENGIT_TEST_WEBHOOK_REPORT: reportDirectory, OPENGIT_TEST_WEBHOOK_ORIGIN: webhookOrigin, OPENGIT_TEST_WEBHOOK_SECRET: webhookSecret,
       OPENGIT_TEST_READER_TOKEN_FILE: tokenFiles.reader, OPENGIT_TEST_WRITER_TOKEN_FILE: tokenFiles.writer,
       OPENGIT_TEST_OUTSIDER_TOKEN_FILE: tokenFiles.outsider, OPENGIT_TEST_SECOND_REPO: secondRepository,

@@ -1,10 +1,11 @@
 // [INPUT]: Git LFS 请求、HTTP 身份、仓库配额和 SHA-256 对象与在线磁盘预留
-// [OUTPUT]: 批量协商、导入对象清单授权、流式传输、离线校验和孤立文件回收
+// [OUTPUT]: 批量协商、导入对象清单授权、按资源存储位置流式传输、派生引用共享、本地校验和孤立文件回收
 // [POS]: 按仓库隔离，HTTP 与 gRPC 共享 LFS 传输上限，受权限、元数据库事务和实例锁保护
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
     Access, git, maintenance,
+    object_storage::{self, Resource},
     store::*,
     stream_limits::Transfer,
     transport::{self, Stream},
@@ -245,6 +246,41 @@ fn space(c: &Ctx, r: &Repository, object: &Object) -> R<()> {
     Ok(())
 }
 
+// HTTP 客户端收到 Content-Length 指定的字节数后即可结束，必须先验证末块再交给客户端。
+struct VerifiedObject {
+    oid: String,
+    remaining: i64,
+    sha: Sha256,
+}
+
+impl VerifiedObject {
+    fn new(oid: String, remaining: i64) -> Self {
+        Self {
+            oid,
+            remaining,
+            sha: Sha256::new(),
+        }
+    }
+
+    async fn next(&mut self, file: &mut (impl AsyncRead + Unpin), buf: &mut [u8]) -> R<usize> {
+        let n = file.read(buf).await?;
+        self.remaining -= n as i64;
+        ensure!(
+            self.remaining >= 0 && (n > 0 || self.remaining == 0),
+            Status::data_loss("LFS size mismatch")
+        );
+        self.sha.update(&buf[..n]);
+        if self.remaining == 0 {
+            ensure!(
+                (n == 0 || file.read(&mut [0]).await? == 0)
+                    && hex::encode(self.sha.clone().finalize()) == self.oid,
+                Status::data_loss("LFS file damaged")
+            );
+        }
+        Ok(n)
+    }
+}
+
 /// 分块校验输入，只发布摘要和长度都正确的文件。
 ///
 /// # Errors
@@ -260,7 +296,7 @@ pub async fn upload(
     let check = object.clone();
     let (digest, grant) = app.imports.resolve(&access.digest);
     let initial = grant.clone();
-    let id = app
+    let (id, previous) = app
         .run(digest.clone(), move |c| {
             let r = authorize(c, access.login, &repo, Operation::Upload)?;
             if let Some(permit) = initial {
@@ -269,7 +305,13 @@ pub async fn upload(
             }
             c.check_space(object.size.max(0) as u64)?;
             space(c, &r, &check)?;
-            Ok(r.id)
+            // 重试只复用已登记且摘要正确的对象，缺失或损坏时仍允许重新上传修复。
+            let previous = if size(c.db, &r.id, &check.oid)?.is_some() {
+                object_storage::source(c, Resource::Lfs(r.id.clone(), check.oid), check.size).ok()
+            } else {
+                None
+            };
+            Ok((r.id, previous))
         })
         .await?;
     let tmp = tempfile::NamedTempFile::new_in(app.root.join("tmp")).map_err(|_| full())?;
@@ -312,29 +354,44 @@ pub async fn upload(
     file.flush().await.map_err(|_| full())?;
     file.sync_all().await.map_err(|_| full())?;
     drop(file);
-    app.run(digest, move |c| {
-        let r = c.repo(&id, 3)?;
-        c.writable(&id)?;
-        if let Some(permit) = grant {
+    let repo_id = id.clone();
+    let pending = object.clone();
+    let authorize_upload = move |c: &Ctx| {
+        let r = c.repo(&repo_id, 3)?;
+        c.writable(&repo_id)?;
+        if let Some(permit) = &grant {
             permit.check(c, &r, true)?;
-            permit.object(&object.oid, Some(object.size))?;
+            permit.object(&pending.oid, Some(pending.size))?;
         }
-        space(c, &r, &object)?;
-        let object_path = path(&git::path(c, &r), &object.oid)?;
-        let dir = object_path.parent().ok_or_else(absent)?;
-        fs::create_dir_all(dir)?;
-        // 同一摘要上传可重试。写事务内同名替换的是相同内容，也可修复损坏副本。
-        tmp.persist(&object_path)?;
-        fs::File::open(dir)?.sync_all()?;
-        let inserted = c.db.execute(
-            "INSERT INTO lfs_objects(repo,oid,size) VALUES(?,?,?) ON CONFLICT DO NOTHING",
-            params![id, object.oid, object.size],
-        )?;
-        if inserted == 1 {
-            c.event(&id, "lfs.upload", &object.oid, 0)?;
+        space(c, &r, &pending)
+    };
+    if let Some(previous) = previous
+        && let Ok(mut old) = previous.open(object.size as u64).await
+    {
+        let mut verify = VerifiedObject::new(object.oid.clone(), object.size);
+        while let Ok(n) = verify.next(&mut old, &mut buf).await {
+            if n == 0 {
+                return app.run(digest, authorize_upload).await;
+            }
         }
-        Ok(())
-    })
+    }
+    object_storage::publish(
+        app,
+        digest,
+        Resource::Lfs(id.clone(), object.oid.clone()),
+        tmp,
+        authorize_upload,
+        move |c| {
+            let inserted = c.db.execute(
+                "INSERT INTO lfs_objects(repo,oid,size) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                params![id, object.oid, object.size],
+            )?;
+            if inserted == 1 {
+                c.event(&id, "lfs.upload", &object.oid, 0)?;
+            }
+            Ok(())
+        },
+    )
     .await
 }
 
@@ -351,34 +408,31 @@ pub async fn download(
     let permit = app.stream_limits.transfer(Transfer::Lfs).await?;
     let (digest, grant) = app.imports.resolve(&access.digest);
     let initial = grant.clone();
-    let (id, length, source) = app
+    let (id, length, oid, source) = app
         .run(digest.clone(), move |c| {
             let r = authorize(c, access.login, &repo, Operation::Download)?;
             if let Some(permit) = &initial {
                 permit.check(c, &r, false)?;
                 permit.object(&oid, None)?;
             }
-            let file = path(&git::path(c, &r), &oid)?;
+            ensure!(valid(&oid), bad("invalid LFS object"));
             let n = size(c.db, &r.id, &oid)?.ok_or_else(absent)?;
             if let Some(permit) = initial {
                 permit.object(&oid, Some(n))?;
             }
-            let meta = fs::symlink_metadata(&file)?;
-            ensure!(
-                meta.is_file() && meta.len() == n as u64,
-                blocked("LFS file damaged")
-            );
-            Ok((r.id, n, fs::File::open(file)?))
+            let source = object_storage::source(c, Resource::Lfs(r.id.clone(), oid.clone()), n)?;
+            Ok((r.id, n, oid, source))
         })
         .await?;
+    let mut file = source.open(length as u64).await.map_err(status)?;
     let app = app.clone();
     let stream = transport::pipe(move |tx| async move {
         let _permit = permit;
-        let mut file = tokio::fs::File::from_std(source);
+        let mut verify = VerifiedObject::new(oid, length);
         let mut checked = Instant::now();
         loop {
             let mut chunk = vec![0; 65536];
-            let n = file.read(&mut chunk).await?;
+            let n = verify.next(&mut file, &mut chunk).await?;
             if n == 0 {
                 break;
             }
@@ -431,7 +485,7 @@ pub async fn download_file(
         return Err(Status::invalid_argument("invalid LFS file path"));
     }
     let permit = app.stream_limits.transfer(Transfer::Lfs).await?;
-    let (id, _length, source) = app
+    let (id, length, oid, source) = app
         .run(digest.clone(), {
             let x = x.clone();
             move |c| {
@@ -452,24 +506,24 @@ pub async fn download_file(
                     pointer(blob.content()).ok_or_else(|| bad("file is not an LFS pointer"))?;
                 let registered = size(c.db, &r.id, oid)?.ok_or_else(absent)?;
                 ensure!(registered == declared, blocked("LFS pointer size mismatch"));
-                let file = path(&dir, oid)?;
-                let meta = fs::symlink_metadata(&file)?;
-                ensure!(
-                    meta.is_file() && meta.len() == registered as u64,
-                    blocked("LFS file damaged")
-                );
-                Ok((r.id, registered, fs::File::open(file)?))
+                let source = object_storage::source(
+                    c,
+                    Resource::Lfs(r.id.clone(), oid.to_owned()),
+                    registered,
+                )?;
+                Ok((r.id, registered, oid.to_owned(), source))
             }
         })
         .await?;
+    let mut file = source.open(length as u64).await.map_err(status)?;
     let app = app.clone();
     let stream = transport::pipe(move |tx| async move {
         let _permit = permit;
-        let mut file = tokio::fs::File::from_std(source);
+        let mut verify = VerifiedObject::new(oid, length);
         let mut checked = Instant::now();
         loop {
             let mut chunk = vec![0; 65536];
-            let n = file.read(&mut chunk).await?;
+            let n = verify.next(&mut file, &mut chunk).await?;
             if n == 0 {
                 break;
             }
@@ -564,18 +618,20 @@ pub(crate) fn copy(
         files.insert(oid.to_owned(), length);
     }
     for (oid, n) in files {
-        let from = path(&git::path(c, source), &oid)?;
-        let to = path(&git::path(c, target), &oid)?;
-        let dir = to.parent().ok_or_else(absent)?;
-        fs::create_dir_all(dir)?;
-        let tmp = tempfile::NamedTempFile::new_in(c.root.join("tmp"))?;
-        ensure!(
-            fs::copy(&from, tmp.path())? == n as u64 && maintenance::digest(tmp.path())? == oid,
-            blocked("LFS file damaged")
-        );
-        tmp.as_file().sync_all()?;
-        tmp.persist(to.as_path())?;
-        fs::File::open(dir)?.sync_all()?;
+        if !object_storage::share_lfs(c.db, &source.id, &target.id, &oid)? {
+            let from = path(&git::path(c, source), &oid)?;
+            let to = path(&git::path(c, target), &oid)?;
+            let dir = to.parent().ok_or_else(absent)?;
+            fs::create_dir_all(dir)?;
+            let tmp = tempfile::NamedTempFile::new_in(c.root.join("tmp"))?;
+            ensure!(
+                fs::copy(&from, tmp.path())? == n as u64 && maintenance::digest(tmp.path())? == oid,
+                blocked("LFS file damaged")
+            );
+            tmp.as_file().sync_all()?;
+            tmp.persist(to.as_path())?;
+            fs::File::open(dir)?.sync_all()?;
+        }
         c.db.execute(
             "INSERT INTO lfs_objects(repo,oid,size) VALUES(?,?,?)",
             params![target.id, oid, n],
@@ -586,7 +642,8 @@ pub(crate) fn copy(
 
 pub(crate) fn verify(db: &Connection, repo: &str, dir: &Path) -> R<()> {
     for (oid, n) in db.rows(
-        "SELECT oid,size FROM lfs_objects WHERE repo=?",
+        "SELECT oid,size FROM lfs_objects l WHERE repo=? AND NOT EXISTS
+        (SELECT 1 FROM settings s WHERE s.key='resource-ref/lfs/' || l.repo || '/' || l.oid)",
         [&repo],
         |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
     )? {

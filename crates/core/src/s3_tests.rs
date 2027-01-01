@@ -1,5 +1,5 @@
 // [INPUT]: 人工 S3 配置、独立回环 HTTP 服务与无效响应
-// [OUTPUT]: 目标校验、私网策略、签名请求、探测清理、限长与错误脱敏回归
+// [OUTPUT]: 目标校验、私网策略、签名请求、单类资源探测清理、限长与错误脱敏回归
 // [POS]: 只使用临时数据和进程内目标，不依赖云凭据或修改全局环境
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -200,7 +200,7 @@ async fn probe_compares_and_removes_exact_object() {
             assert_eq!(key, removed);
             reply(conn, "204 No Content", "", b"").await;
         };
-        let (result, ()) = tokio::join!(storage.probe(), server);
+        let (result, ()) = tokio::join!(storage.probe_category("issue-attachments"), server);
         assert_eq!(result.is_err(), corrupt);
     }
 }

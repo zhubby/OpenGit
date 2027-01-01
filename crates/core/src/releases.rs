@@ -1,9 +1,15 @@
-// [INPUT]: 发布元数据、标签、不可变附件与校验摘要与在线磁盘预留
-// [OUTPUT]: 版本生命周期、受文件类和总传输上限约束的流式上传和下载
+// [INPUT]: 发布元数据、标签、资源存储配置、不可变附件与校验摘要与在线磁盘预留
+// [OUTPUT]: 版本生命周期、按配置上传、按原位置流式下载与摘要校验
 // [POS]: 仅草稿允许附件增删，读取标签失败则停止发布
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{git, store::*, stream_limits::Transfer, transport::*};
+use crate::{
+    git,
+    object_storage::{self, Resource},
+    store::*,
+    stream_limits::Transfer,
+    transport::*,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 fn load(c: &Ctx, r: &Repository, tag: &str) -> R<Release> {
     let x: Release = decode(&c.db.query_row(
@@ -213,15 +219,26 @@ pub async fn upload(
     x.sha256 = sum;
     file.flush().await.map_err(|_| full())?;
     file.sync_all().await.map_err(|_| full())?;
-    app.run(digest, move |c| {
-        allowed(c, &x)?;
-        c.db.execute(
-            "INSERT INTO assets(id,repo,tag,name,body) VALUES(?,?,?,?,?)",
-            params![x.id, x.repo, x.tag, x.name, encode(&x)?],
-        )?;
-        tmp.persist_noclobber(c.root.join("blobs").join(&x.id))?;
-        Ok(x)
-    })
+    drop(file);
+    let check = x.clone();
+    object_storage::publish(
+        app,
+        digest,
+        Resource::Asset(x.id.clone()),
+        tmp,
+        move |c| {
+            c.require("releases:write")?;
+            ensure!(allowed(c, &check)? == check.repo, stale());
+            Ok(())
+        },
+        move |c| {
+            c.db.execute(
+                "INSERT INTO assets(id,repo,tag,name,body) VALUES(?,?,?,?,?)",
+                params![x.id, x.repo, x.tag, x.name, encode(&x)?],
+            )?;
+            Ok(x)
+        },
+    )
     .await
     .map(Response::new)
 }
@@ -232,22 +249,24 @@ pub async fn download(
     let digest = bearer(&req)?;
     let permit = app.stream_limits.transfer(Transfer::File).await?;
     let x = req.into_inner();
-    let a: Asset = app
+    let (a, source) = app
         .run(digest.clone(), move |c| {
             c.require("releases:read")?;
             let r = c.repo(&x.repo, 1)?;
             load(c, &r, &x.tag)?;
-            Ok(decode(&c.db.query_row(
+            let a: Asset = decode(&c.db.query_row(
                 "SELECT body FROM assets WHERE repo=? AND tag=? AND name=?",
                 params![r.id, x.tag, x.name],
                 |row| row.get::<_, String>(0),
-            )?)?)
+            )?)?;
+            let source = object_storage::source(c, Resource::Asset(a.id.clone()), a.size)?;
+            Ok((a, source))
         })
         .await?;
     let app = app.clone();
     Ok(pipe(move |tx| async move {
         let _permit = permit;
-        let mut file = tokio::fs::File::open(app.root.join("blobs").join(&a.id)).await?;
+        let mut file = source.open(a.size as u64).await?;
         let mut buf = vec![0; 65536];
         let mut check = std::time::Instant::now();
         let mut sha = Sha256::new();

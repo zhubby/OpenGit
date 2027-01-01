@@ -6,7 +6,8 @@
 - scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
 - platform_task_policy.rs 集中注册任务类型的并发、租约、重试退避和提交权限策略。platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，platform_tasks_tests.rs 覆盖策略和租约回归。控制面提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。account_security.sql 追加格式 32 的账号邮箱验证、密码找回动作和独立投递队列，issue_attachments.sql 追加格式 33 的 Issue 与评论附件登记。issue_attachments.rs 与 maintenance.rs 统一上传配额、文件校验和回收范围。Issue 附件上传下载占用普通文件和传输总名额，评论附件按页批量读取。
-- [object_storage.rs](object_storage.rs) 保存管理员配置和按 ID 的附件位置，凭据由 instance_secrets.rs 使用独立卷密钥密封。[s3.rs](s3.rs) 负责 S3 签名传输与读写测试，s3_tests.rs 覆盖地址、限制和出站错误处理。[object_storage_files.rs](object_storage_files.rs) 在事务外校验远端对象、生成本地备份副本，停服时精确回收。
+- [object_storage.rs](object_storage.rs) 保存资源文件存储配置，凭据由 instance_secrets.rs 使用独立卷密钥密封。[resource_files.rs](resource_files.rs) 统一议题与评论附件、发布附件和 Git LFS 的位置登记、写入复核和按原位置读取，兼容旧版 S3 附件。
+- [resource_disk.rs](resource_disk.rs) 检查本地路径并按目录描述符操作文件。[s3.rs](s3.rs) 负责 S3 签名传输与三个资源前缀的读写测试，s3_tests.rs 覆盖地址、限制和出站错误处理。[object_storage_files.rs](object_storage_files.rs) 在事务外校验外置资源、生成本地备份副本，停服时只回收不再引用的登记对象。
 - database.rs 统一参数绑定、事务、每实例最多四条空闲连接的复用、PostgreSQL 卷标记探活、TLS 连接和按仓锁，平台任务领取使用独立事务锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。PostgreSQL 有待执行迁移时，在当前事务内将单条语句时限调至 15 分钟，锁等待仍为 5 秒。
 - snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留站点身份、授权、账号邮箱、个人资料、置顶仓库和主页布局，并补齐旧快照中的缺失邮箱记录。单仓恢复仅复制协作记录和附件元数据。格式 35 起不再传输已下线的片段表。
@@ -53,7 +54,7 @@
 - queue.sql 创建合并队列退避状态表，随队列记录级联清理。
 - releases.rs 区分标签缺失和读取错误，发布版本并传输附件流。
 - lfs.sql 登记仓库范围的大文件 SHA-256 摘要与大小。
-- lfs.rs 管理 LFS 对象流、短期凭据、派生复制、校验与回收。
+- lfs.rs 管理 LFS 对象流、短期凭据、派生复制或外置对象共享、校验与回收。
 - activity.rs 提供独立限流且逐批复核授权的仓库事件订阅、按仓索引续读、最新事件快照、批内按仓复核的通知页与审计。订阅查询默认最多同时占用 4 个业务事务名额，在令牌使用时间更新间隔内使用只读事务，内部复核不重复消耗请求额度。仅订阅满额返回专用容量标记。
 - export.rs 按仓库分批导出协作元数据、讨论、Wiki 与导入映射。
 - backup.rs 取得数据库写屏障后等待已提交的引用日志清理，仍拒绝活跃推送和遗留日志。冻结在线文件与数据库读视图，复制、核验、复查权限后发布，重启时清理冻结目录。

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷、运行参数初值和正式环境的 PostgreSQL 凭据。
-[OUTPUT]: 1.18.6 格式 36 升级回退、旧版迁移注意事项、正式包校验与镜像构建、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建与访问范围、Web 探针、SSE、持久卷与回读流程。
+[OUTPUT]: 1.18.6 格式 36 升级回退、旧版迁移注意事项、正式包校验与镜像构建、Core 与 Web Compose、资源目录挂载、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建与访问范围、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -177,7 +177,9 @@ curl --fail http://127.0.0.1:3000/api/ready
 
 远程部署时，使用正式域名证书。将 `OPENGIT_TLS_HOST` 设为证书包含的 DNS 名。设置 `OPENGIT_BIND` 后仅向受信网络开放端口。密钥目录含 `tls.crt` 证书链、`tls.key` 私钥、`ca.crt` 信任根和首次启动所需的 `bootstrap`、`web-session.key`。目录权限设为 0700。Compose 逐个挂载文件，需允许 Core UID 65532 和 Web UID 1001 读取各自文件。不要把密钥写入环境文件或镜像。Web 会话密钥变更会使现有 Web 会话失效，轮换后运行 `docker compose -f deploy/compose.yaml up -d --force-recreate --wait`。证书轮换只需重建 Core。
 
-默认项目名为 opengit，命名卷为 opengit_data。保留项目名即可复用原卷。也可在首次启动前设置 `export OPENGIT_VOLUME=/srv/opengit`，预先创建该目录并授予 UID/GID 65532 独占写权限。此时 SQLite 数据库位于 `/srv/opengit/data/meta.db`，同一 `data` 目录保存 WAL、Git 仓库、LFS、附件和 SSH 主机密钥。升级或重建时保持挂载路径一致。
+默认项目名为 opengit，命名卷为 opengit_data。保留项目名即可复用原卷。也可在首次启动前设置 `export OPENGIT_VOLUME=/srv/opengit`，预先创建该目录并授予 UID/GID 65532 独占写权限。此时 SQLite 数据库位于 `/srv/opengit/data/meta.db`，同一 `data` 目录默认保存 WAL、Git 仓库、LFS、附件和 SSH 主机密钥。升级或重建时保持挂载路径一致。
+
+如需为附件和 Git LFS 添加独立磁盘，请提前把专用持久卷挂载到 Core 容器和停服维护容器中的同一绝对路径。再在[资源文件存储](upkeep.md#资源文件存储)中填写该容器内路径。升级时先更新 Core，再更新 Web。已启用 S3 的实例请先检查现有凭据是否覆盖发布附件和 LFS 子目录。
 
 以下命令用于停服、迁移和校验已有 SQLite 卷。正式环境记得在每条命令中追加 PostgreSQL 覆盖文件。升级前请备份。不要使用 `down -v`，该选项会删除数据卷。
 

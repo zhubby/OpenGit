@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 的固定基线描述符、当前 Protobuf、Rust 服务、Go SDK、og 与 Web BFF。
-[OUTPUT]: 已发布基线、1.18.6 站点协议、部署配置、系统配置、对象存储、测试邮件与组织、项目、仓库、用户管理 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
+[OUTPUT]: 已发布基线、1.18.6 站点协议、部署配置、系统配置、资源文件存储、测试邮件与组织、项目、仓库、用户管理 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
 [POS]: 客户端接入与版本回归共用，字段定义以 proto/ 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,7 +13,7 @@
 
 正式版 1.18.5 使用格式 35，提供 237 个 RPC。1.18.6 使用格式 36，移除 `ResolveMappedUser` 和 `ExchangeMappedToken`，新增七个[站点 RPC](auth.md#codehub-站点用户映射)，共 242 个 RPC。依赖单仓委托的客户端须升级并重新授权。
 
-当前源码新增 `SendTestEmail`、四项用户管理、四项仓库管理、五项组织与项目管理、三项[系统配置](upkeep.md#系统配置与限流)、两项[部署配置](upkeep.md#部署配置)和三项[对象存储](upkeep.md#对象存储) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 264 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
+当前源码新增 `SendTestEmail`、四项用户管理、四项仓库管理、五项组织与项目管理、三项[系统配置](upkeep.md#系统配置与限流)、两项[部署配置](upkeep.md#部署配置)和三项[资源文件存储](upkeep.md#资源文件存储) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 264 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
 
 `GetDeploymentSettings(Empty)` 返回 Core 保存的设置、当前使用的额外 Webhook 源和运行快照。快照中的 `active` 表示实际监听端口与证书组，`applied` 是启动时采用的覆盖值。`UpdateDeploymentSettings(DeploymentPatch)` 每次以同一 Core 版本更新 `network` 或 `webhooks` 一组，旧版本返回 `ABORTED`。两者只接受具备完整权限的实例管理员。Web 的导入来源和对外入口使用独立的本地版本。
 
@@ -106,10 +106,14 @@
 
 [用户管理](auth.md#组织管理项目管理与用户管理)要求完整的实例管理员个人令牌。`AdminListUsers(Page)` 返回带账号邮箱的 `AdminUsers`。普通 `ListUsers` 和 `Profile` 不返回该邮箱。`AdminCreateUser(AdminCreateUserRequest)` 和 `AdminSetUserRole(AdminUserRole)` 返回 `User`，变更角色时必须显式设置 `admin`。`SetDisabled(User)` 和 `AdminDeleteUser(Login)` 返回 `Empty`。这些操作不支持幂等键，结果未知时先查询用户。请同步升级 Core 和 Web 协议文件。
 
-[对象存储](upkeep.md#对象存储)只允许完整的实例管理员个人令牌调用。请先用 `GetObjectStorageSettings(Empty)` 读取 `ObjectStorageSettings`，其中 `has_credentials` 表示是否已保存凭据，`remote_attachments` 为远端对象登记数。响应不含访问密钥 ID 或 Secret。
+[资源文件存储](upkeep.md#资源文件存储)只允许完整的实例管理员个人令牌调用。请先用 `GetObjectStorageSettings(Empty)` 读取 `ObjectStorageSettings`。`has_credentials` 表示是否已保存 S3 凭据，响应不含访问密钥 ID 或 Secret。`remote_attachments` 沿用旧语义，仅统计议题和评论附件的 S3 登记。判断 S3 目标是否锁定时要看 `remote_resources`，它还包括发布附件和 Git LFS 对象。
 
-- `TestObjectStorage(ObjectStoragePatch)` 要求 `enabled=true`，成功返回 `Empty`，不保存配置。`UpdateObjectStorageSettings(ObjectStoragePatch)` 启用前同样测试，成功返回新设置。停用时只传 `revision` 和 `enabled=false`。
-- 测试和更新都要传当前 `revision`，过期返回 `ABORTED`。启用时必须指定完整目标。仅同一目标可同时省略 `access_key_id` 和 `secret_access_key` 来沿用凭据。两种操作均不接受幂等键，保存结果未知时请重新读取配置。
+- `enabled=false` 表示本地磁盘。传当前 `revision` 和可选的 `local_path`，目录须为 Core 可读写的绝对路径。路径留空或省略时使用实例默认位置。
+- `enabled=true` 表示 S3。指定完整目标，`local_path` 留空。仅同一目标可同时省略 `access_key_id` 和 `secret_access_key` 来沿用凭据。
+- `TestObjectStorage(ObjectStoragePatch)` 测试读写，成功返回 `Empty`，不保存配置。`UpdateObjectStorageSettings(ObjectStoragePatch)` 保存前检查目标，成功返回新设置。
+- 测试和更新都要传当前 `revision`，过期返回 `ABORTED`。两种操作均不接受幂等键，保存结果未知时请重新读取配置。
+
+先升级 Core，再更新 Web 和使用这些字段的客户端。只支持附件对象存储的旧服务可能忽略 `local_path` 并切回默认目录。旧客户端也不能显示自定义目录和完整登记数。
 
 [测试邮件](auth.md#邮件通知)只允许完整的实例管理员个人令牌调用。请求只含 `recipient`。SMTP 接受后返回 `Empty`，不支持幂等键或回执查询。旧服务返回 `UNIMPLEMENTED` 时需升级 Core。
 

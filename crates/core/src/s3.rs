@@ -1,6 +1,6 @@
-// [INPUT]: 规范化的 S3 目标、仅在 Core 解封的凭据、随机附件 ID 与本地暂存文件
-// [OUTPUT]: 签名流式上传、限长下载、精确删除与使用临时对象的读写探测
-// [POS]: Issue 和评论附件的出站边界，核对实际请求源和 DNS，固定地址并禁止代理和重定向
+// [INPUT]: 规范化的 S3 目标、仅在 Core 解封的凭据、资源分类与随机 ID 与本地暂存文件
+// [OUTPUT]: 签名流式上传、限长下载、精确删除与三个资源前缀的并发读写探测
+// [POS]: 资源文件的出站边界，核对实际请求源和 DNS，固定地址并禁止代理和重定向
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{store::*, webhook_target::public};
@@ -20,7 +20,6 @@ use tokio_util::io::StreamReader;
 mod tests;
 
 const SIGNATURE_TTL: Duration = Duration::from_secs(60);
-const MAX_SIZE: u64 = 1024 * 1024 * 1024;
 
 #[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Target {
@@ -162,6 +161,7 @@ pub(crate) struct Storage {
     credentials: Credentials,
     prefix: String,
     trusted: bool,
+    category: &'static str,
 }
 
 impl Storage {
@@ -182,21 +182,27 @@ impl Storage {
         if !prefix.is_empty() {
             prefix.push('/');
         }
-        prefix.push_str("issue-attachments/");
+
         Ok(Self {
             bucket,
             credentials: Credentials::new(key, secret),
             prefix,
             trusted,
+            category: "issue-attachments",
         })
+    }
+
+    pub(super) fn category(mut self, category: &'static str) -> Self {
+        self.category = category;
+        self
     }
 
     fn object(&self, id: &str) -> R<String> {
         ensure!(
             id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
-            bad("invalid attachment id")
+            bad("invalid resource id")
         );
-        Ok(format!("{}{id}", self.prefix))
+        Ok(format!("{}{}/{id}", self.prefix, self.category))
     }
 
     async fn client(&self, read_timeout: Duration) -> R<Client> {
@@ -271,15 +277,12 @@ impl Storage {
     }
 
     pub(crate) async fn put(&self, id: &str, path: &Path, size: u64) -> R<()> {
-        ensure!(
-            (1..=MAX_SIZE).contains(&size),
-            bad("invalid attachment size")
-        );
+        ensure!(size <= i64::MAX as u64, bad("invalid resource size"));
         let file = tokio::fs::File::open(path).await?;
         let meta = file.metadata().await?;
         ensure!(
             meta.is_file() && meta.len() == size,
-            blocked("attachment size mismatch")
+            blocked("resource size mismatch")
         );
         self.write(id, Body::from(file), size).await
     }
@@ -289,10 +292,7 @@ impl Storage {
         id: &str,
         size: u64,
     ) -> R<impl AsyncRead + Unpin + Send + 'static> {
-        ensure!(
-            (1..=MAX_SIZE).contains(&size),
-            bad("invalid attachment size")
-        );
+        ensure!(size <= i64::MAX as u64, bad("invalid resource size"));
         let key = self.object(id)?;
         let client = self.client(Duration::from_secs(60)).await?;
         let url = self
@@ -303,7 +303,7 @@ impl Storage {
         ensure!(response.status() == StatusCode::OK, unavailable());
         ensure!(
             response.content_length().is_none_or(|n| n == size),
-            Status::data_loss("attachment size mismatch")
+            Status::data_loss("resource size mismatch")
         );
         // 不信任服务端声明的长度。分块响应也在交给调用者前检查，避免超长内容流入本地卷。
         let mut remaining = size;
@@ -338,8 +338,18 @@ impl Storage {
     }
 
     pub(crate) async fn probe(&self) -> R<()> {
+        // 等待所有探测完成清理，避免某个前缀授权不足却保存成功。
+        let (issues, assets, lfs) = tokio::join!(
+            self.probe_category("issue-attachments"),
+            self.probe_category("release-assets"),
+            self.probe_category("lfs"),
+        );
+        issues.and(assets).and(lfs)
+    }
+
+    async fn probe_category(&self, category: &'static str) -> R<()> {
         // 用户取消等待时，仍要为已写入的临时对象保留独立的删除时间。
-        let storage = self.clone();
+        let storage = self.clone().category(category);
         tokio::spawn(async move {
             let key = id();
             let value = id();

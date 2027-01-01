@@ -1,5 +1,5 @@
 // [INPUT]: 同一实例的便携备份、现行授权、仓库 ID 或当前路径和独占锁
-// [OUTPUT]: 单仓预演或替换、Release 与 Issue/评论附件本地恢复和原远端对象退役、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
+// [OUTPUT]: 单仓预演或替换、发布附件、议题与评论附件和 LFS 本地恢复及原外置引用退役、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
 // [POS]: 停服命令先在独立目录校验，依靠数据库提交标记核对文件切换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -197,6 +197,8 @@ fn replace_content(source: &Connection, db: &Connection, repo: &str) -> R<()> {
         params![Vec::<u8>::new(), repo],
     )?;
     snapshot::restore_content(source, db, repo)?;
+    // 快照中有、当前已删除的附件也可能留有尚未回收的位置登记。
+    crate::object_storage::retire(db, repo)?;
     db.execute("INSERT INTO project_items SELECT * FROM saved_cards", [])
         .context("linked project card would lose its target")?;
     for edge in db.rows(

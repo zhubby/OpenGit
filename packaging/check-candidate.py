@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # [INPUT]: 完整 Git 历史、Cargo 清单、protoc、部署模板和可选的本地制品。
 # [OUTPUT]: 版本、源码、协议、格式、四程序、镜像来源、离线包和 Docker 归档的可复核 JSON 清单。
-# [POS]: 在源码根目录执行。冻结含测试邮件、账号邮箱、用户、组织、仓库与项目管理、对象存储、部署配置、系统运行参数和 Web 事件流限额查询的协议与格式 36，保留已发布迁移校验，独立于发布操作。
+# [POS]: 在源码根目录执行。冻结含测试邮件、账号邮箱、用户、组织、仓库与项目管理、资源文件存储、部署配置、系统运行参数和 Web 事件流限额查询的协议与格式 36，保留已发布迁移校验，独立于发布操作。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
 import hashlib
@@ -15,8 +15,8 @@ import tempfile
 import tomllib
 
 BASE = "3c393d899a50b675cfbbffce410706d03632a5e0"
-# 在 cdbd659 上新增测试邮件、四项用户管理、四项仓库管理、五项组织与项目管理、三项系统配置、两项部署配置、三项对象存储 RPC 和站点工号字段。摘要包含导入，不含源码位置。
-CANDIDATE_DESCRIPTOR = "5eaa8b134be1362a3b03065ebeaa2617fd7938b11528359c3f92fd39c65de44a"
+# 在 cdbd659 上新增测试邮件、四项用户管理、四项仓库管理、五项组织与项目管理、三项系统配置、两项部署配置、三项存储 RPC、本地资源目录、远端资源计数和站点工号字段。摘要包含导入，不含源码位置。
+CANDIDATE_DESCRIPTOR = "fff40e904ce234d6ac23ea9da81f1cc1289e6a374f0d1374b9321302a1915cae"
 SITE_MIGRATION = [
     "site_integrations.sql",
     "bf5688159694af388dcdb2c3cb70e21b8e5b1f029401fadd68dd1c8cc97c065c",

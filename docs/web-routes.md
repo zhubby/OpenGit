@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 的个人、组织和仓库名称空间，Web 页面、系统路径与搜索结果。
-[OUTPUT]: GitHub 风格短路由的唯一正式地址、个人公开仓库、项目范围、组织详情设置、通知与成员的独立地址、合并请求与发布创建页、仓库管理、对象存储等系统配置分区与同名仓库、仓库分区导航顺序与设置入口、冲突处理、权限、编码和回归规则。
+[OUTPUT]: GitHub 风格短路由的唯一正式地址、个人公开仓库、项目范围、组织详情设置、通知与成员的独立地址、合并请求与发布创建页、仓库管理、资源文件存储等系统配置分区与同名仓库、仓库分区导航顺序与设置入口、冲突处理、权限、编码和回归规则。
 [POS]: 页面、导航、Web BFF 与 Rust 核心搜索链接共用的契约。
 [PROTOCOL]: 修改路径时同步更新地址生成、解析、页面清单、目录地图和回归测试。
 -->
@@ -69,7 +69,7 @@ OpenGit Web 的个人、组织和仓库页面只使用 GitHub 风格短地址。
 
 - `api`、`docs`、`users`、`orgs`、`repos` 保留整棵路径树。例如名为 `repos` 的所有者使用 `/~repos`，其仓库使用 `/~repos/demo`。
 - 单段页面保留 `login`、`register`、`activate`、`search`、`notifications`、`stars`、`explore`、`new`、`organizations`、`favicon.ico`、`ridge.svg`。例如搜索页为 `/search`，同名用户为 `/~search`，该用户的普通仓库为 `/search/demo`。
-- 两段路径保留 `/new/import`、`/organizations/new`、已登记的账号和 Admin 页面，以及占用两段路径的品牌和许可文件。比如 `/admin` 仍是账号主页，`/admin/github-opengit` 仍是仓库，`/admin/health` 属于后台，仓库 `admin/health` 使用 `/~admin/health`。`/admin/repositories` 进入[仓库管理](auth.md#仓库管理)，同名仓库使用 `/~admin/repositories`。`/admin/settings` 是系统配置，`section=registration`、`section=mail`、`section=object-storage` 和 `section=deployment` 分别打开注册策略、系统邮箱、[对象存储](upkeep.md#对象存储)和[部署配置](upkeep.md#部署配置)。仓库 `admin/settings` 使用 `/~admin/settings`。系统邮箱只在系统配置中提供，`/admin/mail` 按普通仓库路径解析，不再跳转。完整清单见[路径生成与解析](../web/lib/resource-routes.ts)。
+- 两段路径保留 `/new/import`、`/organizations/new`、已登记的账号和 Admin 页面，以及占用两段路径的品牌和许可文件。比如 `/admin` 仍是账号主页，`/admin/github-opengit` 仍是仓库，`/admin/health` 属于后台，仓库 `admin/health` 使用 `/~admin/health`。`/admin/repositories` 进入[仓库管理](auth.md#仓库管理)，同名仓库使用 `/~admin/repositories`。`/admin/settings` 是系统配置，`section=registration`、`section=mail`、`section=object-storage` 和 `section=deployment` 分别打开注册策略、系统邮箱、[资源文件存储](upkeep.md#资源文件存储)和[部署配置](upkeep.md#部署配置)。仓库 `admin/settings` 使用 `/~admin/settings`。系统邮箱只在系统配置中提供，`/admin/mail` 按普通仓库路径解析，不再跳转。完整清单见[路径生成与解析](../web/lib/resource-routes.ts)。
 
 发布标签单独处理。`/alice/demo/releases/new` 保留给创建页，Git 标签恰为 `new` 的发布详情使用 `/alice/demo/releases/~new`。带斜线的标签 `new/test` 仍使用 `/alice/demo/releases/new/test`。转义只影响页面地址，Git 标签本身保持原值。
 

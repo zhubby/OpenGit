@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织、仓库和项目操作确认、回收站恢复与账号邮箱隔离、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、对象存储权限、弹窗密钥清理、HTTPS 试连与切换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
+ * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织、仓库和项目操作确认、回收站恢复与账号邮箱隔离、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、资源文件存储权限、弹窗密钥清理、磁盘与 HTTPS 读写测试和切换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -288,13 +288,15 @@ test.describe("real Admin authorization and data", () => {
     expect(response.headers()["cache-control"]).toContain("no-store");
     const { data } = await response.json();
     noSecrets(data);
-    expect(Object.keys(data).sort()).toEqual(["bucket", "enabled", "endpoint", "hasCredentials", "pathStyle", "prefix", "region", "remoteAttachments", "revision"]);
+    expect(Object.keys(data).sort()).toEqual(["bucket", "enabled", "endpoint", "hasCredentials", "localPath", "pathStyle", "prefix", "region", "remoteAttachments", "remoteResources", "revision"]);
     await failure(await request.get(storage + "?extra=1"), 400, "BAD_REQUEST");
     for (const method of ["POST", "PATCH"]) {
       await failure(await request.fetch(storage, { method, headers: { origin: headers.origin }, data: {} }), 403, "CSRF_REQUIRED");
       await failure(await request.fetch(storage, { method, headers, data: { revision: data.revision, enabled: true, extra: 1 } }), 400, "BAD_REQUEST");
     }
-    await failure(await request.post(storage, { headers, data: { revision: data.revision, enabled: false } }), 400, "BAD_REQUEST");
+    for (const method of ["POST", "PATCH"]) {
+      await failure(await request.fetch(storage, { method, headers, data: { revision: data.revision, enabled: false, localPath: "../files" } }), 400, "BAD_REQUEST");
+    }
     await failure(await request.patch(endpoint, { headers: { origin: headers.origin }, data: {} }), 403, "CSRF_REQUIRED");
     await failure(await request.patch(endpoint, { headers, data: {
       section: "imports", revision: "0", restrictImports: true, importOrigins: ["https://git.example.org/private"],

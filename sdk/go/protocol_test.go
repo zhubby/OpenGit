@@ -1,4 +1,4 @@
-// [INPUT]: 由 opengit.v1 生成的消息与 64 位整数、系统配置版本、二进制和时间边界值。
+// [INPUT]: 由 opengit.v1 生成的消息与 64 位整数、系统配置版本、资源文件路径和登记数、二进制和时间边界值。
 // [OUTPUT]: 确认 Go 原生值经过 ProtoJSON 往返仍完整。
 // [POS]: 独立 SDK 的协议投影测试，无需服务进程。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,6 +27,12 @@ func TestProtocolJSON(t *testing.T) {
 		}},
 		{&v1.SystemSettings{Revision: math.MaxUint64}, map[string]string{
 			"revision": "18446744073709551615",
+		}},
+		{&v1.ObjectStoragePatch{Revision: 3, LocalPath: "/srv/opengit/resources"}, map[string]string{
+			"revision": "3", "localPath": "/srv/opengit/resources",
+		}},
+		{&v1.ObjectStorageSettings{LocalPath: "/srv/opengit/resources", RemoteAttachments: 1, RemoteResources: math.MaxUint64}, map[string]string{
+			"localPath": "/srv/opengit/resources", "remoteAttachments": "1", "remoteResources": "18446744073709551615",
 		}},
 		{&v1.CodeData{Data: []byte{0, 0xff, 0x80, 1}}, map[string]string{"data": "AP+AAQ=="}},
 	} {
