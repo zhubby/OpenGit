@@ -1,5 +1,5 @@
 // [INPUT]: 登录、账号邮箱、邀请、账号认证与令牌请求
-// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和站点身份与操作凭据
+// [OUTPUT]: 个人资料、头像、本人邮箱与系统发信配置、凭证、当前令牌身份和站点身份、工号匹配与操作凭据
 // [POS]: 与 opengit.proto 共用 opengit.v1 包和既有字段编号
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -212,12 +212,14 @@ message MailSettings {
 message SiteIntegration {
   string id = 1;
   string instance_fingerprint = 2;
+  bool employee_id_matching = 3; // 使用工号自动匹配前须确认站点支持
 }
 message SiteUserRequest {
   string user_id = 1;
   string email = 2; // 只允许自动匹配时提交已验证邮箱
   string login = 3; // 仅管理员确认、解除时提供
   string display_name = 4;
+  string employee_id = 5; // 仅自动匹配，来自平台受管工号
 }
 message SiteUser {
   string user_id = 1;

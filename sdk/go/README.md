@@ -10,7 +10,7 @@ SDK 版本和服务端版本分别维护。使用 `GetTokenIdentity`、`GetCapab
 
 ## 受信平台用户映射
 
-接入 CodeHub 时先核验 TLS、实例指纹和服务身份，用 `GetSiteIntegration` 固定站点标识。无需仓库即可调用 `ResolveSiteUser`，冲突由管理员调用 `BindSiteUser`。项目接入后用 `SyncProjectMember` 设置成员角色，按每次操作的最小权限调用 `ExchangeUserToken`。将返回的短期凭据通过 `opengit.WithToken` 绑定到独立请求上下文，核对登录名、仓库、角色、授权和到期时间。不要缓存用户凭据或将平台令牌作为用户请求的备用身份。仅支持站点管理协议，详见[站点用户映射](../../docs/auth.md#codehub-站点用户映射)。
+接入 CodeHub 时先核验 TLS、实例指纹和服务身份，用 `GetSiteIntegration` 固定站点标识并检查 `GetEmployeeIdMatching()` 为真。无需仓库即可调用 `ResolveSiteUser`，以 `SiteUserRequest.EmployeeId` 提交受管工号。工号与用户名一致即可自动关联，返回 `match_type = employee_id`。工号和可信邮箱指向不同账号时，由管理员核实后调用 `BindSiteUser`。项目接入后用 `SyncProjectMember` 设置成员角色，按每次操作的最小权限调用 `ExchangeUserToken`。将返回的短期凭据通过 `opengit.WithToken` 绑定到独立请求上下文，核对登录名、仓库、角色、授权和到期时间。不要缓存用户凭据或将平台令牌作为用户请求的备用身份。仅支持站点管理协议，详见[站点用户映射](../../docs/auth.md#codehub-站点用户映射)。
 
 使用 Git 流时在首帧选择协议。双向会话保持 `Stateless` 和 `Advertise` 为 false。Smart HTTP 的引用发现同时设置两个字段，传送请求时只设置 `Stateless`。收到 Ready 后再传送 Git 内容。HTTP 的服务名前缀由网关写入。映射身份只能快进更新已有分支，不能覆盖已有标签。
 

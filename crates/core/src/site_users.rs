@@ -1,4 +1,4 @@
-// [INPUT]: 实例管理员签发的站点身份、受信外部账号、项目成员和本次操作
+// [INPUT]: 实例管理员签发的站点身份、受信外部账号的工号和邮箱、项目成员和本次操作
 // [OUTPUT]: 可选永久站点管理凭据、站点一对一身份、可撤销的独立成员授权和最长 60 秒的用户凭据
 // [POS]: 站点从服务令牌解析。映射与授权在全局事务中变更，用户操作复核原生权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -60,6 +60,7 @@ pub(crate) fn get_site_integration(c: &Ctx, _: Empty) -> R<SiteIntegration> {
     Ok(SiteIntegration {
         id: integration(c)?,
         instance_fingerprint: crate::identity::instance_fingerprint(c)?,
+        employee_id_matching: true,
     })
 }
 
@@ -84,6 +85,19 @@ fn active(c: &Ctx, login: &str) -> R<()> {
     Ok(())
 }
 
+// 工号按登录名规则精确比对。无效名称和组织都不能提供用户身份。
+fn employee_login(c: &Ctx, employee_id: &str) -> R<Option<String>> {
+    let Ok(login) = name(employee_id.trim()) else {
+        return Ok(None);
+    };
+    c.db.query_row(
+        "SELECT name FROM principals WHERE kind='user' AND name=?",
+        [&login],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
 fn resolve_login(c: &Ctx, site: &str, x: &SiteUserRequest) -> R<(String, &'static str)> {
     if !x.login.is_empty() {
         return Ok((name(&x.login)?, "confirmed"));
@@ -98,6 +112,7 @@ fn resolve_login(c: &Ctx, site: &str, x: &SiteUserRequest) -> R<(String, &'stati
     {
         return Ok((login, "provisioned"));
     }
+    let employee = employee_login(c, &x.employee_id)?;
     if !x.email.is_empty() {
         let email = crate::account_email::normalize(&x.email)?;
         // 默认 verified 标志不足以证明持有当前邮箱，必须已经完成验证动作。
@@ -112,12 +127,23 @@ fn resolve_login(c: &Ctx, site: &str, x: &SiteUserRequest) -> R<(String, &'stati
             )
             .optional()?
         {
+            // 工号独立命中时无需依赖邮箱证明。两条线索指向不同账号必须停止。
+            if let Some(employee) = employee {
+                ensure!(
+                    employee == login,
+                    Status::already_exists("identity conflict")
+                );
+                return Ok((login, "employee_id"));
+            }
             ensure!(
                 verified,
                 Status::already_exists("manual confirmation required")
             );
             return Ok((login, "email"));
         }
+    }
+    if let Some(login) = employee {
+        return Ok((login, "employee_id"));
     }
     ensure!(
         x.display_name.len() <= 512 && !x.display_name.chars().any(char::is_control),
@@ -205,13 +231,14 @@ pub(crate) fn resolve_site_user(c: &Ctx, x: SiteUserRequest) -> R<SiteUser> {
 
 pub(crate) fn bind_site_user(c: &Ctx, x: SiteUserRequest) -> R<SiteUser> {
     ensure!(
-        !x.login.is_empty() && x.email.is_empty(),
+        !x.login.is_empty() && x.email.is_empty() && x.employee_id.is_empty(),
         bad("expected confirmed login")
     );
     put_user(c, x)
 }
 
 pub(crate) fn unbind_site_user(c: &Ctx, x: SiteUserRequest) -> R<SiteUser> {
+    ensure!(x.employee_id.is_empty(), bad("unexpected employee id"));
     let site = integration(c)?;
     subject(&x.user_id)?;
     let login = name(&x.login)?;

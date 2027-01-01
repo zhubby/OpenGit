@@ -21,7 +21,7 @@
 - account_mail.sql 追加格式 21，保存头像、个人通知设置、SMTP 配置与邮件队列。org_notifications.sql 追加格式 22，保存组织级邮件通知开关。mail.rs 校验邮箱并管理系统配置，mail_delivery.rs 通过 lettre 在事务外发送，mail_tests.rs 验证权限、限频与回环投递。instance_secrets.rs 用独立的卷内密钥保护 SMTP 与 Webhook 凭据。
 - personal_profile.sql 追加格式 23，personal_profile.rs 提供公开个人资料、置顶仓库和主页布局白名单契约。三个只读接口不写入默认记录。资料与置顶更新只允许本人并使用版本号检测多设备冲突，公开资料和仓库摘要按当前会话重新过滤。
 - home_stats.rs 提供 P2-2 主页统计聚合，按可见默认分支的作者邮箱统计个人贡献，聚合语言分布和开放工作项，按可见性版本和账号邮箱缓存并显式标记采样或截断。
-- site_users.rs、site_integrations.sql 追加格式 36，删除旧仓库绑定，提供站点映射、无密码开户、独立项目成员、用户凭据换发、撤权和按仓回执。mapped_users.sql 只作为历史迁移保留。
+- site_users.rs、site_integrations.sql 追加格式 36，删除旧仓库绑定，提供站点工号与邮箱匹配、冲突确认、无密码开户、独立项目成员、用户凭据换发、撤权和按仓回执。mapped_users.sql 只作为历史迁移保留。
 - receipts.rs 统一查询和重放的身份、方法、角色与作者复核，检查跨仓源和上游，拒绝恢复后的占位键。
 - identity.rs 限时与永久站点令牌的签发和轮换、随机头像与批量读取、实例能力与指纹、受限令牌的身份自查、带邮箱激活和接受邀请、组织、团队、账号凭证与 CI 令牌轮换时的规则切换。
 - org.rs 组织详情与像素头像、组织通知设置、组织改名与仓库归属、历史 Git 路径保留与安全删除。

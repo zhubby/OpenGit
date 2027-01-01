@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号邮箱、密码与 SSH 密钥 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 1.18.6 站点协议接入、站点凭据期限与用户映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证与补发、密码找回、TOTP 与挑战失效、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航、系统限额、真实门禁与安全运维契约。
+[OUTPUT]: 1.18.6 站点协议接入、站点凭据期限、工号与邮箱自动映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证与补发、密码找回、TOTP 与挑战失效、通知邮箱与组织通知入口、保持登录与撤销、注册、改密、个人 SSH 公钥、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航、系统限额、真实门禁与安全运维契约。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -68,7 +68,10 @@ og auth token create codehub --role 1 --service --scope code:read,site:manage --
 令牌名称 `codehub` 是稳定的集成标识，同一 OpenGit 实例中不同受信平台必须使用不同名称。使用小写字母、数字、点、短横线或下划线，首字符为字母或数字，不能以点结尾或含连续的点，最长 80 字节。站点授权允许平台为账号换发个人身份，仅授予可信平台。平台凭据只用于站点操作与仓库目录，不允许直接读代码、执行 Git 或业务写入。
 
 1. 通过可信 TLS 连接验证实例指纹、`GetTokenIdentity` 的服务标志、角色和范围，调用 `GetSiteIntegration` 固定集成标识。凭据轮换使用 `og auth token rotate`，更换管理员时使用同一标识重新签发并撤销旧凭据。映射独立于签发人和令牌 ID。
-2. `ResolveSiteUser` 使用稳定的 `user_id`。重复调用复用映射。平台只能提交可信邮箱，OpenGit 精确匹配当前已完成验证的非占位邮箱。邮箱冲突或验证证据不足返回 `ALREADY_EXISTS`，由管理员核实后用 `BindSiteUser` 指定登录名。无匹配时创建无密码普通账号。显示名不参与匹配。每个集成内账号和用户一一对应。
+2. `ResolveSiteUser` 使用稳定的 `user_id`，优先复用已有映射或该主体原先开通的托管账号。每个集成内账号和用户一一对应。工号匹配需要 `GetSiteIntegration` 返回 `employee_id_matching = true`。仅有格式 36 或 1.18.6 版本号无法证明支持此字段。平台应先检查能力，再发起解析。
+   - 平台提交受管工号 `employee_id`，去除两端空白后按 OpenGit 用户名规则精确比较，忽略 ASCII 大小写并保留前导零。仅工号命中即可自动关联，返回 `match_type = employee_id`。显示名、组织名和邮箱前缀不参与匹配。停用账号禁止绑定。
+   - 平台也可提交可信邮箱 `email`。仅邮箱命中时须有当前非占位邮箱的验证记录，返回 `match_type = email`。两项指向同一账号时按工号匹配，无需额外邮箱证明。
+   - 两项指向不同账号、目标已被其他主体绑定或仅命中无法证实的邮箱时，返回 `ALREADY_EXISTS`。不开户、不改映射。管理员核实后可用 `BindSiteUser` 指定可用登录名。手工绑定和解绑均不携带工号。没有命中时才创建无密码普通账号。
 3. 映射本身不授予项目权限。仅在项目接入后使用 `SyncProjectMember`，传入用户 ID、映射登录名、仓库 ID、当前所有者与角色。新增授权仅限签发人拥有仓库管理权或该站点创建的仓库。角色 1 至 5 依次授予项目的读取至管理权限，0 删除该站点的授权。项目授权仅供该集成换发的用户凭据使用。用户直接登录、使用原生令牌、SSH 密钥或通过另一集成访问时均不能继承。修改时撤销对应短期令牌，保留原生协作者和其他授权。仓库转移清除该仓库的站点授权，站点身份继续保留。
 4. 每次业务操作先检查 CodeHub 权限，再用 `ExchangeUserToken` 请求最小角色与权限集合。已存在的仓库必须先同步相应的站点成员授权，原生账号已有的更高角色不能扩大该站点的授权。凭据仅用于目标仓库，最长 60 秒且不超过站点凭据的期限。建仓例外，`repo` 为空、`owner` 为本人或本人管理的组织、角色为 5 且权限仅为 `repository:create`。新仓库可在对应站点的目录中发现，项目接入仍由 CodeHub 管理员单独决定。
 5. 业务操作以映射用户署名，复核实际项目角色、分支和路径规则。用户凭据不得持久化、写入日志或返回浏览器。协议缺失、授权不足、站点身份不符或映射失效时必须停止操作。禁止退回站点令牌执行业务请求。映射用户更新已有分支时只允许快进，禁止覆盖已有标签。服务端以收到的提交图判定快进，HTTP 与 SSH 执行相同规则。原生账号的独立权限和推送策略不变。
@@ -82,8 +85,8 @@ og auth token create codehub --role 1 --service --scope code:read,site:manage --
 | --- | --- | --- |
 | `Health` | `Empty` | 无需 Bearer，返回就绪状态和 `instance_fingerprint` |
 | `GetTokenIdentity` | `Empty` | 已认证令牌可查询自身登录名、服务标志、角色上限、权限列表、仓库范围及实例指纹 |
-| `GetSiteIntegration` | `Empty` | 返回站点 ID 和实例指纹 |
-| `ResolveSiteUser` | `SiteUserRequest` | 自动匹配或开通，返回 `SiteUser` |
+| `GetSiteIntegration` | `Empty` | 返回站点 ID、实例指纹和 `employee_id_matching` |
+| `ResolveSiteUser` | `SiteUserRequest` | 使用 `user_id`、可信工号与邮箱自动匹配或开通，返回 `SiteUser` |
 | `BindSiteUser` | `SiteUserRequest` | 确认已核实的登录名 |
 | `UnbindSiteUser` | `SiteUserRequest` | 核对预期登录名并解除 |
 | `ListSiteUserMappings` | `SiteUserQuery` | 按用户 ID 分页，传入上页 `next_cursor` 作为 `after`，默认 50，最多 200 |

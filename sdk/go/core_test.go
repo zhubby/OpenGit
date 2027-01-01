@@ -1,7 +1,7 @@
 //go:build integration
 
 // [INPUT]: 本地编译的 OpenGit 服务和 Go 生成客户端。
-// [OUTPUT]: 跨语言验证元数据、身份、系统限流配置、能力、零项目站点映射、按人读写、撤权、幂等回执和 Raw 流。
+// [OUTPUT]: 跨语言验证元数据、身份、系统限流配置、能力、零项目工号匹配与自动开户、按人读写、撤权、幂等回执和 Raw 流。
 // [POS]: 独立临时 SQLite 与回环端口，不读取开发机实例配置。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 package opengit_test
@@ -137,8 +137,12 @@ func TestCoreProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := client.GetSiteIntegration(manager, &v1.Empty{})
-	if err != nil || info.GetId() != "codehub" || info.GetInstanceFingerprint() != health.InstanceFingerprint {
+	if err != nil || info.GetId() != "codehub" || !info.GetEmployeeIdMatching() || info.GetInstanceFingerprint() != health.InstanceFingerprint {
 		t.Fatalf("site identity mismatch: %v", err)
+	}
+	employee, err := client.ResolveSiteUser(manager, &v1.SiteUserRequest{UserId: "staff", EmployeeId: "ALICE"})
+	if err != nil || employee.GetLogin() != "alice" || employee.GetMatchType() != "employee_id" {
+		t.Fatalf("employee login mismatch: %v", err)
 	}
 	subject := &v1.SiteUserRequest{UserId: "subject", DisplayName: "Developer"}
 	user, err := client.ResolveSiteUser(manager, subject)

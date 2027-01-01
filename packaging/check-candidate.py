@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # [INPUT]: 完整 Git 历史、Cargo 清单、protoc、部署模板和可选的本地制品。
 # [OUTPUT]: 版本、源码、协议、格式、四程序、镜像来源、离线包和 Docker 归档的可复核 JSON 清单。
-# [POS]: 在源码根目录执行。冻结含系统运行参数与 Web 事件流限额查询的协议与格式 36，保留已发布迁移校验，独立于发布操作。
+# [POS]: 在源码根目录执行。冻结含站点工号匹配、系统运行参数与 Web 事件流限额查询的协议与格式 36，保留已发布迁移校验，独立于发布操作。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
 import hashlib
@@ -15,8 +15,8 @@ import tempfile
 import tomllib
 
 BASE = "3c393d899a50b675cfbbffce410706d03632a5e0"
-# 在 cdbd659 上新增三项系统配置 RPC，包含导入，不含源码位置。
-CANDIDATE_DESCRIPTOR = "63b04fa5b8605be90fef1fb66112cf6d09957bad79d76fa2d554f44e315e9468"
+# 在 cdbd659 上新增三项系统配置 RPC 和站点工号匹配字段，包含导入，不含源码位置。
+CANDIDATE_DESCRIPTOR = "e05ae78cf4d60a89557d7ab56d72570396b88442f5d9e8d1998d100eb1e1ca5f"
 SITE_MIGRATION = [
     "site_integrations.sql",
     "bf5688159694af388dcdb2c3cb70e21b8e5b1f029401fadd68dd1c8cc97c065c",
