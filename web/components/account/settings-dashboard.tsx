@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前设置页、账号公开名称、实时账户权限与页面内容。
- * [OUTPUT]: 个人资料、界面、通知和安全设置的响应式分区导航与标题。
+ * [OUTPUT]: 个人资料、界面、通知、安全和访问令牌设置的双语分区导航与标题。
  * [POS]: 应用共享顶栏下的设置页面，每个页面独立校验会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,7 +27,7 @@ export async function SettingsDashboard({ active, login, display, children, sess
   const imports = await getTranslations("imports");
   const titles = {
     profile: t("profile"), interface: t("interface"), notifications: common("notifications"),
-    security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials"), tokens: "Access tokens", audit: common("audit"),
+    security: t("security"), ssh: t("ssh.title"), credentials: imports("credentials"), tokens: t("tokensTitle"), audit: common("audit"),
   };
   const admin = adminOverride ?? (session ? (await liveProfile(session)).admin : false);
   const links = [

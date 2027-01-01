@@ -1,16 +1,75 @@
 /**
- * [INPUT]: 当前账号的令牌摘要和令牌 RPC 写入结果。
- * [OUTPUT]: 个人令牌创建、一次性明文展示和撤销界面。
- * [POS]: 账户安全设置。
- * [PROTOCOL]: Update this header, then check AGENTS.md
+ * [INPUT]: 本人令牌摘要、演示状态与弹窗返回的创建或撤销结果。
+ * [OUTPUT]: 双语令牌列表，显示类型、范围、到期与最近使用时间，提供创建和撤销入口。
+ * [POS]: 个人设置的访问令牌面板。列表只保留摘要，不接收明文。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
+
 import { useState } from "react";
-import { browserWrite, WriteFailure } from "@/lib/api/browser-write";
-type Token = { id: string; name: string; repo: string; role: string; expires: string; service: boolean; lastUsed: string; scopes: string[] };
-export function TokenManager({ initialTokens }: { initialTokens: Token[] }) {
-  const [tokens, setTokens] = useState(initialTokens); const [name, setName] = useState(""); const [ttl, setTtl] = useState("2592000"); const [token, setToken] = useState(""); const [error, setError] = useState(""); const [pending, setPending] = useState(false);
-  async function create(event: React.FormEvent) { event.preventDefault(); setPending(true); setError(""); setToken(""); try { const result = await browserWrite<{ token: string; id: string }>("/api/account/tokens", "POST", { name, ttl }); setToken(result.token); setName(""); setTokens(rows => [{ id: result.id, name: name || "Personal token", repo: "", role: "0", expires: "", service: false, lastUsed: "0", scopes: [] }, ...rows]); } catch (cause) { setError(cause instanceof WriteFailure ? "Token creation failed." : "Token creation failed."); } finally { setPending(false); } }
-  async function revoke(id: string) { if (!window.confirm("Revoke this token?")) return; try { await browserWrite(`/api/account/tokens?id=${encodeURIComponent(id)}`, "DELETE", {}); setTokens(rows => rows.filter(row => row.id !== id)); } catch { setError("Token revocation failed."); } }
-  return <div className="space-y-5"><section className="panel p-5"><h2 className="text-lg font-semibold">Create personal token</h2><p className="mt-1 text-sm text-muted-foreground">The secret is shown once. Store it securely.</p><form onSubmit={create} className="mt-4 grid gap-3 sm:grid-cols-[1fr_12rem_auto]"><input value={name} onChange={event => setName(event.target.value)} placeholder="Token name" maxLength={120} className="min-h-11 border border-border bg-background px-3 text-sm" /><input value={ttl} onChange={event => setTtl(event.target.value)} inputMode="numeric" placeholder="TTL seconds" className="min-h-11 border border-border bg-background px-3 text-sm" /><button disabled={pending} className="min-h-11 border border-primary px-4 text-xs text-primary" type="submit">{pending ? "Creating…" : "Create"}</button></form>{token && <div className="mt-4 border border-primary bg-primary/5 p-3"><p className="text-xs text-primary">Copy this token now. It will not be shown again.</p><code className="mt-2 block break-all text-sm">{token}</code></div>}{error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}</section><section className="panel overflow-x-auto"><table className="w-full min-w-[42rem] text-left text-sm"><thead className="border-b border-border text-xs text-muted-foreground"><tr><th className="p-3">Name</th><th className="p-3">Scope</th><th className="p-3">Expires</th><th className="p-3 text-right">Action</th></tr></thead><tbody>{tokens.map(item => <tr key={item.id} className="border-b border-border last:border-0"><td className="p-3"><span className="font-semibold">{item.name || "Personal token"}</span><span className="mt-1 block text-xs text-muted-foreground">{item.id}</span></td><td className="p-3">{item.repo || "Instance"}</td><td className="p-3">{item.expires || "Never"}</td><td className="p-3 text-right"><button type="button" onClick={() => void revoke(item.id)} className="min-h-9 border border-destructive/50 px-3 text-xs text-destructive">Revoke</button></td></tr>)}</tbody></table>{!tokens.length && <p className="p-6 text-sm text-muted-foreground">No active tokens.</p>}</section></div>;
+import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { DisplayTime } from "@/components/localized-data";
+import { Button } from "@/components/ui/button";
+import type { TokenSummary } from "@/lib/account/tokens";
+import { roleNames } from "@/lib/directory";
+import { TokenDialog, type TokenAction } from "./token-dialog";
+
+export function TokenManager({ initialTokens, demo }: { initialTokens: TokenSummary[]; demo: boolean }) {
+  const t = useTranslations("account.tokens");
+  const directory = useTranslations("directory");
+  const [tokens, setTokens] = useState(initialTokens);
+  const [action, setAction] = useState<TokenAction | null>(null);
+
+  return <section className="panel" aria-labelledby="tokens-heading">
+    <header className="panel-heading">
+      <h2 id="tokens-heading" className="section-label">
+        <KeyRound aria-hidden />{t("list")}<span className="font-mono text-muted-foreground">{tokens.length}</span>
+      </h2>
+      <Button className="min-h-11" aria-haspopup="dialog" onClick={() => setAction({ kind: "create" })}>
+        <Plus aria-hidden />{t("new")}
+      </Button>
+    </header>
+    {tokens.length === 0 ? <div className="grid justify-items-center gap-2 px-4 py-10 text-center sm:py-14">
+      <KeyRound size={28} className="mb-2 text-primary" aria-hidden />
+      <h3 className="text-lg font-semibold">{t("empty")}</h3>
+      <p className="max-w-sm text-sm leading-6 text-muted-foreground">{t("emptyHelp")}</p>
+    </div> : <ul className="divide-y divide-border">
+      {tokens.map(token => {
+        const name = token.name || t("unnamed");
+        const role = roleNames[Number(token.role)];
+        return <li key={token.id} className="grid min-w-0 gap-3 p-4 sm:px-5">
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <div className="grid min-w-0 gap-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 className="font-semibold [overflow-wrap:anywhere]">{name}</h3>
+                <span className="text-xs text-primary">{t(token.service ? "service" : "personal")}</span>
+              </div>
+              <code className="select-all break-all text-xs text-muted-foreground">{token.id}</code>
+            </div>
+            <Button variant="ghost" size="sm" className="min-h-11 text-destructive" aria-haspopup="dialog"
+              onClick={() => setAction({ kind: "revoke", id: token.id, name })}>
+              <Trash2 aria-hidden />{t("revoke")}
+            </Button>
+          </div>
+          <dl className="grid min-w-0 gap-2 text-xs leading-5 sm:grid-cols-3 sm:gap-4">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <dt className="text-muted-foreground">{t("scope")}</dt>
+              <dd>{token.repo ? t("repository", { id: token.repo }) : t("instance")}
+                {role && token.role !== "5" && <span className="block">{t("roleLimit", { role: directory("role_" + role) })}</span>}
+                {token.scopes.length > 0 && <code className="block">{token.scopes.join(", ")}</code>}
+              </dd>
+            </div>
+            <div><dt className="text-muted-foreground">{t("expires")}</dt>
+              <dd>{token.expires === "0" ? t("never") : <DisplayTime value={token.expires} />}</dd></div>
+            <div><dt className="text-muted-foreground">{t("lastUsed")}</dt>
+              <dd>{token.lastUsed === "0" ? t("unused") : <DisplayTime value={token.lastUsed} />}</dd></div>
+          </dl>
+        </li>;
+      })}
+    </ul>}
+    {action && <TokenDialog action={action} demo={demo} onClose={() => setAction(null)}
+      onCreated={summary => setTokens(rows => [summary, ...rows])}
+      onRevoked={id => setTokens(rows => rows.filter(row => row.id !== id))} />}
+  </section>;
 }

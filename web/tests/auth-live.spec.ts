@@ -1,11 +1,12 @@
 /**
  * [INPUT]: runner 自有 TLS OpenGit、生产 BFF 与可丢弃账号。
- * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱保存与响应丢失核对、改密撤权、会话轮换与 CSRF 的真实验收。
+ * [OUTPUT]: 默认管理员和占位邮箱、必填邮箱、用户名或邮箱登录、私有邮箱保存与响应丢失核对、个人令牌创建和撤销、改密撤权、会话轮换与 CSRF 的真实验收。
  * [POS]: 仅完整隔离 runner 显式授权时写入，不操作已有集群。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { captureClipboard } from "./helpers/clipboard";
 const enabled = process.env.OPENGIT_TEST_AUTH === "1";
 if (process.env.OPENGIT_TEST_REQUIRE_EXTENDED === "1" && !enabled) throw new Error("Full acceptance requires disposable password-account fixtures.");
 async function proof(request: APIRequestContext) {
@@ -178,6 +179,85 @@ test.describe("real password authentication", () => {
     expect(current.status()).toBe(200);
     expect((await current.json()).data.login).toBe(login);
     expect((await post(request, "login", { login: login.toUpperCase(), password })).status()).toBe(200);
+  });
+
+  test("creates and revokes a personal access token from the dialog", async ({ page, request }) => {
+    const api = "/api/account/tokens";
+    const login = user();
+    const name = "ddddddddd";
+    const ttl = "2592000";
+    expect((await request.get(api)).status()).toBe(401);
+    expect((await post(page.request, "register", { login, email: address(login), password: secret() })).status()).toBe(201);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/account/tokens");
+    await expect(page.getByRole("heading", { name: "Access tokens", level: 1 })).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    const button = (label: string) => dialog.getByRole("button", { name: label, exact: true });
+    const field = page.getByLabel("Token name", { exact: true });
+    await expect(field).toHaveCount(0);
+    await page.getByRole("button", { name: "Create token", exact: true }).click();
+    await expect(dialog).toHaveAccessibleName("Create token");
+    await field.fill(name);
+    const expiration = dialog.getByRole("combobox", { name: "Expiration" });
+    await expect(expiration).toHaveText("30 days");
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+    // 仅第一次提交还原旧页面的缺字段请求，让真实接口校验失败，随后沿用草稿重试。
+    await page.route("**" + api, route => route.continue({ postData: JSON.stringify({ name, ttl }) }), { times: 1 });
+    async function submit() {
+      const response = page.waitForResponse(value => value.url().endsWith(api) && value.request().method() === "POST");
+      await button("Create").click();
+      return response;
+    }
+    expect((await submit()).status()).toBe(400);
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(field).toHaveValue(name);
+    await expect(expiration).toHaveText("30 days");
+    const before = Math.floor(Date.now() / 1000);
+    const created = await submit();
+    expect(created.status()).toBe(201);
+    expect(created.request().postDataJSON()).toEqual({ name, ttl, repo: "", role: "5", service: false, scopes: [] });
+    expect(created.headers()["cache-control"]).toContain("no-store");
+    const { id, expires } = (await created.json()).data;
+    expect(Number(expires)).toBeGreaterThanOrEqual(before + Number(ttl));
+    expect(Number(expires)).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + Number(ttl));
+    await expect(dialog).toHaveAccessibleName("Token created");
+    const result = dialog.getByRole("textbox", { name: "Personal access token", exact: true });
+    const token = await result.inputValue();
+    expect(/^og_[a-f0-9]{64}$/.test(token)).toBe(true);
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }));
+    await button("Copy token").click();
+    await expect(dialog.getByRole("alert")).toContainText("copy it manually");
+    expect(await result.evaluate((field: HTMLTextAreaElement) => [field.selectionStart, field.selectionEnd])).toEqual([0, token.length]);
+    const copied = await captureClipboard(page);
+    await button("Copy token").click();
+    await expect(button("Copied")).toBeVisible();
+    expect((await copied()) === token).toBe(true);
+    await button("Done").click();
+    await expect(result).toHaveCount(0);
+    expect((await page.content()).includes(token)).toBe(false);
+
+    const row = page.getByRole("listitem").filter({ hasText: name });
+    const expiry = row.locator(`time[datetime="${new Date(Number(expires) * 1000).toISOString()}"]`);
+    await expect(expiry).toBeVisible();
+    // Playwright 的 request fixture 使用独立 Cookie，凭据只在内存中传给登录接口。
+    expect((await post(request, "session", { token })).status()).toBe(200);
+    expect((await request.get("/api/session")).status()).toBe(200);
+    await page.reload();
+    await expect(expiry).toBeVisible();
+    expect((await page.content()).includes(token)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await row.getByRole("button", { name: "Revoke" }).click();
+    await expect(dialog).toHaveAccessibleName("Revoke token");
+    await expect(dialog).toContainText(name);
+    const revoked = page.waitForResponse(value => value.url().endsWith(api + "?id=" + id) && value.request().method() === "DELETE");
+    await button("Revoke token").click();
+    expect((await revoked).status()).toBe(204);
+    await expect(row).toHaveCount(0);
+    expect((await request.get("/api/session")).status()).toBe(401);
+    const remaining = await page.request.get(api);
+    expect(remaining.status()).toBe(200);
+    expect((await remaining.json()).data.tokens.some((item: { id: string }) => item.id === id)).toBe(false);
   });
 
   test("changing a password revokes both the current and other browser sessions", async ({ page, browser }) => {
