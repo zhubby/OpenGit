@@ -86,7 +86,7 @@ def image(tag, schema=None):
     labels = info["Config"].get("Labels") or {}
     revision = labels.get("org.opencontainers.image.revision")
     if schema is not None:
-        version = "1.18.5" if schema == 36 else "1.14.11"
+        version = "1.18.6" if schema == 36 else "1.14.11"
         require(
             labels.get("org.opencontainers.image.version") == version, "image version"
         )
@@ -299,7 +299,7 @@ class Project:
             OPENGIT_IMAGE=self.core,
             OPENGIT_WEB_IMAGE=images[str(schema)]["web"]["id"],
             TEST_POSTGRES=images["postgres"]["id"],
-            OPENGIT_COMPATIBLE_VERSION="1.18.5" if schema == 36 else "1.14.11",
+            OPENGIT_COMPATIBLE_VERSION="1.18.6" if schema == 36 else "1.14.11",
         )
 
     def compose(self, *args, init=False, **options):

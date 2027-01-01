@@ -6,7 +6,7 @@
 name: opengit
 services:
   opengit:
-    image: "${OPENGIT_IMAGE:-opengit:1.18.5}"
+    image: "${OPENGIT_IMAGE:-opengit:1.18.6}"
     pull_policy: never
     restart: unless-stopped
     stop_grace_period: 60s
@@ -44,7 +44,7 @@ services:
       timeout: 5s
       retries: 4
   web:
-    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.18.5}"
+    image: "${OPENGIT_WEB_IMAGE:-opengit-web:1.18.6}"
     pull_policy: never
     restart: unless-stopped
     stop_grace_period: 30s

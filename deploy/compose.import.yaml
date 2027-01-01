@@ -18,7 +18,7 @@ services:
       default:
         aliases: ["${OPENGIT_TLS_HOST:?provide the Core certificate DNS name}"]
   importer:
-    image: "${OPENGIT_IMPORT_IMAGE:-opengit-import:1.18.5}"
+    image: "${OPENGIT_IMPORT_IMAGE:-opengit-import:1.18.6}"
     pull_policy: never
     user: "1001:1001"
     read_only: true

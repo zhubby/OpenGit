@@ -15,8 +15,8 @@ web_data="$work/web"
 backup_dir="$work/backups"
 og_config="$work/og"
 snapshot="pre-upgrade"
-image=${OPENGIT_IMAGE:-opengit:1.18.5-local}
-web_image=${OPENGIT_WEB_IMAGE:-opengit-web:1.18.5-local}
+image=${OPENGIT_IMAGE:-opengit:1.18.6-local}
+web_image=${OPENGIT_WEB_IMAGE:-opengit-web:1.18.6-local}
 og_bin=${OG_BIN:-}
 
 cleanup() {

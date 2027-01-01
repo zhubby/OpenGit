@@ -18,7 +18,7 @@ import time
 from upgrade_fixture import Fixture, require, sha
 
 UPGRADE = runpy.run_path(str(Path(__file__).resolve().with_name("test-upgrade.py")))
-VERSION = "1.18.5"
+VERSION = "1.18.6"
 RESTORE = r"""
 set -eu
 umask 077

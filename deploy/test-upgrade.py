@@ -303,7 +303,7 @@ class Volume:
                     health = fixture.call("Health", fixture.msg("Empty"))
                     require(
                         health.ready
-                        and health.version == ("1.18.5" if schema == 36 else "1.14.11"),
+                        and health.version == ("1.18.6" if schema == 36 else "1.14.11"),
                         "unexpected running version",
                     )
                     yield
