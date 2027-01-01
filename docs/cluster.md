@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 仓库管理与账号邮箱上线、Web 国际化修复上线、Wiki 与讨论区上线、部署配置上线、访问令牌与系统设置上线、管理功能与文档入口上线、系统配置与限流上线、1.18.6 同格式生产升级与验收、永久站点凭据轮换、站点托管与格式 36 生产迁移、1.18.5 生产迁移与验收、默认部署与导入入口、1.14.5 仓库代码统计发布与线上验收、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 附件对象存储上线、仓库管理与账号邮箱上线、Web 国际化修复上线、Wiki 与讨论区上线、部署配置上线、访问令牌与系统设置上线、管理功能与文档入口上线、系统配置与限流上线、1.18.6 同格式生产升级与验收、永久站点凭据轮换、站点托管与格式 36 生产迁移、1.18.5 生产迁移与验收、默认部署与导入入口、1.14.5 仓库代码统计发布与线上验收、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -8,6 +8,14 @@
 # 默认集群环境
 
 后续部署使用集群 `18bb87c4-2b3b-40de-a3b7-e5177e823eed`。用户已确认其 API 地址为 `https://10.169.1.237:6443`，本机 context 为 `codehub-release`，命名空间为 `opengit`。部署脚本始终显式传递 context，不改变 kubeconfig 的当前上下文。
+
+## 附件对象存储上线
+
+2027-01-01 17:01:13 UTC 开始切换，17:03:03 两个应用就绪。主线 `def2a48` 构建的 [Core](../deploy/cluster-opengit.yaml) 和 [Web](../deploy/cluster-web.yaml) 分别从 Helm 修订 72、113 升至 73、114。导入进程沿用 `a46819b`。数据库修订 1，格式 36，生产未执行迁移。
+
+上线前分项备份 PostgreSQL、应用卷、Web 会话卷、配置和密钥。32 项摘要、两份 SQLite 完整性和外键检查及隔离恢复演练通过。17:03:41 完成正式入口 27 项 Chromium 检查和临时令牌撤销。1440 和 320 像素下核对了[对象存储](upkeep.md#对象存储)页面及未保存的草稿。生产继续使用本地附件，未配置凭据或访问外部桶。试连和启停在隔离的 SQLite 和 PostgreSQL 实例上验证。
+
+回退前先停写，核对修订、在途任务和远端附件登记。若仍为本地存储且无远端登记，可依次恢复 Web 修订 113 和 Core 修订 72。已有远端附件时先按[回退指南](operations.md#对象存储与维护)处理，切回本地不会迁移旧附件。
 
 ## 仓库管理与账号邮箱上线
 
@@ -143,19 +151,11 @@ nginx 只绑定本机回环地址，配置保存在 `~/.config/opengit-tailnet-p
 
 ## 部署与核对
 
-运行 `./deploy/cluster.sh --check` 只读核对集群，运行 `./deploy/cluster.sh --render > /tmp/opengit-cluster.yaml` 在本地渲染资源。
+用 `./deploy/cluster.sh --check` 只读核对集群，用 `./deploy/cluster.sh --render > /tmp/opengit-cluster.yaml` 在本地渲染资源。先构建并验证镜像，再更新 `deploy/cluster-opengit.yaml` 和 `deploy/cluster-web.yaml` 中的摘要。获得授权后用 `./deploy/cluster.sh --deploy` 部署 Core 和 Web。只更新兼容的 Web 镜像时使用 `./deploy/cluster.sh --deploy-web`，此时不更新 Core 和数据库。
 
-获得授权后用 `./deploy/cluster.sh --deploy` 部署 Core 和 Web。脚本核对 API 地址与 `kube-system` UID，并在更新前核对既有 PVC 和 Secret。涉及[数据格式升级](database.md#升级当前实例)时，先停写，再对数据库、应用卷和 Web 会话卷做配套备份并校验。部署脚本不自动执行这些步骤。
+脚本核对 API 地址、`kube-system` UID、既有 PVC 和 Secret，不重装数据库 Chart、创建本机实例、生成凭据、删除 PVC 或回滚数据库格式。涉及[数据格式升级](database.md#升级当前实例)时，先停写，再对数据库、应用卷和 Web 会话卷做配套备份并校验。脚本不自动执行这些步骤。若停写时将副本数调至零，须分阶段核对副本数和 Helm 状态，确认新核心就绪后再恢复 Web，见 [1.9.0 部署记录](#190-组织设置成员管理与格式-22)。
 
-只更新兼容的 Web 镜像时使用 `./deploy/cluster.sh --deploy-web`。该模式不会触碰 OpenGit StatefulSet 或数据库，适合 Web-only patch。若停写时将副本数调至零，须按阶段核对副本数和 Helm 状态，确认新核心就绪后再恢复 Web，见 [1.9.0 部署记录](#190-组织设置成员管理与格式-22)。
-
-后端参数保存在 `deploy/cluster-opengit.yaml`，Web 参数保存在 `deploy/cluster-web.yaml`。两者固定镜像摘要。更新版本时先构建和验证镜像，再更改这两个文件。脚本不会重新安装数据库 Chart、创建本机测试实例、生成凭据、删除 PVC 或回滚数据库格式。
-
-本机集群管理员客户端为 `~/.config/opengit-k8s/10.169.1.237/og`，使用独立的受保护登录配置。该配置指向 Tailscale gRPC 入口，不再需要 SSH 隧道。客户端需要信任该目录 `pki/app-ca.crt`。不得将个人令牌、CA 私钥或数据库连接串提交到仓库。
-
-```sh
-~/.config/opengit-k8s/10.169.1.237/og admin stats --json
-```
+用 `~/.config/opengit-k8s/10.169.1.237/og admin stats --json` 核对集群。客户端使用独立的受保护登录配置，直连 Tailscale gRPC 入口，无需 SSH 隧道。客户端需要信任该目录的 `pki/app-ca.crt`。不得将个人令牌、CA 私钥或数据库连接串提交到仓库。
 
 Git HTTPS 使用内部 CA 和个人令牌，SSH 使用已登记的个人公钥。示例中的仓库须已存在。
 
