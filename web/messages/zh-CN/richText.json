@@ -1,4 +1,6 @@
 {
+  "footnotes": "脚注",
+  "backToReference": "返回脚注引用 {reference}",
   "editor_rich": "富文本",
   "editor_markdown": "Markdown",
   "editor_mode": "编辑模式",

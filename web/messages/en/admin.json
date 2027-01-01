@@ -255,6 +255,7 @@
     "minFreeBytes": "Minimum free space (bytes)"
   },
   "directory": "Organizations & projects",
+  "organizationDetailTitle": "{org} · Organization management",
   "organizationsTitle": "Organization management",
   "organizationsDescription": "Review every organization in the instance with member, repository and project summaries.",
   "organizationDetail": "Organization detail",

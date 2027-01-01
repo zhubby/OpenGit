@@ -112,6 +112,7 @@
   "relation_related": "Related",
   "relation_subtask": "Subtask",
   "relation_depends-on": "Depends on",
+  "reply": "Reply",
   "replying_to": "Replying to #{id}",
   "edit_comment": "Edit comment",
   "edit_comment_body": "Edit comment",

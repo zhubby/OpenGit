@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实仓库有效权限来源、协作者、默认规则与引用保护规则。
- * [OUTPUT]: 双语权限面板，管理员可管理授权、核对写入和维护完整规则，读者可查询生效策略。
+ * [OUTPUT]: 双语授权来源、路径规则摘要及权限面板，管理员可管理授权、核对写入和维护完整规则，读者可查询生效策略。
  * [POS]: 仓库授权和分支规则真实交互，不改变后端角色与策略契约。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -43,15 +43,35 @@ function PathRuleForm({ path, initial, canManage }: { path: string; initial?: Pa
     {canManage && <><label className="flex gap-2 text-xs text-destructive"><input type="checkbox" checked={remove} onChange={event => setRemove(event.target.checked)} />{t("remove_rule")}</label><ConfirmRemoval required={remove} />{mutation.feedback}<SaveButton pending={mutation.pending} disabled={mutation.blocked} /></>}
   </form>;
 }
+export function PathRuleSummary({ rule }: { rule: Pick<PathRule, "action" | "effect" | "pattern" | "subject"> }) {
+  const t = useTranslations("directory");
+  const effect = rule.effect === "allow" ? t("path_allow") : rule.effect === "deny" ? t("path_deny") : t("unknown_rule");
+  const action = rule.action === "read" ? t("path_read") : rule.action === "write" ? t("path_write") : t("unknown_rule");
+  return <>{effect} · {action} · {rule.pattern} · {rule.subject}</>;
+}
+
 function PathRulesPanel({ path, canManage }: { path: string; canManage: boolean }) {
   const t = useTranslations("directory"); const [rules, setRules] = useState<PathRule[]>([]); const [loaded, setLoaded] = useState(false);
   async function load() { const response = await fetch(`${path}/path-rules`, { cache: "no-store" }); const body = await response.json(); if (response.ok) { setRules(body.data?.rules ?? []); setLoaded(true); } }
-  return <section className="panel" aria-label={t("path_rules")}><header className="panel-heading"><h2 className="section-label">{t("path_rules")}</h2><Button size="sm" onClick={() => void load()}>{loaded ? t("refresh") : t("load_rules")}</Button></header>{loaded && rules.map((rule, index) => <details key={`${rule.pattern}:${rule.subject}:${rule.action}:${index}`} open><summary className="cursor-pointer border-t border-border p-4 text-sm text-primary">{rule.effect} · {rule.action} · {rule.pattern} · {rule.subject}</summary><PathRuleForm path={path} initial={rule} canManage={canManage} /></details>)}{loaded && canManage && <PathRuleForm path={path} canManage={canManage} />}</section>;
+  return <section className="panel" aria-label={t("path_rules")}><header className="panel-heading"><h2 className="section-label">{t("path_rules")}</h2><Button size="sm" onClick={() => void load()}>{loaded ? t("refresh") : t("load_rules")}</Button></header>{loaded && rules.map((rule, index) => <details key={`${rule.pattern}:${rule.subject}:${rule.action}:${index}`} open><summary className="cursor-pointer border-t border-border p-4 text-sm text-primary"><PathRuleSummary rule={rule} /></summary><PathRuleForm path={path} initial={rule} canManage={canManage} /></details>)}{loaded && canManage && <PathRuleForm path={path} canManage={canManage} />}</section>;
 }
+export function AccessSource({ source }: { source: string }) {
+  const t = useTranslations("directory");
+  if (source.startsWith("team/")) return t("team_source", { team: source.slice(5) });
+  switch (source) {
+    case "public": return t("source_public");
+    case "owner": return t("source_repository_owner");
+    case "site": return t("source_site");
+    case "direct": return t("source_direct_grant");
+    case "org/default": return t("source_org_default");
+    default: return t("source_unknown");
+  }
+}
+
 export function LiveRepositoryAccess({ data }: { data: RepositoryAccess }) {
   const t = useTranslations("directory"); const [add, setAdd] = useState(false); const path = `/api/repos/${data.repo.split("/").map(encodeURIComponent).join("/")}/access`;
-  return <div className="grid gap-5"><section className="panel p-5" aria-label={t("effective_access")}><h2 className="section-label">{t("effective_access")}</h2><p className="mt-3 text-sm text-primary">{t("role_" + ["none", "read", "triage", "write", "maintain", "admin"][Number(data.role)])}</p><p className="mt-2 text-xs leading-6 text-muted-foreground">{t("effective_role_is_the_highest_of_owner_organization_default_team_and")}</p><ul className="mt-3 grid gap-2 text-xs">{data.sources.map(source => <li key={source} className="break-all">{source}</li>)}</ul></section>
-    <section className="panel" aria-label={t("repository_collaborators")}><h2 className="panel-heading section-label">{t("collaborators")}</h2>{data.grants.map(grant => <article key={grant.login + "/" + grant.team} className="flex flex-wrap justify-between gap-3 border-t border-border p-5 text-sm"><span className="break-all">{grant.team ? `team/${grant.team}` : grant.login}</span><span>{t("role_" + ["none", "read", "triage", "write", "maintain", "admin"][Number(grant.role)])}</span></article>)}{!data.grants.length && <p className="p-5 text-sm text-muted-foreground">{t("no_direct_grants")}</p>}</section>
+  return <div className="grid gap-5"><section className="panel p-5" aria-label={t("effective_access")}><h2 className="section-label">{t("effective_access")}</h2><p className="mt-3 text-sm text-primary">{t("role_" + ["none", "read", "triage", "write", "maintain", "admin"][Number(data.role)])}</p><p className="mt-2 text-xs leading-6 text-muted-foreground">{t("effective_role_is_the_highest_of_owner_organization_default_team_and")}</p><ul className="mt-3 grid gap-2 text-xs">{data.sources.map(source => <li key={source} className="break-all"><AccessSource source={source} /></li>)}</ul></section>
+    <section className="panel" aria-label={t("repository_collaborators")}><h2 className="panel-heading section-label">{t("collaborators")}</h2>{data.grants.map(grant => <article key={grant.login + "/" + grant.team} className="flex flex-wrap justify-between gap-3 border-t border-border p-5 text-sm"><span className="break-all">{grant.team ? t("team_source", { team: grant.team }) : grant.login}</span><span>{t("role_" + ["none", "read", "triage", "write", "maintain", "admin"][Number(grant.role)])}</span></article>)}{!data.grants.length && <p className="p-5 text-sm text-muted-foreground">{t("no_direct_grants")}</p>}</section>
     <div className="grid items-start gap-5 md:grid-cols-2"><PolicyLookup path={path} />{data.canManage && <CollaboratorForm path={path} />}{data.canManage ? <DefaultRulesForm key={JSON.stringify(data.defaults)} path={path} defaults={data.defaults} /> : <section className="panel grid gap-3 p-5 text-xs"><h2 className="section-label">{t("default_protection")}</h2>{(["requireMr", "resolveThreads", "protectTags"] as const).map(key => <p key={key}>{t("rule_" + key)} · {t(data.defaults[key] ? "yes" : "no")}</p>)}<p>{t("approvals")} · {data.defaults.approvals}</p><p>{t("rule_checks")} · {data.defaults.checks.join(" · ") || t("none")}</p></section>}</div>
     <section className="panel" aria-label={t("branch_protection_rules")}><header className="panel-heading"><h2 className="section-label">{t("ref_rules")} · {data.rules.length}</h2>{data.canManage && <Button size="sm" onClick={() => setAdd(!add)}>{t("add_rule")}</Button>}</header>{data.rules.map(rule => <details key={JSON.stringify(rule)} className="border-t border-border" open><summary className="cursor-pointer break-all p-4 text-sm font-semibold text-primary">{rule.pattern}</summary><RuleEditor path={path} initial={rule} canManage={data.canManage} /></details>)}{add && <RuleEditor path={path} initial={emptyRule} canManage={data.canManage} />}{!data.canManage && <p className="p-5 text-xs text-muted-foreground">{t("repository_admin_required")}</p>}</section>
     <PathRulesPanel path={path} canManage={data.canManage} />

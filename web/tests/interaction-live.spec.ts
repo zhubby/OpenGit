@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 独立 TLS 服务、真实仓库、可丢弃用户与进程控制入口。
- * [OUTPUT]: 双语、三种视口、两种动效的冷启动导航与水合追踪、水合前展开编辑、键盘路径与失败恢复、请求追踪和附件回读。
+ * [OUTPUT]: 双语、三种视口、两种动效的冷启动导航与水合追踪、水合前展开双语议题编辑、键盘路径与失败恢复、请求追踪和附件回读。
  * [POS]: 仅操作本地验收实例，分页的第一次失败由浏览器注入，重试读取真实服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -114,7 +114,7 @@ test("clears protected data and offers a fresh login on session expiry", async (
 
 for (const [width, height] of [[320,640],[390,844],[1440,900]]) for (const locale of ["en","zh-CN"]) {
   for (const reducedMotion of ["reduce","no-preference"] as const) {
-    test(`keyboard ${width}x${height} ${locale} ${reducedMotion}`, async ({ browser, request }) => {
+    test(`keyboard ${width}x${height} ${locale} ${reducedMotion}`, { tag: width === 320 && reducedMotion === "reduce" ? ["@i18n"] : [] }, async ({ browser, request }) => {
       test.setTimeout(45000);
       const zh = locale === "zh-CN";
       const options = { baseURL, ignoreHTTPSErrors: true, viewport: { width, height }, locale, reducedMotion };
@@ -193,7 +193,7 @@ for (const [width, height] of [[320,640],[390,844],[1440,900]]) for (const local
         const issue = (await created.json()).data.item;
         const path = `${issues}/${issue.number}`;
         const issueUrl = `/${repo}/issues/${issue.number}`;
-        const edit = zh ? "编辑 Issue" : "Edit issue";
+        const edit = zh ? "编辑议题" : "Edit issue";
         if (width === 1440 && zh && reducedMotion === "no-preference") {
           await editBeforeHydration(page, issueUrl, edit);
         } else {

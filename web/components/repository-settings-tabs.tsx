@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 服务端按仓库权限提供的常规、访问权限、Webhooks 面板与当前 URL。
+ * [INPUT]: 服务端按仓库权限提供的常规、访问权限、安全、Webhooks 面板与当前 URL。
  * [OUTPUT]: 响应式设置标签与淡入面板，切换时保留表单草稿与浏览历史。
  * [POS]: 仓库设置页的客户端导航，权限由页面和各写入接口独立校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,7 +22,7 @@ export function RepositorySettingsTabs({ general, access, security, webhooks }: 
   const tabs = [
     ...(general ? [{ key: "general", label: t("settings_general"), Icon: SlidersHorizontal, content: general }] : []),
     ...(access ? [{ key: "access", label: t("access"), Icon: ShieldCheck, content: access }] : []),
-    ...(security ? [{ key: "security", label: "Security", Icon: KeyRound, content: security }] : []),
+    ...(security ? [{ key: "security", label: t("settings_security"), Icon: KeyRound, content: security }] : []),
     ...(webhooks ? [{ key: "webhooks", label: hooks("title"), Icon: Webhook, content: webhooks }] : []),
   ];
   const active = tabs.find(tab => tab.key === params.get("tab")) ?? tabs[0];

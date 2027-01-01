@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 结构化事件动作、编号和服务器时间或演示相对时间。
- * [OUTPUT]: 当前语言的活动描述、演示相对时间和 UTC 时间，用户数据与机器字段保持原文。
+ * [OUTPUT]: 当前语言的活动描述（含评论删除、撤回评审、标签、里程碑和权限变更）、演示相对时间和 UTC 时间，用户数据与机器字段保持原文。
  * [POS]: 页面、通知和历史记录共用的展示适配器，不改 SSE 或 BFF 协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,6 +57,10 @@ const knownActions: Record<string, string> = {
   "mr.created": "mr_created", "mr.updated": "mr_updated", "mr.merged": "mr_merged", "mr.closed": "mr_closed", "mr.refreshed": "mr_refreshed", "mr.preview": "mr_preview",
   "item.updated": "item_updated", "issue.linked": "issue_linked", "issue.unlinked": "issue_unlinked",
   "comment": "comment", "push": "push", "push.options": "push_options", "review": "review", "check": "check",
+  "comment.deleted": "comment_deleted", "review.withdrawn": "review_withdrawn",
+  "label": "label", "milestone": "milestone", "path_rule.changed": "path_rule_changed",
+  "ssh_key.added": "ssh_key_added", "ssh_key.deleted": "ssh_key_deleted", "lfs.upload": "lfs_upload",
+  "token.rotated": "token_rotated", "site.member_changed": "site_member_changed",
   "repository.created": "repository_created", "repository.updated": "repository_updated", "repository.archived": "repository_archived", "repository.deleted": "repository_deleted",
   "repository.transfer": "repository_transfer", "repository.restored": "repository_restored", "repository.purged": "repository_purged",
   "access.changed": "access_changed", "rules.changed": "rules_changed", "ref_rule.changed": "ref_rule_changed",

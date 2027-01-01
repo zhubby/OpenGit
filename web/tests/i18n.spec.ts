@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
+ * [INPUT]: 生产 fixture Web、双语请求头、认证失败响应与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
  * [OUTPUT]: 运维、只读组织详情、管理目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、讨论区和 Wiki 的双语标题、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、访问令牌弹窗、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖管理导航和个人设置直达系统邮箱分区的链接，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,7 +26,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/alice/demo/issues": ["issues", "issues"], "/alice/demo/pulls": ["reviews", "merge_requests_label"],
   "/alice/demo/releases": ["releases", "releases"], "/alice/demo/settings?tab=access": ["repository", "settings"],
   "/notifications": ["notifications", "title"], "/organizations": ["directory", "organizations"], "/organizations/new": ["directory", "create_organization"],
-  "/infra?tab=members": ["directory", "members"], "/infra?tab=settings": ["directory", "settings"],
+  "/infra?tab=teams": ["directory", "teams"], "/infra?tab=members": ["directory", "members"], "/infra?tab=settings": ["directory", "settings"],
   "/infra?tab=notifications": ["directory", "organization_notifications"],
   "/admin/health": ["directory", "health"],
   "/admin/settings": ["admin", "settingsTitle"], "/admin/settings?section=mail": ["admin", "settingsTitle"],
@@ -57,7 +57,7 @@ function expectedTitle(locale: string, route: string): string {
     "/alice/demo": ["repository", "overview_title", { name: "alice/demo" }],
     "/alice/demo/stats": ["repository", "code_statistics_title", { name: "alice/demo" }],
     "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
-    "/admin/organizations/infra": ["common", "home"],
+    "/admin/organizations/infra": ["admin", "organizationDetailTitle", { org: "infra" }],
     "/admin/operations": ["admin", "operations"], "/admin/users": ["admin", "usersTitle"],
     "/alice/demo/commits": ["history", "page_title", { name: "alice/demo" }],
     "/alice/demo/commit/9f3a1c2111111111111111111111111111111111": ["commit", "page_title", { name: "alice/demo", sha: "9f3a1c2" }],
@@ -71,6 +71,7 @@ function expectedTitle(locale: string, route: string): string {
     "/notifications": ["notifications", "title"], "/organizations": ["directory", "organizations"], "/organizations/new": ["directory", "create_organization"],
     "/infra": ["directory", "organization_page_title", { org: "infra" }],
     "/infra?tab=members": ["directory", "members_title", { org: "infra" }],
+    "/infra?tab=teams": ["directory", "teams_title", { org: "infra" }],
     "/infra?tab=settings": ["directory", "organization_settings_title", { org: "infra" }],
     "/infra?tab=notifications": ["directory", "organization_notifications_title", { org: "infra" }],
     "/admin/health": ["admin", "health"], "/account/audit": ["common", "audit"],
@@ -78,8 +79,8 @@ function expectedTitle(locale: string, route: string): string {
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
-    "/account/tokens": ["account", "tokensTitle"], "/projects": ["directory", "projects_heading"], "/projects/00000000000040008000000000000001": ["common", "home"],
-    "/forgot-password": ["common", "home"], "/reset-password": ["common", "home"], "/verify-email": ["common", "home"],
+    "/account/tokens": ["account", "tokensTitle"], "/projects": ["directory", "projects_heading"], "/projects/00000000000040008000000000000001": ["common", "projectBoardTitle", { name: "Roadmap" }],
+    "/forgot-password": ["auth", "forgotTitle"], "/reset-password": ["auth", "resetTitle"], "/verify-email": ["auth", "verifyEmailTitle"],
   };
   const [domain, key, values] = keyByRoute[route];
   return `${translated(locale, domain, key, values)} · OpenGit`;
@@ -109,6 +110,22 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     expect(html).toContain(`<html lang="${locale}"`);
     expect(html).toContain(locale === "en" ? "Open a session" : "登录 OpenGit");
     expect(html).toMatch(locale === "en" ? /<title>OpenGit session · OpenGit<\/title>/ : /<title>OpenGit 登录 · OpenGit<\/title>/);
+  });
+
+  test("localizes failed account recovery and verification requests", async ({ page }) => {
+    await page.route("**/api/auth/**", route => route.fulfill({ status: 503, json: {} }));
+    for (const route of ["/forgot-password", "/reset-password", "/verify-email"]) {
+      await page.goto(route);
+      if (route === "/forgot-password") await page.locator("#forgot-email").fill("demo@example.org");
+      if (route === "/verify-email") await page.locator("#email-token").fill("demo-token");
+      if (route === "/reset-password") {
+        await page.locator("#reset-token").fill("demo-token");
+        await page.locator("#reset-password").fill("demo-input");
+        await page.locator("#reset-confirmation").fill("demo-input");
+      }
+      await page.locator("form button[type=submit]").click();
+      await expect(page.locator("form [role=alert]")).toHaveText(translated(locale, "auth", "actionFailure"));
+    }
   });
 
   for (const [, route] of i18nRoutes) test(`renders ${route} without hydration errors or horizontal overflow`, async ({ page }) => {

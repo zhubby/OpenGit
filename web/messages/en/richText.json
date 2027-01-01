@@ -1,4 +1,6 @@
 {
+  "footnotes": "Footnotes",
+  "backToReference": "Back to reference {reference}",
   "editor_rich": "Rich text",
   "editor_markdown": "Markdown",
   "editor_mode": "Editing mode",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 账号邮箱。
- * [OUTPUT]: 密码找回申请入口。
+ * [OUTPUT]: 密码找回申请入口与本地化页面标题。
  * [POS]: 1.15 公开账号安全页面。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -9,4 +9,9 @@ import { getTranslations } from "next-intl/server";
 import { Brand } from "@/components/pixels";
 import { ForgotPasswordForm } from "@/components/account-actions";
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  return { title: (await getTranslations("auth"))("forgotTitle") };
+}
+
 export default async function ForgotPasswordPage() { const t = await getTranslations("auth"); return <main className="crt-grid grid min-h-screen place-items-center px-4 py-10"><section className="panel w-full min-w-0 max-w-[460px] space-y-6 p-6 sm:p-9"><Brand /><h1 className="font-pixel text-3xl font-semibold">{t("forgotTitle")}</h1><p className="text-sm leading-6 text-muted-foreground">{t("forgotHelp")}</p><ForgotPasswordForm /><p className="text-center text-xs text-muted-foreground"><Link href="/login" className="terminal-link">{t("backLogin")}</Link></p></section></main>; }

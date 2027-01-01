@@ -1,7 +1,7 @@
 {
   "kicker": "OPENGIT / 全局搜索",
   "page_title": "搜索 OpenGit",
-  "page_description": "搜索仓库、代码、组织、用户、Issue、发布和 Wiki。",
+  "page_description": "搜索仓库、代码、组织、用户、议题、发布和 Wiki。",
   "form_label": "全局搜索表单",
   "query_label": "搜索 OpenGit",
   "query_placeholder": "搜索仓库、代码、用户…",
@@ -30,7 +30,7 @@
   "resource_types": "资源类型",
   "kind_repository": "仓库",
   "kind_code": "代码",
-  "kind_issue": "Issue",
+  "kind_issue": "议题",
   "kind_merge_request": "合并请求",
   "kind_release": "发布",
   "kind_wiki": "Wiki",

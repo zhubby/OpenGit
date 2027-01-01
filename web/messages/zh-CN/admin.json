@@ -255,6 +255,7 @@
     "minFreeBytes": "最低可用空间（字节）"
   },
   "directory": "组织与项目",
+  "organizationDetailTitle": "{org} · 组织管理",
   "organizationsTitle": "组织管理",
   "organizationsDescription": "查看实例中的组织、成员规模、仓库和项目聚合统计。",
   "organizationDetail": "组织详情",

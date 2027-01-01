@@ -1,5 +1,6 @@
 {
   "home": "Home",
+  "projectBoardTitle": "{name} · Project board",
   "stars": "Stars",
   "repositories": "Repositories",
   "repos": "Repos",

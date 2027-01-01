@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 建仓、授权与组织资料响应丢失、设置并发版本核对、归档与取消归档、个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、独立通知页、同名系统路径与仓库导航、发布、讨论、Wiki 与标签导航顺序、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 建仓、授权与组织资料响应丢失、设置并发版本核对、归档与取消归档、个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、团队和仓库安全双语表单、独立通知页、同名系统路径与仓库导航、发布、讨论、Wiki 与标签导航顺序、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -623,7 +623,7 @@ test.describe("real OpenGit organization and access management", () => {
     } finally { await owner.close(); }
   });
 
-  test("preserves drafts on rejected writes and renders access and tags in both languages at small widths", async ({ browser }) => {
+  test("preserves drafts on rejected writes and renders access and tags in both languages at small widths", { tag: "@i18n" }, async ({ browser }) => {
     test.setTimeout(90_000);
     const owner = await actor(browser, "owner");
     const originalLanguage = (await (await owner.request.get("/api/account/preferences")).json()).data.language;
@@ -646,11 +646,15 @@ test.describe("real OpenGit organization and access management", () => {
         expect((await mutate(owner.request, "/api/account/preferences", { language })).status()).toBe(200);
         for (const width of [1440, 390, 320]) {
           await page.setViewportSize({ width, height: 900 });
-          for (const [tab, heading] of [["members", language === "en" ? "Members" : "成员"], ["notifications", language === "en" ? "Notifications" : "通知"]]) {
+          for (const [tab, heading] of [["members", language === "en" ? "Members" : "成员"], ["notifications", language === "en" ? "Notifications" : "通知"], ["teams", language === "en" ? "Teams" : "团队"]]) {
             await page.goto(`/${name}?tab=${tab}`);
             await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
             const navigation = page.getByRole("navigation", { name: language === "en" ? "Organization settings navigation" : "组织设置导航" });
             await expect(navigation.getByRole("link", { name: heading, exact: true })).toHaveAttribute("aria-current", "page");
+            if (tab === "teams") {
+              await expect(page.getByRole("textbox", { name: language === "en" ? "Team name" : "团队名称", exact: true })).toBeEnabled();
+              await expect(page.getByRole("button", { name: language === "en" ? "Save member" : "保存成员", exact: true })).toBeVisible();
+            }
             if (tab === "members") {
               const rows = page.locator(".org-member-row");
               await expect(rows.first()).toBeVisible();
@@ -671,6 +675,11 @@ test.describe("real OpenGit organization and access management", () => {
             }
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
           }
+          await page.goto(`/${repo}/settings?tab=security`);
+          await expect(page.getByRole("tab", { name: language === "en" ? "Security" : "安全", exact: true })).toHaveAttribute("aria-selected", "true");
+          await expect(page.getByRole("heading", { name: language === "en" ? "Deploy keys" : "部署密钥" })).toBeVisible();
+          await expect(page.getByRole("button", { name: language === "en" ? "Add deploy key" : "添加部署密钥" })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
           await page.goto(`/${repo}/settings?tab=access`);
           const selected = page.getByRole("tab", { name: language === "en" ? "Access" : "访问权限", exact: true });
           await expect(selected).toHaveAttribute("aria-selected", "true");

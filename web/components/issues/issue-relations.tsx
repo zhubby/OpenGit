@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Issue 关系首屏投影、仓库路径和当前 Issue 写权限。
- * [OUTPUT]: 子任务、依赖与跨仓关联的展示、创建和解除操作。
+ * [OUTPUT]: 双语子任务、依赖与跨仓关联的展示、创建和解除操作。
  * [POS]: Issue 详情关系面板，所有写入经过同源 BFF 与 Rust 核心复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,7 +53,7 @@ export function IssueRelations({ owner, repo, number, initial, canEdit }: { owne
     </div>
     {canEdit && <form className="grid gap-2 border-t border-border p-4 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={event => { event.preventDefault(); if (/^[1-9][0-9]*$/.test(other)) void change({ relation, target, other }); }}>
       <label className="sr-only" htmlFor="issue-relation-type">{t("relation_type")}</label>
-      <select id="issue-relation-type" className={field} value={relation} onChange={event => setRelation(event.target.value)}><option value="related">{t("relation_related")}</option><option value="subtask">{t("relation_subtask")}</option><option value="depends-on">{t("relation_depends_on")}</option></select>
+      <select id="issue-relation-type" className={field} value={relation} onChange={event => setRelation(event.target.value)}><option value="related">{t("relation_related")}</option><option value="subtask">{t("relation_subtask")}</option><option value="depends-on">{t("relation_depends-on")}</option></select>
       <label className="sr-only" htmlFor="issue-relation-target">{t("relation_target")}</label>
       <input id="issue-relation-target" className={field} value={target} onChange={event => setTarget(event.target.value)} placeholder={t("relation_target_placeholder")} />
       <label className="sr-only" htmlFor="issue-relation-number">{t("relation_number")}</label>

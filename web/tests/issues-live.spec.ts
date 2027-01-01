@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人及 reader/outsider 身份与真实 Web BFF。
- * [OUTPUT]: 短路由建单、富文本回读、标签管理与下拉选择、实时同步、附件补传、回执核对、分支冲突、权限及双语移动端交互验收。
+ * [OUTPUT]: 双语回复与依赖选项、短路由建单、富文本回读、标签管理与下拉选择、实时同步、附件补传、回执核对、分支冲突、权限及双语移动端交互验收。
  * [POS]: 只修改 runner 自有临时实例，缺少完整配置时不伪称真实验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,6 +25,26 @@ async function actor(browser: Browser, tokenFile: string, locale = "en", width =
 async function create(request: APIRequestContext, title = `Issue workflow ${crypto.randomUUID()}`) {
   const response = await request.post(endpoint, { headers: { ...await csrf(request), "idempotency-key": crypto.randomUUID() }, data: { title, body: "Real issue workflow body" } }); expect(response.status(), await response.text()).toBe(201); return (await response.json()).data.item;
 }
+for (const locale of ["en", "zh-CN"]) test(`localizes replies and dependency relations in ${locale}`, { tag: "@i18n" }, async ({ browser }) => {
+  const context = await actor(browser, file!, locale);
+  try {
+    const issue = await create(context.request);
+    const response = await context.request.post(`${endpoint}/${issue.number}/comments`, {
+      headers: { ...await csrf(context.request), "idempotency-key": crypto.randomUUID() }, data: { body: "Test reply target" },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    const { id } = (await response.json()).data.comment;
+    const page = await context.newPage();
+    await page.goto(`/${repo}/issues/${issue.number}`);
+    const select = page.locator("#issue-relation-type");
+    await expect(select.locator('option[value="depends-on"]')).toHaveText(locale === "en" ? "Depends on" : "依赖");
+    await select.selectOption("depends-on");
+    await page.locator(`#comment-${id}`).getByRole("button", { name: locale === "en" ? "Reply" : "回复", exact: true }).click();
+    await expect(page.locator("form").filter({ has: page.locator("#issue-comment") }))
+      .toContainText((locale === "en" ? "Replying to #" : "回复 #") + id);
+  } finally { await context.close(); }
+});
+
 test("creates once through the real browser and edits, closes and reopens", async ({ browser }) => {
   const context = await actor(browser, file!);
   try {
@@ -211,14 +231,14 @@ test("enforces reader authorship, outsider denial, CSRF and idempotent creation"
     const first = await owner.request.post(endpoint, options); const second = await owner.request.post(endpoint, options); expect(first.status()).toBe(201); expect(second.status()).toBe(201); expect((await second.json()).data.item.number).toBe((await first.json()).data.item.number);
   } finally { await owner.close(); await reader.close(); await outsider.close(); }
 });
-test("creates and reads a Chinese issue at 320 pixels", async ({ browser }) => {
+test("creates and reads a Chinese issue at 320 pixels", { tag: "@i18n" }, async ({ browser }) => {
   const context = await actor(browser, readerFile!, "zh-CN", 320);
   try {
     const page = await context.newPage(); await page.goto(`/${repo}/issues/new`);
     await expect(page.getByRole("form").getByRole("combobox", { name: /标签|里程碑|指派人/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "标签管理" })).toHaveCount(0);
     await page.getByLabel("标题", { exact: true }).fill(`中文 Issue ${crypto.randomUUID()}`); await page.getByLabel("描述", { exact: true }).fill("中文交互验收");
-    await page.getByRole("button", { name: "创建 Issue", exact: true }).click(); await expect(page).toHaveURL(/\/issues\/\d+$/); await expect(page.getByRole("article").getByText("中文交互验收", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "创建议题", exact: true }).click(); await expect(page).toHaveURL(/\/issues\/\d+$/); await expect(page.getByRole("article").getByText("中文交互验收", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await context.close(); }
 });

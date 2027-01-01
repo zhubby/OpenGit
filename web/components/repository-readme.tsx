@@ -1,9 +1,11 @@
 /**
  * [INPUT]: 仓库位置、默认分支、根目录 README 文件名和原文。
- * [OUTPUT]: 经过清洗的 GFM 正文、标题锚点、仓内链接、鉴权图片和着色的代码块。
+ * [OUTPUT]: 经过清洗的 GFM 正文、标题锚点、双语脚注、仓内链接、鉴权图片和着色的代码块。
  * [POS]: 仓库概览服务端组件，仓库内容不作为可执行 HTML 或客户端脚本。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
+import { getTranslations } from "next-intl/server";
+import { footnoteOptions } from "./rich-text/footnotes";
 import { defaultUrlTransform, MarkdownAsync, type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
@@ -66,8 +68,8 @@ function readmeUrl(raw: string, key: string, { owner, repo, revision, filename }
 const components: Components = {
   // 仓库名称已是页面一级标题。
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
-  a({ href, children, title, id }) {
-    return <a href={href} id={id} title={title} rel="nofollow noreferrer">{children}</a>;
+  a({ href, children, title, id, "aria-label": label, "aria-describedby": description }) {
+    return <a href={href} id={id} title={title} aria-label={label} aria-describedby={description} rel="nofollow noreferrer">{children}</a>;
   },
   img({ src, alt, title, width, height }) {
     if (typeof src !== "string" || !src) return alt || null;
@@ -88,7 +90,9 @@ const components: Components = {
 export async function RepositoryReadme({ source, ...location }: Location & { source: string }) {
   const plain = <pre className={styles.plain} tabIndex={0}>{source}</pre>;
   if (source.length > 256 * 1024) return plain;
+  const t = await getTranslations("richText");
   const content = await MarkdownAsync({
+    remarkRehypeOptions: footnoteOptions(t),
     children: source,
     remarkPlugins: [remarkGfm],
     rehypePlugins: [rehypeRaw, rehypeSlug, [rehypeSanitize, schema]],

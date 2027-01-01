@@ -1,10 +1,14 @@
 /**
  * [INPUT]: 浏览器语言头、合法账号偏好与畸形边界值。
- * [OUTPUT]: 质量值、地区匹配、默认英语和账号优先级的纯解析回归。
+ * [OUTPUT]: 质量值、地区匹配、根级错误回退、默认英语和账号优先级的纯解析回归。
  * [POS]: 无真实上游依赖的首屏语言契约测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import GlobalError from "../app/global-error";
+import en from "../messages/en/common.json";
 import { isLanguagePreference, isLocale } from "../i18n/config";
 import { resolveBrowserLocale, resolveLocale } from "../i18n/resolve";
 
@@ -45,4 +49,11 @@ test("account preferences override the browser while auto stays device dependent
     expect(isLanguagePreference(value)).toBe(false);
   }
   expect(isLocale("auto")).toBe(false);
+});
+
+test("root recovery renders without a translation provider or browser", () => {
+  const html = renderToStaticMarkup(createElement(GlobalError, { reset() {} }));
+  expect(html).toContain('<html lang="en">');
+  expect(html).toContain(en.viewFailure);
+  expect(html).toContain(en.retry);
 });

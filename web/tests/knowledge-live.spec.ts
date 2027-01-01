@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 仅限可丢弃的 TLS 实例、仓库所有者和读者的短期登录文件。
- * [OUTPUT]: 双语 Wiki 历史恢复、慢查询期间的空态、讨论版本、检索、行内回复、读者权限和窄屏验收。
+ * [OUTPUT]: 双语 Wiki 脚注与历史恢复、慢查询期间的空态、讨论版本、检索、行内回复、读者权限和窄屏验收。
  * [POS]: 真实 Web 和 Core 协作测试，不向非测试环境提交内容。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
+import { checkFootnotes } from "./helpers/footnotes";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -38,11 +39,11 @@ async function fits(page: Page) {
 
 test.describe("Wiki", () => {
   test.use({ locale: "zh-CN" });
-  test("previews Markdown, edits, deletes, rediscovers and restores a nested page", async ({ page }) => {
+  test("previews Markdown, edits, deletes, rediscovers and restores a nested page", { tag: "@i18n" }, async ({ page }) => {
     await login(page, owner!);
     const title = "本地开发指南";
     const path = "开发指南/环境 " + crypto.randomUUID().slice(0, 8);
-    const body = "## 准备工作\n\n运行 **cargo test**。\n\n```sh\ncargo test --workspace\n```";
+    const body = "## 准备工作\n\n运行 **cargo test**。\n\n```sh\ncargo test --workspace\n```\n\n参考[^a]，再次参考[^a]。\n\n[^a]: 示例脚注";
     await page.goto(`/${repo}/wiki`);
     const search = page.getByRole("searchbox", { name: "搜索标题、路径或正文" });
     const empty = page.getByText("没有符合条件的结果", { exact: true });
@@ -71,11 +72,13 @@ test.describe("Wiki", () => {
     await page.getByRole("textbox", { name: "页面正文" }).fill(body);
     await button(page, "预览").click();
     await expect(page.locator("main strong").filter({ hasText: "cargo test" })).toBeVisible();
+    await checkFootnotes(page.getByRole("main"), "zh-CN");
     await button(page, "Markdown").click();
     await expect(page.getByRole("textbox", { name: "页面正文" })).toHaveValue(body);
     await button(page, "创建页面").click();
     await expect(page.locator("h1")).toHaveText(title);
     expect(decodeURIComponent(new URL(page.url()).pathname)).toBe(`/${repo}/wiki/${path}`);
+    await checkFootnotes(page.getByRole("article"), "zh-CN");
     await button(page, "编辑页面").click();
     await page.getByRole("textbox", { name: "页面正文" }).fill("第二版");
     await button(page, "保存修改").click();
@@ -115,7 +118,7 @@ test.describe("Wiki", () => {
   });
 });
 
-test("edits a topic and consecutive replies before closing, filtering and reopening", async ({ page }) => {
+test("edits a topic and consecutive replies before closing, filtering and reopening", { tag: "@i18n" }, async ({ page }) => {
   await login(page, owner!);
   const title = "How should we ship the next release?";
   const key = "release-" + crypto.randomUUID().slice(0, 8);
@@ -164,7 +167,7 @@ test("edits a topic and consecutive replies before closing, filtering and reopen
   await expect(button(page, "Close topic")).toBeVisible();
 });
 
-test("allows a reader to reply but keeps Wiki and other authors' topic controls read-only", async ({ page, browser }) => {
+test("allows a reader to reply but keeps Wiki and other authors' topic controls read-only", { tag: "@i18n" }, async ({ page, browser }) => {
   await login(page, owner!);
   const endpoint = `/api/repos/${repo}`;
   const path = "Home-" + crypto.randomUUID().slice(0, 8);

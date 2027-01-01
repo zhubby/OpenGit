@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、保存通知与 Webhook 投递验收。
+ * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 脚注与跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、保存通知与 Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator } from "@playwright/test";
 import { openGitClient } from "../lib/opengit/grpc";
+import { checkFootnotes } from "./helpers/footnotes";
 import { captureClipboard } from "./helpers/clipboard";
 
 const tokenFile = process.env.OPENGIT_TEST_TOKEN_FILE;
@@ -563,7 +564,7 @@ function textColors(locator: Locator) {
   });
 }
 
-test("renders a private Markdown README and follows its branch and line into highlighted source", async ({ browser }) => {
+test("renders a private Markdown README and follows its branch and line into highlighted source", { tag: "@i18n" }, async ({ browser }) => {
   const context = await actor(browser, tokenFile!);
   const temporary = await mkdtemp(path.join(tmpdir(), "opengit-readme-"));
   try {
@@ -587,12 +588,11 @@ test("renders a private Markdown README and follows its branch and line into hig
       "# Developer guide", "", "| File |", "| --- |", "| [Rust example](./demo%20file.rs#L3) |", "",
       "```rust", 'let name = "OpenGit";', "```", "", "- [x] Source verified", "",
       '<p align="center"><img src="logo.png" width="96" alt="Private diagram" onload="document.documentElement.dataset.badReadme = 1"></p>', "",
-      "[unsafe](javascript:alert(1))", "", "<script>document.documentElement.dataset.badReadme = 'yes'</script>",
+      "See details[^a] and again[^a].", "", "[^a]: Example", "", "[unsafe](javascript:alert(1))", "", "<script>document.documentElement.dataset.badReadme = 'yes'</script>",
     ].join("\n"));
     await git(["add", "."], source);
     await git(["-c", "user.name=Web acceptance", "-c", "user.email=acceptance@example.test", "commit", "-m", "Add repository guide"], source);
     await git(["push", remote, `HEAD:refs/heads/${branch}`], source);
-
     const page = await context.newPage();
     const overview = `/alice/${name}`;
     await page.goto(overview);
@@ -605,6 +605,7 @@ test("renders a private Markdown README and follows its branch and line into hig
     await page.getByRole("link", { name: "Overview", exact: true }).click();
     const article = page.getByRole("article").filter({ hasText: "Developer guide" });
     await expect(article.getByRole("heading", { name: "Developer guide" })).toBeVisible();
+    await checkFootnotes(article, "en");
     await expect(article.getByRole("checkbox")).toBeDisabled();
     await expect(article.getByRole("checkbox")).toBeChecked();
     await expect(page.getByRole("region", { name: "Source preview" })).toHaveCount(0);
@@ -634,7 +635,6 @@ test("renders a private Markdown README and follows its branch and line into hig
     } finally { await outsider.close(); }
     imageUrl.searchParams.set("path", "fake.png");
     expect((await context.request.get(imageUrl.href)).status()).toBe(404);
-
     await link.click();
     await expect(page).toHaveURL(target);
     const code = page.getByRole("region", { name: "Source preview" }).locator("pre code");

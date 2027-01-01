@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前组织、已授权的设置分区、管理权限和该分区的数据。
- * [OUTPUT]: 详情、通知和成员共用的设置导航与标题，交互就绪后允许编辑组织资料与通知，重命名和删除结果未知时引导只读核对。
+ * [OUTPUT]: 详情、通知、成员和团队共用的设置导航与标题，交互就绪后允许编辑组织资料与通知，重命名和删除结果未知时引导只读核对。
  * [POS]: 组织设置框架，服务端只传入当前分区，写入权限仍由组织 API 最终校验。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -20,10 +20,10 @@ import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ui/notify";
 
 const sections = {
-  settings: { label: "organization_details", title: "settings", icon: Building2 },
-  notifications: { label: "organization_notifications", title: "organization_notifications", icon: Bell },
-  members: { label: "members", title: "members", icon: UsersRound },
-  teams: { label: "teams", title: "teams", icon: Network },
+  settings: { labelKey: "organization_details", title: "settings", icon: Building2 },
+  notifications: { labelKey: "organization_notifications", title: "organization_notifications", icon: Bell },
+  members: { labelKey: "members", title: "members", icon: UsersRound },
+  teams: { labelKey: "teams", title: "teams", icon: Network },
 } as const;
 
 type Permissions = { canManage: boolean; readOnly?: boolean };
@@ -55,12 +55,12 @@ export function OrganizationSettings({ organization, active, canManage, readOnly
             <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("organization_settings")}</p>
           </div>
         </div>
-        <nav aria-label={t("organization_settings_navigation")} className="grid grid-cols-3 gap-1 border-t border-border p-1.5 md:grid-cols-1 md:p-2">
+        <nav aria-label={t("organization_settings_navigation")} className="grid grid-cols-2 gap-1 border-t border-border p-1.5 sm:grid-cols-4 md:grid-cols-1 md:p-2">
           {organizationTabs.map(tab => {
-            const { label, icon: Icon } = sections[tab];
+            const { labelKey, icon: Icon } = sections[tab];
             return <Link key={tab} href={ownerHref(org, tab)} aria-current={active === tab ? "page" : undefined} prefetch={false}
               className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-1 py-2 text-center text-xs leading-4 text-muted-foreground transition-colors [overflow-wrap:anywhere] hover:bg-muted hover:text-foreground aria-[current]:border-primary aria-[current]:bg-muted aria-[current]:text-primary sm:flex-row sm:gap-2 md:justify-start md:gap-3 md:border-b-0 md:border-l-2 md:px-3 md:text-left md:text-[13px]">
-              <Icon size={16} className="shrink-0" aria-hidden />{t(label)}
+              <Icon size={16} className="shrink-0" aria-hidden />{t(labelKey)}
               {active === tab && <ChevronRight size={15} className="ml-auto hidden shrink-0 md:block" aria-hidden />}
             </Link>;
           })}

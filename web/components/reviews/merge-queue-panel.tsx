@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仓库、首屏合并队列和 Core 声明的维护能力。
- * [OUTPUT]: 按服务端游标续读队列，重试或取消后回读队列和 MR，失败时禁止自动重放。
+ * [OUTPUT]: 双语显示合并方式和失败原因，按服务端游标续读队列，重试或取消后回读队列和 MR，失败时禁止自动重放。
  * [POS]: MR 列表中的队列管理面板。解除退避不表示合并完成。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -95,11 +95,14 @@ export function MergeQueuePanel({ repo, initial }: { repo: string; initial: Queu
     </p>}
     {entries.length ? <div className="divide-y divide-border">{entries.map(entry => {
       const state = ["backoff", "queued", "retry_due"].includes(entry.state) ? entry.state : "other";
+      const method = ["merge", "squash", "ff", "rebase"].includes(entry.method) ? entry.method : "other";
+      const reason = ["linear_merge_impossible", "precondition", "capacity", "unavailable", "merge_failed"].includes(entry.reason)
+        ? entry.reason : "merge_failed";
       return <article key={entry.number} className="grid min-w-0 gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
-          <p className="font-semibold"><Link prefetch={false} className="terminal-link" href={path + entry.number}>!{entry.number}</Link> · {entry.method} · {t("queue_" + state)}</p>
+          <p className="font-semibold"><Link prefetch={false} className="terminal-link" href={path + entry.number}>!{entry.number}</Link> · {t("method_" + method)} · {t("queue_" + state)}</p>
           <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{entry.head}</p>
-          {entry.reason && <p className="mt-1 break-all text-xs text-[var(--amber)]">{entry.reason} · {t("queue_retries", { count: entry.failures })}</p>}
+          {entry.reason && <p className="mt-1 break-all text-xs text-[var(--amber)]">{t("queue_reason_" + reason)} · {t("queue_retries", { count: entry.failures })}</p>}
           {state === "backoff" && <p className="text-xs">{t("queue_retry_at")} <DisplayTime value={new Date(Number(entry.retryAt) * 1000).toISOString()} /></p>}
         </div>
         {canManage && <div className="flex flex-wrap gap-2">
