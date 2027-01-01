@@ -1,10 +1,10 @@
-# [INPUT]: 站点托管构建 cdbd659，格式 36，沿用 PostgreSQL、TLS 和应用卷，内部指标监听。
+# [INPUT]: 支持永久站点凭据的构建 33fe884，格式 36，沿用 PostgreSQL、TLS 和应用卷，内部指标监听。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数、NodePort 和内部指标资源。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "1.18.5-site-cdbd659@sha256:ae3847732ae43cd46db3ee01c6e715394606db3e85bdf5bdbdd287a9913033b2"
+  tag: "1.18.5-site-33fe884@sha256:abcc322be2172b6507d1d7b8acb6b2f772e921838ac1c86b2fe85d7a46caff4c"
 database:
   mode: postgres
   existingSecret: opengit-postgres
