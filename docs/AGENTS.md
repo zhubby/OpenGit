@@ -12,7 +12,7 @@
 - [plans/2026-12-30-008-feat-account-security-selfhost-plan.md](plans/2026-12-30-008-feat-account-security-selfhost-plan.md) 记录 1.15 至 1.17 的账号安全、代码协作和轻量自托管计划及当前实施状态。
 - [plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md](plans/2026-12-31-009-feat-opengit-1-18-stability-plan.md) 记录 1.18 稳定版的小版本推进、1.18.1 Protocol 契约、1.18.2 清理、1.18.3 性能基线与压力回归、1.18.4 交互与失败恢复、1.18.5 双库升级回滚、Linux 资源预算、正式放行和主线修复边界。
 - [cli.md](cli.md) 说明 og 登录、终端操作与自动化用法。
-- [projects.md](projects.md) 说明个人和组织项目、管理员编辑、关闭、重新打开与删除项目的权限、跨仓卡片与迭代。
+- [projects.md](projects.md) 说明个人和组织项目入口与范围、看板筛选及操作、管理员编辑、关闭、重新打开与删除项目的权限、跨仓卡片与迭代。
 - [relations.md](relations.md) 说明 Issue 富文本描述、标签弹窗、可选里程碑、候选权限、多人指派、子任务、依赖与跨仓关联。
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、测试邮件与异步投递、授权、存储归属与恢复约束。

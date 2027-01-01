@@ -40,6 +40,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [Git 标签页](web/app/(app)/%5Bowner%5D/%5Brepo%5D/tags/page.tsx)位于仓库导航的「发布」与「代码统计」之间。有仓库读取权限的用户可查看标签，未归档仓库的维护者和仓库管理员还可[管理标签](web/components/repository-tags.tsx)。
 - [仓库设置](web/README.md#仓库设置)说明常规、访问权限、安全和 Webhooks 的分栏导航与角色边界。仓库详情通过「仓库设置 → 访问权限」查看授权和保护规则，正式地址见[路由规范](docs/web-routes.md)。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、自建 GitLab 的 HTTP 与 HTTPS 来源、[预检确认与任务恢复](web/components/imports/import-task.tsx)、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
+- [个人与组织项目](docs/projects.md#从详情页进入项目)从本人资料与组织概览进入，[项目列表](web/app/(app)/(p1)/projects/page.tsx)按所有者和开放状态读取，[看板](web/components/projects/project-board.tsx)可跨仓筛选、添加和移动卡片，点击打开对应的议题或合并请求。详见[真实回归](web/tests/projects-live.spec.ts)。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、符号检索、签名游标、保存查询和持久索引管理。P0 至 P4、四仓基准与隔离集群验收见[搜索重构实施计划](docs/plans/2026-12-24-007-feat-search-refactor-plan.md)。
 - [讨论区](docs/forum.md)与 [Wiki](docs/wiki.md)共用[双语仓库界面](web/components/knowledge/)。[主题](web/components/knowledge/forum-topic-page.tsx)支持引用回复和行内编辑，[Wiki 详情](web/components/knowledge/wiki-detail-page.tsx)支持 Markdown 预览、历史查阅和恢复，见[真实读写验收](web/tests/knowledge-live.spec.ts)。数据迁入见[历史导入](docs/history.md)。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。

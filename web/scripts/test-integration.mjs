@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、可选的固定候选程序目录、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、国际化专项、议题回复、依赖选项、富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、部署配置与重启、管理目录分页、组织和项目管理、用户生命周期、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、个人和组织项目范围、真实看板和游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、国际化专项、议题回复、依赖选项、富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、部署配置与重启、管理目录分页、组织和项目管理、用户生命周期、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据。SSE 持续负载与延迟基线分开记录。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -136,9 +136,10 @@ const streamSoak = process.argv.includes("--sse-soak");
 const securityOnly = process.argv.includes("--security-only");
 const deploymentOnly = process.argv.includes("--deployment-only");
 const i18nOnly = process.argv.includes("--i18n-only");
-const scopes = [securityOnly, deploymentOnly, i18nOnly].filter(Boolean);
+const projectsOnly = process.argv.includes("--projects-only");
+const scopes = [securityOnly, deploymentOnly, i18nOnly, projectsOnly].filter(Boolean);
 const focused = scopes.length > 0;
-if (focused) report.scope = i18nOnly ? "i18n" : deploymentOnly ? "deployment" : "security";
+if (focused) report.scope = projectsOnly ? "projects" : i18nOnly ? "i18n" : deploymentOnly ? "deployment" : "security";
 const i18nSuites = {
   "access-live.spec.ts": 1, "interaction-live.spec.ts": 2, "issues-live.spec.ts": 3,
   "knowledge-live.spec.ts": 3, "repositories-live.spec.ts": 1,
@@ -490,7 +491,8 @@ try {
   secrets.add((await readFile(path.join(sshDirectory, "client.pub"), "utf8")).split(" ")[1]);
   console.log("Running live API and browser acceptance against the disposable repository.");
   const suiteArgs = focused ? ["run", "test", "--",
-    ...(i18nOnly ? [...Object.keys(i18nSuites).map(file => "tests/" + file), "--grep", "@i18n"]
+    ...(projectsOnly ? ["tests/projects-live.spec.ts", "tests/integration.spec.ts", "--grep", "projects-live.spec.ts|continues project queries"]
+      : i18nOnly ? [...Object.keys(i18nSuites).map(file => "tests/" + file), "--grep", "@i18n"]
       : deploymentOnly ? ["tests/admin-live.spec.ts", "--grep", "deployment settings"] : ["tests/security-live.spec.ts"]),
     "--project=desktop", "--workers=1"] : ["run", "test:integration", "--"];
   const result = await command("npm", [...suiteArgs, "--reporter=list,json", "--output", path.join(temporary, "test-results")], {
@@ -523,10 +525,10 @@ try {
   const count = suite => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((sum, child) => sum + count(child), 0);
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
-  const minimumBySuite = i18nOnly ? i18nSuites : deploymentOnly ? { "admin-live.spec.ts": 1 } : {
+  const minimumBySuite = projectsOnly ? { "projects-live.spec.ts": 3, "integration.spec.ts": 1 } : i18nOnly ? i18nSuites : deploymentOnly ? { "admin-live.spec.ts": 1 } : {
     "security-live.spec.ts": 4, "knowledge-live.spec.ts": 3,
     "interaction-live.spec.ts": 14, "repositories-live.spec.ts": 15, "issues-live.spec.ts": 14, "mr-live.spec.ts": 16, "access-live.spec.ts": 13, "releases-live.spec.ts": 6,
-    "auth-live.spec.ts": 7, "admin-live.spec.ts": 16, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
+    "auth-live.spec.ts": 7, "admin-live.spec.ts": 16, "mail-live.spec.ts": 1, "integration.spec.ts": 11, "projects-live.spec.ts": 3,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 7, "sse-recovery-live.spec.ts": 20,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };

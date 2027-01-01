@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者、当前账号可见仓库和可选的组织成员信息。
- * [OUTPUT]: 带像素建筑图标的组织头部、单一设置入口、仓库列表和只读的直接成员摘要。
+ * [OUTPUT]: 成员可见的组织项目和设置入口、像素建筑图标、仓库列表和只读的直接成员摘要。
  * [POS]: 组织概览复用全局仓库行，成员管理入口只放在组织设置中。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import { RepoRow } from "@/components/app-shell";
 import type { Organization } from "@/lib/access/contracts";
 import { Avatar } from "@/components/pixels";
 import { OrganizationIcon } from "@/components/organization-icon";
+import { OwnerProjectsLink } from "@/components/projects/owner-projects-link";
 import { Button } from "@/components/ui/button";
 
 type OrganizationMember = {
@@ -51,9 +52,12 @@ export function OrganizationOverview({ organization, repositories, members }: { 
         <h1 className="org-overview-title">{organization.name}</h1>
         {organization.description.trim() && <p className="org-overview-description">{organization.description}</p>}
       </div>
-      <Button variant="outline" size="sm" asChild>
-        <Link href={ownerHref(organization.name, "settings")}><Settings2 aria-hidden />{t("settings")}</Link>
-      </Button>
+      <div className="grid grid-cols-2 gap-2 max-sm:col-span-full">
+        <OwnerProjectsLink owner={organization.name} />
+        <Button variant="outline" size="sm" asChild>
+          <Link href={ownerHref(organization.name, "settings")}><Settings2 aria-hidden />{t("settings")}</Link>
+        </Button>
+      </div>
     </section>
 
     <div className="org-overview-body">

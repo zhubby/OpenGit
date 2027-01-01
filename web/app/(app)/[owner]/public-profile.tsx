@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 已核实的公开个人资料、可见组织及个人名下的公开仓库。
- * [OUTPUT]: 个人简介、本人编辑入口和按更新时间排列的公开仓库列表。
+ * [INPUT]: 当前身份、已核实的公开个人资料、可见组织及个人名下的公开仓库。
+ * [OUTPUT]: 个人简介、仅本人可见的项目和编辑入口、按更新时间排列的公开仓库列表。
  * [POS]: 所有者详情中的个人视图，演示模式按成员目录解析资料。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -9,6 +9,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowUpRight, Building2, FolderGit2, Globe, UserRound } from "lucide-react";
 import { RepoRow } from "@/components/app-shell";
 import { Avatar } from "@/components/pixels";
+import { OwnerProjectsLink } from "@/components/projects/owner-projects-link";
 import type { PublicProfile } from "@/lib/account/public-profile";
 import { currentSession } from "@/lib/auth/session";
 import { getMembers, organizations as fixtureOrganizations } from "@/lib/directory";
@@ -37,7 +38,9 @@ export function fixtureProfile(login: string): PublicProfile | null {
 }
 
 export async function PublicProfileView({ profile, repositories }: { profile: PublicProfile; repositories: Repo[] }) {
-  const session = webDataMode() === "remote" ? await currentSession() : null;
+  const demo = webDataMode() === "fixtures";
+  const session = demo ? null : await currentSession();
+  const own = (demo ? "alice" : session?.login)?.toLowerCase() === profile.login.toLowerCase();
   const t = await getTranslations("account");
   return <div className="grid w-full grid-cols-1 items-start gap-6 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
     <section className="panel h-fit" aria-labelledby="public-profile-heading">
@@ -45,6 +48,7 @@ export async function PublicProfileView({ profile, repositories }: { profile: Pu
         <div className="border-4 border-card bg-card p-1 w-fit [&_svg]:size-28"><Avatar name={profile.login} /></div>
         <h1 id="public-profile-heading" className="mt-4 break-words font-pixel text-3xl font-semibold">{profile.display || profile.login}</h1>
         <p className="mt-1 text-sm text-muted-foreground">@{profile.login}</p>
+        {own && <div className="mt-4 grid"><OwnerProjectsLink owner={profile.login} /></div>}
         {profile.status && <p className="mt-4 border-l-2 border-primary pl-3 text-sm">{profile.status}</p>}
         {profile.bio && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{profile.bio}</p>}
         {profile.website && <a className="terminal-link mt-4 inline-flex max-w-full items-center gap-1 break-all text-sm" href={profile.website} rel="noreferrer" target="_blank">
@@ -57,7 +61,7 @@ export async function PublicProfileView({ profile, repositories }: { profile: Pu
           {profile.organizations.map(org => <Link key={org} href={ownerHref(org)} className="terminal-link">{org}</Link>)}
         </div>
       </div>}
-      {session?.login.toLowerCase() === profile.login.toLowerCase() && <div className="p-5">
+      {session && own && <div className="p-5">
         <Link href="/account/preferences" className="terminal-link inline-flex items-center gap-1">
           <UserRound size={14} aria-hidden />{t("editPublicProfile")}
         </Link>

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Web 个人、组织设置三页、系统邮箱分区、仓库和各级详情的 GitHub 风格短路由。
+ * [INPUT]: Web 个人、组织设置、按所有者限定的项目列表、系统邮箱分区、仓库和各级详情的 GitHub 风格短路由。
  * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页、设置别名、已移除的片段功能、未知样例及旧发布编码无跳转返回 404。
  * [POS]: 路由规范回归，防止恢复兼容入口。
  * [PROTOCOL]: 新增正式页面时同步更新 docs/web-routes.md 和显式路由清单。
@@ -32,6 +32,8 @@ const canonicalRoutes = [
   "/alice/demo/releases",
   "/alice/demo/releases/v1.7.2",
   "/projects",
+  "/projects?owner=alice",
+  "/projects?owner=studio&closed=1",
   "/projects/00000000000040008000000000000001",
   "/alice/demo/forum",
   "/alice/demo/forum/1",
@@ -100,6 +102,8 @@ test("retired routes return 404 without redirecting", async ({ request }) => {
 
 test("noncanonical spellings and invalid owner tabs return 404", async ({ request }) => {
   for (const path of [
+    "/projects?owner=", "/projects?owner=alice&owner=studio", "/projects?owner=alice&closed=2",
+    "/projects?owner=bob", "/projects?owner=..", "/projects?owner=Alice",
     "/projects/demo", "/projects/00000000000040008000000000000002", "/projects/studio%2FRoadmap",
     "/alice/demo/wiki/Missing", "/alice/demo/wiki/Guide%2FHome", "/alice/terminal-ui/wiki/Home",
     "/alice/demo/forum/2", "/alice/demo/forum/01", "/alice/demo/forum/9223372036854775808",
