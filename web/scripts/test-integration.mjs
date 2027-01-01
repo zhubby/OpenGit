@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、可选的固定候选程序目录、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、管理目录分页、组织和项目管理、用户生命周期、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、部署配置与重启、管理目录分页、组织和项目管理、用户生命周期、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据。SSE 持续负载与延迟基线分开记录。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -134,7 +134,9 @@ async function ready(check, process, description) {
 const performanceRun = process.argv.includes("--performance");
 const streamSoak = process.argv.includes("--sse-soak");
 const securityOnly = process.argv.includes("--security-only");
-if (securityOnly) report.scope = "security";
+const deploymentOnly = process.argv.includes("--deployment-only");
+const focused = securityOnly || deploymentOnly;
+if (focused) report.scope = deploymentOnly ? "deployment" : "security";
 const configuredBin = performanceRun ? process.env.OPENGIT_PERF_BIN_DIR : process.env.OPENGIT_TEST_BIN_DIR;
 const binaryDirectory = configuredBin && process.argv.includes("--skip-build")
   ? path.resolve(configuredBin) : path.join(root, "target", "release");
@@ -153,7 +155,7 @@ try {
   if (streamSoak && (!performanceRun || process.argv.includes("--slow-consumer") || process.argv.includes("--imports-only"))) {
     throw new Error("Use --sse-soak with --performance only.");
   }
-  if (securityOnly && (performanceRun || process.argv.includes("--imports-only") || process.argv.includes("--slow-consumer"))) {
+  if (focused && ((securityOnly && deploymentOnly) || performanceRun || process.argv.includes("--imports-only") || process.argv.includes("--slow-consumer"))) {
     throw new Error("Select one isolated acceptance scope.");
   }
   if ((configuredBin || (performanceRun && process.env.OPENGIT_PERF_WEB_DIR)) && !process.argv.includes("--skip-build")) {
@@ -167,6 +169,10 @@ try {
   console.log("Preparing isolated TLS, short-lived token and repository fixtures.");
   const tls = path.join(temporary, "tls");
   await command("sh", [path.join(root, "deploy", "init-local.sh"), tls], { log: "tls-setup.log" });
+  const profiles = path.join(tls, "profiles");
+  await mkdir(path.join(profiles, "next"), { recursive: true, mode: 0o700 });
+  await cp(path.join(tls, "tls.crt"), path.join(profiles, "next", "cert.pem"));
+  await cp(path.join(tls, "tls.key"), path.join(profiles, "next", "key.pem"));
   const bootstrap = (await readFile(path.join(tls, "bootstrap"), "utf8")).trim();
   secrets.add(bootstrap);
   const webhookSecret = randomBytes(32).toString("hex");
@@ -194,7 +200,7 @@ try {
   const backupDirectory = path.join(temporary, "backups");
   await mkdir(backupDirectory, { mode: 0o700 });
   serverEnvironment = {
-    ...env, ...coreDatabase.config, OPENGIT_BACKUP_DIR: backupDirectory,
+    ...env, ...coreDatabase.config, OPENGIT_BACKUP_DIR: backupDirectory, OPENGIT_TLS_PROFILES_DIR: profiles,
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_GIT_HTTP_LISTEN: `127.0.0.1:${await port()}`,
     OPENGIT_GIT_SSH_LISTEN: `127.0.0.1:${await port()}`,
@@ -291,7 +297,7 @@ try {
   });
   await new Promise((resolve, reject) => { proxy.once("error", reject); proxy.listen(0, "127.0.0.1", resolve); });
   const origin = `https://127.0.0.1:${proxy.address().port}`;
-  if (!performanceRun && !securityOnly) {
+  if (!performanceRun && !focused) {
     fixture = await importFixture({ tls, temporary, coreDatabase, daemon, binary, ready, env, host, git: serverEnvironment.OPENGIT_GIT_HTTP_LISTEN, secrets });
     logs.push(["worker.log", fixture.worker]);
     await fixture.ready();
@@ -371,7 +377,7 @@ try {
     });
     if (process.argv.includes("--slow-consumer")) await runSlowConsumer();
     report.status = "passed";
-  } else if (!securityOnly) {
+  } else if (!focused) {
     await checkCustomCredentialDialog(origin, (await readFile(tokenFile, "utf8")).trim());
     report.customCredentialDialog = true;
     await stopDaemon(next);
@@ -477,7 +483,9 @@ try {
   await command("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "web-acceptance", "-f", "client"], { cwd: sshDirectory });
   secrets.add((await readFile(path.join(sshDirectory, "client.pub"), "utf8")).split(" ")[1]);
   console.log("Running live API and browser acceptance against the disposable repository.");
-  const suiteArgs = securityOnly ? ["run", "test", "--", "tests/security-live.spec.ts", "--project=desktop", "--workers=1"] : ["run", "test:integration", "--"];
+  const suiteArgs = focused ? ["run", "test", "--",
+    ...(deploymentOnly ? ["tests/admin-live.spec.ts", "--grep", "deployment settings"] : ["tests/security-live.spec.ts"]),
+    "--project=desktop", "--workers=1"] : ["run", "test:integration", "--"];
   const result = await command("npm", [...suiteArgs, "--reporter=list,json", "--output", path.join(temporary, "test-results")], {
     cwd: web, timeout: 600_000, allowFailure: true, log: "playwright.log",
     env: {
@@ -508,10 +516,10 @@ try {
   const count = suite => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((sum, child) => sum + count(child), 0);
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
-  const minimumBySuite = {
+  const minimumBySuite = deploymentOnly ? { "admin-live.spec.ts": 1 } : {
     "security-live.spec.ts": 4, "knowledge-live.spec.ts": 3,
     "interaction-live.spec.ts": 14, "repositories-live.spec.ts": 15, "issues-live.spec.ts": 12, "mr-live.spec.ts": 16, "access-live.spec.ts": 13, "releases-live.spec.ts": 6,
-    "auth-live.spec.ts": 7, "admin-live.spec.ts": 15, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
+    "auth-live.spec.ts": 7, "admin-live.spec.ts": 16, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 7, "sse-recovery-live.spec.ts": 20,
     "preferences-live.spec.ts": 7, "ssh-keys-live.spec.ts": 3,
   };

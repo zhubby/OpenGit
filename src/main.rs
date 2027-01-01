@@ -1,9 +1,9 @@
-// [INPUT]: 服务配置、libgit2 全局选项与OpenGit gRPC 服务
-// [OUTPUT]: 服务端可执行入口
+// [INPUT]: 部署监听地址、持久化端口与证书组、libgit2 全局选项与 OpenGit gRPC 服务
+// [OUTPUT]: 服务端可执行入口与实际绑定的脱敏运行状态
 // [POS]: 统一校验监听范围，装配 gRPC、Git HTTP、SSH、独立指标端口、实例后台任务与离线入口
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use opengit_core::{App, config};
+use opengit_core::{App, config, deployment_network};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -24,11 +24,12 @@ fn main() -> anyhow::Result<()> {
         return opengit_core::offline(&root, &action);
     }
     let app = App::open(&root)?;
+    let listeners = deployment_network::listeners(&app)?;
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()
         .build()?
-        .block_on(serve(app))
+        .block_on(serve(app, listeners))
 }
 
 async fn bind(addr: SocketAddr, app: &App, tls_required: bool) -> anyhow::Result<TcpListener> {
@@ -42,42 +43,42 @@ async fn bind(addr: SocketAddr, app: &App, tls_required: bool) -> anyhow::Result
     Ok(TcpListener::bind(addr).await?)
 }
 
-async fn serve(app: App) -> anyhow::Result<()> {
+async fn serve(app: App, listeners: deployment_network::Listeners) -> anyhow::Result<()> {
     let mut server = Server::builder();
-    let tls = match (config("CERT"), config("KEY")) {
-        (Some(cert), Some(key)) => {
-            let cert = std::fs::read(cert)?;
-            let key = std::fs::read(key)?;
-            server = server
-                .tls_config(ServerTlsConfig::new().identity(Identity::from_pem(&cert, &key)))?;
-            Some((cert, key))
-        }
-        (None, None) => None,
-        _ => anyhow::bail!("远程监听必须提供证书和私钥"),
-    };
-    let addr = config("LISTEN")
-        .unwrap_or_else(|| "127.0.0.1:50051".into())
-        .to_string_lossy()
-        .parse()?;
-    let listener = bind(addr, &app, tls.is_none()).await?;
+    let tls = listeners.tls;
+    if let Some((cert, key)) = &tls {
+        server =
+            server.tls_config(ServerTlsConfig::new().identity(Identity::from_pem(cert, key)))?;
+    }
+    let listener = bind(listeners.grpc, &app, tls.is_none()).await?;
+    let mut runtime = listeners.runtime;
+    let mut active = runtime.applied.clone().unwrap_or_default();
+    active.grpc_port = listener.local_addr()?.port().into();
     let mut ready = format!("opengit {}", listener.local_addr()?);
     let mut services = tokio::task::JoinSet::new();
-    if let Some(addr) = config("GIT_HTTP_LISTEN") {
-        let http = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
+    if let Some(addr) = listeners.http {
+        let http = bind(addr, &app, tls.is_none()).await?;
+        active.git_http_port = http.local_addr()?.port().into();
         ready.push_str(&format!(" http={}", http.local_addr()?));
         services.spawn(opengit_http::serve(http, app.clone(), tls.clone()));
     }
-    if let Some(addr) = config("GIT_SSH_LISTEN") {
-        let ssh = bind(addr.to_string_lossy().parse()?, &app, false).await?;
+    if let Some(addr) = listeners.ssh {
+        let ssh = bind(addr, &app, false).await?;
         let key = opengit_ssh::host_key(&app)?;
+        active.git_ssh_port = ssh.local_addr()?.port().into();
         ready.push_str(&format!(" ssh={}", ssh.local_addr()?));
         services.spawn(opengit_ssh::serve(ssh, app.clone(), key));
     }
-    if let Some(addr) = config("METRICS_LISTEN") {
-        let metrics = bind(addr.to_string_lossy().parse()?, &app, tls.is_none()).await?;
+    if let Some(addr) = listeners.metrics {
+        let metrics = bind(addr, &app, tls.is_none()).await?;
+        active.metrics_port = metrics.local_addr()?.port().into();
         ready.push_str(&format!(" metrics={}", metrics.local_addr()?));
         services.spawn(opengit_http::serve_metrics(metrics, app.clone(), tls));
     }
+    runtime.active = Some(active);
+    app.network
+        .set(runtime)
+        .map_err(|_| anyhow::anyhow!("listeners already initialized"))?;
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let shutdown = CancellationToken::new();
     let mut background = tokio::task::JoinSet::new();

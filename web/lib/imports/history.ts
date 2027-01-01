@@ -1,13 +1,12 @@
 /**
  * [INPUT]: GitHub.com、GHES、GitLab.com 或自建 GitLab 实例、只读 Token 和服务端分页位置。
  * [OUTPUT]: Octokit / GitBeaker 采集的有界 HistoryRecord 批次与排除数量。
- * [POS]: 复用仓库列表的受控传输，限制请求和父项链接的实例路径，按来源隔离历史映射。
+ * [POS]: 复用仓库列表的受控客户端与导入策略，限制请求和父项链接的实例路径，按来源隔离历史映射。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { Octokit } from "@octokit/rest";
 import type { Dispatcher } from "undici";
 import { createHash } from "node:crypto";
-import { gitlabClient, sourceAgent, transport, withinApi } from "./transport";
+import { githubClient, gitlabClient, sourceAgent, transport, withinApi } from "./transport";
 import { instances } from "./instances";
 import { parseSource, type Instance } from "./source";
 
@@ -114,10 +113,7 @@ async function collectPage(input: Input, agent: Dispatcher, parsed: ReturnType<t
   let more = false;
   if (hub) {
     const [owner, repo] = path.split("/");
-    const api = new Octokit({ baseUrl, auth: input.token || undefined, request: { fetch: async (url: string, init: RequestInit) => {
-      const r = await get(url, Object.fromEntries(new Headers(init.headers)));
-      return new Response(r.data, { status: r.status, headers: r.headers });
-    } }, log: { debug() {}, info() {}, warn() {}, error() {} } });
+    const api = githubClient(baseUrl, get, input.token);
     {
       const project = (await api.repos.get({ owner, repo })).data;
       if ((!first && c.id !== project.id) || project.full_name.toLowerCase() !== path.toLowerCase()) throw new Error("HISTORY_PROJECT");

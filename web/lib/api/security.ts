@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 同源请求头、CSRF Cookie 与有界 JSON 请求体。
+ * [INPUT]: 同源请求头、Web 启动时的公开地址与加载状态、CSRF Cookie 与有界 JSON 请求体。
  * [OUTPUT]: 浏览器写入校验和 JSON 内容，仅显式允许时接受空请求体。
  * [POS]: BFF 调用上游前的共享安全边界。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -8,6 +8,7 @@
 import { cookies } from "next/headers";
 import { jsonFailure } from "./errors";
 import { secureCookies } from "@/lib/auth/session";
+import { appliedOrigins, originsReady } from "@/lib/opengit/clone-urls";
 
 export class RequestBodyTooLargeError extends Error {
   constructor() {
@@ -49,11 +50,12 @@ export async function readJsonBody(request: Request, maxBytes = 8192, allowEmpty
 }
 
 export function sameOrigin(request: Request): Response | null {
+  if (!originsReady()) return jsonFailure(request, 503, "UPSTREAM_UNAVAILABLE", "Web settings unavailable.", true);
   const origin = request.headers.get("origin");
   if (!origin) return jsonFailure(request, 403, "FORBIDDEN", "A same-origin Origin header is required.");
   let requestOrigin: string;
   try {
-    const configuredOrigin = process.env.WEB_ORIGIN?.trim();
+    const configuredOrigin = appliedOrigins().webOrigin || process.env.WEB_ORIGIN?.trim();
     if (process.env.NODE_ENV === "production" && !configuredOrigin) {
       return jsonFailure(request, 503, "CONFIG_MISSING", "The Web origin is not configured.", true);
     }

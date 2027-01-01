@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Web 个人来源凭证、GitHub 与 GitLab 项目、自建 GitLab 的 HTTP 或 HTTPS 根地址、导入进程和目标权限。
-[OUTPUT]: Web 导入入口、单仓预检、平台排队、心跳、预检名额与平台终态核对、Git 与 LFS 核验、可选协作历史、故障恢复、1.18.6 导入镜像权限检查和部署指南。
+[OUTPUT]: Web 导入来源限制、单仓预检、平台排队、心跳、预检名额与平台终态核对、Git 与 LFS 核验、可选协作历史、故障恢复、1.18.6 导入镜像权限检查和部署指南。
 [POS]: 面向仓库所有者与管理员。命令行离线操作、LFS 日常使用和协议另见各自指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -16,6 +16,8 @@
 | [og repo import-history](history.md) | 本地 GitHub JSON 或通用 JSON Lines | 向已有仓库分批写入协作记录，按来源查询编号映射 |
 
 ## 准备来源凭证
+
+实例管理员可在[部署配置](upkeep.md#部署配置)限制 Web 导入来源。按凭证绑定的实例匹配协议、主机和端口。GitHub.com 填写 `https://github.com`，带路径前缀的自建实例只填源，例如 `https://git.example.org:9443`。保存后，选仓、确认、重试、后台预检和历史分页都会检查新规则。限制不会中止已交给导入进程的 Git 或 LFS 传输，不影响取消任务或独立命令行工具。来源获准后仍须通过原有平台、凭证及网络检查。
 
 用完整的 OpenGit 个人身份登录。受限令牌和服务令牌不能管理个人来源凭证。**在个人设置的「第三方凭证管理」中添加来源 Token**，入口为 `/account/credentials`。导入请求只引用凭证 ID。不要将 Token 写进仓库地址、凭证名称、任务参数或部署配置。
 

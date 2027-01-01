@@ -1,10 +1,12 @@
 /**
- * [INPUT]: 凭证绑定的来源实例、只读 API 请求、可选私有 CA 和取消信号。
- * [OUTPUT]: 限制来源及路径的 GET 传输、GitLab 客户端和仅本次操作使用的连接池。
+ * [INPUT]: 凭证绑定的来源实例、当前导入许可、只读 API 请求、可选私有 CA 和取消信号。
+ * [OUTPUT]: 限制来源及路径的 GET 传输、GitHub 与 GitLab 客户端和仅本次操作使用的连接池。
  * [POS]: 仓库列表与协作历史共用，拒绝重定向，限制响应大小与重试次数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { Octokit } from "@octokit/rest";
 import { Gitlab } from "@gitbeaker/rest";
+import { importAllowed } from "../admin/web-deployment";
 import { createRequesterFn, type RequestOptions } from "@gitbeaker/requester-utils";
 import { Agent, request, type Dispatcher } from "undici";
 import { lookup } from "node:dns";
@@ -51,6 +53,13 @@ export function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
   };
 }
 
+export function githubClient(baseUrl: string, get: ReturnType<typeof transport>, token?: string) {
+  return new Octokit({ baseUrl, auth: token || undefined, request: { fetch: async (url: string, init: RequestInit) => {
+    const result = await get(url, Object.fromEntries(new Headers(init.headers)));
+    return new Response(result.data, { status: result.status, headers: result.headers });
+  } }, log: { debug() {}, info() {}, warn() {}, error() {} } });
+}
+
 export function gitlabClient(instance: string, get: ReturnType<typeof transport>, token?: string) {
   const requesterFn = createRequesterFn(async (_, options) => options, async (endpoint, options) => {
     const params = options as RequestOptions;
@@ -72,7 +81,7 @@ for (const [ip, bits] of [
 ] as const) excluded.addSubnet(ip, bits);
 
 export async function sourceAgent({ provider, instance }: Instance) {
-  if (!isCanonicalInstance({ provider, instance })) throw new Error("SOURCE_INVALID");
+  if (!isCanonicalInstance({ provider, instance }) || !importAllowed(instance)) throw new Error("SOURCE_INVALID");
   const ca = provider === "ghes" ? process.env.WEB_IMPORT_GHES_CA : process.env.WEB_IMPORT_GITLAB_CA;
   const custom = provider === "ghes" || provider === "gitlab-self-managed";
   return new Agent({ connect: custom ? { timeout: 12000, ...(ca && instance.startsWith("https://") ? { ca: await readFile(ca) } : {}) } : {
@@ -86,5 +95,9 @@ export async function sourceAgent({ provider, instance }: Instance) {
         callback(null, usable[0].address, usable[0].family);
       });
     },
-  } });
+  } }).compose(dispatch => (options, handler) => {
+    // 列表、历史分页和延迟重试都在真正发起请求前重新读取策略。
+    if (!importAllowed(instance)) throw new Error("SOURCE_INVALID");
+    return dispatch(options, handler);
+  });
 }

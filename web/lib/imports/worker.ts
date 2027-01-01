@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 受保护的本地套接字、单次任务请求和临时令牌。
+ * [INPUT]: 受保护的本地套接字、导入许可、单次任务请求和临时令牌。
  * [OUTPUT]: 限时、限长的预检或目标校验结果和固定错误类别。
  * [POS]: Web 独立导入进程适配器，禁止转发上游异常详情。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { importAllowed } from "@/lib/admin/web-deployment";
 import { createConnection } from "node:net";
 import { JobError } from "./jobs";
 
@@ -25,6 +26,8 @@ function reason(code: unknown) {
 }
 export function worker<T = unknown>(action: "health" | "preview" | "publish" | "verify" | "cancel" | "cleanup", args: Record<string, string> = {}): Promise<T> {
   return new Promise((resolve, reject) => {
+    // 只有 preview 会读取来源 Git 和 LFS，包括发布时快照过期后的再次预检。
+    if (action === "preview" && !importAllowed(args.instance)) return reject(new JobError("forbidden", 403));
     const path = process.env.WEB_IMPORT_SOCKET;
     if (!path) return reject(new JobError("unavailable", 503));
     const socket = createConnection({ path });

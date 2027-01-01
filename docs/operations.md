@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 服务环境变量、维护子命令和安装包。
-[OUTPUT]: 单节点启动、监控、巡检、在线冻结、1.18.6 引用日志清理与备份重试、停服备份、加密归档、Webhook 密钥管理、整库与单仓恢复步骤。
+[OUTPUT]: 单节点启动、部署覆盖与救援、监控、巡检、在线冻结、1.18.6 引用日志清理与备份重试、停服备份、加密归档、Webhook 密钥管理、整库与单仓恢复步骤。
 [POS]: 供主机保管人执行，密钥不进入仓库和命令参数。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,18 +19,21 @@
 | OPENGIT_GIT_HTTP_LISTEN | 可选 Git Smart HTTP 地址。默认关闭。示例 127.0.0.1:8080 |
 | OPENGIT_GIT_SSH_LISTEN | 可选 Git SSH 地址。默认关闭。示例 0.0.0.0:2222 |
 | OPENGIT_CERT、OPENGIT_KEY | PEM 证书链和私钥文件路径。gRPC、指标和 Git HTTP 共用。三者非回环监听必须启用 TLS |
+| OPENGIT_TLS_PROFILES_DIR | Core 上可选的证书组目录，使用绝对路径，布局见[部署配置](upkeep.md#部署配置) |
+| OPENGIT_IGNORE_NETWORK_OVERRIDES | 设为 1 后重启 Core，临时忽略保存的端口和证书组 |
 | OPENGIT_BOOTSTRAP | 空库一次性激活密钥。至少 24 字节，建议使用 32 字节以上随机值 |
 | OPENGIT_BOOTSTRAP_FILE | 首次初始化时读取 UTF-8 文件，去掉末尾换行。与 OPENGIT_BOOTSTRAP 二选一 |
 | OPENGIT_RECOVERY_TOKEN | 离线恢复时注入新的高熵令牌，至少 32 字节，有效 24 小时 |
 | OPENGIT_CA | 客户端额外信任的 CA 文件。远程连接保持证书校验 |
-| OPENGIT_WEBHOOK_ALLOWED_ORIGINS | 服务端可额外访问的精确源，以英文逗号分隔。默认仅公网 HTTPS，内网及回环测试见 [Webhook 指南](webhooks.md) |
+| OPENGIT_WEBHOOK_ALLOWED_ORIGINS | 默认额外允许源，管理员自定义列表优先，以英文逗号分隔。默认仅公网 HTTPS，内网及回环测试见 [Webhook 指南](webhooks.md) |
 | OPENGIT_WEBHOOK_CA_FILE | 服务端为明确放行的 HTTPS 源额外信任的 PEM 格式根证书文件 |
 | OPENGIT_HOST、OPENGIT_TOKEN | og 与 Git 适配器的环境凭证。令牌绑定目标主机 |
 | OPENGIT_CONFIG_DIR | og 登录文件目录。使用绝对路径。详见 [og 指南](cli.md) |
 | OPENGIT_PLAINTEXT | og 与适配器仅本机测试设为 1。远程部署移除此变量 |
-| WEB_ORIGIN | Web BFF 的固定对外源。生产必须是 HTTPS |
+| WEB_ORIGIN | Web BFF 的默认对外源，生产使用 HTTPS。保存的 Web 地址在重启后优先用于同源校验 |
 | WEB_SESSION_KEY_FILE | Web 会话密钥文件，至少 32 字节 Base64，优先于环境变量 |
-| WEB_SESSION_DB | Web 会话和事件游标 SQLite 路径 |
+| WEB_SESSION_DB | Web 会话、游标及 Web 部署配置的持久 SQLite 路径 |
+| WEB_DEPLOYMENT_IGNORE_ORIGINS | 设为 1 后重启 Web，临时忽略保存的对外地址，导入限制继续生效 |
 | WEB_COOKIE_SECURE | 仅本地 HTTP 验收可设为 false，生产必须为 true |
 
 管理员用 Stats 查询容量、数据库版本、事件和实例代次。Health 不返回业务信息。监控磁盘余量、进程 RSS 和健康检查。每仓默认 10 GiB，可由具备仓库管理权限的实例管理员通过 UpdateRepository 修改。建议保留最大单次上传、打包与备份所需空间。
@@ -141,7 +144,9 @@ docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml run --rm --n
 docker compose -f deploy/compose.yaml -f deploy/compose.backup.yaml up -d --wait
 ```
 
-恢复使用新目录，不能把快照直接恢复回原数据卷。先设置只在本次命令环境中存在的 `OPENGIT_RECOVERY_TOKEN`，执行 `restore` 和 `verify`，再启动一个仅回环监听的 Core 回读账号、仓库、附件、权限和 `schema_version`。恢复目录带有 `local-only` 标记，确认回读后才运行 `allow-remote`。Web 会话卷不属于 Core 便携快照，恢复后应使用原 Web 卷和会话密钥进行兼容核对，或清空 Web 卷强制重新登录。
+恢复使用新目录，不能把快照直接恢复回原数据卷。先设置只在本次命令环境中存在的 `OPENGIT_RECOVERY_TOKEN`，执行 `restore` 和 `verify`，再启动一个仅回环监听的 Core 回读账号、仓库、附件、权限和 `schema_version`。恢复目录带有 `local-only` 标记，确认回读后才运行 `allow-remote`。Core 整库恢复会清除源实例保存的端口、证书组和 Webhook 额外允许源，首次启动沿用目标环境。单仓恢复不改变这些实例设置。
+
+Core 便携快照不含 Web 卷。复用原卷和会话密钥时，请核对保存的导入策略和外部地址。使用新卷会同时重置会话、Web 入口和导入限制，上线前需重新配置。详见[部署配置](upkeep.md#部署配置)。
 
 ```sh
 export OPENGIT_RECOVERY_TOKEN="$(openssl rand -hex 32)"

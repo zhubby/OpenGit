@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 不透明会话 Cookie、任务绑定信息、服务端会话记录和私有存储配置。
- * [OUTPUT]: 加密 SQLite 会话、可选持久 Cookie、闲置续期、单设备和全账号撤销、任务只读恢复与就绪检查。
+ * [OUTPUT]: Web 本机共享的 SQLite 连接、加密会话、可选持久 Cookie、闲置续期、单设备和全账号撤销、任务只读恢复与就绪检查。
  * [POS]: Web BFF 认证与就绪边界，浏览器不接收上游令牌。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -29,7 +29,7 @@ type SessionRow = { id_hash: string; login: string; payload: Uint8Array; expires
 let database: DatabaseSync | undefined;
 let developmentKey: Buffer | undefined;
 
-function sessionDatabase(busyTimeout = 5000): DatabaseSync {
+export function sessionDatabase(busyTimeout = 5000): DatabaseSync {
   if (database) return database;
   if (process.env.NODE_ENV === "production" && !process.env.WEB_SESSION_DB?.trim()) {
     throw new Error("WEB_SESSION_DB is required in production.");
@@ -51,6 +51,9 @@ function sessionDatabase(busyTimeout = 5000): DatabaseSync {
         idle_expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL
       )`);
     }
+    store.exec(`CREATE TABLE IF NOT EXISTS web_deployment (
+      revision INTEGER PRIMARY KEY, actor TEXT NOT NULL, updated_at INTEGER NOT NULL, settings TEXT NOT NULL
+    )`);
     store.exec("PRAGMA busy_timeout = 5000");
     database = store;
     return store;

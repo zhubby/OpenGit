@@ -1,4 +1,4 @@
-// [INPUT]: 已验证的用户身份、仓库权限、Webhook scope、版本、回调地址和只写签名密钥
+// [INPUT]: 已验证的用户身份、仓库权限、Webhook scope、版本、实时出站策略、回调地址和只写签名密钥
 // [OUTPUT]: 脱敏订阅、最近投递结果和随仓库事件一同提交的任务
 // [POS]: 仅仓库管理员可配置，签名密钥使用实例卷上的独立 Webhook 密钥加密
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -128,7 +128,7 @@ pub(crate) fn create_webhook(c: &Ctx, mut input: WebhookInput) -> R<Webhook> {
             r.get(0)
         })?;
     ensure!(count < MAX_HOOKS, full());
-    let url = webhook_target::validate(&input.url)?;
+    let url = webhook_target::validate(c.db, &input.url)?;
     let actions = actions(&mut input)?;
     let id = id();
     let sealed = seal(c.root, &repo, &id, &url, input.secret.into_bytes())?;
@@ -160,7 +160,7 @@ pub(crate) fn update_webhook(c: &Ctx, mut input: WebhookInput) -> R<Webhook> {
     let url = if !input.active && old_url == input.url {
         old_url.clone()
     } else {
-        webhook_target::validate(&input.url)?
+        webhook_target::validate(c.db, &input.url)?
     };
     let actions = actions(&mut input)?;
     let id = input.id;

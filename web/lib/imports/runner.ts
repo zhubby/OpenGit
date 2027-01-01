@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 待原子领取的排队任务、来源平台与实例、当前用户会话和受保护导入套接字。
+ * [INPUT]: 待原子领取的排队任务、来源平台与实例、当前导入许可、当前用户会话和受保护导入套接字。
  * [OUTPUT]: 确认前的冻结快照、私有仓库 ID、核验结果和可续传历史进度。
  * [POS]: 租约失效时停止本次执行，排队取消由 API 负责。写入结果不确定时按原 ID 核对。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { importAllowed } from "@/lib/admin/web-deployment";
 import { status } from "@grpc/grpc-js";
 import { activeSession } from "@/lib/auth/session";
 import { OpenGitGrpcError } from "@/lib/opengit/grpc";
@@ -123,6 +124,7 @@ export async function execute(access: Access, job: Job, controller = new AbortCo
     if (!admit(user, job)) return;
     const parsed = parseSource(job.source, instances([job]));
     if (!sameInstance(job, parsed)) throw new JobError("source");
+    if (!importAllowed(job.instance)) throw new JobError("forbidden", 403);
     if (job.state === "downloading" && !job.creatorHash &&
         (!job.checkedAt || Date.now() - job.checkedAt > snapshotMs)) throw new JobError("expired");
     if (job.state === "checking" && !job.creatorHash) {

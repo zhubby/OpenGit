@@ -1,10 +1,10 @@
-# [INPUT]: 主线 5d78937，支持 Admin 动态系统配置并保留永久站点凭据，格式 36，沿用 PostgreSQL、TLS 和应用卷，内部指标监听。
+# [INPUT]: 基于 a1bbf91 的部署配置源码快照 ee10a0fde63d，支持 Admin 动态系统配置并保留永久站点凭据，格式 36，沿用 PostgreSQL、TLS 和应用卷，内部指标监听。
 # [OUTPUT]: codehub-release 集群 opengit 发布的固定参数、NodePort 和内部指标资源。
 # [POS]: 默认集群环境，不含凭据，不改变数据库或应用卷身份。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit
-  tag: "routing-5d78937@sha256:7690c0db64a174dc35635f134407410ffb5cdd44db3cf5cf313e9ba1b35919f3"
+  tag: "settings-ee10a0fde63d@sha256:e506e328c4b336fbbfd731a6fb798b570523e0daa3d67b8cbdb2e0ef13858658"
 database:
   mode: postgres
   existingSecret: opengit-postgres

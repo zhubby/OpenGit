@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前 Web 生产构建、Node.js 与本次临时目录。
- * [OUTPUT]: 存活与就绪探针的配置、密钥、CA、数据库损坏和写锁故障回归。
+ * [OUTPUT]: 存活与就绪探针的远端模式启动配置、密钥、CA、数据库损坏和写锁故障回归。
  * [POS]: 不连接已有服务的发布检查，真实上游就绪由隔离集成入口验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,7 +73,8 @@ try {
     const database = path.join(temporary, `${scenario.name}.sqlite`);
     child = spawn(process.execPath, [path.join(web, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(number)], {
       cwd: web, stdio: "ignore", env: {
-        ...environment, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", WEB_ORIGIN: origin,
+        ...environment, NODE_ENV: "production", OPENGIT_WEB_DATA_SOURCE: scenario.coldLock ? "fixtures" : "remote",
+        NEXT_TELEMETRY_DISABLED: "1", WEB_ORIGIN: origin,
         WEB_SESSION_KEY: key, WEB_SESSION_DB: database, OPENGIT_GRPC_TARGET: `127.0.0.1:${closedPort}`,
         OPENGIT_GRPC_TLS: "true", OPENGIT_PROTO_FILE: path.join(web, "../proto/opengit.proto"), ...scenario.env,
       },

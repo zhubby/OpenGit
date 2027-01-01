@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织和项目操作确认、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
+ * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织和项目操作确认、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import { readFileSync } from "node:fs";
+import { checkDeployment } from "./helpers/admin-deployment";
 import { checkOperations } from "./helpers/admin-operations";
 import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
@@ -260,6 +261,23 @@ test.describe("real Admin authorization and data", () => {
         await expect(auditRegion.locator("article[data-event-id]")).toHaveCount(50);
       }
     });
+  });
+
+  test("saves deployment settings and applies pending values only after restart", async ({ page, browser }) => {
+    const endpoint = "/api/admin/settings/deployment";
+    const request = page.request;
+    await failure(await request.get(endpoint), 401, "UNAUTHORIZED");
+    await asToken(browser, tokens.READER_, async ({ request }) => {
+      await failure(await request.get(endpoint), 403, "FORBIDDEN");
+      await failure(await request.patch(endpoint, { headers: await proof(request), data: {} }), 403, "FORBIDDEN");
+    });
+    await login(request);
+    const headers = await proof(request);
+    await failure(await request.patch(endpoint, { headers: { origin: headers.origin }, data: {} }), 403, "CSRF_REQUIRED");
+    await failure(await request.patch(endpoint, { headers, data: {
+      section: "imports", revision: "0", restrictImports: true, importOrigins: ["https://git.example.org/private"],
+    } }), 400, "BAD_REQUEST");
+    await checkDeployment(page, endpoint, { control, proof, noSecrets });
   });
 
   test("reads real audit actions with precise ordered cursors and a bounded public projection", async ({ request }) => {

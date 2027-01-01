@@ -1,5 +1,5 @@
 // [INPUT]: 独立 OpenGit 进程、仓库管理员与受限凭证、真实 Git 和精确放行的回环 HTTP 接收器
-// [OUTPUT]: 服务端 Webhook 授权、配置校验、启停删除、仓库转移与软删除撤销、事件过滤、签名、重启重试和跨引擎整库恢复回归
+// [OUTPUT]: 服务端 Webhook 授权、实时策略与重试、配置校验、启停删除、仓库转移与软删除撤销、事件过滤、签名、重启重试和跨引擎整库恢复后清除原机部署设置
 // [POS]: 通过 gRPC 管理并对照 ListEvents 的原始事件核验 HTTP 投递，无外部依赖
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -355,6 +355,77 @@ async fn latest(c: &mut Client, owner: &str, repo: &str, action: &str) -> Event 
 }
 
 #[tokio::test]
+async fn origin_policy_applies_to_existing_hooks_and_retries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (_server, mut c) = launch_hooks(tmp.path(), &origin).await;
+    let owner = activate(&mut c).await;
+    let repo = upkeep::create(&mut c, &owner, "live-policy").await;
+    let mut spec = input(&repo, &origin);
+    spec.events = vec!["issue.created".into()];
+    call!(c, &owner, create_webhook, spec.clone());
+    let policy = |revision, inherit_webhooks, webhook_origins| DeploymentPatch {
+        revision,
+        change: Some(deployment_patch::Change::Webhooks(DeploymentWebhooks {
+            inherit_webhooks,
+            webhook_origins,
+        })),
+    };
+
+    // 显式空列表应覆盖部署环境中的放行项，已保存的订阅也要使用新策略。
+    let disabled = call!(
+        c,
+        &owner,
+        update_deployment_settings,
+        policy(0, false, vec![])
+    );
+    assert!(!disabled.inherit_webhooks && disabled.webhook_origins.is_empty());
+    assert_eq!(
+        c.create_webhook(req(&owner, spec))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    call!(
+        c,
+        &owner,
+        create_issue,
+        NewItem {
+            repo: repo.clone(),
+            title: "blocked".into(),
+            ..Default::default()
+        }
+    );
+    let event = latest(&mut c, &owner, &repo, "issue.created").await;
+    let blocked = wait_delivery(&mut c, &owner, &event, "retrying").await;
+    assert_eq!(blocked.deliveries[0].error, "target_blocked");
+    assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+
+    // 无需重建订阅或重启服务，同一条事件在重试时应按新策略投递。
+    let allowed = call!(
+        c,
+        &owner,
+        update_deployment_settings,
+        policy(disabled.revision, false, vec![origin.clone()])
+    );
+    assert_eq!(allowed.webhook_origins, from_ref(&origin));
+    receive(&listener, &event, SIGNING_KEY, false).await;
+    let sent = wait_delivery(&mut c, &owner, &event, "success").await;
+    assert!(sent.deliveries[0].attempts >= 2);
+    let restored = call!(
+        c,
+        &owner,
+        update_deployment_settings,
+        policy(allowed.revision, true, vec![])
+    );
+    assert!(restored.inherit_webhooks);
+    assert_eq!(restored.webhook_origins, [origin]);
+}
+
+#[tokio::test]
 async fn signed_push_retries_after_restart_and_respects_subscription_changes() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -471,6 +542,18 @@ async fn restore_disables_webhooks_until_rekeyed() {
     receive(&listener, &pending, SIGNING_KEY, true).await;
     let before = wait_delivery(&mut c, &owner, &pending, "retrying").await;
     assert_eq!(before.deliveries.len(), 2);
+    let saved = call!(
+        c,
+        &owner,
+        update_deployment_settings,
+        DeploymentPatch {
+            revision: 0,
+            change: Some(deployment_patch::Change::Webhooks(
+                DeploymentWebhooks::default()
+            )),
+        }
+    );
+    assert!(!saved.inherit_webhooks && saved.webhook_origins.is_empty());
     drop(c);
     drop(server);
 
@@ -503,6 +586,10 @@ async fn restore_disables_webhooks_until_rekeyed() {
     }
 
     let (_server, mut c) = launch_hooks(&dest, &origin).await;
+    let deployment = call!(c, SECRET, get_deployment_settings, Empty {});
+    assert_eq!(deployment.revision, 0);
+    assert!(deployment.inherit_webhooks);
+    assert_eq!(deployment.webhook_origins, [origin]);
     let restored = list(&mut c, SECRET, &repo).await;
     let [paused] = restored.as_slice() else {
         panic!("expected one restored subscription")

@@ -1,4 +1,4 @@
-// [INPUT]: 仓库管理员提交的 URL、实例额外允许的源、私有 CA 和每次投递时解析出的 IP
+// [INPUT]: 仓库管理员提交的 URL、实时生效的精确额外源、私有 CA 和每次投递时解析出的 IP
 // [OUTPUT]: 规范化地址与固定到已检查地址的无代理、无重定向 HTTP 客户端
 // [POS]: 服务端所有 Webhook 出站连接的唯一入口，DNS 查询在写事务之外
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -84,18 +84,52 @@ fn parse(value: &str, allowed: &str) -> R<(Url, bool)> {
     Ok((url, trusted))
 }
 
-fn allowed_origins() -> String {
-    crate::config("WEBHOOK_ALLOWED_ORIGINS")
-        .and_then(|v| v.into_string().ok())
-        .unwrap_or_default()
+// 只接受源，拒绝用户信息、路径、通配符和列表分隔符，复用投递协议约束。
+pub(crate) fn origin(value: &str) -> R<String> {
+    let invalid = || bad("invalid webhook origin");
+    let authority = value
+        .strip_suffix('/')
+        .unwrap_or(value)
+        .split_once("://")
+        .ok_or_else(invalid)?
+        .1;
+    ensure!(
+        !authority.is_empty()
+            && value.len() <= 512
+            && !authority.contains(['/', '*', ',', '%', '@'])
+            && !authority.ends_with(':'),
+        invalid()
+    );
+    let url = Url::parse(value).map_err(|_| invalid())?;
+    let origin = url.origin().ascii_serialization();
+    if let Some(domain) = url.domain() {
+        let domain = domain.strip_suffix('.').unwrap_or(domain);
+        ensure!(
+            domain.len() <= 253
+                && domain.split('.').all(|label| {
+                    !label.is_empty()
+                        && label.len() <= 63
+                        && !label.starts_with('-')
+                        && !label.ends_with('-')
+                        && label
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                }),
+            invalid()
+        );
+    }
+    ensure!(parse(value, &origin)?.1 && origin != "null", invalid());
+    Ok(origin)
 }
 
-pub(crate) fn validate(value: &str) -> R<String> {
-    Ok(parse(value, &allowed_origins())?.0.into())
+pub(crate) fn validate(db: &Connection, value: &str) -> R<String> {
+    Ok(parse(value, &crate::deployment::webhook_origins(db)?)?
+        .0
+        .into())
 }
 
-pub(crate) async fn client(value: &str) -> Result<(Client, Url), &'static str> {
-    let (url, trusted) = parse(value, &allowed_origins()).map_err(|_| "target_blocked")?;
+pub(crate) async fn client(value: &str, allowed: &str) -> Result<(Client, Url), &'static str> {
+    let (url, trusted) = parse(value, allowed).map_err(|_| "target_blocked")?;
     let mut builder = Client::builder()
         .no_proxy()
         .redirect(Policy::none())
@@ -136,6 +170,27 @@ pub(crate) async fn client(value: &str) -> Result<(Client, Url), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exact_origins_are_bounded_after_normalization() {
+        assert_eq!(
+            origin("https://EXAMPLE.org:443/").unwrap(),
+            "https://example.org"
+        );
+        assert_eq!(origin("http://[::1]:8100").unwrap(), "http://[::1]:8100");
+        for value in [
+            "https://a..b",
+            "https://*.example.org",
+            "https://a.example.org,other",
+            "https://a.example.org/private",
+            "https://a.example.org:0",
+            "https://a.example.org?secret",
+            &format!("https://{}.example.org", "a".repeat(64)),
+            &format!("https://{}a", "例.".repeat(40)),
+        ] {
+            assert!(origin(value).is_err(), "{value}");
+        }
+    }
+
     #[test]
     fn public_https_and_explicit_origin_only() {
         for target in [

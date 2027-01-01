@@ -1,5 +1,5 @@
-// [INPUT]: 调用者凭证、可选的仓库选择和带版本的系统限额、维护与存储配置
-// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置和事件流限额
+// [INPUT]: 调用者凭证、可选的仓库选择和带版本的系统限额、部署、维护与存储配置
+// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置、部署状态和事件流限额
 // [POS]: 实例管理员可读写配置，Web 事件流接入单独读取三项限额
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -103,4 +103,43 @@ message EventStreamLimits {
   uint32 web_subscriptions = 1;
   uint32 web_readers = 2;
   uint32 retry_seconds = 3;
+}
+
+// 端口 0 和空证书组沿用部署环境。不得修改监听 IP 或提交密钥路径。
+message DeploymentNetwork {
+  uint32 grpc_port = 1;
+  uint32 git_http_port = 2;
+  uint32 git_ssh_port = 3;
+  uint32 metrics_port = 4;
+  string tls_profile = 5;
+}
+message DeploymentRuntime {
+  DeploymentNetwork active = 1; // 实际绑定端口，未启用的入口为 0。
+  bool tls_enabled = 2;
+  repeated string tls_profiles = 3;
+  bool overrides_disabled = 4;
+  DeploymentNetwork applied = 5; // 启动时采用的覆盖值。
+}
+message DeploymentWebhooks {
+  bool inherit_webhooks = 1; // true 时沿用环境中的额外允许源。
+  repeated string webhook_origins = 2;
+}
+message DeploymentPatch {
+  uint64 revision = 1;
+  oneof change {
+    DeploymentNetwork network = 2;
+    DeploymentWebhooks webhooks = 3;
+  }
+}
+message DeploymentSettings {
+  uint64 revision = 1;
+  DeploymentNetwork network = 2;
+  DeploymentRuntime runtime = 3;
+  repeated string webhook_origins = 4; // 当前生效的额外源。
+  bool inherit_webhooks = 5;
+  string database = 6;
+  bool storage_ready = 7;
+  bool backup_configured = 8;
+  bool bootstrap_configured = 9;
+  bool webhook_ca_configured = 10;
 }

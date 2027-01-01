@@ -1,4 +1,4 @@
-// [INPUT]: 与仓库事件同事务提交的任务、当前订阅版本和实例签名密钥
+// [INPUT]: 与仓库事件同事务提交的任务、实时出站策略、当前订阅版本和实例签名密钥
 // [OUTPUT]: 签名 JSON POST、可跨重启续投的退避时间与脱敏投递结果
 // [POS]: 实例后台任务托管投递，每个订阅最多一个并行请求，提交后唤醒，到期复查，网络与等待均不持有数据库事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,6 +12,7 @@ struct Task {
     hook: String,
     version: i64,
     url: String,
+    allowed: String,
     event: i64,
     attempts: i64,
     retry_at: i64,
@@ -33,6 +34,7 @@ fn next(c: &Ctx, busy: Vec<String>) -> R<Option<Task>> {
                 hook: r.get(0)?,
                 version: r.get(1)?,
                 url: r.get(2)?,
+                allowed: crate::deployment::webhook_origins(c.db)?,
                 event: r.get(3)?,
                 attempts: r.get(4)?,
                 retry_at: r.get(5)?,
@@ -49,6 +51,11 @@ struct Payload {
 
 // 在 DNS 和 TLS 客户端准备好后复核任务。停用、改址、删除或转移时旧任务已取消。
 fn load(c: &Ctx, task: &Task) -> R<Option<Payload>> {
+    // DNS 解析期间若收紧了策略，旧客户端不得继续使用原来的例外权限。
+    ensure!(
+        task.allowed == crate::deployment::webhook_origins(c.db)?,
+        denied()
+    );
     let row = c.db.query_row(
         "SELECT e.id,e.repo,e.actor,e.action,e.detail,e.number,e.created,h.sealed
          FROM webhook_deliveries d JOIN webhooks h ON h.id=d.hook
@@ -71,12 +78,14 @@ fn load(c: &Ctx, task: &Task) -> R<Option<Payload>> {
 type Outcome = Result<u16, &'static str>;
 
 async fn post(app: &App, task: Arc<Task>) -> Outcome {
-    let (client, url) = webhook_target::client(&task.url).await?;
+    let (client, url) = webhook_target::client(&task.url, &task.allowed).await?;
     let payload = app
         .execute(String::new(), true, move |c| load(c, &task))
         .await
         .map_err(|e| {
-            if e.code() == tonic::Code::FailedPrecondition {
+            if e.code() == tonic::Code::PermissionDenied {
+                "target_blocked"
+            } else if e.code() == tonic::Code::FailedPrecondition {
                 "key_unavailable"
             } else {
                 "load_failed"

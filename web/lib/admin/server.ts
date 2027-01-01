@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端当前会话、真实 Profile 与管理员数据。
- * [OUTPUT]: 账号、受保护的健康、系统配置、邮件设置、用户管理、运维和审计页面数据。
+ * [OUTPUT]: 账号、受保护的健康、系统配置、部署快照、邮件设置、用户管理、运维和审计页面数据。
  * [POS]: 页面逐次授权，匿名跳转登录，普通用户隐藏管理资源，故障不回退样例。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -11,6 +11,8 @@ import { currentSession, type Session } from "@/lib/auth/session";
 import { OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
 import { projectMailSettings } from "@/lib/mail";
 import { loadAdminOperations } from "./operations";
+import { projectCoreDeployment } from "./deployment";
+import { readWebDeployment } from "./web-deployment";
 import { projectSystemSettings } from "./settings";
 import { loadAdminUsers, type UserQuery } from "./users";
 import { assertAdministrator, liveProfile } from "./access";
@@ -44,6 +46,14 @@ export async function readAdminHealthPage() {
 export async function requireAdminSettingsPage() {
   try { await pageAdministrator(); }
   catch (error) { return pageFailure(error); }
+}
+
+export async function readAdminDeploymentPage() {
+  try {
+    const session = await pageAdministrator();
+    const core = projectCoreDeployment(await openGitClient().getDeploymentSettings(session.token));
+    return { core, web: readWebDeployment() };
+  } catch (error) { return pageFailure(error); }
 }
 
 export async function readAdminSettingsPage() {

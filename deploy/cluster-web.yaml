@@ -1,10 +1,10 @@
-# [INPUT]: 主线 367e1ca 的 Web 和 5d78937 的核心，独立导入进程沿用 v1.18.6 a46819b，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
+# [INPUT]: 基于 a1bbf91 的部署配置源码快照 ee10a0fde63d，独立导入进程沿用 v1.18.6 a46819b，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "tokens-367e1ca@sha256:486a3826b95e8fadc6f486cad998baa0da1ee88586fb0a2fe986350e98e25781"
+  tag: "settings-ee10a0fde63d@sha256:9c7641b736ce5b080f495c175dfc5b495157a7d9cee45e5b163009dad9a15f14"
 service:
   type: NodePort
   nodePort: 30821

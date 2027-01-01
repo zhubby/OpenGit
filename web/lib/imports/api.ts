@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 固定任务操作、同源会话、请求键和预检摘要。
  * [OUTPUT]: 仅本人可见的最近 50 条导入报告、候选主体与凭证描述，按入队身份提交和取消平台任务。
- * [POS]: 导入 API 核对凭证与来源实例是否匹配，按字段报告校验错误，拒绝在导入请求中夹带令牌、选项或任意 RPC。
+ * [POS]: 导入 API 核对实时来源许可、凭证与来源实例是否匹配，按字段报告校验错误，拒绝在导入请求中夹带令牌、选项或任意 RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { importAllowed } from "@/lib/admin/web-deployment";
 import { jsonFailure, jsonSuccess } from "@/lib/api/errors";
 import { pathPart, upstreamFailure } from "@/lib/api/opengit";
 import { branchName, objectBody } from "@/lib/api/validation";
@@ -50,8 +51,12 @@ export async function imports(request: Request, id?: string, operation?: string)
       if (body instanceof Response) return body;
       if (typeof body.version !== "number" || !Number.isSafeInteger(body.version) || body.version < 1 ||
           operation === "confirm" && (typeof body.digest !== "string" || !/^[a-f0-9]{64}$/.test(body.digest))) return invalid();
-      if (operation !== "cancel" && !isCanonicalInstance(jobById(user, id))) return invalid();
-      if (operation !== "cancel" && !await supported(access)) throw new JobError("unavailable", 503);
+      if (operation !== "cancel") {
+        const job = jobById(user, id);
+        if (!isCanonicalInstance(job)) return invalid();
+        if (!importAllowed(job.instance)) throw new JobError("forbidden", 403);
+        if (!await supported(access)) throw new JobError("unavailable", 503);
+      }
       result = actionJob(user, id, operation, body.version, String(body.digest || ""), key, access.session);
     } else {
       const body = await objectBody(request, ["source", "credentialId", "owner", "name", "branch", "history"]);
@@ -67,6 +72,7 @@ export async function imports(request: Request, id?: string, operation?: string)
         return jsonFailure(request, 400, "IMPORT_CREDENTIAL_MISMATCH", "Source and credential do not match.");
       }
       if (!parsed) return jsonFailure(request, 400, "IMPORT_SOURCE_INVALID", "Invalid source repository.");
+      if (!importAllowed(parsed.instance)) throw new JobError("forbidden", 403);
       if (!owner) return jsonFailure(request, 400, "IMPORT_OWNER_INVALID", "Invalid destination owner.");
       if (!name) return jsonFailure(request, 400, "IMPORT_NAME_INVALID", "Invalid destination name.");
       if (branch !== "" && !branchName(branch)) return jsonFailure(request, 400, "IMPORT_BRANCH_INVALID", "Invalid default branch.");

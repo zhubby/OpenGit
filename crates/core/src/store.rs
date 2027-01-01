@@ -1,5 +1,5 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与站点映射、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、连接复用、提交成功后热更新传输、订阅、通用请求限额与维护和存储配置、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
+// [OUTPUT]: 实际监听快照、实例与格式检查、连接复用、提交成功后热更新传输、订阅、通用请求限额与维护和存储配置、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
 // [POS]: 订阅查询先排队再占用事务名额，内部轮询复核身份但不重复计入请求限额，搜索和任务心跳使用独立事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -152,10 +152,10 @@ pub(crate) enum TransactionOrigin {
     SubscriptionPoll(String),
     Background,
 }
-
 #[derive(Clone)]
 pub struct App {
     pub root: Arc<PathBuf>,
+    pub network: Arc<std::sync::OnceLock<DeploymentRuntime>>,
     pub(crate) monitor: Arc<crate::monitor::Monitor>,
     pub(crate) upkeep: Arc<crate::upkeep::Upkeep>,
     pub(crate) limits: Arc<crate::security::Limits>,
@@ -427,6 +427,7 @@ impl App {
         Ok(Self {
             sqlite,
             root: Arc::new(root),
+            network: Arc::default(),
             monitor: Arc::default(),
             mail_wake: Arc::default(),
             webhook_wake: Arc::default(),

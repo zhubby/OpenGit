@@ -17,14 +17,14 @@
 - [product.md](product.md) 定义使用者、能力分期与兼容范围。
 - [architecture.md](architecture.md) 定义内嵌 Git 引擎、三个入口与 gRPC 边界、平台后台任务、测试邮件与异步投递、授权、存储归属与恢复约束。
 - [compatibility.md](compatibility.md) 说明 Go SDK、幂等回执类型、最新仓库事件查询、动态订阅与分类传输上限、订阅查询并发与请求限频、Fork 直接上游 ID、提交历史、作者邮箱关联和父提交差异、协议语义、兼容范围与限制。
-- [protocol-matrix.md](protocol-matrix.md) 记录系统配置、测试邮件、组织、项目和用户管理 RPC，以及 1.18.1 的 gRPC metadata、错误映射、分页、幂等、浏览器 SSE 连接与上游订阅限额、容量信号与恢复和 Rust、Go、CLI、Web 客户端兼容矩阵。
+- [protocol-matrix.md](protocol-matrix.md) 记录系统配置、部署设置与运行快照、测试邮件、组织、项目和用户管理 RPC，以及 1.18.1 的 gRPC metadata、错误映射、分页、幂等、浏览器 SSE 连接与上游订阅限额、容量信号与恢复和 Rust、Go、CLI、Web 客户端兼容矩阵。
 - [web-routes.md](web-routes.md) 规定个人、组织与仓库统一使用 GitHub 风格短地址，列出系统路径重名处理、系统配置与同名仓库、个人公开仓库的展示范围、组织设置中详情、通知与成员的独立地址、权限边界、合并请求与发布创建页、独立 Git 标签页、发布标签编码及旧地址 404 回归要求。
 - [policy.md](policy.md) 说明组织权限与团队继承、路径级读取限制、引用保护、部署密钥、CI 令牌轮换、签名、CODEOWNERS 和合并预览。
 - [org.md](org.md) 说明组织概览、组织设置的共享导航、资料编辑、独立通知页、用户名检索、成员管理弹窗与保存反馈、实例管理员与组织所有者的操作范围、组织改名、历史 Git 地址和安全删除。
 - [lfs.md](lfs.md) 说明 Git LFS 的客户端接入、权限、存储和维护。
-- [cluster.md](cluster.md) 记录访问令牌与系统设置上线、管理功能与文档入口上线、系统配置与限流上线、1.18.6 同格式升级与正式域名验收、永久站点凭据轮换、站点托管与格式 36 生产迁移、1.18.5 生产升级、停写恢复与正式域名验收、默认集群、NodePort、本机反向代理、Tailscale 入口、1.14.1 Git LFS 网页下载与用量验收、个人主页与近期活动验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，搜索格式 24 到 26 的隔离集群演练，另记仓库导入上线核对和公网限制。
+- [cluster.md](cluster.md) 记录[部署配置上线](cluster.md#部署配置上线)、访问令牌与系统设置上线、管理功能与文档入口上线、系统配置与限流上线、1.18.6 同格式升级与正式域名验收、永久站点凭据轮换、站点托管与格式 36 生产迁移、1.18.5 生产升级、停写恢复与正式域名验收、默认集群、NodePort、本机反向代理、Tailscale 入口、1.14.1 Git LFS 网页下载与用量验收、个人主页与近期活动验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份与恢复演练、个人设置与邮件通知、组织设置、升级前后的登录状态与撤销验证、CodeHub 只读接入隔离验收、管理员手册与 React Bits 动效、提交历史与差异验收、仓库设置分栏、协作与权限、双语字体、认证和 Admin 部署、数据保留、备份与清理边界，搜索格式 24 到 26 的隔离集群演练，另记仓库导入上线核对和公网限制。
 - [deploy.md](deploy.md) 说明 1.18.6 正式包、格式 36 升级与回退、Docker Compose、Helm、Web 手册打包与登录访问、live/ready 探针、Ingress SSE 与隔离集群回读流程。
-- [operations.md](operations.md) 说明容器构建、安装、对象回收、在线备份拒绝与重试、恢复与密钥轮换。
+- [operations.md](operations.md) 说明容器构建、安装、部署覆盖的恢复边界、对象回收、在线备份拒绝与重试、恢复与密钥轮换。
 - [validation.md](validation.md) 记录 1.18.6 正式放行与制品核验、1.18.5 正式放行、生产验收、双架构制品与独立主机恢复、1.18.4 双库 Web 交互与恢复、1.18.3 本地压力与恢复、账号密码、默认常驻集群与 Tailscale 验收、本地部署、真实 Web 基础与扩展验收、P0.5 探针、SSE 故障与一次性 kind 九项验收的环境、结果和未覆盖条件，最终事实以回读报告为准。
 - [review.md](review.md) 记录 OpenGit 审查发现、修复位置与回归用例。
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
@@ -35,14 +35,14 @@
 - [wiki.md](wiki.md) 说明 Web 目录和历史预览、修订、删除和恢复、检索与 Markdown 导出。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、迁入步骤、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
+- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、迁入步骤、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
-- [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、出站策略、恢复及独立客户端重投。
+- [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、实时出站例外、恢复及独立客户端重投。
 
 - [reviews.md](reviews.md) 说明版本快照、审批与撤回、行内回复分页、超大版本续读和 Web 有界评论页。
 
-- [upkeep.md](upkeep.md) 说明 Web 运维弹窗与操作范围、系统配置分区与邮箱入口、环境默认值、磁盘预留和引用保留期、维护计划、按仓巡检、自动回收、动态订阅与传输名额、查询并发和监控口径。
+- [upkeep.md](upkeep.md) 说明 Web 运维弹窗与操作范围、系统配置分区、部署例外与来源策略、监听及外部地址的重启和救援、邮箱入口、环境默认值、磁盘预留和引用保留期、维护计划、按仓巡检、自动回收、动态订阅与传输名额、查询并发和监控口径。
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、替换和中断重试。
 
 - [queue.md](queue.md) 说明合并队列查询、退避与人工重试。
