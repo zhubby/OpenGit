@@ -1,7 +1,7 @@
 # OpenGit · gRPC 管理与原生 Git 代码托管
 
 服务命令为 opengit。客户端命令为 og。协议服务为 opengit.v1.OpenGit。
-[1.18.6](https://github.com/zhubby/OpenGit/releases/tag/v1.18.6) 包含[在线备份并发修复](docs/operations.md#在线备份)、[PostgreSQL 迁移时限修复](docs/database.md#升级当前实例)与[格式 36 升级和回退指南](docs/deploy.md#1186-升级与回退)。见[候选检查](packaging/check-candidate.py)与[验收记录](docs/validation.md)。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
+正式版 [1.18.6](https://github.com/zhubby/OpenGit/releases/tag/v1.18.6)（`a46819b`）包含[在线备份并发修复](docs/operations.md#在线备份)、[PostgreSQL 迁移时限修复](docs/database.md#升级当前实例)与[格式 36 升级和回退指南](docs/deploy.md#1186-升级与回退)。见[候选检查](packaging/check-candidate.py)与[正式放行记录](docs/validation.md#2027-01-01--1186-正式放行)。单机部署用 SQLite，正式部署用 PostgreSQL。两者均使用独立的 OpenGit 数据格式。
 og 使用 clap 4.6.10。示例见 [og 指南](docs/cli.md)。
 项目使用 axum 0.8.9、axum-server 0.9.2 与 russh 0.66.2。
 验证版本为 Rust 1.100.1、tonic 0.14.10、prost 0.14.6。
@@ -24,7 +24,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [提交历史与差异](web/README.md#提交历史与差异)从仓库概览、目录或文件页进入。[代码查询](crates/core/src/code.rs)核对仓库、提交可达性与路径权限。[Git 读取层](crates/git/src/read.rs)生成相对空树或直接父提交的有界补丁，[差异视图](web/components/commits/commit-diff.tsx)用 react-diff-view 展示统一及并排布局。协议细节见 [ReadCode](docs/compatibility.md#提交历史与差异)。
 - [migrations.rs](crates/core/src/migrations.rs) 从 [SQLite](crates/core/src/schema.sql) 和 [PostgreSQL](crates/core/src/postgres.sql) 基线顺序升级，保留已发布脚本，新增迁移只追加。格式 21 增加[随机头像与邮件通知](crates/core/src/account_mail.sql)，格式 22 增加组织通知配置，格式 23 增加[个人主页资料与置顶仓库](crates/core/src/personal_profile.sql)，格式 24 增加[持久搜索索引](crates/core/src/search_index.sql)，格式 25 记录 Wiki 与历史片段索引约束，格式 26 增加[轻量代码符号索引](crates/core/src/search_index_symbols.sql)，格式 27 增加公开/私有仓库可见性，格式 28 增加组织像素头像与组织详情更新，格式 29 增加[账号邮箱](crates/core/src/account_emails.sql)并为既有个人账号回填随机占位地址，格式 30 至 32 依次增加注册策略、TOTP 和邮箱验证与密码找回，格式 33 增加 Issue 与评论附件元数据及分块对象登记，格式 34 的映射已下线，格式 35 清理已下线的片段表和索引类型，格式 36 引入 [CodeHub 站点用户映射](docs/auth.md#codehub-站点用户映射)、项目成员和按需换发。升级与恢复见[数据库指南](docs/database.md)。
 - [tests/](tests/AGENTS.md) 验证真实进程和故障边界。
-- [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)、[格式 36 生产迁移](docs/cluster.md#站点托管与格式-36-生产迁移)和 [1.18.5 生产验收](docs/cluster.md#1185-生产迁移与验收)。
+- [deploy/](deploy/AGENTS.md) 提供 Docker Compose 和 Kubernetes Helm 单实例部署，Web 独立 live/ready 探针与验收工具已落地。默认环境为 codehub-release 集群的 opengit 命名空间，通过 NodePort、本机反向代理与 Tailscale 访问，见 [集群指南](docs/cluster.md)、[格式 36 生产迁移](docs/cluster.md#站点托管与格式-36-生产迁移)和 [1.18.6 生产验收](docs/cluster.md#1186-生产升级与验收)。
 - [packaging/](packaging/AGENTS.md) 构建离线包和容器。
 - [.github/](.github/AGENTS.md) 在 Linux AMD64 和 ARM64 上验证并发布构建产物。
 - [docs/](docs/AGENTS.md) 由 [mdBook](book.toml) 生成[使用与运维指南](docs/introduction.md)，[目录](docs/SUMMARY.md) 收录使用说明、架构、运维、验收记录和历史计划。[theme/](theme/AGENTS.md) 提供中文搜索与阅读样式，[搜索入口](theme/head.hbs)保留脚本就绪前的首次点击，[管理员验收](web/tests/admin-live.spec.ts)分别延迟加载脚本和索引。构建与校验见 [README](README.md#documentation)。Web 镜像内的[手册入口](web/app/docs/)仅供实例管理员访问。
