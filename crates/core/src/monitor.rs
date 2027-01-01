@@ -1,5 +1,5 @@
 // [INPUT]: 管理接口的执行时长、Git 传输计数、卷容量和持久化巡检报告
-// [OUTPUT]: 管理员与 Prometheus 可读的进程计数起点、采样时间、请求延迟、吞吐、并发、错误、存储及维护状态，独立抓取另含业务汇总
+// [OUTPUT]: 管理员与 Prometheus 可读的进程计数起点、采样时间、请求延迟、吞吐、动态限额下传输与订阅合计占用、错误、存储、动态维护周期及维护状态，独立抓取另含业务汇总
 // [POS]: 实例内有界采样，计入鉴权失败和取消，排除后台事务与流式 RPC
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -121,6 +121,7 @@ fn snapshot(c: &Ctx) -> R<Monitoring> {
     let requests = counters.snapshot(elapsed);
     drop(counters);
     let volume = rustix::fs::statvfs(c.root)?;
+    let settings = app.stream_limits.settings();
     Ok(Monitoring {
         started_unix_nano: monitor.started_unix_nano,
         sampled_unix_nano: monitor
@@ -128,15 +129,15 @@ fn snapshot(c: &Ctx) -> R<Monitoring> {
             .saturating_add(elapsed.as_nanos() as u64),
         git_in_bytes: app.limits.incoming.load(Relaxed),
         git_out_bytes: app.limits.outgoing.load(Relaxed),
-        active_streams: 8 - app.streams.available_permits() as u64,
+        active_streams: app.stream_limits.active_streams(),
         total_bytes: volume.f_blocks.saturating_mul(volume.f_frsize),
         used_bytes: volume
             .f_blocks
             .saturating_sub(volume.f_bfree)
             .saturating_mul(volume.f_frsize),
         free_bytes: volume.f_bavail.saturating_mul(volume.f_frsize),
-        verify_interval_seconds: app.upkeep.verify,
-        gc_interval_seconds: app.upkeep.gc,
+        verify_interval_seconds: settings.verify_interval_seconds.unwrap_or_default().into(),
+        gc_interval_seconds: settings.gc_interval_seconds.unwrap_or_default().into(),
         running: app.upkeep.worker.available_permits() == 0,
         last_verify: crate::upkeep::last(c.db, false)?,
         last_gc: crate::upkeep::last(c.db, true)?,

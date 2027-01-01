@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、真实 og 和 gRPC 客户端、临时损坏和忙碌仓库
-// [OUTPUT]: 定期巡检、手动回收、权限、错误隔离、监控取样、共享流名额和重启回读
+// [OUTPUT]: 定期巡检、手动回收、权限、错误隔离、监控取样、订阅续读限频、64 条订阅下的 Git 与附件分类上限、总量热调整和排队唤醒和重启回读
 // [POS]: 服务端空 PATH，支持 SQLite 和独立 PostgreSQL
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -300,24 +300,132 @@ async fn active_streams() {
     assert!(!exists(&dir, junk));
 }
 
-pub(super) async fn check_attachment_capacity(c: &mut Client, token: &str, repo: &str) {
-    let upload = c
-        .upload_issue_attachment(req(
+#[tokio::test]
+async fn subscription_polls_do_not_consume_request_quota() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (server, mut c) = start(tmp.path()).await;
+    let token = activate(&mut c).await;
+    let repo = create(&mut c, &token, "quota").await;
+    for title in ["one", "two"] {
+        call!(
+            c,
+            &token,
+            create_issue,
+            NewItem {
+                repo: repo.clone(),
+                title: title.into(),
+                ..Default::default()
+            }
+        );
+    }
+    drop(server);
+    // 只允许两次请求。每批一条，读完建仓和两个议题至少需要两次内部复核。
+    let mut command = Command::new(SERVER);
+    command.env("OPENGIT_RATE_PER_MINUTE", "2");
+    let (_server, mut c, _) = spawn_server(tmp.path(), command).await;
+    let query = EventQuery {
+        repo,
+        limit: 1,
+        ..Default::default()
+    };
+    let mut stream = call!(c, &token, subscribe, query.clone());
+    for _ in 0..3 {
+        timeout(Duration::from_secs(5), stream.message())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    }
+    call!(c, &token, list_events, query.clone());
+    let error = c.subscribe(req(&token, query)).await.unwrap_err();
+    assert_eq!(error.code(), Code::ResourceExhausted);
+    assert!(error.metadata().get("x-opengit-stream-limit").is_none());
+}
+
+pub(super) async fn check_transfer_capacity(c: &mut Client, token: &str, repo: &str) {
+    // 保持 16 个 Git 会话等待客户端输入，另有 64 个订阅正在运行。
+    let mut transfers = Vec::new();
+    for _ in 0..16 {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        tx.send(Frame {
+            repo: repo.into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let mut stream = call!(
+            c,
             token,
-            tokio_stream::iter([IssueAttachmentChunk::default()]),
-        ))
+            git,
+            tokio_stream::wrappers::ReceiverStream::new(rx)
+        );
+        assert!(stream.message().await.unwrap().unwrap().ready);
+        transfers.push((tx, stream));
+    }
+    assert_eq!(call!(c, token, stats, Empty {}).active_streams, 80);
+    let frame = Frame {
+        repo: repo.into(),
+        ..Default::default()
+    };
+    let busy = c
+        .git(req(token, tokio_stream::iter([frame])))
         .await
         .unwrap_err();
-    assert_eq!(upload.code(), Code::ResourceExhausted);
-    let download = c
-        .download_issue_attachment(req(
-            token,
-            IssueAttachmentKey {
-                repo: repo.into(),
-                id: "missing".into(),
+    assert_eq!(busy.code(), Code::ResourceExhausted);
+    // Git 已满，普通文件仍能成功上传。
+    let attachment = call!(
+        c,
+        token,
+        upload_issue_attachment,
+        tokio_stream::iter([
+            IssueAttachmentChunk {
+                meta: Some(IssueAttachmentUpload {
+                    repo: repo.into(),
+                    name: "capacity.txt".into(),
+                    size: 1,
+                    ..Default::default()
+                }),
+                data: vec![],
             },
-        ))
+            IssueAttachmentChunk {
+                meta: None,
+                data: vec![1],
+            },
+        ])
+    );
+    assert_eq!(attachment.size, 1);
+    let mut settings = call!(c, token, get_system_settings, Empty {});
+    settings.total_transfers = 8;
+    settings.transfer_wait_ms = 0;
+    settings = call!(c, token, update_system_settings, settings);
+    assert_eq!(call!(c, token, get_monitoring, Empty {}).active_streams, 80);
+    let key = IssueAttachmentKey {
+        repo: repo.into(),
+        id: attachment.id,
+    };
+    let busy = c
+        .download_issue_attachment(req(token, key.clone()))
         .await
         .unwrap_err();
-    assert_eq!(download.code(), Code::ResourceExhausted);
+    assert_eq!(busy.code(), Code::ResourceExhausted);
+
+    // 同一请求在提高总量后继续处理，未绑定的附件进入正常读取权限检查，返回 NotFound。
+    settings.transfer_wait_ms = 10_000;
+    settings = call!(c, token, update_system_settings, settings);
+    let mut client = c.clone();
+    let download = client.download_issue_attachment(req(token, key));
+    tokio::pin!(download);
+    assert!(
+        timeout(Duration::from_millis(150), &mut download)
+            .await
+            .is_err()
+    );
+    settings.total_transfers = 17;
+    call!(c, token, update_system_settings, settings);
+    let error = timeout(Duration::from_secs(3), download)
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(error.code(), Code::NotFound);
+    assert_eq!(call!(c, token, stats, Empty {}).active_streams, 80);
 }

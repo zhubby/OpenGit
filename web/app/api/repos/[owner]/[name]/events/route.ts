@@ -1,26 +1,23 @@
 /**
- * [INPUT]: 真实会话、仓库路径、epoch、Last-Event-ID 和上游订阅状态。
+ * [INPUT]: 真实会话、仓库路径、epoch、Last-Event-ID、动态开流限额和上游订阅容量标记。
  * [OUTPUT]: 脱敏 SSE、可区分的恢复/撤权控制帧与经上游代次核验的开流前错误。
- * [POS]: 仓库事件边界，按会话、账号和实例限额，发送事件或心跳前只读复核会话。
+ * [POS]: 仓库事件边界，分别限制共享订阅和各标签的缓冲队列，发送事件或心跳前只读复核会话。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { jsonFailure } from "@/lib/api/errors";
 import { activeSession, currentSession } from "@/lib/auth/session";
-import { BoundedEventQueue, encodeHeartbeat, encodeSseEvent, projectPublicEvent, validateEventStreamRequest } from "@/lib/events";
+import { BoundedEventQueue, encodeHeartbeat, encodeSseEvent, SSE_RESPONSE_HEADERS, validateEventStreamRequest, type PublicEvent } from "@/lib/events";
 import { projectRepository, upstreamFailure } from "@/lib/api/opengit";
 import { deleteEventCursorsForRepository, recordIssuedEvent, touchEventCursor, validateEventCursor } from "@/lib/events/cursor-store";
+import { defaultSystemSettings } from "@/lib/admin/settings";
+import { eventStreamLimits, joinSubscription, type EventStreamLimits } from "@/lib/events/subscriptions";
 import { registerSessionStream } from "@/lib/events/stream-registry";
-import { OpenGitConfigError, OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
+import { OpenGitGrpcError, openGitClient } from "@/lib/opengit/grpc";
 import * as grpc from "@grpc/grpc-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-let activeStreams = 0;
-const MAX_STREAMS = 2;
-const activeSessions = new Set<string>();
-const activeLogins = new Set<string>();
 
 function controlFrame(name: string, data: Record<string, unknown>): string {
   return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -67,7 +64,7 @@ export async function GET(
     // Subscribe 的错误异步到达，先用有界历史查询核对当前代次，避免旧 epoch 已知失效时先发送 200。
     try {
       const current = await openGitClient().listEvents(session.token, {
-        repo: validation.value.repo,
+        repo: repositoryId,
         after: validation.value.after.toString(10),
         limit: "1",
         epoch: validation.value.epoch,
@@ -84,164 +81,126 @@ export async function GET(
     }
   }
 
-  if (activeStreams >= MAX_STREAMS || activeSessions.has(session.id) || activeLogins.has(session.login)) {
-    const response = jsonFailure(request, 429, "UPSTREAM_UNAVAILABLE", "The live event stream limit has been reached.", true);
-    response.headers.set("retry-after", "15");
-    return response;
-  }
-
-  const after = validation.value.after.toString(10);
   const requestId = request.headers.get("x-request-id") ?? undefined;
-  let source: grpc.ClientReadableStream<Record<string, unknown>> | undefined;
+  let limits: EventStreamLimits;
   try {
-    activeStreams += 1;
-    activeSessions.add(session.id);
-    activeLogins.add(session.login);
-    source = openGitClient().subscribe(session.token, {
-      repo: validation.value.repo,
-      after,
-      limit: "200",
-      epoch: validation.value.epoch,
-    }, requestId) as unknown as grpc.ClientReadableStream<Record<string, unknown>>;
+    limits = eventStreamLimits(await openGitClient().getEventStreamLimits(session.token, requestId));
   } catch (error) {
-    activeStreams = Math.max(0, activeStreams - 1);
-    activeSessions.delete(session.id);
-    activeLogins.delete(session.login);
-    if (error instanceof OpenGitConfigError) return jsonFailure(request, 503, "CONFIG_MISSING", "OpenGit upstream is not configured.", true);
-    if (error instanceof OpenGitGrpcError) return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
-    return jsonFailure(request, 502, "UPSTREAM_UNAVAILABLE", "OpenGit request failed.", true);
+    // 滚动升级时旧 Core 没有此 RPC。鉴权或其他故障仍按原错误返回。
+    if (!(error instanceof OpenGitGrpcError && error.code === grpc.status.UNIMPLEMENTED)) return upstreamFailure(request, error);
+    limits = defaultSystemSettings();
   }
-
+  const epoch = validation.value.epoch;
+  const after = validation.value.after.toString();
+  const cursor = { sessionId: session.id, login: session.login, repoId: repositoryId, epoch, sessionExpiresAt: session.expiresAt };
   const encoder = new TextEncoder();
   const queue = new BoundedEventQueue<Uint8Array>();
-  let released = false;
+  let controller: ReadableStreamDefaultController<Uint8Array>;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let unregisterStream: (() => void) | undefined;
-  let cancelStream: (() => void) | undefined;
-  const release = () => {
-    if (released) return;
-    released = true;
+  let unregister: (() => void) | undefined;
+  let leave: (() => void) | undefined;
+  let closed = false;
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
     if (heartbeat) clearInterval(heartbeat);
-    activeStreams = Math.max(0, activeStreams - 1);
-    activeSessions.delete(session.id);
-    activeLogins.delete(session.login);
-    unregisterStream?.();
-    unregisterStream = undefined;
+    request.signal.removeEventListener("abort", close);
+    unregister?.();
+    leave?.();
+    queue.clear();
+    try { controller.close(); } catch { /* 浏览器已取消。 */ }
   };
+  const terminate = (name: string, data: Record<string, unknown> = { retryable: false }) => {
+    if (closed) return;
+    try { controller.enqueue(encoder.encode(controlFrame(name, data))); } catch { /* 浏览器已取消。 */ }
+    close();
+  };
+  const authorized = () => {
+    if (closed) return false;
+    try {
+      if (activeSession(session)) return true;
+      terminate("session_expired");
+    } catch {
+      // 会话库短时故障允许重连，不向客户端报告登录已过期。
+      close();
+    }
+    return false;
+  };
+  const write = (value: string) => {
+    const bytes = encoder.encode(value);
+    try {
+      if ((controller.desiredSize ?? 0) > 0 && queue.length === 0) controller.enqueue(bytes);
+      else if (!queue.push(bytes, bytes.byteLength)) terminate("resync_required");
+    } catch { close(); }
+  };
+  const data = (event: PublicEvent, eventEpoch: string) => {
+    if (!authorized()) return;
+    if (epoch && eventEpoch !== epoch) return terminate("resync_required");
+    try {
+      recordIssuedEvent({ ...cursor, epoch: eventEpoch }, event.id);
+      write(encodeSseEvent(event));
+    } catch { close(); }
+  };
+  const end = (error?: grpc.ServiceError) => {
+    if (closed || !error) return close();
+    const terminal = error.code === grpc.status.PERMISSION_DENIED || error.code === grpc.status.NOT_FOUND;
+    const resync = error.code === grpc.status.OUT_OF_RANGE;
+    if (terminal || resync) {
+      try { deleteEventCursorsForRepository(session.id, session.login, repositoryId); }
+      catch { /* 游标库故障不能阻止发送终止帧。 */ }
+      terminate(terminal ? "access_revoked" : "resync_required");
+      return;
+    }
+    if (error.code === grpc.status.UNAUTHENTICATED) return terminate("session_expired");
+    const capacity = error.code === grpc.status.RESOURCE_EXHAUSTED &&
+      error.metadata.get("x-opengit-stream-limit")[0] === "capacity";
+    terminate("live_unavailable", { retryable: true, ...(capacity ? { reason: "capacity", retrySeconds: limits.retrySeconds } : {}) });
+  };
+
+  // 校验和加入订阅之间不再等待异步操作，避免在挂接读者时错过事件。
+  try {
+    leave = joinSubscription({ sessionId: session.id, repoId: repositoryId, epoch, after }, limits, () =>
+      openGitClient().subscribe(session.token, { repo: repositoryId, after, limit: "200", epoch }, requestId),
+    { data, end });
+  } catch (error) {
+    return upstreamFailure(request, error);
+  }
+  if (!leave) {
+    const response = jsonFailure(request, 429, "UPSTREAM_UNAVAILABLE", "The live event stream limit has been reached.", true);
+    response.headers.set("retry-after", String(limits.retrySeconds));
+    response.headers.set("x-opengit-stream-limit", "capacity");
+    return response;
+  }
   const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      let closed = false;
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        release();
-        try { controller.close(); } catch { /* already closed */ }
-      };
-      cancelStream = () => {
-        source?.cancel();
-        close();
-      };
-      unregisterStream = registerSessionStream(session.id, session.login, cancelStream);
-      const expireSession = () => {
-        if (closed) return true;
-        try {
-          if (activeSession(session)) return false;
-        } catch {
-          // 会话库短时故障允许重新连接，不向客户端报告登录已过期。
-          cancelStream?.();
-          return true;
-        }
-        try { controller.enqueue(encoder.encode(controlFrame("session_expired", { retryable: false }))); } catch { /* 已取消。 */ }
-        source?.cancel();
-        close();
-        return true;
-      };
-      const write = (value: string) => {
-        if (closed) return;
-        const bytes = encoder.encode(value);
-        try {
-          if ((controller.desiredSize ?? 0) > 0 && queue.length === 0) {
-            controller.enqueue(bytes);
-            return;
-          }
-          if (!queue.push(bytes, bytes.byteLength)) {
-            try { controller.enqueue(encoder.encode(controlFrame("resync_required", { retryable: false }))); } catch { /* already closed */ }
-            source?.cancel();
-            close();
-          }
-        } catch {
-          source?.cancel();
-          close();
-        }
-      };
-      // 立即发送注释，使浏览器能确认空闲流已建立，无须等待首条事件。
-      write(encodeHeartbeat());
+    start(target) {
+      controller = target;
+      unregister = registerSessionStream(session.id, session.login, close);
+      request.signal.addEventListener("abort", close, { once: true });
+      if (request.signal.aborted) return close();
+      if (!authorized()) return;
       heartbeat = setInterval(() => {
-        if (expireSession()) return;
-        touchEventCursor({
-          sessionId: session.id,
-          login: session.login,
-          repoId: repositoryId,
-          epoch: validation.value.epoch,
-          sessionExpiresAt: session.expiresAt,
-        });
-        write(encodeHeartbeat());
-      }, 15_000);
-      source?.on("data", (event) => {
-        if (expireSession()) return;
+        if (!authorized()) return;
         try {
-          const projected = projectPublicEvent(event);
-          const eventEpoch = typeof event.epoch === "string" ? event.epoch : validation.value.epoch;
-          if (validation.value.epoch !== "" && eventEpoch !== validation.value.epoch) {
-            try { controller.enqueue(encoder.encode(controlFrame("resync_required", { retryable: false }))); } catch { /* already closed */ }
-            source?.cancel();
-            close();
-            return;
-          }
-          recordIssuedEvent({
-            sessionId: session.id,
-            login: session.login,
-            repoId: repositoryId,
-            epoch: eventEpoch,
-            sessionExpiresAt: session.expiresAt,
-          }, projected.id);
-          write(encodeSseEvent(projected));
-        }
-        catch { source?.cancel(); close(); }
-      });
-      source?.on("end", close);
-      source?.on("error", (error: grpc.ServiceError) => {
-        if (closed) return;
-        const terminal = error.code === grpc.status.PERMISSION_DENIED || error.code === grpc.status.NOT_FOUND;
-        const expired = error.code === grpc.status.UNAUTHENTICATED;
-        const resync = error.code === grpc.status.OUT_OF_RANGE;
-        if (terminal || resync) deleteEventCursorsForRepository(session.id, session.login, repositoryId);
-        const name = terminal ? "access_revoked" : expired ? "session_expired" : resync ? "resync_required" : "live_unavailable";
-        try { controller.enqueue(encoder.encode(controlFrame(name, { retryable: !terminal && !expired && !resync }))); } catch { /* already closed */ }
-        source?.cancel();
-        close();
-      });
-      request.signal.addEventListener("abort", () => cancelStream?.(), { once: true });
-      if (request.signal.aborted) cancelStream();
+          touchEventCursor(cursor);
+          write(encodeHeartbeat());
+        } catch { close(); }
+      }, 15_000);
+      write(encodeHeartbeat());
     },
-    pull(controller) {
-      // Flush queued frames only when the browser has made room. The queue is
-      // bounded so a stalled tab cannot retain an unbounded upstream stream.
-      while ((controller.desiredSize ?? 0) > 0) {
+    pull() {
+      while (!closed && (controller.desiredSize ?? 0) > 0) {
         const value = queue.shift();
         if (!value) break;
         controller.enqueue(value);
       }
     },
-    cancel() { cancelStream?.(); },
+    cancel: close,
   });
   return new Response(body, {
     headers: {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "private, no-store, no-transform",
+      ...SSE_RESPONSE_HEADERS,
       "connection": "keep-alive",
-      "x-accel-buffering": "no",
-      "x-content-type-options": "nosniff",
       ...(requestId ? { "x-request-id": requestId } : {}),
     },
   });

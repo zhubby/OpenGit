@@ -1,4 +1,5 @@
 {
+  "stream_polling": "正在定期检查最新活动。",
   "stream_delayed": "实时更新暂不可用。系统会定期读取最新活动。",
   "stream_wait": "正在等待服务器允许重连。",
   "stream_reconnecting": "正在重连，当前内容可能未包含最新修改。",

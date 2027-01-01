@@ -73,6 +73,16 @@ Go 生成消息使用 `int64`、`uint64` 和 `[]byte`。使用 `google.golang.or
 
 用 `grpc.Header(&header)` 和 `grpc.Trailer(&trailer)` 接收响应元数据。按 `status.Code(err)` 判断错误，用 `x-request-id` 关联日志。旧服务可能不返回 `x-opengit-retryable`，缺失时不能据此推断写入尚未提交。写入结果不确定时，使用同一令牌、方法和键查询 `GetOperationReceipt`，核对 `result_type` 后用 `proto.Unmarshal` 读取 `result`。示例见 [Core 联调](core_test.go)。
 
+## 系统运行参数
+
+使用完整的实例管理员个人令牌调用 `GetSystemSettings`，在返回值上调整所需字段并保留 `Revision`，再将完整配置传给 `UpdateSystemSettings`。保存成功后使用响应中的新版本。遇到版本冲突或提交结果不明时，重新读取配置并核对差异，避免覆盖其他管理员的修改。传输等待时间 `TransferWaitMs` 使用毫秒，实时事件重试间隔 `RetrySeconds` 使用秒。
+
+新增的 `VerifyIntervalSeconds`、`GcIntervalSeconds`、`RefRetentionDays` 和 `MinFreeBytes` 使用可选字段，省略时保留当前值。将巡检或回收周期显式设为 0 可关闭对应计划。
+
+保存时 `RequestsPerMinute` 可设为 60 至 10,000,000，设为 0 可关闭通用请求限频。登录等独立的安全限制继续生效。首次保存前可能读到旧环境变量指定的 1 至 59，提交时需调整为上述有效值。
+
+Web 事件流通过 `GetEventStreamLimits` 单独读取每进程上游订阅数、浏览器连接数和重试间隔。读取限额不会授予查看仓库事件的权限。
+
 ## 维护协议
 
 在 OpenGit 仓库根目录执行以下命令。生成工具固定为 protoc 25.3、protoc-gen-go v1.31.0 和 protoc-gen-go-grpc v1.5.1。可用环境变量 `PROTOC` 选择 protoc 的绝对路径。

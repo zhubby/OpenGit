@@ -1,6 +1,6 @@
 {
   "title": "OpenGit",
-  "description": "OpenGit 实例运行、RPC、传输、存储、维护与业务队列。指标取自本次发布的 ServiceMonitor。",
+  "description": "OpenGit 实例运行、RPC、事件订阅、传输、存储、维护与业务队列。指标取自本次发布的 ServiceMonitor。",
   "schemaVersion": 39,
   "tags": ["opengit"],
   "timezone": "browser",
@@ -165,7 +165,7 @@
     },
     {
       "id": 7,
-      "title": "并发与传输名额",
+      "title": "RPC 并发与活跃流",
       "type": "timeseries",
       "gridPos": {"w": 12, "h": 7, "x": 0, "y": 11},
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
@@ -184,7 +184,7 @@
         {
           "refId": "C",
           "expr": "opengit_active_streams{namespace=\"__NAMESPACE__\",service=\"__SERVICE__\",endpoint=\"metrics\"}",
-          "legendFormat": "已用传输名额"
+          "legendFormat": "事件订阅与传输合计"
         }
       ]
     },

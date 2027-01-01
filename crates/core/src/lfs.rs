@@ -1,11 +1,12 @@
-// [INPUT]: Git LFS 请求、HTTP 身份、仓库配额和 SHA-256 对象
+// [INPUT]: Git LFS 请求、HTTP 身份、仓库配额和 SHA-256 对象与在线磁盘预留
 // [OUTPUT]: 批量协商、导入对象清单授权、流式传输、离线校验和孤立文件回收
-// [POS]: 按仓库隔离，受现有权限、元数据库事务和实例锁保护
+// [POS]: 按仓库隔离，HTTP 与 gRPC 共享 LFS 传输上限，受权限、元数据库事务和实例锁保护
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
     Access, git, maintenance,
     store::*,
+    stream_limits::Transfer,
     transport::{self, Stream},
 };
 use git2::{ObjectType, Repository as Bare};
@@ -255,11 +256,7 @@ pub async fn upload(
     object: Object,
     mut input: impl AsyncRead + Unpin,
 ) -> Result<(), Status> {
-    let _permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| Status::unavailable("streams busy"))?;
+    let _permit = app.stream_limits.transfer(Transfer::Lfs).await?;
     let check = object.clone();
     let (digest, grant) = app.imports.resolve(&access.digest);
     let initial = grant.clone();
@@ -270,7 +267,7 @@ pub async fn upload(
                 permit.check(c, &r, true)?;
                 permit.object(&check.oid, Some(check.size))?;
             }
-            crate::security::space(c.root, object.size.max(0) as u64)?;
+            c.check_space(object.size.max(0) as u64)?;
             space(c, &r, &check)?;
             Ok(r.id)
         })
@@ -351,11 +348,7 @@ pub async fn download(
     repo: String,
     oid: String,
 ) -> Result<(i64, Stream<Vec<u8>>), Status> {
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| Status::unavailable("streams busy"))?;
+    let permit = app.stream_limits.transfer(Transfer::Lfs).await?;
     let (digest, grant) = app.imports.resolve(&access.digest);
     let initial = grant.clone();
     let (id, length, source) = app
@@ -437,11 +430,7 @@ pub async fn download_file(
     {
         return Err(Status::invalid_argument("invalid LFS file path"));
     }
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| Status::unavailable("streams busy"))?;
+    let permit = app.stream_limits.transfer(Transfer::Lfs).await?;
     let (id, _length, source) = app
         .run(digest.clone(), {
             let x = x.clone();

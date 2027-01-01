@@ -1,5 +1,5 @@
 // [INPUT]: 临时实例和生成的客户端
-// [OUTPUT]: 激活密钥复用、降权重放、订阅配额、WAL 快照、格式保护和并发验收
+// [OUTPUT]: 激活密钥复用、降权重放、64 条订阅与传输配额隔离及释放、WAL 快照、格式保护和并发验收
 // [POS]: 与正常旅程分开，故障只注入临时数据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -355,26 +355,16 @@ async fn stream_and_snapshot() {
 }
 
 #[tokio::test]
-async fn subscriptions_share_stream_capacity() {
+async fn subscriptions_have_independent_capacity() {
     let tmp = tempfile::tempdir().unwrap();
     let (_server, mut c) = start(tmp.path()).await;
     let token = activate(&mut c).await;
-    let repo = call!(
-        c,
-        &token,
-        create_repository,
-        NewRepo {
-            name: "subscriptions".into(),
-            ..Default::default()
-        }
-    )
-    .id;
     let query = EventQuery {
-        repo,
+        repo: super::upkeep::create(&mut c, &token, "subscriptions").await,
         ..Default::default()
     };
     let mut streams = Vec::new();
-    for _ in 0..8 {
+    for _ in 0..64 {
         streams.push(c.subscribe(req(&token, query.clone())).await.unwrap());
     }
     let full = c.subscribe(req(&token, query.clone())).await.unwrap_err();
@@ -384,15 +374,21 @@ async fn subscriptions_share_stream_capacity() {
         "RESOURCE_EXHAUSTED"
     );
     assert_eq!(full.metadata().get("x-opengit-retryable").unwrap(), "true");
-    super::upkeep::check_attachment_capacity(&mut c, &token, &query.repo).await;
+    assert_eq!(
+        full.metadata().get("x-opengit-stream-limit").unwrap(),
+        "capacity"
+    );
+    assert_eq!(call!(c, &token, stats, Empty {}).active_streams, 64);
+    super::upkeep::check_transfer_capacity(&mut c, &token, &query.repo).await;
     drop(streams);
-    for _ in 0..20 {
-        if c.subscribe(req(&token, query.clone())).await.is_ok() {
-            return;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while call!(c, &token, get_monitoring, Empty {}).active_streams != 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    panic!("stream capacity was not released after subscriptions closed");
+    })
+    .await
+    .unwrap();
+    c.subscribe(req(&token, query)).await.unwrap();
 }
 
 #[tokio::test]

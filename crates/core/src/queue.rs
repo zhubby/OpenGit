@@ -1,4 +1,4 @@
-// [INPUT]: 仓库读写权限、合并队列、原排队凭据和当前准入规则
+// [INPUT]: 仓库读写权限、合并队列、原排队凭据和当前准入规则与在线磁盘预留
 // [OUTPUT]: 仓库内分页查询、失败退避、手动重试与跨仓公平轮询
 // [POS]: 实例后台任务托管轮询，退避状态写入数据库，每次实际合并均重新鉴权和检查
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -228,7 +228,7 @@ fn run_queued(c: &Ctx, (created, repo, number): Position) -> R<bool> {
     if !evaluate(&actor, &r, &i)?.reasons.is_empty() {
         return Ok(false);
     }
-    crate::security::space(actor.root, 0)?;
+    actor.check_space(0)?;
     perform(
         &actor,
         MergeSpec {

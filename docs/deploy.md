@@ -1,5 +1,5 @@
 <!--
-[INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷和正式环境的 PostgreSQL 凭据。
+[INPUT]: OpenGit 镜像、TLS 文件、应用卷、可选备份卷、运行参数初值和正式环境的 PostgreSQL 凭据。
 [OUTPUT]: 1.18.6 格式 36 升级回退、旧版迁移注意事项、正式包校验与镜像构建、Core 与 Web Compose、PostgreSQL 覆盖、升级恢复、默认远端集群入口、导入进程、手册构建、Web 探针、SSE、持久卷与回读流程。
 [POS]: 服务端采用单实例。备份和恢复使用运维指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -334,7 +334,7 @@ kubectl -n git delete secret opengit-bootstrap
 
 ## 可选的在线备份与定时维护
 
-两种部署默认都不挂载备份目录，也不定时巡检或回收。三个功能可以分别开启。备份卷应与应用卷独立，支持文件同步和原子改名，允许 UID/GID 65532 独占读写。禁止将应用数据目录或它的子目录再次挂载为备份卷。备份包含私有代码和账号数据，应加密保存并定期验证恢复。
+两种部署默认都不挂载备份目录，也不定时巡检或回收。三个功能可以分别开启。定时维护周期可在 [Admin 系统配置](upkeep.md#系统配置与限流)在线修改。以下 Compose 和 Helm 示例中的周期只用于尚未保存运行参数的实例，修改部署值不会覆盖管理员已保存的计划。备份卷应与应用卷独立，支持文件同步和原子改名，允许 UID/GID 65532 独占读写。禁止将应用数据目录或它的子目录再次挂载为备份卷。备份包含私有代码和账号数据，应加密保存并定期验证恢复。
 
 **Compose** 在宿主机准备现有目录。启用备份后，后续 Compose 命令都在原有配置上追加 `-f deploy/compose.backup.yaml`。容器内路径固定为 `/backups`。以下示例沿用 SQLite，正式部署保留 PostgreSQL 覆盖文件。
 

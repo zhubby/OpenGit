@@ -1,6 +1,6 @@
 // [INPUT]: 账号密码、TOTP 验证码、登录挑战和恢复码
 // [OUTPUT]: 本地 TOTP 的设置、激活码防重放、启停、二次登录挑战、过期清理、凭证变更后撤销和个人令牌
-// [POS]: 1.15 账号安全核心，TOTP 密钥使用独立卷内密钥封装
+// [POS]: 登录前核对磁盘预留和管理员恢复权限，TOTP 密钥使用独立卷内密钥封装
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{instance_secrets::Keys, passwords, store::*};
@@ -181,6 +181,7 @@ pub(crate) fn disable_two_factor(c: &Ctx<'_>, x: TwoFactorDisable) -> R<Empty> {
 pub(crate) fn begin_password_login(c: &Ctx<'_>, x: PasswordCredentials) -> R<PasswordLoginResult> {
     let login = crate::account_email::login_identifier(c.db, &x.login)?;
     passwords::verify(c, &login, &x.password)?;
+    c.check_login_space(&login)?;
     if !enabled(c.db, &login)? {
         let credential = crate::identity::issue(
             c.db,
@@ -234,6 +235,7 @@ pub(crate) fn complete_password_login(c: &Ctx<'_>, x: TwoFactorLogin) -> R<Crede
     ).optional()?.ok_or_else(unauth)?;
     ensure!(used == 0 && expires > now(), unauth());
     ensure!(attempts < 5, unauth());
+    c.check_login_space(&login)?;
     if let Err(error) = factor(c, &login, &x.code) {
         c.db.execute(
             "UPDATE two_factor_challenges SET attempts=attempts+1 WHERE digest=? AND used_at=0",

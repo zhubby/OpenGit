@@ -1,9 +1,9 @@
-// [INPUT]: 发布元数据、标签、不可变附件与校验摘要
-// [OUTPUT]: 版本生命周期、流式上传和下载
+// [INPUT]: 发布元数据、标签、不可变附件与校验摘要与在线磁盘预留
+// [OUTPUT]: 版本生命周期、受文件类和总传输上限约束的流式上传和下载
 // [POS]: 仅草稿允许附件增删，读取标签失败则停止发布
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{git, store::*, transport::*};
+use crate::{git, store::*, stream_limits::Transfer, transport::*};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 fn load(c: &Ctx, r: &Repository, tag: &str) -> R<Release> {
     let x: Release = decode(&c.db.query_row(
@@ -168,11 +168,7 @@ pub async fn upload(
         Ok(())
     })
     .await?;
-    let _permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
+    let _permit = app.stream_limits.transfer(Transfer::File).await?;
     let mut input = req.into_inner();
     let mut x = tokio::time::timeout(Duration::from_secs(10), input.message())
         .await
@@ -180,7 +176,8 @@ pub async fn upload(
         .filter(|f| f.data.is_empty())
         .and_then(|f| f.meta)
         .ok_or_else(|| Status::invalid_argument("metadata first"))?;
-    crate::security::space(&app.root, x.size.max(0) as u64).map_err(status)?;
+    app.check_space(&app.root, x.size.max(0) as u64)
+        .map_err(status)?;
     let check = x.clone();
     x.repo = app.run(digest.clone(), move |c| allowed(c, &check)).await?;
     x.id = id();
@@ -232,12 +229,8 @@ pub async fn download(
     app: &App,
     req: Request<AssetKey>,
 ) -> Result<Response<Stream<Chunk>>, Status> {
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
     let digest = bearer(&req)?;
+    let permit = app.stream_limits.transfer(Transfer::File).await?;
     let x = req.into_inner();
     let a: Asset = app
         .run(digest.clone(), move |c| {

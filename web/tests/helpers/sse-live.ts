@@ -1,17 +1,17 @@
 /**
  * [INPUT]: 隔离真实 Web 页面、仓库游标与同源事件流。
- * [OUTPUT]: 浏览器 fetch 消费的 SSE 帧、游标和可观察断流状态。
+ * [OUTPUT]: 浏览器 fetch 消费的 SSE 帧、动态重试秒数、游标和可观察断流状态。
  * [POS]: 真实恢复验收工具，不模拟 OpenGit 或替换网络响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, type Page } from "@playwright/test";
 
-export type StreamFrame = { name: string; id?: string; data?: Record<string, string | boolean> };
+export type StreamFrame = { name: string; id?: string; data?: Record<string, string | number | boolean> };
 export type StreamState = { status: number; frames: StreamFrame[]; ended: boolean; error?: string; retryAfter?: string | null; contentType?: string | null };
 
 export async function openStream(page: Page, repository: string, epoch: string, after: string): Promise<StreamState> {
   await page.evaluate(async ({ repository, epoch, after }) => {
-    type State = { status: number; frames: Array<{ name: string; id?: string; data?: Record<string, string | boolean> }>; ended: boolean; error?: string; retryAfter?: string | null; contentType?: string | null; controller: AbortController };
+    type State = { status: number; frames: Array<{ name: string; id?: string; data?: Record<string, string | number | boolean> }>; ended: boolean; error?: string; retryAfter?: string | null; contentType?: string | null; controller: AbortController };
     const state: State = { status: 0, frames: [], ended: false, controller: new AbortController() };
     (window as unknown as { acceptanceStream: State }).acceptanceStream = state;
     try {

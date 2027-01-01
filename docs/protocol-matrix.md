@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 的固定基线描述符、当前 Protobuf、Rust 服务、Go SDK、og 与 Web BFF。
-[OUTPUT]: 已发布基线与 1.18.6 站点协议的适用范围、错误、能力、分页、幂等、事件恢复和可复跑的验收入口。
+[OUTPUT]: 已发布基线、1.18.6 站点协议、系统配置 RPC 的适用范围、错误、能力、分页、幂等、浏览器连接与订阅并发、请求限频、事件恢复和可复跑的验收入口。
 [POS]: 客户端接入与版本回归共用，字段定义以 proto/ 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,9 @@
 
 1.18.1 继续使用 [opengit.v1.OpenGit](../proto/opengit.proto)。仓库没有正式的 1.17 标签，选取自托管验收后的提交 `6a714a95d4eb644fbff2d53aaaf2f8af9c02f6e4` 作为 1.17 源码基线。该提交的 Go 绑定目录 `sdk/go/opengit/v1` 对应 Git tree `6296e3e5563050dd6665ce710d432ce14754eb4a`。基线的 Cargo 版本为 `1.14.11`，格式 33。
 
-正式版 1.18.5 使用格式 35，提供 237 个 RPC。1.18.6 使用格式 36，移除 `ResolveMappedUser` 和 `ExchangeMappedToken`，新增七个[站点 RPC](auth.md#codehub-站点用户映射)。依赖单仓委托的客户端须升级并重新授权。运行 `python3 packaging/check-candidate.py --self-test` 可核对 242 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
+正式版 1.18.5 使用格式 35，提供 237 个 RPC。1.18.6 使用格式 36，移除 `ResolveMappedUser` 和 `ExchangeMappedToken`，新增七个[站点 RPC](auth.md#codehub-站点用户映射)，共 242 个 RPC。依赖单仓委托的客户端须升级并重新授权。
+
+当前源码新增三项[系统配置](upkeep.md#系统配置与限流) RPC，数据格式仍为 36。运行 `python3 packaging/check-candidate.py --self-test` 可核对 245 个 RPC、当前描述符、两库历史迁移摘要及格式 36 的追加迁移。客户端应按能力协商，不能用构建版本推断 RPC 是否可用。
 
 | 客户端或检查 | 对端 | 实际覆盖 | 回归入口 |
 | --- | --- | --- | --- |
@@ -29,7 +31,7 @@
 
 1. 匿名调用 `Health` 检查 `ready`、`version` 和 `instance_fingerprint`。已登录客户端用 `GetTokenIdentity` 核对令牌身份、状态和到期时间。过期令牌仅能自查且能力为空，撤销或账号禁用后自查也会失败。
 2. 调用 `GetCapabilities` 核对 `protocol_version=opengit.v1` 和实例指纹。访问仓库时传 `repo` 并检查返回的稳定 ID、角色、scope 和能力。实例级结果不能替代仓库授权。服务逐次校验，缓存的能力不会延长授权。
-3. 当前共 242 个 RPC。CodeHub 接入需要 `site.manage`、`GetSiteIntegration` 与[站点用户映射](auth.md#codehub-站点用户映射)协议。站点凭据必须为角色 1、服务身份、不限仓库且仅含 `code:read` 与 `site:manage`。旧的单仓协议已移除，能力缺失或返回 `UNIMPLEMENTED` 时拒绝接入。
+3. CodeHub 接入需要 `site.manage`、`GetSiteIntegration` 与[站点用户映射](auth.md#codehub-站点用户映射)协议。站点凭据必须为角色 1、服务身份、不限仓库且仅含 `code:read` 与 `site:manage`。旧的单仓协议已移除，能力缺失或返回 `UNIMPLEMENTED` 时拒绝接入。
 
 ## 请求和错误
 
@@ -101,8 +103,12 @@
 | --- | --- |
 | 首次连接或断线 | 无游标可从头订阅。正常重连从确认 ID 之后续读。非零 ID 必须带 epoch，格式错误返回 400 |
 | 代次变化、游标丢失、过期、超前或跨会话使用 | Web 校验会话、账号、仓库稳定 ID、过滤版本、epoch 和已签发上界。开流前返回 409 和 `resyncRequired=true`，开流后发送 `resync_required`。丢弃旧位置，重新分页取快照 |
-| 并发已满 | Web 每进程最多 2 条，同一会话或账号最多 1 条。开流前返回 429 和 `Retry-After: 15`。Core 与其他传输共享 8 个流名额，已开流时上游容量故障发送 `live_unavailable` |
-| 慢读 | [有界队列](../web/lib/events.ts) 达到 64 条或 256 KiB 后无法继续入队时，尝试发送 `resync_required` 并关闭上游，重新取快照后再订阅 |
+| 多个标签或设备 | 每次开流都校验权限与游标。仅当会话、仓库 ID、代次和确认进度都一致时，标签才能共享上游订阅。不同会话独立鉴权，进度不同的读者独立续读。账号、会话和单条订阅均无额外的连接数上限 |
+| 并发上限 | 每个 Web 进程默认最多接入 256 条浏览器 SSE 连接，最多建立 64 条上游订阅。上游名额已满时，仍可接入能复用现有订阅的读者，直至浏览器连接达到上限。每个 Core 实例默认独立提供 64 条事件订阅和 96 条文件传输。Web 开流前调用 `GetEventStreamLimits` 获取动态配置，仅在旧 Core 返回 `UNIMPLEMENTED` 时使用 Web 内置默认值 |
+| 请求限频 | Core 对每次 `Subscribe` 开流和外部 `ListEvents` 请求执行通用限频。已建立的订阅在每批轮询前等待 500 毫秒，逐批复核凭据和仓库权限，不重复消耗账号与令牌的每分钟请求额度。订阅查询默认最多同时占用 4 个数据库事务名额 |
+| 并发已满 | Web 开流前容量不足返回 429、`Retry-After`（配置的秒数，默认 15）和 `X-OpenGit-Stream-Limit: capacity`。只有订阅名额耗尽时 Core 才附加 `x-opengit-stream-limit: capacity`。Web 已开流时将该标记转换为带 `reason=capacity` 和 `retrySeconds` 的 `live_unavailable`，其他限频或故障不附加该原因 |
+| 自动补读 | 隐藏标签释放连接，恢复可见后按已确认位置补读。遇到订阅容量限制时前台页面等待配置间隔并随机延迟 0 至 2 秒后补读历史、尝试恢复（默认约 15 至 17 秒），遵守服务端指定的最短等待时间。其他读取故障仍显示重试提示 |
+| 慢读 | [有界队列](../web/lib/events.ts) 达到 64 条或 256 KiB 后无法继续入队时，尝试向该读者发送 `resync_required` 并关闭其连接，重新取快照后再订阅。最后一位读者离开时才取消上游 |
 | 撤权或过期 | Core 逐批复核授权。Web 的 `access_revoked`、`session_expired` 要求停止旧连接，重新确认权限或登录。主动注销也可能直接关闭流 |
 
 ## 回归门禁

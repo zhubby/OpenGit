@@ -1,7 +1,7 @@
 //go:build integration
 
 // [INPUT]: 本地编译的 OpenGit 服务和 Go 生成客户端。
-// [OUTPUT]: 跨语言验证元数据、身份、能力、零项目站点映射、按人读写、撤权、幂等回执和 Raw 流。
+// [OUTPUT]: 跨语言验证元数据、身份、系统限流配置、能力、零项目站点映射、按人读写、撤权、幂等回执和 Raw 流。
 // [POS]: 独立临时 SQLite 与回环端口，不读取开发机实例配置。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 package opengit_test
@@ -100,6 +100,33 @@ func TestCoreProtocol(t *testing.T) {
 	if err != nil || identity.GetTokenStatus() != "active" || identity.GetInstanceFingerprint() != health.InstanceFingerprint {
 		t.Fatalf("identity mismatch: %v", err)
 	}
+
+	t.Run("SystemSettings", func(t *testing.T) {
+		settings, err := client.GetSystemSettings(auth, &v1.Empty{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings.GitTransfers = 24
+		settings.TransferWaitMs = 0
+		settings.WebReaders = 512
+		saved, err := client.UpdateSystemSettings(auth, settings)
+		if err != nil || saved.GetRevision() != settings.Revision+1 {
+			t.Fatalf("UpdateSystemSettings: %v", err)
+		}
+		if _, err := client.UpdateSystemSettings(auth, settings); status.Code(err) != codes.Aborted {
+			t.Fatalf("stale update: %v", err)
+		}
+		settings.Revision = saved.Revision
+		current, err := client.GetSystemSettings(auth, &v1.Empty{})
+		if err != nil || !proto.Equal(current, settings) || !proto.Equal(current, saved) {
+			t.Fatalf("settings readback mismatch: %v", err)
+		}
+		limits, err := client.GetEventStreamLimits(auth, &v1.Empty{})
+		if err != nil || limits.GetWebReaders() != settings.WebReaders ||
+			limits.GetWebSubscriptions() != settings.WebSubscriptions || limits.GetRetrySeconds() != settings.RetrySeconds {
+			t.Fatalf("event stream limits mismatch: %v", err)
+		}
+	})
 
 	site, err := client.MintToken(auth, &v1.TokenSpec{Name: "codehub", Role: 1, Service: true, Scopes: []string{"site:manage", "code:read"}})
 	if err != nil {

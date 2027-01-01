@@ -1,4 +1,4 @@
-// [INPUT]: 仓库管理员提交的来源、外部编号和分批协作记录
+// [INPUT]: 仓库管理员提交的来源、外部编号和分批协作记录与在线磁盘预留
 // [OUTPUT]: 保留工作项及评审编号的本地工作项、评论、历史评审和可续读的持久映射
 // [POS]: 使用 RPC 事务保障整批原子性，历史作者不授予本地身份
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -191,7 +191,7 @@ pub fn import_history(c: &Ctx, x: HistoryBatch) -> R<HistoryResult> {
         (1..=100).contains(&x.records.len()) && x.encoded_len() <= 1024 * 1024,
         bad("history batch size")
     );
-    crate::security::space(c.root, x.encoded_len() as u64)?;
+    c.check_space(x.encoded_len() as u64)?;
     let mut seq: i64 = c.db.query_row(
         "SELECT coalesce(max(seq),0) FROM history_mappings WHERE repo=?",
         [&repo],

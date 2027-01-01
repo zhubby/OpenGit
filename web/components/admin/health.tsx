@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已经服务端授权和脱敏的真实健康统计与运行监控。
- * [OUTPUT]: 实际就绪状态、实例规模、流量计数、磁盘、采样信息、整页刷新及审计和手册入口。
+ * [OUTPUT]: 实际就绪状态、实例规模、订阅和传输合计、流量计数、磁盘、采样信息、整页刷新、并发配置及审计入口。
  * [POS]: 真实 Admin 健康页面，不含演示角色切换和样例指标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
   const metrics = [
     [t("requests"), adminCount(health.requests, locale), t("since_process_start")],
     [t("errors"), adminCount(health.errors, locale), t("since_process_start")],
-    [t("active_streams"), adminCount(health.activeStreams, locale), t("of_8_shared_upstream_slots")],
+    [t("active_streams"), adminCount(health.activeStreams, locale), t("stream_capacity")],
     [t("free_storage"), adminBytes(health.freeBytes, locale), t("bytesAvailable", { count: adminCount(health.freeBytes, locale) })],
   ];
   return <>
@@ -68,7 +68,8 @@ export function LiveAdminHealth({ health }: { health: AdminHealth }) {
       <aside className="panel min-w-0 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold"><Gauge size={17} className="text-primary" aria-hidden />{t("admin_tools")}</p>
         <p className="mt-3 text-xs leading-6 text-muted-foreground">{t("instance_administrator_permission_is_checked_for_every_management_request_token_")}</p>
-        <Link className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/account/audit" prefetch={false}>{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></Link>
+        <Link className="terminal-link mt-5 flex min-h-11 items-center justify-between border-t border-border pt-3" href="/admin/settings" prefetch={false}>{t("settings.link")} <ArrowRight size={14} aria-hidden /></Link>
+        <Link className="terminal-link flex min-h-11 items-center justify-between" href="/account/audit" prefetch={false}>{t("open_audit_log")} <ArrowRight size={14} aria-hidden /></Link>
         <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><Database size={14} aria-hidden />{t("schema", { version: health.schemaVersion })}</p>
       </aside>
     </div>

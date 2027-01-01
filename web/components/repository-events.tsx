@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 已鉴权仓库路径、真实历史页、SSE 字节流和页面可见性。
- * [OUTPUT]: 共享最近 200 条去重活动和确认游标，显示同步进度，手动和自动恢复共用服务端退避期限。
- * [POS]: 仓库 layout 唯一订阅，初始历史与 SSR 间隙收敛、断流恢复和容量降级轮询。
+ * [INPUT]: 已鉴权仓库路径、真实历史页、容量重试时间、SSE 字节流和页面可见性。
+ * [OUTPUT]: 共享最近 200 条去重活动和确认游标，后台释放订阅，前台补读和手动重试遵守退避期限。
+ * [POS]: 仓库 layout 唯一订阅，初始历史与 SSR 间隙收敛、断流恢复、容量轮询与读取故障提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { systemLimits } from "@/lib/admin/settings";
 import { readFailure, WriteFailure } from "@/lib/api/browser-write";
 import { Button } from "./ui/button";
 import { useRetrySeconds } from "./ui/request-failure";
@@ -15,7 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { PublicEvent } from "@/lib/events";
 import { EventFrameParser, publicClientEvent } from "@/lib/events-client";
 
-type LiveStatus = "LIVE" | "RECONNECTING" | "RESYNC REQUIRED" | "LIVE_UNAVAILABLE" | "ACCESS REVOKED" | "SESSION EXPIRED";
+type LiveStatus = "LIVE" | "PAUSED" | "POLLING" | "RECONNECTING" | "RESYNC REQUIRED" | "LIVE_UNAVAILABLE" | "ACCESS REVOKED" | "SESSION EXPIRED";
 type RepositoryEvents = { repo: string; events: PublicEvent[]; status: LiveStatus; ready: boolean };
 const EventsContext = createContext<RepositoryEvents | null>(null);
 export const useRepositoryEvents = () => useContext(EventsContext);
@@ -39,6 +40,9 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
     const api = `/api/repos/${repo.split("/").map(encodeURIComponent).join("/")}`;
     const lifetime = new AbortController();
     let stream: AbortController | undefined;
+    let hidden = document.visibilityState !== "visible";
+    let resume: (() => void) | undefined;
+    let catchUp = false;
     let epoch = "";
     let confirmed = "0";
     let recent: PublicEvent[] = [];
@@ -95,7 +99,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
       if (live) refreshIssue();
     };
     const history = async (live: boolean) => {
-      while (active()) {
+      while (active() && !hidden) {
         const query = new URLSearchParams({ limit: "200", ...(epoch ? { epoch, after: confirmed } : {}) });
         const response = await fetch(`${api}/events/history?${query}`, { cache: "no-store", signal: lifetime.signal });
         if (!response.ok) throw await readFailure(response);
@@ -110,7 +114,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
         if (body.data.events.length < 200) break;
         await pause(0);
       }
-      if (active()) {
+      if (active() && !hidden) {
         setReady(true);
         recovering = false;
         // SSR 读取后、订阅建立前的新事件可能已被历史确认，订阅不会再重放。
@@ -128,8 +132,14 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
         response = await fetch(`${api}/events?${new URLSearchParams({ epoch })}`, { headers: { "Last-Event-ID": confirmed }, signal: connection.signal, cache: "no-store" });
-        if (!response.ok) throw await readFailure(response);
-        if (!active()) return;
+        if (!response.ok) {
+          const failure = await readFailure(response);
+          if (failure.status === 429 && response.headers.get("x-opengit-stream-limit") === "capacity") {
+            throw new WriteFailure("unavailable", "STREAM_CAPACITY", failure);
+          }
+          throw failure;
+        }
+        if (!active() || connection.signal.aborted) return;
         if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) throw new Error("Invalid live response.");
         setStatus("LIVE");
         connected();
@@ -141,7 +151,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
             reader.read(),
             new Promise<never>((_, reject) => { timer = setTimeout(() => { connection.abort(); reject(new Error("Event heartbeat timed out.")); }, 45_000); }),
           ]).finally(() => clearTimeout(timer));
-          if (!active()) return;
+          if (!active() || connection.signal.aborted) return;
           if (chunk.done) throw new Error("Event stream disconnected.");
           for (const frame of parser.push(chunk.value)) {
             if (frame.name === "opengit.event") {
@@ -151,9 +161,21 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
             } else if (frame.name === "resync_required") throw new WriteFailure("conflict", undefined, { status: 409, resyncRequired: true });
             else if (frame.name === "access_revoked") throw new WriteFailure("forbidden", undefined, { status: 403 });
             else if (frame.name === "session_expired") throw new WriteFailure("forbidden", undefined, { status: 401 });
-            else if (frame.name === "live_unavailable") throw new WriteFailure("unavailable", undefined, { status: 429, retryable: true });
+            else if (frame.name === "live_unavailable") {
+              const data = frame.data as { reason?: string; retrySeconds?: number } | undefined;
+              const capacity = data?.reason === "capacity";
+              const seconds = data?.retrySeconds;
+              const { min, max, initial } = systemLimits.retrySeconds;
+              const wait = typeof seconds === "number" && Number.isInteger(seconds) && seconds >= min && seconds <= max ? seconds : initial;
+              throw new WriteFailure("unavailable", capacity ? "STREAM_CAPACITY" : undefined, {
+                status: 429, retryable: true, retryAt: capacity ? Date.now() + wait * 1000 : undefined,
+              });
+            }
           }
         }
+      } catch (error) {
+        // 切到后台的主动取消不计为断流，快速切回也由同一个循环恢复。
+        if (!connection.signal.aborted || error instanceof WriteFailure || !catchUp) throw error;
       } finally {
         connection.abort();
         if (reader) await reader.cancel().catch(() => {});
@@ -164,8 +186,17 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
     const run = async () => {
       while (active()) {
         try {
-          if (!epoch || fallback || recovering) await history(fallback && !recovering);
+          if (hidden) {
+            setStatus("PAUSED");
+            await new Promise<void>(resolve => { resume = resolve; });
+            continue;
+          }
+          if (!epoch || fallback || recovering || catchUp) {
+            catchUp = false;
+            await history(!recovering);
+          }
           if (!active()) break;
+          if (hidden || catchUp) continue;
           await subscribe(() => { failures = 0; fallback = false; setResyncing(false); });
         } catch (error) {
           if (!active()) break;
@@ -180,12 +211,15 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
             if (failures === 1 && !failure.retryAt) continue;
           } else {
             fallback = failure?.status === 429 || failures >= 6;
-            setStatus(fallback ? "LIVE_UNAVAILABLE" : "RECONNECTING");
+            setStatus(failure?.code === "STREAM_CAPACITY" ? "POLLING" : fallback ? "LIVE_UNAVAILABLE" : "RECONNECTING");
           }
-          const earliest = failure?.retryAt ?? 0;
-          const delay = fallback ? 30_000 : Math.min(30_000, 1000 * 2 ** (failures - 1));
+          const capacity = failure?.code === "STREAM_CAPACITY";
+          const earliest = failure?.retryAt ?? (capacity ? Date.now() + systemLimits.retrySeconds.initial * 1000 : 0);
+          // 名额不足时历史接口仍可用，等待到期后自动补读，错开多个标签的同时重试。
+          const delay = capacity ? Math.random() * 2_000
+            : fallback ? 30_000 : Math.min(30_000, 1000 * 2 ** (failures - 1));
           // 计时器、可见性变化和键盘重试都要遵守同一 Retry-After，超长等待分段计时。
-          const next = Date.now() + delay;
+          const next = (capacity ? earliest : Date.now()) + delay;
           setRetryAt(failure?.retryAt);
           while (active() && Date.now() < earliest) {
             await pause(Math.min(2_000_000_000, earliest - Date.now()), earliest);
@@ -196,7 +230,17 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
         }
       }
     };
-    const visible = () => { if (document.visibilityState === "visible") wake?.(); };
+    const visible = () => {
+      hidden = document.visibilityState !== "visible";
+      if (hidden) {
+        catchUp = true;
+        stream?.abort();
+      } else {
+        resume?.();
+        resume = undefined;
+        wake?.();
+      }
+    };
     document.addEventListener("visibilitychange", visible);
     void run();
     return () => {
@@ -204,6 +248,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
       lifetime.abort();
       stream?.abort();
       retry.current = undefined;
+      resume?.();
       wake?.(true);
       timers.forEach(clearTimeout);
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -212,6 +257,7 @@ export function RepositoryEventsProvider({ repo, children }: { repo: string; chi
   }, [repo, router]);
 
   return <EventsContext.Provider value={{ repo, events, status, ready }}>
+    {status === "POLLING" && <span role="status" className="sr-only">{t("stream_polling")}</span>}
     {(status === "RECONNECTING" || status === "LIVE_UNAVAILABLE" || (status === "RESYNC REQUIRED" && resyncing)) &&
       <div className="panel mb-4 flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
         <span role="status" className="min-w-0 flex-1 basis-48 text-[var(--amber)]">

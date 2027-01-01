@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # [INPUT]: 完整 Git 历史、Cargo 清单、protoc、部署模板和可选的本地制品。
 # [OUTPUT]: 版本、源码、协议、格式、四程序、镜像来源、离线包和 Docker 归档的可复核 JSON 清单。
-# [POS]: 在源码根目录执行。冻结站点协议与格式 36，保留已发布迁移校验，独立于发布操作。
+# [POS]: 在源码根目录执行。冻结含系统运行参数与 Web 事件流限额查询的协议与格式 36，保留已发布迁移校验，独立于发布操作。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
 import hashlib
@@ -15,8 +15,8 @@ import tempfile
 import tomllib
 
 BASE = "3c393d899a50b675cfbbffce410706d03632a5e0"
-# cdbd659 的 proto/opengit.proto，包含导入，不含源码位置。
-SITE_DESCRIPTOR = "7dc6137e7803e7fc6e9d820b859530ea2225a83ec43d02fc138ceb68dbf2b455"
+# 在 cdbd659 上新增三项系统配置 RPC，包含导入，不含源码位置。
+CANDIDATE_DESCRIPTOR = "63b04fa5b8605be90fef1fb66112cf6d09957bad79d76fa2d554f44e315e9468"
 SITE_MIGRATION = [
     "site_integrations.sql",
     "bf5688159694af388dcdb2c3cb70e21b8e5b1f029401fadd68dd1c8cc97c065c",
@@ -155,7 +155,7 @@ def contract(root, output, schema):
 
 def compare(current, frozen):
     require(
-        current["rpc"] == 242 and current["descriptor"] == SITE_DESCRIPTOR,
+        current["rpc"] == 245 and current["descriptor"] == CANDIDATE_DESCRIPTOR,
         f"协议已变更，RPC 数量 {current['rpc']}，描述符 SHA-256 {current['descriptor']}",
     )
     require(

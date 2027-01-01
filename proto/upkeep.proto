@@ -1,6 +1,6 @@
-// [INPUT]: 实例管理员凭证与可选的仓库选择
-// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻
-// [POS]: 仅限完整管理员令牌，维护失败明细通过仓库 ID 定位
+// [INPUT]: 调用者凭证、可选的仓库选择和带版本的系统限额、维护与存储配置
+// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置和事件流限额
+// [POS]: 实例管理员可读写配置，Web 事件流接入单独读取三项限额
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 syntax = "proto3";
@@ -67,4 +67,40 @@ message Monitoring {
   // 计数器起点和本次采样时间，单位为 Unix 纳秒。旧服务不提供，解码为 0。
   uint64 started_unix_nano = 21;
   uint64 sampled_unix_nano = 22;
+}
+
+// 完整实例管理员读取和更新。提交全部字段和读取时的 revision，版本冲突时重新读取。
+message SystemSettings {
+  uint64 revision = 1;
+  // 下列四类传输分别计数，所有类型还须满足 total_transfers。
+  uint32 git_transfers = 2;
+  uint32 lfs_transfers = 3;
+  uint32 file_transfers = 4;
+  uint32 archive_transfers = 5;
+  uint32 total_transfers = 6;
+  // 传输名额不足时的最长等待时间，0 表示立即拒绝。
+  uint32 transfer_wait_ms = 7;
+  // 每个 Core 实例的事件订阅数和同时查询数据库的订阅数。
+  uint32 subscriptions = 8;
+  uint32 subscription_queries = 9;
+  // 每个 Web 进程的上游订阅数与浏览器连接数，以及满额后的基础重试间隔。
+  uint32 web_subscriptions = 10;
+  uint32 web_readers = 11;
+  uint32 retry_seconds = 12;
+  // 0 关闭通用请求限频。登录等独立的安全限频仍然生效。
+  uint32 requests_per_minute = 13;
+  // 以下字段省略时保留现值。巡检和回收间隔为 0 时关闭相应的定时任务。
+  optional uint32 verify_interval_seconds = 14;
+  optional uint32 gc_interval_seconds = 15;
+  // 删除引用时确定保留天数。已保留的引用沿用原到期时间。
+  optional uint32 ref_retention_days = 16;
+  // 在线写入后至少保留的可用字节数。
+  optional uint64 min_free_bytes = 17;
+}
+
+// 事件流接入只需 Web 进程的上游订阅上限、读者总数上限和重试间隔。
+message EventStreamLimits {
+  uint32 web_subscriptions = 1;
+  uint32 web_readers = 2;
+  uint32 retry_seconds = 3;
 }

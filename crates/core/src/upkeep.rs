@@ -1,42 +1,26 @@
-// [INPUT]: 管理员令牌或实例巡检计划、仓库登记表、对象库和流式访问记录
+// [INPUT]: 管理员令牌或在线更新的巡检与回收周期、仓库登记表、对象库和流式访问记录与在线磁盘预留
 // [OUTPUT]: 快照任务互斥、逐仓校验与可选回收、维护审计和最近一次报告
 // [POS]: 实例后台任务托管定时巡检，与手动维护互斥，逐仓取得写事务和独占访问权，故障不跨仓传播
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{collaboration, lfs, maintenance, security, store::*};
-use std::{collections::HashMap, sync::Mutex, time::Instant};
-use tokio::sync::Semaphore;
+use crate::{collaboration, lfs, maintenance, store::*};
+use std::{collections::HashMap, sync::Mutex};
+use tokio::{sync::Semaphore, time::Instant};
 
 pub(crate) struct Upkeep {
-    pub verify: u64,
-    pub gc: u64,
     pub worker: Arc<Semaphore>,
     pub backup: Arc<Semaphore>,
     // 正数是活跃访问者数量，零表示维护独占。空闲仓库无条目。
     users: Mutex<HashMap<String, usize>>,
 }
 
-fn interval(key: &str) -> R<u64> {
-    match crate::config(key) {
-        None => Ok(0),
-        Some(value) => value
-            .to_string_lossy()
-            .parse::<u64>()
-            .ok()
-            .filter(|v| *v <= 365 * 86400)
-            .ok_or_else(|| anyhow::anyhow!("OPENGIT_{key} must be 0..31536000 seconds")),
-    }
-}
-
 impl Upkeep {
-    pub(crate) fn new() -> R<Self> {
-        Ok(Self {
-            verify: interval("VERIFY_INTERVAL_SECONDS")?,
-            gc: interval("GC_INTERVAL_SECONDS")?,
+    pub(crate) fn new() -> Self {
+        Self {
             worker: Arc::new(Semaphore::new(1)),
             backup: Arc::new(Semaphore::new(1)),
             users: Mutex::default(),
-        })
+        }
     }
 
     pub(crate) fn access(self: &Arc<Self>, repo: &str) -> R<Lease> {
@@ -165,7 +149,7 @@ fn one(app: &App, db: &mut Connection, repo: &str, gc: bool, reason: &mut &'stat
     maintenance::verify_one(&app.root, &tx, &r)?;
     if gc {
         *reason = "space";
-        security::space(&dir, maintenance::size(&dir.join("objects"))?.try_into()?)?;
+        app.check_space(&dir, maintenance::size(&dir.join("objects"))?.try_into()?)?;
         *reason = "gc";
         collaboration::expire(&tx, repo, &dir)?;
         opengit_git_storage::gc(&dir)?;
@@ -219,6 +203,33 @@ fn process(app: &App, mut report: MaintenanceReport) -> R<MaintenanceReport> {
     event(&tx, &report, "maintenance.finished")?;
     tx.commit()?;
     Ok(report)
+}
+
+#[derive(Default)]
+struct Schedule {
+    interval: Duration,
+    next: Option<Instant>,
+}
+
+impl Schedule {
+    fn configure(&mut self, seconds: Option<u32>, now: Instant) {
+        let interval = Duration::from_secs(seconds.unwrap_or_default().into());
+        if self.interval != interval {
+            self.interval = interval;
+            self.restart(now);
+        }
+    }
+
+    fn restart(&mut self, now: Instant) {
+        self.next = (!self.interval.is_zero()).then(|| now + self.interval);
+    }
+
+    async fn wait(&self) {
+        match self.next {
+            Some(next) => tokio::time::sleep_until(next).await,
+            None => std::future::pending().await,
+        }
+    }
 }
 
 impl App {
@@ -275,23 +286,32 @@ impl App {
         .map_err(status)
     }
 
-    /// 首轮等待完整间隔，定时巡检与 GC 逐轮串行执行。
+    /// 启用或改期后等待完整间隔。未变更的计划保持原定时间，在途任务继续串行执行。
     pub(crate) async fn process_maintenance(self) {
-        let mut jobs = [(false, self.upkeep.verify), (true, self.upkeep.gc)]
-            .into_iter()
-            .filter(|(_, seconds)| *seconds > 0)
-            .map(|(gc, seconds)| {
-                let interval = Duration::from_secs(seconds);
-                (gc, interval, Instant::now() + interval)
-            })
-            .collect::<Vec<_>>();
-        while let Some((gc, interval, next)) = jobs.iter_mut().min_by_key(|job| job.2) {
-            tokio::time::sleep(next.saturating_duration_since(Instant::now())).await;
+        let mut updates = self.stream_limits.watch_settings();
+        let mut verify = Schedule::default();
+        let mut collect = Schedule::default();
+        loop {
+            let settings = *updates.borrow_and_update();
+            let now = Instant::now();
+            verify.configure(settings.verify_interval_seconds, now);
+            collect.configure(settings.gc_interval_seconds, now);
+            let gc = tokio::select! {
+                biased;
+                changed = updates.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                _ = verify.wait() => false,
+                _ = collect.wait() => true,
+            };
             if let Err(error) = self
                 .maintain(
                     None,
                     MaintenanceRequest {
-                        gc: *gc,
+                        gc,
                         repo: String::new(),
                     },
                 )
@@ -299,7 +319,8 @@ impl App {
             {
                 eprintln!("scheduled maintenance: {error}");
             }
-            *next = Instant::now() + *interval;
+            let completed = if gc { &mut collect } else { &mut verify };
+            completed.restart(Instant::now());
         }
     }
 }
@@ -316,4 +337,28 @@ pub(crate) async fn run(
     app.maintain(Some(digest), req.into_inner())
         .await
         .map(Response::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schedule_only_resets_when_its_interval_changes_or_a_run_finishes() {
+        let mut schedule = Schedule::default();
+        let start = Instant::now();
+        let later = start + Duration::from_secs(3);
+        schedule.configure(Some(0), start);
+        assert_eq!(schedule.next, None);
+        schedule.configure(Some(10), start);
+        schedule.configure(Some(10), later);
+        assert_eq!(schedule.next, Some(start + Duration::from_secs(10)));
+        schedule.configure(Some(5), later);
+        assert_eq!(schedule.next, Some(later + Duration::from_secs(5)));
+        let finished = later + Duration::from_secs(7);
+        schedule.restart(finished);
+        assert_eq!(schedule.next, Some(finished + Duration::from_secs(5)));
+        schedule.configure(Some(0), finished);
+        assert_eq!(schedule.next, None);
+    }
 }

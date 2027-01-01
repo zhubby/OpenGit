@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 实例管理员会话、GetMonitoring 快照、内部指标 HTTP 请求和受信 OTLP 接收器。
-[OUTPUT]: Prometheus 文本采集、集群 ServiceMonitor、定时运行和 OpenTelemetry 指标推送步骤。
+[OUTPUT]: Prometheus 文本采集、Core 订阅与传输合计占用及动态上限、集群 ServiceMonitor、定时运行和 OpenTelemetry 指标推送步骤。
 [POS]: 服务端可选开启独立 TLS 指标监听器，运维主机仍可由 og 发起采集。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -73,7 +73,8 @@ og admin metrics --otlp-endpoint https://collector.example.com/v1/metrics \
 | `opengit_requests_total`、`opengit_errors_total` | 已结束的一元管理请求数及失败数，含鉴权失败和取消 |
 | `opengit_git_in_bytes_total`、`opengit_git_out_bytes_total` | Git 协议收发字节数 |
 | `opengit_uptime_seconds`、`opengit_requests_per_second` | 运行时长和启动以来的平均每秒请求数 |
-| `opengit_active_requests`、`opengit_peak_requests`、`opengit_active_streams` | 当前请求数、请求并发峰值和占用的传输名额 |
+| `opengit_active_requests`、`opengit_peak_requests` | 当前请求数和请求并发峰值 |
+| `opengit_active_streams` | Core 当前占用的事件订阅和传输名额总数，默认最多 160 条（订阅 64、传输 96）。[调低限额](upkeep.md#系统配置与限流)后保留在途流，读数可能暂时超过新上限。多个浏览器标签共享的订阅只算一条，单看合计值无法判断哪一类已满 |
 | `opengit_request_duration_{mean,p95,max}_seconds` | 启动以来平均、最近 1024 个请求的 P95 和启动以来最大耗时 |
 | `opengit_volume_{capacity,used,available}_bytes` | 数据卷容量、已用空间和服务账号可用空间 |
 | `opengit_maintenance_running` | 正在执行维护时为 1，空闲时为 0 |

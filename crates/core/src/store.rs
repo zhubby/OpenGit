@@ -1,8 +1,9 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与站点映射、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实例与格式检查、连接复用、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
-// [POS]: 业务 RPC 在阻塞线程池访问存储，引用事务提交后先清理写入日志再唤醒投递，搜索和任务心跳使用独立事务
+// [OUTPUT]: 实例与格式检查、连接复用、提交成功后热更新传输、订阅、通用请求限额与维护和存储配置、SQLite 写入排队、按仓和全局事务、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
+// [POS]: 订阅查询先排队再占用事务名额，内部轮询复核身份但不重复计入请求限额，搜索和任务心跳使用独立事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+use crate::database::Mode;
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
 pub use anyhow::{Result as R, ensure};
 pub use opengit_proto::api::*;
@@ -144,6 +145,14 @@ pub fn lock(path: &Path) -> R<File> {
     f.try_lock().map_err(|_| blocked("instance locked"))?;
     Ok(f)
 }
+pub(crate) enum TransactionOrigin {
+    Request(String),
+    SystemSettingsUpdate(String),
+    SubscriptionOpen(String),
+    SubscriptionPoll(String),
+    Background,
+}
+
 #[derive(Clone)]
 pub struct App {
     pub root: Arc<PathBuf>,
@@ -156,7 +165,7 @@ pub struct App {
     _lock: Arc<File>,
     connections: Arc<crate::database::Connections>,
     slots: Arc<Semaphore>,
-    pub streams: Arc<Semaphore>,
+    pub(crate) stream_limits: Arc<crate::stream_limits::StreamLimits>,
     pub(crate) rotation_key: Arc<ring::hmac::Key>,
     pub(crate) imports: Arc<crate::import_grants::Registry>,
     pub(crate) mail_wake: Arc<tokio::sync::Notify>,
@@ -383,7 +392,7 @@ pub fn bearer<T>(req: &Request<T>) -> Result<String, Status> {
 }
 impl App {
     pub fn open(path: &Path) -> R<Self> {
-        let upkeep = Arc::new(crate::upkeep::Upkeep::new()?);
+        let upkeep = Arc::new(crate::upkeep::Upkeep::new());
         let guard = lock(path)?;
         let root = path.canonicalize()?;
         ensure!(rusqlite::version_number() >= 3051003, "SQLite too old");
@@ -406,6 +415,8 @@ impl App {
         }
         crate::git::recover(&root, &mut db)?;
         crate::backup::cleanup(&root)?;
+        let settings = crate::system_settings::load(&db)?;
+        let stream_limits = Arc::new(crate::stream_limits::StreamLimits::new(settings));
         let sqlite = match db {
             Connection::Local(db) => Some(Arc::new(SqliteWriter {
                 _idle: std::sync::Mutex::new(db),
@@ -420,13 +431,13 @@ impl App {
             mail_wake: Arc::default(),
             webhook_wake: Arc::default(),
             upkeep,
-            limits: Arc::new(crate::security::Limits::new()?),
+            limits: Arc::default(),
             search_index: Arc::default(),
             languages: Arc::default(),
             _lock: Arc::new(guard),
             connections: Arc::default(),
             slots: Arc::new(Semaphore::new(32)),
-            streams: Arc::new(Semaphore::new(8)),
+            stream_limits,
             rotation_key: Arc::new(
                 ring::hmac::Key::generate(
                     ring::hmac::HMAC_SHA256,
@@ -477,42 +488,50 @@ impl App {
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
         let mode = if read_only {
-            crate::database::Mode::Read
+            Mode::Read
         } else if repository.is_some() {
-            crate::database::Mode::Repository
+            Mode::Repository
         } else {
-            crate::database::Mode::Write
+            Mode::Write
         };
-        self.execute_mode(digest, mode, repository, f).await
+        self.execute_mode(TransactionOrigin::Request(digest), mode, repository, f)
+            .await
     }
     pub(crate) async fn execute_search<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
-        self.execute_mode(String::new(), crate::database::Mode::Search, None, f)
+        self.execute_mode(TransactionOrigin::Background, Mode::Search, None, f)
             .await
     }
     pub(crate) async fn execute_task<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
-        self.execute_mode(String::new(), crate::database::Mode::Task, None, f)
+        self.execute_mode(TransactionOrigin::Background, Mode::Task, None, f)
             .await
     }
-    async fn execute_mode<T: Send + 'static>(
+    pub(crate) async fn execute_mode<T: Send + 'static>(
         &self,
-        digest: String,
-        mode: crate::database::Mode,
+        origin: TransactionOrigin,
+        mode: Mode,
         repository: Option<String>,
         f: impl FnOnce(&Ctx) -> R<T> + Send + 'static,
     ) -> Result<T, Status> {
         let start = std::time::Instant::now();
         let app = self.clone();
+        // 连接空闲或等待发送时不占事务名额。取消后，已经开始的阻塞查询仍持有两个许可。
+        let query = match origin {
+            TransactionOrigin::SubscriptionOpen(_) | TransactionOrigin::SubscriptionPoll(_) => {
+                Some(self.stream_limits.subscription_query().await?)
+            }
+            _ => None,
+        };
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| full())?;
         // SQLite 只有一个写者。在有限名额内按到达顺序等待，避免多个阻塞
         // 线程同时争抢 BEGIN IMMEDIATE。客户端断开后，正在执行的事务仍持有名额。
         let writer = if let Some(sqlite) = &self.sqlite
-            && !matches!(mode, crate::database::Mode::Read)
+            && !matches!(mode, Mode::Read)
         {
             Some(
                 tokio::time::timeout(Duration::from_secs(5), sqlite.turn.clone().acquire_owned())
@@ -524,10 +543,19 @@ impl App {
             None
         };
         let result = tokio::task::spawn_blocking(move || {
+            let _query = query;
             let _permit = permit;
             let _writer = writer;
             let mut db = app.connections.take(&app.root)?;
             let tx = db.begin(mode)?;
+            let updating = matches!(origin, TransactionOrigin::SystemSettingsUpdate(_));
+            let (digest, count_request) = match origin {
+                TransactionOrigin::Request(digest)
+                | TransactionOrigin::SystemSettingsUpdate(digest)
+                | TransactionOrigin::SubscriptionOpen(digest) => (digest, true),
+                TransactionOrigin::SubscriptionPoll(digest) => (digest, false),
+                TransactionOrigin::Background => (String::new(), false),
+            };
             let c = match auth(&tx, &app.root, &digest) {
                 Ok(c) => c,
                 Err(e) => {
@@ -540,15 +568,15 @@ impl App {
                     return Err(e);
                 }
             };
-            if !c.user.is_empty() {
-                app.limits.count(format!("user:{}", c.user))?;
+            if count_request && !c.user.is_empty() {
+                app.count_request(format!("user:{}", c.user))?;
                 if !c.token.is_empty() {
-                    app.limits.count(format!("token:{}", c.token))?;
+                    app.count_request(format!("token:{}", c.token))?;
                 }
             }
             // paths 还包括 Git 的历史路径。这里仅解析锁对象，实际 RPC 保留原有路径语义。
             // 等锁后重新认证（凭据可能已自然过期），再从当前状态执行领域授权。
-            let c = if matches!(mode, crate::database::Mode::Repository)
+            let c = if matches!(mode, Mode::Repository)
                 && let Some(key) = repository.filter(|_| tx.postgres())
             {
                 let id = c.git_repo(&key, 1)?.id;
@@ -562,8 +590,11 @@ impl App {
                 ..c
             };
             let out = f(&c)?;
+            let settings = updating
+                .then(|| crate::system_settings::load(&tx))
+                .transpose()?;
             // 同一个自动化令牌可操作不同仓库。仅在提交尾段更新使用时间，避免长持令牌行锁。
-            if !matches!(mode, crate::database::Mode::Read) && !c.token.is_empty() {
+            if !matches!(mode, Mode::Read) && !c.token.is_empty() {
                 tx.execute(
                     "UPDATE tokens SET last_used=? WHERE id=? AND last_used<?",
                     params![now(), c.token, now() - 60],
@@ -578,6 +609,9 @@ impl App {
                 tx.commit()?;
             } else {
                 app.journals.commit(&app.root, &repo, || tx.commit())?;
+            }
+            if let Some(settings) = settings {
+                app.stream_limits.apply(settings);
             }
             app.connections.put(db);
             if mail {
@@ -719,7 +753,7 @@ impl App {
                 );
             }
             if !read_only {
-                crate::security::space(c.root, 0)?;
+                c.check_write_space(method)?;
             }
             if key.is_empty() {
                 return f(c, input);
@@ -745,8 +779,16 @@ impl App {
             )?;
             Ok(out)
         };
-        let result = if heartbeat {
-            self.execute_mode(digest, crate::database::Mode::Task, None, run)
+        let result = if method == "update_system_settings" {
+            self.execute_mode(
+                TransactionOrigin::SystemSettingsUpdate(digest),
+                Mode::Write,
+                None,
+                run,
+            )
+            .await
+        } else if heartbeat {
+            self.execute_mode(TransactionOrigin::Request(digest), Mode::Task, None, run)
                 .await
         } else {
             self.execute_scoped(digest, read_only, repository, run)

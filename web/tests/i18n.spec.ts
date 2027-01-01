@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
  * [OUTPUT]: 项目目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、原文和三视口布局回归。
- * [POS]: 演示浏览器验收，覆盖个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
+ * [POS]: 演示浏览器验收，覆盖系统配置和个人设置到系统邮箱的导航，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { readFileSync, readdirSync } from "node:fs";
@@ -27,6 +27,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/infra?tab=members": ["directory", "members"], "/infra?tab=settings": ["directory", "settings"],
   "/infra?tab=notifications": ["directory", "organization_notifications"],
   "/admin/health": ["directory", "health"], "/admin/mail": ["admin", "mailTitle"],
+  "/admin/settings": ["admin", "settingsTitle"],
   "/account/audit": ["common", "audit"], "/login": ["auth", "openTitle"],
   "/register": ["auth", "createHeading"], "/activate": ["auth", "activateTitle"],
   "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["common", "notifications"], "/account/security": ["auth", "openTitle"], "/account/ssh-keys": ["auth", "openTitle"],
@@ -63,6 +64,7 @@ function expectedTitle(locale: string, route: string): string {
     "/infra?tab=settings": ["directory", "organization_settings_title", { org: "infra" }],
     "/infra?tab=notifications": ["directory", "organization_notifications_title", { org: "infra" }],
     "/admin/health": ["admin", "health"], "/admin/mail": ["admin", "mailTitle"], "/account/audit": ["common", "audit"],
+    "/admin/settings": ["admin", "settingsTitle"],
     "/login": ["auth", "loginTitle"], "/register": ["auth", "createTitle"],
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],

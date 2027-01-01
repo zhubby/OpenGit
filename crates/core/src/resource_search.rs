@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话可见仓库、统一资源查询条件和持久搜索文档
-// [OUTPUT]: 含系统路径与发布创建页冲突转义的跨仓短链接、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
+// [OUTPUT]: 含系统配置等后台路径与发布创建页冲突转义的跨仓短链接、相关性分数、稳定分页、合并的覆盖缺口与索引延迟状态
 // [POS]: 每仓核对默认分支与实时权限，按相同的字段、摘要和排序规则投影索引或回退结果
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -190,6 +190,7 @@ fn repository_url(repo: &str) -> String {
         "new/import"
             | "organizations/new"
             | "admin/health"
+            | "admin/settings"
             | "admin/mail"
             | "admin/projects"
             | "admin/organizations"

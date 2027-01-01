@@ -1,6 +1,6 @@
 // [INPUT]: 用户、唯一账号邮箱、团队、邀请、令牌表和仓库保护规则
 // [OUTPUT]: 实例指纹、随机头像与批量头像查询、当前令牌身份、组织成员、停用时撤销待处理认证、令牌生命周期、永久和限时站点凭据签发和轮换校验、密码认证共用签发、服务令牌轮换和必需检查迁移
-// [POS]: 登录凭证只返回一次，权限每次重新计算，声明专用导入授权与站点管理能力
+// [POS]: 资料仅写入时检查磁盘预留，登录凭证只返回一次，权限每次重新计算，声明专用导入授权与站点管理能力
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -164,6 +164,7 @@ pub fn profile(c: &Ctx, x: User) -> R<User> {
         name(&x.login)?
     };
     if !x.display.is_empty() {
+        c.check_space(0)?;
         c.unrestricted()?;
         ensure!(login == c.user, denied());
         c.db.execute(

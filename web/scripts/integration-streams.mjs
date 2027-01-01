@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 OpenGit TLS 地址、CA、协议路径与临时个人令牌。
- * [OUTPUT]: 八条真实 Subscribe 占用、额外请求的容量拒绝和可核查的资源释放。
+ * [OUTPUT]: 64 条真实 Subscribe 占用、额外请求的容量拒绝和可核查的资源释放。
  * [POS]: 仅供隔离验收 runner 使用，不参与产品 BFF 或已有实例。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -10,6 +10,7 @@ import * as grpc from "@grpc/grpc-js";
 import { loadSync } from "@grpc/proto-loader";
 
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const subscriptionLimit = 64;
 
 export function integrationStreams({ target, caFile, protoFile, token, repository }) {
   const definition = loadSync(protoFile, { includeDirs: [path.dirname(protoFile)], keepCase: false, longs: String, enums: String, defaults: true, bytes: Buffer });
@@ -39,7 +40,7 @@ export function integrationStreams({ target, caFile, protoFile, token, repositor
   async function saturate() {
     await release();
     try {
-      for (let index = 0; index < 8; index++) {
+      for (let index = 0; index < subscriptionLimit; index++) {
         const stream = client.Subscribe({ repo: repository, after: "0", limit: "1", epoch: "" }, metadata());
         held.add(stream);
         await new Promise((resolve, reject) => {
@@ -49,7 +50,7 @@ export function integrationStreams({ target, caFile, protoFile, token, repositor
           stream.on("error", error => { clearTimeout(timeout); if (error.code !== grpc.status.CANCELLED) reject(error); });
         });
       }
-      const activeStreams = await waitForCount(8);
+      const activeStreams = await waitForCount(subscriptionLimit);
       const rejectedCode = await new Promise((resolve, reject) => {
         const excess = client.Subscribe({ repo: repository, after: "0", limit: "1", epoch: "" }, metadata());
         const timeout = setTimeout(() => { excess.cancel(); reject(new Error("Excess subscription was not rejected.")); }, 5_000);

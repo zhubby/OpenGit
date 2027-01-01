@@ -1,5 +1,5 @@
 // [INPUT]: 实例配置、服务进程的 Tokio 任务集和各领域的常驻循环
-// [OUTPUT]: 合并、Webhook、邮件、增量和全量搜索索引与定时维护的统一启动、故障隔离与退避重启
+// [OUTPUT]: 合并、Webhook、邮件、增量和全量搜索索引与可在线启停的定时维护的统一启动、故障隔离与退避重启
 // [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试，搜索构建使用派生数据事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -74,26 +74,25 @@ impl App {
             shutdown.clone(),
         ));
 
-        if self.upkeep.verify > 0 || self.upkeep.gc > 0 {
-            let upkeep = self.clone();
-            let maintenance = PlatformJob::new("maintenance", move || {
-                Box::pin(upkeep.clone().process_maintenance())
-            });
-            let maintenance_shutdown = shutdown.clone();
-            services.spawn(supervise(
-                "maintenance",
-                move || {
-                    let job = maintenance.clone();
-                    let shutdown = maintenance_shutdown.clone();
-                    async move {
-                        if let Err(error) = scheduler::run_worker(job, shutdown).await {
-                            eprintln!("background worker maintenance failed: {error}");
-                        }
+        // 即使启动时两个周期均关闭，仍需等待管理员在线启用。
+        let upkeep = self.clone();
+        let maintenance = PlatformJob::new("maintenance", move || {
+            Box::pin(upkeep.clone().process_maintenance())
+        });
+        let maintenance_shutdown = shutdown.clone();
+        services.spawn(supervise(
+            "maintenance",
+            move || {
+                let job = maintenance.clone();
+                let shutdown = maintenance_shutdown.clone();
+                async move {
+                    if let Err(error) = scheduler::run_worker(job, shutdown).await {
+                        eprintln!("background worker maintenance failed: {error}");
                     }
-                },
-                shutdown.clone(),
-            ));
-        }
+                }
+            },
+            shutdown.clone(),
+        ));
 
         let task_app = self.clone();
         let task_shutdown = shutdown.clone();
@@ -388,7 +387,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use tokio::{sync::mpsc, time::timeout};
 
     #[test]
@@ -405,18 +403,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn maintenance_is_registered_only_for_enabled_schedules() -> anyhow::Result<()> {
-        for (verify, gc, count) in [(0, 0, 4), (1, 0, 5), (0, 1, 5), (1, 1, 5)] {
-            let root = tempfile::tempdir()?;
-            let mut app = App::open(root.path())?;
-            let upkeep = Arc::get_mut(&mut app.upkeep).unwrap();
-            upkeep.verify = verify;
-            upkeep.gc = gc;
-            let mut services = JoinSet::new();
-            app.start_background_tasks(&mut services, CancellationToken::new());
-            assert_eq!(services.len(), count);
-            services.shutdown().await;
-        }
+    async fn maintenance_waits_for_online_scheduling_and_stops_with_service() -> anyhow::Result<()>
+    {
+        let root = tempfile::tempdir()?;
+        let app = App::open(root.path())?;
+        let mut services = JoinSet::new();
+        let shutdown = CancellationToken::new();
+        app.start_background_tasks(&mut services, shutdown.clone());
+        assert_eq!(services.len(), 5);
+        shutdown_background_tasks(&mut services, shutdown).await;
+        assert!(services.is_empty());
         Ok(())
     }
 

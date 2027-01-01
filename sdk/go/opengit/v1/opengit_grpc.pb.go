@@ -1,5 +1,5 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
-// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源及运维接口
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱与系统发信配置、账号密码、带版本的运行参数、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -266,6 +266,9 @@ const (
 	OpenGit_AddProjectItem_FullMethodName                  = "/opengit.v1.OpenGit/AddProjectItem"
 	OpenGit_UpdateProjectItem_FullMethodName               = "/opengit.v1.OpenGit/UpdateProjectItem"
 	OpenGit_DeleteProjectItem_FullMethodName               = "/opengit.v1.OpenGit/DeleteProjectItem"
+	OpenGit_GetSystemSettings_FullMethodName               = "/opengit.v1.OpenGit/GetSystemSettings"
+	OpenGit_UpdateSystemSettings_FullMethodName            = "/opengit.v1.OpenGit/UpdateSystemSettings"
+	OpenGit_GetEventStreamLimits_FullMethodName            = "/opengit.v1.OpenGit/GetEventStreamLimits"
 )
 
 // OpenGitClient is the client API for OpenGit service.
@@ -536,6 +539,9 @@ type OpenGitClient interface {
 	AddProjectItem(ctx context.Context, in *ProjectItemInput, opts ...grpc.CallOption) (*ProjectItem, error)
 	UpdateProjectItem(ctx context.Context, in *ProjectItemPatch, opts ...grpc.CallOption) (*ProjectItem, error)
 	DeleteProjectItem(ctx context.Context, in *ProjectItemKey, opts ...grpc.CallOption) (*Empty, error)
+	GetSystemSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*SystemSettings, error)
+	UpdateSystemSettings(ctx context.Context, in *SystemSettings, opts ...grpc.CallOption) (*SystemSettings, error)
+	GetEventStreamLimits(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EventStreamLimits, error)
 }
 
 type openGitClient struct {
@@ -3038,6 +3044,36 @@ func (c *openGitClient) DeleteProjectItem(ctx context.Context, in *ProjectItemKe
 	return out, nil
 }
 
+func (c *openGitClient) GetSystemSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*SystemSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SystemSettings)
+	err := c.cc.Invoke(ctx, OpenGit_GetSystemSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateSystemSettings(ctx context.Context, in *SystemSettings, opts ...grpc.CallOption) (*SystemSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SystemSettings)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateSystemSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) GetEventStreamLimits(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EventStreamLimits, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EventStreamLimits)
+	err := c.cc.Invoke(ctx, OpenGit_GetEventStreamLimits_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // OpenGitServer is the server API for OpenGit service.
 // All implementations must embed UnimplementedOpenGitServer
 // for forward compatibility.
@@ -3306,6 +3342,9 @@ type OpenGitServer interface {
 	AddProjectItem(context.Context, *ProjectItemInput) (*ProjectItem, error)
 	UpdateProjectItem(context.Context, *ProjectItemPatch) (*ProjectItem, error)
 	DeleteProjectItem(context.Context, *ProjectItemKey) (*Empty, error)
+	GetSystemSettings(context.Context, *Empty) (*SystemSettings, error)
+	UpdateSystemSettings(context.Context, *SystemSettings) (*SystemSettings, error)
+	GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error)
 	mustEmbedUnimplementedOpenGitServer()
 }
 
@@ -4041,6 +4080,15 @@ func (UnimplementedOpenGitServer) UpdateProjectItem(context.Context, *ProjectIte
 }
 func (UnimplementedOpenGitServer) DeleteProjectItem(context.Context, *ProjectItemKey) (*Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectItem not implemented")
+}
+func (UnimplementedOpenGitServer) GetSystemSettings(context.Context, *Empty) (*SystemSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSystemSettings not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateSystemSettings(context.Context, *SystemSettings) (*SystemSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateSystemSettings not implemented")
+}
+func (UnimplementedOpenGitServer) GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetEventStreamLimits not implemented")
 }
 func (UnimplementedOpenGitServer) mustEmbedUnimplementedOpenGitServer() {}
 func (UnimplementedOpenGitServer) testEmbeddedByValue()                 {}
@@ -8337,6 +8385,60 @@ func _OpenGit_DeleteProjectItem_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_GetSystemSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetSystemSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetSystemSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetSystemSettings(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateSystemSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SystemSettings)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateSystemSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateSystemSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateSystemSettings(ctx, req.(*SystemSettings))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_GetEventStreamLimits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetEventStreamLimits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetEventStreamLimits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetEventStreamLimits(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // OpenGit_ServiceDesc is the grpc.ServiceDesc for OpenGit service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -9271,6 +9373,18 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteProjectItem",
 			Handler:    _OpenGit_DeleteProjectItem_Handler,
+		},
+		{
+			MethodName: "GetSystemSettings",
+			Handler:    _OpenGit_GetSystemSettings_Handler,
+		},
+		{
+			MethodName: "UpdateSystemSettings",
+			Handler:    _OpenGit_UpdateSystemSettings_Handler,
+		},
+		{
+			MethodName: "GetEventStreamLimits",
+			Handler:    _OpenGit_GetEventStreamLimits_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

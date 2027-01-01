@@ -1,4 +1,4 @@
-// [INPUT]: 经过令牌鉴权的仓库、Wiki 相对路径、Markdown 正文和版本条件
+// [INPUT]: 经过令牌鉴权的仓库、Wiki 相对路径、Markdown 正文和版本条件与在线磁盘预留
 // [OUTPUT]: 可按快照分页检索的页面、修订历史、仓库事件和搜索索引任务
 // [POS]: 追加写入版本，删除和恢复均保留历史，并在同一写事务中刷新搜索索引
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -64,7 +64,7 @@ fn snapshot(c: &Ctx, repo: &str) -> R<i64> {
 
 // 版本检查、仓库序号分配、正文和事件在同一个串行写事务内完成。
 fn append(c: &Ctx, mut entry: WikiPage, action: &str) -> R<WikiPage> {
-    crate::security::space(c.root, (entry.body.len() + entry.title.len()) as u64)?;
+    c.check_space((entry.body.len() + entry.title.len()) as u64)?;
     let seq = snapshot(c, &entry.repo)?.checked_add(1).ok_or_else(full)?;
     entry.version = entry.version.checked_add(1).ok_or_else(full)?;
     entry.author.clone_from(&c.user);

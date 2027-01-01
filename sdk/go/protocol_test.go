@@ -1,4 +1,4 @@
-// [INPUT]: 由 opengit.v1 生成的消息与 64 位整数、二进制和时间边界值。
+// [INPUT]: 由 opengit.v1 生成的消息与 64 位整数、系统配置版本、二进制和时间边界值。
 // [OUTPUT]: 确认 Go 原生值经过 ProtoJSON 往返仍完整。
 // [POS]: 独立 SDK 的协议投影测试，无需服务进程。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,6 +24,9 @@ func TestProtocolJSON(t *testing.T) {
 		}},
 		{&v1.Event{Id: 9007199254740993, Created: 1700000000}, map[string]string{
 			"id": "9007199254740993", "created": "1700000000",
+		}},
+		{&v1.SystemSettings{Revision: math.MaxUint64}, map[string]string{
+			"revision": "18446744073709551615",
 		}},
 		{&v1.CodeData{Data: []byte{0, 0xff, 0x80, 1}}, map[string]string{"data": "AP+AAQ=="}},
 	} {

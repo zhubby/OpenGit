@@ -1,9 +1,9 @@
-// [INPUT]: gRPC 双向或无状态 Git 帧、HTTP 或 SSH 输入流与认证身份
+// [INPUT]: gRPC 双向或无状态 Git 帧、HTTP 或 SSH 输入流与认证身份与在线磁盘预留
 // [OUTPUT]: 与维护互斥且按仓登记的 Git 会话、传输期间的只读授权复核与有界输出流
-// [POS]: 阻塞线程运行协议，异步任务负责取消与撤权
+// [POS]: 三种协议共享 Git 传输上限，阻塞线程运行协议，异步任务负责取消与撤权
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{git, store::*};
+use crate::{git, store::*, stream_limits::Transfer};
 use opengit_git_protocol as wire;
 use std::{
     io::{self, BufReader, BufWriter, Read, Write},
@@ -170,13 +170,9 @@ pub async fn pack(
         digest: original,
         login,
     } = access;
+    let permit = app.stream_limits.transfer(Transfer::Git).await?;
     let (digest, grant) = app.imports.resolve(&original);
     let initial = grant.clone();
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
     let app = app.clone();
     let write = push && protocol != Protocol::Advertise;
     let session = app
@@ -190,7 +186,7 @@ pub async fn pack(
                 &["git:read", "code:read"]
             })?;
             if push {
-                crate::security::space(c.root, 0)?;
+                c.check_space(0)?;
             }
             let repo = c.git_repo(&repo_key, if push { 3 } else { 1 })?;
             if !push {

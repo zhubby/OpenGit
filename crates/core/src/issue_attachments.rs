@@ -1,10 +1,11 @@
-// [INPUT]: Issue 或评论附件元数据、分块流和绑定目标
-// [OUTPUT]: 受流并发和仓库配额限制的不可变附件上传、下载、按评论页查询与原子绑定
+// [INPUT]: Issue 或评论附件元数据、分块流和绑定目标与在线磁盘预留
+// [OUTPUT]: 受文件类、总传输并发和仓库配额限制的不可变附件上传、下载、按评论页查询与原子绑定
 // [POS]: 附件内容保存于 blobs 目录，数据库只保存归属、大小和摘要
 // [PROTOCOL]: Update this header, then check AGENTS.md
 
 use crate::{
     store::*,
+    stream_limits::Transfer,
     transport::{Stream, pipe},
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -197,11 +198,7 @@ pub async fn upload(
     req: Request<tonic::Streaming<IssueAttachmentChunk>>,
 ) -> Result<Response<IssueAttachment>, Status> {
     let digest = bearer(&req)?;
-    let _permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
+    let _permit = app.stream_limits.transfer(Transfer::File).await?;
     let mut input = req.into_inner();
     let first = tokio::time::timeout(Duration::from_secs(10), input.message())
         .await
@@ -223,7 +220,8 @@ pub async fn upload(
         Ok(())
     })
     .await?;
-    crate::security::space(&app.root, meta.size as u64).map_err(status)?;
+    app.check_space(&app.root, meta.size as u64)
+        .map_err(status)?;
     let id_value = id();
     let tmp = tempfile::NamedTempFile::new_in(app.root.join("tmp")).map_err(|_| full())?;
     let mut file = tokio::fs::File::from_std(tmp.reopen().map_err(|_| full())?);
@@ -269,11 +267,7 @@ pub async fn download(
     req: Request<IssueAttachmentKey>,
 ) -> Result<Response<Stream<Chunk>>, Status> {
     let digest = bearer(&req).unwrap_or_default();
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
+    let permit = app.stream_limits.transfer(Transfer::File).await?;
     let key = req.into_inner();
     let a = app
         .run(digest.clone(), move |c| {

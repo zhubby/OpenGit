@@ -1,5 +1,5 @@
 // [INPUT]: 实例 Monitoring 快照
-// [OUTPUT]: 供 OTLP 使用的数值和单位，以及 Prometheus 文本
+// [OUTPUT]: 供 OTLP 使用的数值和单位，以及 Prometheus 文本，活跃流合计订阅和传输占用
 // [POS]: 服务与 og 共享基础指标白名单，排除维护报告中的仓库、发起人和诊断信息
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -88,7 +88,7 @@ pub fn samples(s: &Monitoring) -> Result<Vec<Metric>> {
     );
     add(
         "active_streams",
-        "Occupied transfer slots.",
+        "Total occupied event subscription and transfer slots.",
         "1",
         s.active_streams.into(),
     );

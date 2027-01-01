@@ -1,4 +1,4 @@
-// [INPUT]: 已授权的仓库、引用、派生关系和工作项
+// [INPUT]: 已授权的仓库、引用、派生关系、工作项与删除时的系统保留期
 // [OUTPUT]: 含 LFS 的派生与同步、跨仓评审快照与作者更新、引用保留和恢复
 // [POS]: 在写事务内只复制指定提交可达对象，所有写引用走统一策略
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -208,10 +208,12 @@ fn pin(name: &str, oid: &str) -> String {
 }
 
 pub(crate) fn retain(c: &Ctx, r: &Repository, change: &git::Change) -> R<()> {
-    let days = crate::config("REF_RETENTION_DAYS")
-        .and_then(|x| x.to_string_lossy().parse::<i64>().ok())
-        .unwrap_or(30)
-        .clamp(1, 3650);
+    // 原生推送和启动恢复的日志回放没有 App，统一读取当前事务中的配置。
+    let days = i64::from(
+        crate::system_settings::load(c.db)?
+            .ref_retention_days
+            .unwrap_or(30),
+    );
     Bare::open_bare(git::path(c, r))?.reference(
         &pin(&change.key, &change.old),
         change.old.parse()?,

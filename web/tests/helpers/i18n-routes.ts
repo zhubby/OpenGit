@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 所有 App Router 页面的代表性短地址，议题、合并请求和发布有独立的新建页。
+ * [INPUT]: 所有 App Router 页面的代表性短地址，含系统配置和议题、合并请求、发布的独立新建页。
  * [OUTPUT]: 代码统计、提交历史与差异、星标仓库、导入、公开个人资料、组织设置四页、项目、知识协作、界面与通知、个人 SSH 密钥、凭证管理、双语及三视口冒烟的显式路由覆盖清单。
  * [POS]: 新增页面时由覆盖测试要求同步登记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -35,6 +35,7 @@ export const i18nRoutes = [
   ["(app)/(p1)/organizations/page.tsx", "/organizations"],
   ["(app)/(p1)/organizations/new/page.tsx", "/organizations/new"],
   ["(app)/(p1)/admin/health/page.tsx", "/admin/health"],
+  ["(app)/(p1)/admin/settings/page.tsx", "/admin/settings"],
   ["(app)/(p1)/admin/mail/page.tsx", "/admin/mail"],
   ["(app)/(p1)/admin/organizations/page.tsx", "/admin/organizations"],
   ["(app)/(p1)/admin/projects/page.tsx", "/admin/projects"],

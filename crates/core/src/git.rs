@@ -1,4 +1,4 @@
-// [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图
+// [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图与在线磁盘预留
 // [OUTPUT]: 引用读取、站点身份快进校验、发布标签锁定、按批复用写入规则、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
 // [POS]: 协议推送与业务写入共享路径检查，取得审计顺序锁后复核传输取消信号，业务写入与在线备份协调日志清理
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -254,7 +254,7 @@ pub fn publish(
     let (digest, permit) = app.imports.resolve(digest);
     let c = auth(&tx, root, &digest)?;
     c.require_any(&["git:write", "code:write"])?;
-    crate::security::space(root, 0)?;
+    app.check_space(root, 0)?;
     let r = c.repo(id, 3)?;
     c.writable(id)?;
     let mut import_versions = options

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 管理员健康快照与脱敏审计事件样例。
- * [OUTPUT]: 当前语言的管理视角、格式化指标与审计过滤和分页。
+ * [OUTPUT]: 当前语言的管理视角、订阅和传输合计、格式化指标与审计过滤和分页。
  * [POS]: P1 管理预览，真实权限由独立 Admin BFF 校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ export function AdminMetricStrip({ snapshot }: { snapshot: HealthSnapshot }) {
   const metrics = [
     [t("requests"), snapshot.requests.toLocaleString(locale), t("all_time"), Activity],
     [t("errors"), snapshot.errors.toLocaleString(locale), t("projection"), CircleAlert],
-    [t("active_streams"), snapshot.activeStreams.toLocaleString(locale), t("of_eight_upstream"), Gauge],
+    [t("active_streams"), snapshot.activeStreams.toLocaleString(locale), t("stream_capacity"), Gauge],
     [t("free_storage"), snapshot.freeStorage, t("available"), Database],
   ] as const;
   return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(([label, value, hint, Icon]) => <div key={label} className="panel p-4"><div className="flex items-center justify-between text-xs text-muted-foreground"><span>{label}</span><Icon size={16} className="text-primary" aria-hidden /></div><p className="mt-3 font-pixel text-2xl text-foreground">{value}</p><p className="mt-1 text-xs text-muted-foreground">{hint}</p></div>)}</div>;

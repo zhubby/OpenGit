@@ -1,6 +1,6 @@
 // [INPUT]: 账号密码、用户身份、密码派生记录与个人令牌
 // [OUTPUT]: 带邮箱注册、两个登录入口共享账号限频、待验证注册核对、本人改密及一次性初始管理员
-// [POS]: 阻塞事务中复用 ring PBKDF2，失败请求的限流状态独立于事务
+// [POS]: 管理员登录保留配置恢复通道，阻塞事务中复用 ring PBKDF2，失败请求的限流状态独立于事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -129,6 +129,7 @@ pub fn password_login(c: &Ctx, x: PasswordCredentials) -> R<Credential> {
     // 两个登录入口按同一账号计数。找不到邮箱也执行完整密码派生。
     let login = crate::account_email::login_identifier(c.db, &x.login)?;
     verify(c, &login, &x.password)?;
+    c.check_login_space(&login)?;
     ensure!(
         !crate::two_factor::enabled(c.db, &login)?,
         blocked("two-factor authentication required")

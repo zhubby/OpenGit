@@ -1,6 +1,6 @@
 #!/bin/sh
 # [INPUT]: 本地 PostgreSQL 工具和可选 Cargo 构建参数
-# [OUTPUT]: 独立数据库上的 Protocol 元数据、权限、回执与事件续读、站点用户映射、旧账号邮箱回填、两种密码登录入口共享限频、本人偏好及跨引擎设置恢复、CLI 激活与账号邮箱管理、跨引擎恢复后的用户名与邮箱登录、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、旧评审升级、撤回后合并门槛和幂等回执、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、跨仓检索与保存查询、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
+# [OUTPUT]: 独立数据库上的系统限额、定时维护与磁盘预留热更新、分类传输并发与排队、Protocol 元数据、权限、回执与事件续读、站点用户映射、旧账号邮箱回填、两种密码登录入口共享限频、本人偏好及跨引擎设置恢复、CLI 激活与账号邮箱管理、跨引擎恢复后的用户名与邮箱登录、按仓并行、备份时写入、指标导出、合并队列、CI 令牌轮换、在线备份、单仓恢复、跨仓刷新、变基、评论数量及字节分页、评审分页、旧评审升级、撤回后合并门槛和幂等回执、仓库导入授权、TLS 导入进程、镜像预演、批量导出、密钥轮换、Webhook 重投及服务端签名投递与跨引擎恢复、托管、跨仓检索与保存查询、符号索引与权限、项目和超大卡片、知识协作、历史导入和在线维护回归、双向恢复和凭证失效验证
 # [POS]: CI 和本地共用，只允许当前用户经临时 Unix 套接字连接
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -68,6 +68,10 @@ for case_name in protocol_matrix::request_metadata_and_error_contract_are_stable
     hosting::empty_default_and_mr_history embedded::embedded_lifecycle native::native_git_interoperability \
     policy::deploy_key_is_scoped_and_revoked policy::merge_uses_checked_preview_and_base_owners \
     policy::org_defaults_and_nested_grants policy::signed_rules_check_history_and_tags \
+    maintenance_settings::maintenance_settings_reschedule_without_restart maintenance_settings::maintenance_settings_retention_applies_only_to_new_deletions \
+    system_settings::system_settings_space_and_legacy_updates \
+    system_settings::system_settings_access_versions_and_restart system_settings::system_settings_live_subscriptions_and_request_rate \
+    failures::subscriptions_have_independent_capacity upkeep::subscription_polls_do_not_consume_request_quota \
     upkeep::scheduled_gc_and_verify upkeep::online_maintenance upkeep::active_streams \
     import_grants::atomic_import_and_lfs import_grants::import_revocation_and_review_page \
     import_transport::tls_worker_git_and_lfs lfs::lfs_integrity_and_grants

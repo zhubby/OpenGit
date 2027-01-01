@@ -1,6 +1,6 @@
 <!--
 [INPUT]: opengit.v1 字段、授权实现和真实客户端验证。
-[OUTPUT]: 1.18.6 站点凭据、1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
+[OUTPUT]: 1.18.6 站点凭据、1.18.1 兼容矩阵、匿名读取、Go SDK、最新仓库事件查询、系统配置与分类传输上限、订阅查询并发与请求限频、幂等响应类型、令牌身份、Fork 直接上游、仓库与提交绑定、提交作者关联、提交历史与父提交差异、账号邮箱与密码、议题候选与标签、仓库 Webhook、仓库导入授权、协议模块、使用语义、队列与在线维护接口与部署限制。
 [POS]: 协议消费者的接入说明。协议字段以 proto 为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -32,7 +32,11 @@
 - SetRules 配置默认分支保护。审批、检查与未解决线程要求会自动启用必须经过 MR。外部 CI 使用服务令牌 Subscribe 订阅 push，以 ReportCheck 上报提交结果。检查名称采用 `令牌ID/检查名`。run 递增，旧结果不能覆盖新批次。合并时同时传入 MergeStatus 返回的 head 和 base。squash 可选择压缩合并。
 - Web 创建发布时由目标标签或标题确定 `Release.tag`，发布说明以 Markdown 写入 `Release.body`。使用 `CreateRelease` 时仍需传入标签名。带附件的发布先建草稿，Upload 首帧只发附件元数据和声明长度。后续帧最多 64 KiB。SHA-256 可由客户端声明并校验。UpdateRelease 发布时填写完整版本信息。已发布附件不可覆盖。GetRelease 省略 tag 取最新稳定版。删除发布保留 Git 标签。
 - `ListEvents` 默认按事件 ID 升序翻页。首次查询可设 `latest=true`、`after=0` 并留空 `epoch`，读取当前可见仓库的最新 `limit` 条，页内仍按 ID 升序返回。继续读取时关闭 `latest`，传入末条 ID 和本页的 `epoch`。`Subscribe`、`Audit` 和带游标的查询均不接受 `latest=true`。旧核心会忽略新字段并返回最早一页，使用新版个人主页前应先升级核心。
-- 订阅断流后带最后事件 ID 和 epoch 续读。代次改变后重新读取快照。订阅与 Git、归档、附件和 LFS 传输共用 8 个流名额，超出时返回 `RESOURCE_EXHAUSTED`。Export 仅允许仓库管理员使用。按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
+- `Subscribe` 断流后带最后确认的事件 ID 和 `epoch` 续读。代次改变后重新读取快照。每个 Core 实例默认最多接入 64 条订阅，订阅查询默认占用至多 4 个业务事务名额。文件传输独立计数，默认总上限为 96。各类别满足分类和总量上限时放行，等待超时或队列满时返回 `RESOURCE_EXHAUSTED`，LFS 繁忙使用 `UNAVAILABLE`。
+- `GetSystemSettings` 和 `UpdateSystemSettings` 需要实例管理员的完整个人凭据。更新时提交当前 `revision` 和全部运行参数。旧客户端省略维护周期、引用保留天数或最低可用空间时，服务端保留现值。版本不符返回 `ABORTED`，非法值返回 `INVALID_ARGUMENT`。成功返回新版本，响应丢失后请先回读。字段和生效范围见[系统配置与限流](upkeep.md#系统配置与限流)。
+- `GetEventStreamLimits` 需要登录并具备事件读取权限，仅返回 `web_subscriptions`、`web_readers` 和 `retry_seconds`。仓库权限仍由仓库查询和订阅分别验证。
+- 普通请求限频覆盖开流、重连和外部历史查询。已建立的订阅逐批复核身份、令牌范围和仓库读取权限，内部复核不再重复计入账号和令牌的请求次数。区分订阅满额和普通请求限频的方法见[续读与恢复](protocol-matrix.md#sse-续读与恢复)。
+- 仅仓库管理员可以调用 `Export`，按 JSON Lines 导出协作数据。代码和附件分别通过 Git 和 Download 迁出。
 
 ## 提交历史与差异
 
@@ -89,7 +93,7 @@ CommitFile 新建普通文件时使用 100644。修改已有文件时保留执�
 - 三种入口均支持 Git v0 和 v2 拉取，仓库使用 SHA-1。支持普通克隆、拉取、推送、分支、轻量和附注标签、按深度浅克隆与补全历史。公告分支、标签、Notes 与 HEAD。v2 支持未初始化分支和 blob:none、blob:limit 过滤。
 - 支持多引用推送。全部引用先过策略校验。支持 atomic 和 push-options。客户端收到失败后用 `git ls-remote` 核对服务端状态。暂不支持 SHA-256 仓库。
 - 从 1.3.0 开始，`og repo import` 与 `og repo import-batch` 会先检查 `HealthInfo.import_empty_guard`。1.2.0 服务端只记录推送选项，客户端会在建仓前提示升级。首次导入和重试均发送 `opengit.import-empty=<仓库版本>`。服务端在写入引用的事务中核对仓库版本，目标须为未归档、无待处理转移的私有空仓库。
-- 推送最多 4096 条引用、100 万个包内对象。单个对象和差量重建结果上限 256 MiB。包长度受仓库配额限制。展开数据累计预算为配额的 16 倍。大流共享 8 个名额。单次 Git 会话最长 900 秒。
+- 推送最多 4096 条引用、100 万个包内对象。单个对象和差量重建结果上限 256 MiB。包长度受仓库配额限制。展开数据累计预算为配额的 16 倍。单次 Git 会话最长 900 秒。
 - 服务使用 libgit2 生成差异、行归属与合并结果。文本格式和冲突判定与其他 Git 实现存在差异。归档按原始树输出 tar 或 ZIP，不执行外部过滤器或归档替换。ZIP 使用存储模式，调用方应以响应格式而不是压缩算法判断内容。
 
 ## 范围和限制

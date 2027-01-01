@@ -1,4 +1,5 @@
 {
+  "stream_polling": "Checking for new activity periodically.",
   "stream_delayed": "Live updates are unavailable. Activity will refresh periodically.",
   "stream_wait": "Waiting for the server to allow reconnection.",
   "stream_reconnecting": "Reconnecting. Recent changes may be missing.",

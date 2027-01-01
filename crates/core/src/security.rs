@@ -1,5 +1,5 @@
 // [INPUT]: 议题指派候选、评论和评审分页、凭证的显式授权、请求来源和主机可用空间
-// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、站点凭据期限和映射、provider-neutral SCM 能力和逐操作授权、密码限流、限速、写入保护、导入任务审计与管理统计
+// [OUTPUT]: 协作、评审历史、队列查询与重试、受限令牌自查、站点凭据期限和映射、provider-neutral SCM 能力和逐操作授权、独立密码限流、动态通用限频与磁盘预留、写入保护、导入任务审计与管理统计
 // [POS]: 同时保护 gRPC、Git 和 LFS 入口，缓存不保存凭证明文
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -14,8 +14,9 @@ use std::{
     time::Instant,
 };
 
-fn numeric(key: &str, default: u64) -> R<u64> {
-    crate::config(key).map_or(Ok(default), |s| Ok(s.to_string_lossy().parse()?))
+pub(crate) fn default_reserve() -> R<u64> {
+    crate::config("MIN_FREE_BYTES")
+        .map_or(Ok(64 * 1024 * 1024), |s| Ok(s.to_string_lossy().parse()?))
 }
 
 pub(crate) fn available(root: &Path) -> R<u64> {
@@ -24,7 +25,10 @@ pub(crate) fn available(root: &Path) -> R<u64> {
 }
 
 pub(crate) fn space(root: &Path, bytes: u64) -> R<()> {
-    let reserve = numeric("MIN_FREE_BYTES", 64 * 1024 * 1024)?;
+    space_with_reserve(root, bytes, default_reserve()?)
+}
+
+pub(crate) fn space_with_reserve(root: &Path, bytes: u64, reserve: u64) -> R<()> {
     ensure!(
         available(root)?.saturating_sub(reserve) >= bytes.max(1),
         full()
@@ -32,31 +36,15 @@ pub(crate) fn space(root: &Path, bytes: u64) -> R<()> {
     Ok(())
 }
 
+#[derive(Default)]
 pub(crate) struct Limits {
     requests: Mutex<HashMap<String, (Instant, u64)>>,
-    per_minute: u64,
     pub calls: AtomicU64,
     pub micros: AtomicU64,
     pub incoming: AtomicU64,
     pub outgoing: AtomicU64,
 }
 impl Limits {
-    pub fn new() -> R<Self> {
-        Ok(Self {
-            requests: Default::default(),
-            per_minute: numeric("RATE_PER_MINUTE", 6000)?,
-            calls: Default::default(),
-            micros: Default::default(),
-            incoming: Default::default(),
-            outgoing: Default::default(),
-        })
-    }
-    pub fn count(&self, key: String) -> Result<(), Status> {
-        if self.per_minute == 0 {
-            return Ok(());
-        }
-        self.count_auth(key, self.per_minute)
-    }
     pub fn count_auth(&self, key: String, limit: u64) -> Result<(), Status> {
         let mut requests = self.requests.lock().map_err(|_| full())?;
         if requests.len() >= 16384 {
@@ -78,9 +66,64 @@ impl Limits {
     }
 }
 
+impl Ctx<'_> {
+    pub(crate) fn check_write_space(&self, method: &str) -> R<()> {
+        match method {
+            // 这些入口在确认写入内容或登录身份后执行各自的空间检查。
+            "profile"
+            | "password_login"
+            | "begin_password_login"
+            | "complete_password_login"
+            | "update_system_settings" => Ok(()),
+            _ => self.check_space(0),
+        }
+    }
+
+    pub(crate) fn check_login_space(&self, login: &str) -> R<()> {
+        // 预留过高时仍允许管理员重新登录并恢复配置。保留密码、二次认证和限频检查。
+        if let Err(error) = self.check_space(0) {
+            let admin: bool = self.db.query_row(
+                "SELECT admin FROM principals WHERE name=? AND NOT disabled",
+                [&login],
+                |row| row.get(0),
+            )?;
+            if !admin {
+                return Err(error);
+            }
+            space_with_reserve(self.root, 0, 0)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_space(&self, bytes: u64) -> R<()> {
+        match self.app {
+            Some(app) => app.check_space(self.root, bytes),
+            None => space(self.root, bytes),
+        }
+    }
+}
+
 impl App {
+    pub(crate) fn check_space(&self, root: &Path, bytes: u64) -> R<()> {
+        space_with_reserve(
+            root,
+            bytes,
+            self.stream_limits
+                .settings()
+                .min_free_bytes
+                .unwrap_or_default(),
+        )
+    }
+
+    pub(crate) fn count_request(&self, key: String) -> Result<(), Status> {
+        let limit = self.stream_limits.settings().requests_per_minute;
+        if limit == 0 {
+            return Ok(());
+        }
+        self.limits.count_auth(key, limit.into())
+    }
     pub fn allow_peer(&self, ip: IpAddr) -> bool {
-        self.limits.count(format!("ip:{ip}")).is_ok()
+        self.count_request(format!("ip:{ip}")).is_ok()
     }
     pub(crate) fn peer<T>(&self, request: &Request<T>) -> Result<(), Status> {
         if request
@@ -350,7 +393,7 @@ impl Ctx<'_> {
             "create_release" | "update_release" | "delete_release" | "delete_asset" => {
                 "releases:write"
             }
-            "list_events" => "events:read",
+            "list_events" | "get_event_stream_limits" => "events:read",
             "get_platform_task" | "list_platform_tasks" => "tasks:read",
             "submit_platform_task" | "cancel_platform_task" | "retry_platform_task" => {
                 "tasks:write"

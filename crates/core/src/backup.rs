@@ -1,9 +1,9 @@
-// [INPUT]: 完整管理员凭据、核对实际挂载位置的外置目录、数据库读视图和实例内仓库文件
+// [INPUT]: 完整管理员凭据、核对实际挂载位置的外置目录、数据库读视图和实例内仓库文件与在线磁盘预留
 // [OUTPUT]: 带清单的独立在线快照，发布前复核权限并记录审计
 // [POS]: 全局写事务内等待引用日志清理后冻结，在事务外校验、导出和复制，再用写事务发布
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{database::Mode, maintenance, security, store::*};
+use crate::{database::Mode, maintenance, store::*};
 use std::{
     collections::BTreeMap,
     os::unix::fs::{MetadataExt, PermissionsExt},
@@ -68,7 +68,8 @@ struct Frozen {
 }
 
 impl Frozen {
-    fn capture(&mut self, root: &Path, key: &Path) -> R<()> {
+    fn capture(&mut self, app: &App, key: &Path) -> R<()> {
+        let root = &app.root;
         let source = root.join(key);
         let target = self.dir.path().join(key);
         let meta = fs::symlink_metadata(&source)?;
@@ -81,7 +82,7 @@ impl Frozen {
             }
             fs::create_dir(target)?;
             for entry in fs::read_dir(&source)? {
-                self.capture(root, &key.join(entry?.file_name()))?;
+                self.capture(app, &key.join(entry?.file_name()))?;
             }
         } else {
             ensure!(meta.is_file(), blocked("unexpected entry in data volume"));
@@ -89,7 +90,7 @@ impl Frozen {
             // 只有按内容寻址的对象和不可变附件可以临时共享 inode。引用、日志、
             // 配置等文件必须独立复制。不同文件系统或禁用硬链接时退回复制。
             if !immutable(key) || fs::hard_link(&source, &target).is_err() {
-                security::space(self.dir.path(), meta.len())?;
+                app.check_space(self.dir.path(), meta.len())?;
                 ensure!(fs::copy(source, target)? == meta.len(), "incomplete freeze");
             }
         }
@@ -121,7 +122,7 @@ fn create(app: &App, token: &str, name: String) -> R<BackupResult> {
     };
     let barrier = writer.transaction()?;
     authorize(&auth(&barrier, root, token)?)?;
-    security::space(root, 0)?;
+    app.check_space(root, 0)?;
     ensure!(
         app.writes.lock().unwrap().is_empty(),
         blocked("push active")
@@ -138,11 +139,11 @@ fn create(app: &App, token: &str, name: String) -> R<BackupResult> {
     })?;
     let created = now();
     for key in ["repos", "blobs"] {
-        frozen.capture(root, Path::new(key))?;
+        frozen.capture(app, Path::new(key))?;
     }
     barrier.commit()?;
 
-    security::space(&parent, frozen.bytes)?;
+    app.check_space(&parent, frozen.bytes)?;
     let stage = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(&parent)?;
@@ -162,7 +163,7 @@ fn create(app: &App, token: &str, name: String) -> R<BackupResult> {
     let manifest = encode(&sums)?;
     fs::write(stage.path().join("manifest.json"), &manifest)?;
     crate::restore_repo::flush_tree(stage.path())?;
-    security::space(&parent, 0)?;
+    app.check_space(&parent, 0)?;
     let result = BackupResult {
         name,
         created,

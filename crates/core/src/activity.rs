@@ -1,9 +1,9 @@
 // [INPUT]: 审计事件、存储代次和个人订阅
 // [OUTPUT]: 按仓复核可见性的通知页、Webhook 共用事件投影、最新仓库事件快照、事件续读、管理员统计与事件订阅
-// [POS]: 订阅逐批复核身份和读取权限，所有查询按当前可见性过滤，恢复后拒绝过期游标
+// [POS]: 事件订阅与数据库查询按系统配置分别限制并发，开流计入请求限额，后续逐批复核身份和读取权限，恢复后拒绝过期游标
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::{store::*, transport::*};
+use crate::{database::Mode, store::*, transport::*};
 use std::collections::HashMap;
 pub fn set_preference(c: &Ctx, mut x: Preference) -> R<Preference> {
     x.repo = c.repo(&x.repo, 1)?.id;
@@ -114,7 +114,7 @@ pub fn stats(c: &Ctx, _: Empty) -> R<HealthInfo> {
         transaction_micros: app.limits.micros.load(Relaxed),
         git_in_bytes: app.limits.incoming.load(Relaxed),
         git_out_bytes: app.limits.outgoing.load(Relaxed),
-        active_streams: 8 - app.streams.available_permits() as u64,
+        active_streams: app.stream_limits.active_streams(),
         users: count("principals WHERE kind='user'")?,
         repositories: count("repos")?,
         events: count("events")?,
@@ -185,13 +185,8 @@ pub async fn subscribe(
             "latest is only supported by ListEvents",
         ));
     }
-    // Subscribe 是长期占用的流，必须和 Git、归档、附件及 LFS 流共享配额。
-    // 在首次查询前取得名额，避免突发连接绕过流限制争抢数据库连接。
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
+    // 在首次查询前取得独立的订阅名额，长期连接不会占用 Git 和文件传输名额。
+    let permit = app.stream_limits.subscribe()?;
     let mut x = req.into_inner();
     let app = app.clone();
     let page = |q| {
@@ -200,7 +195,15 @@ pub async fn subscribe(
             list_events(c, q)
         }
     };
-    let mut batch = app.run(digest.clone(), page(x.clone())).await?;
+    let mut batch = app
+        .execute_mode(
+            TransactionOrigin::SubscriptionOpen(digest.clone()),
+            Mode::Write,
+            None,
+            page(x.clone()),
+        )
+        .await?;
+    let mut last_write = now();
     x.epoch = batch.epoch.clone();
     Ok(pipe(move |tx| async move {
         let _permit = permit;
@@ -210,7 +213,19 @@ pub async fn subscribe(
                 tx.send(Ok(e)).await?;
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
-            batch = app.run(digest.clone(), page(x.clone())).await?;
+            // 仅在令牌使用时间可再次更新时申请写事务，其他批次与 ListEvents 一样只读。
+            let read_only = now() - last_write <= 60;
+            batch = app
+                .execute_mode(
+                    TransactionOrigin::SubscriptionPoll(digest.clone()),
+                    if read_only { Mode::Read } else { Mode::Write },
+                    None,
+                    page(x.clone()),
+                )
+                .await?;
+            if !read_only {
+                last_write = now();
+            }
         }
     }))
 }

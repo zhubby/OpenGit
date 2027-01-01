@@ -1,11 +1,12 @@
 // [INPUT]: 授权仓库、提交和相对路径
 // [OUTPUT]: 可达提交解析、通过作者邮箱关联的账号、按请求复用路径规则的目录与代码过滤、提交详情和父提交补丁、代码查询、归档流和文件与引用写入
-// [POS]: 只从可达提交读取，创建对象前复核分支规则和预期旧值
+// [POS]: Raw 与归档分开限并发，获准后核对可达提交，创建对象前复核分支规则和预期旧值
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
     git::{self, *},
     store::*,
+    stream_limits::Transfer,
     transport::*,
 };
 use git2::Repository as Bare;
@@ -198,6 +199,7 @@ pub async fn read_raw(
     req: Request<RawFileQuery>,
 ) -> Result<Response<Stream<RawChunk>>, Status> {
     let digest = bearer(&req)?;
+    let permit = app.stream_limits.transfer(Transfer::File).await?;
     let x = req.into_inner();
     let (dir, rev, repo_id, path, lease, max_bytes) = app
         .run(digest.clone(), move |c| {
@@ -218,11 +220,6 @@ pub async fn read_raw(
             Ok((dir, rev, r.id, x.path, lease, max_bytes))
         })
         .await?;
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
     let key = repo_id.clone();
     let app = app.clone();
     Ok(pipe(move |tx| async move {
@@ -413,6 +410,7 @@ pub async fn archive(
     req: Request<CodeQuery>,
 ) -> Result<Response<Stream<Chunk>>, Status> {
     let digest = bearer(&req)?;
+    let permit = app.stream_limits.transfer(Transfer::Archive).await?;
     let x = req.into_inner();
     let requested_format = x.format.clone();
     let (dir, rev, key, lease, format) = app
@@ -436,11 +434,6 @@ pub async fn archive(
         })
         .await?;
     let app = app.clone();
-    let permit = app
-        .streams
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| full())?;
     Ok(pipe(move |tx| async move {
         let (send, mut read) = mpsc::channel(4);
         let worker = tokio::task::spawn_blocking(move || {
