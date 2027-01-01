@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Web 个人、组织设置三页、仓库和各级详情的 GitHub 风格短路由。
+ * [INPUT]: Web 个人、组织设置三页、系统邮箱分区、仓库和各级详情的 GitHub 风格短路由。
  * [OUTPUT]: 验证短地址直达与站内链接统一，旧前缀、独立权限页、设置别名、已移除的片段功能、未知样例及旧发布编码无跳转返回 404。
  * [POS]: 路由规范回归，防止恢复兼容入口。
  * [PROTOCOL]: 新增正式页面时同步更新 docs/web-routes.md 和显式路由清单。
@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 const canonicalRoutes = [
   "/",
   "/explore",
+  "/admin/settings?section=mail",
   "/organizations",
   "/organizations/new",
   "/alice",
@@ -41,6 +42,7 @@ const canonicalRoutes = [
 ] as const;
 
 const retiredRoutes = [
+  "/admin/mail",
   "/users",
   "/users/alice",
   "/orgs",

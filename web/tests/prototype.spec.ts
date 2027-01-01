@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 含系统配置、单栏全宽收件箱与组织设置三页的本地 Web 原型和 Chromium 桌面、手机视口。
+ * [INPUT]: 含系统配置与邮箱分区、单栏全宽收件箱与组织设置三页的本地 Web 原型和 Chromium 桌面、手机视口。
  * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库短路由与标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛和仓库名称、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -378,7 +378,7 @@ test("application pages share the frame width", async ({ page }) => {
     "/alice/demo/issues/42", "/alice/demo/pulls", "/alice/demo/pulls/43",
     "/alice/demo/releases", "/alice/demo/releases/v1.7.2", "/alice/demo/settings?tab=access",
     "/account/preferences", "/account/interface", "/account/notifications", "/account/audit",
-    "/alice", "/admin/health", "/admin/settings", "/admin/mail",
+    "/alice", "/admin/health", "/admin/settings", "/admin/settings?section=mail",
   ];
   for (const route of routes) {
     await page.goto(route);

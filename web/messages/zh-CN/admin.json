@@ -254,7 +254,6 @@
     "storageHelp": "在线写入后需保留的可用空间，默认 64 MiB。预留值过高会阻止写入，仍可在此调低。",
     "minFreeBytes": "最低可用空间（字节）"
   },
-  "mailTitle": "系统邮箱",
   "directory": "组织与项目",
   "organizationsTitle": "组织管理",
   "organizationsDescription": "查看实例中的组织、成员规模、仓库和项目聚合统计。",

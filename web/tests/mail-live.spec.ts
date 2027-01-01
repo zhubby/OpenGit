@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS 实例、管理员和收件人、关注仓库与仅回环的 SMTP 接收器。
- * [OUTPUT]: 验证系统邮箱权限、凭据脱敏、测试邮件的成功与拒收、收件地址确认、真实通知投递与停用。
+ * [OUTPUT]: 验证系统邮箱分区权限、旧入口无跳转、凭据脱敏、测试邮件的成功与拒收、收件地址确认、真实通知投递与停用。
  * [POS]: 完整一次性 runner 专用，绝不连接外部邮件服务或现有集群。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ if (extended && (!control?.startsWith("http://127.0.0.1:") || !env.OPENGIT_TEST_
   throw new Error("Mail tests require disposable accounts and loopback endpoints.");
 }
 const preferences = "/api/account/notifications";
+const mailSection = "/admin/settings?section=mail";
 const system = "/api/admin/mail";
 const testMail = system + "/test";
 
@@ -51,6 +52,9 @@ test.describe("real email delivery", () => {
       expect((await admin.get(system)).status()).toBe(401);
       expect((await admin.post(testMail, { data: { recipient } })).status()).toBe(401);
       expect((await user.get(preferences)).status()).toBe(401);
+      const redirect = await user.get(mailSection, { maxRedirects: 0 });
+      expect([303, 307]).toContain(redirect.status());
+      expect(new URL(redirect.headers().location, redirect.url()).pathname).toBe("/login");
       await login(admin, env.OPENGIT_TEST_TOKEN_FILE!);
       await login(user, env.OPENGIT_TEST_READER_TOKEN_FILE!);
       expect((await user.get(system)).status()).toBe(403);
@@ -60,7 +64,10 @@ test.describe("real email delivery", () => {
       for (const data of [{}, { recipient, host: local.host }, { recipient: "bad" }, { recipient: recipient + "\r\nBcc: " + email }]) {
         expect((await admin.post(testMail, { headers: await proof(admin), data })).status()).toBe(400);
       }
-      expect((await user.get("/admin/mail")).status()).toBe(404);
+      expect((await user.get(mailSection, { maxRedirects: 0 })).status()).toBe(404);
+      const retired = await admin.get("/admin/mail", { maxRedirects: 0 });
+      expect(retired.status()).toBe(404);
+      expect(retired.headers().location).toBeUndefined();
       expect((await admin.patch(system, { data: local })).status()).toBe(403);
       expect((await user.patch(preferences, { data: { email, enabled: true } })).status()).toBe(403);
       expect((await user.patch(preferences, { headers: await proof(user), data: { email, enabled: true, verified: true } })).status()).toBe(400);
@@ -68,7 +75,7 @@ test.describe("real email delivery", () => {
       const account = await reader.newPage();
       await account.goto("/account/notifications");
       await expect(account.getByText("Unavailable", { exact: true })).toBeVisible();
-      await expect(account.locator('a[href="/admin/mail"]')).toHaveCount(0);
+      await expect(account.locator(`a[href="${mailSection}"]`)).toHaveCount(0);
 
       const secret = crypto.randomUUID();
       const disabled = { ...local, security: "tls", username: "mailer", password: secret };
@@ -82,7 +89,11 @@ test.describe("real email delivery", () => {
         expect(body.data.hasPassword).toBe(true);
       }
       await page.goto("/admin/health");
-      await page.getByRole("link", { name: "System email" }).click();
+      const navigation = page.getByRole("navigation", { name: "Admin navigation" });
+      await expect(navigation.getByRole("link", { name: "System email" })).toHaveCount(0);
+      await navigation.getByRole("link", { name: "System settings" }).click();
+      await page.getByRole("navigation", { name: "System settings sections" }).getByRole("link", { name: "System email" }).click();
+      await expect(page).toHaveURL(mailSection);
       const address = page.getByLabel("Recipient address");
       const send = page.getByRole("button", { name: "Send test email" });
       await expect(address).toBeDisabled();
@@ -122,7 +133,8 @@ test.describe("real email delivery", () => {
         storageState: await page.context().storageState(),
       });
       try {
-        await compact.goto("/admin/mail");
+        await compact.goto(mailSection);
+        await expect(compact).toHaveURL(mailSection);
         await expect(compact.locator("html")).toHaveAttribute("lang", "zh-CN");
         await compact.getByLabel("收件邮箱").fill(rejectedRecipient);
         const rejected = compact.waitForResponse(response => new URL(response.url()).pathname === testMail);

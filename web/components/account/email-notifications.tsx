@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人收件地址、通知开关、邮箱验证及系统发信状态。
- * [OUTPUT]: 申请和重发验证码、确认邮箱、变更收件设置及顶部成功通知，表单保留验证步骤和错误。
+ * [OUTPUT]: 申请和重发验证码、确认邮箱、变更收件设置及顶部成功通知，未启用发信时向管理员提供系统配置链接。
  * [POS]: 个人设置的邮件通知渠道，仅写入当前账号，不影响站内收件箱。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -65,7 +65,7 @@ export function EmailNotifications({ initial, admin }: { initial: EmailPreferenc
       <p className="max-w-xl text-[13px] leading-6 text-muted-foreground">{t("description")}</p>
       {!available && <div className="min-w-0 space-y-2 text-[13px] leading-6">
         <p>{t("setup")}</p>
-        {admin && <Link className="terminal-link inline-flex min-h-10 items-center" href="/admin/mail" prefetch={false}>{t("configure")}</Link>}
+        {admin && <Link className="terminal-link inline-flex min-h-10 items-center" href="/admin/settings?section=mail" prefetch={false}>{t("configure")}</Link>}
         {settings.email && <p className="text-muted-foreground [overflow-wrap:anywhere]">{settings.email}</p>}
       </div>}
       {available && <form className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={event => {

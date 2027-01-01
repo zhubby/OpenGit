@@ -37,7 +37,7 @@
     "off": "Off",
     "pending": "Verification required",
     "unavailable": "Unavailable",
-    "setup": "Email delivery is disabled for this instance. An administrator can enable it in System email.",
+    "setup": "Email delivery is disabled for this instance. An administrator can enable it under System settings → System email.",
     "configure": "Configure system email",
     "address": "Email address",
     "request": "Send verification code",

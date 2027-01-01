@@ -1,19 +1,18 @@
 /**
  * [INPUT]: 当前 Admin 页面和界面语言。
- * [OUTPUT]: 健康状态、系统配置、系统邮箱、组织管理、项目管理、用户管理和运维的双语整页导航，每次跳转重新核验管理员权限。
+ * [OUTPUT]: 健康状态、系统配置、组织管理、项目管理、用户管理和运维的双语整页导航，每次跳转重新核验管理员权限。
  * [POS]: Admin 页面共用导航，避免把实例审计入口放进个人账户菜单。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 
 import { useTranslations } from "next-intl";
-import { Activity, Building2, FolderKanban, Mail, SlidersHorizontal, UsersRound, Wrench } from "lucide-react";
+import { Activity, Building2, FolderKanban, SlidersHorizontal, UsersRound, Wrench } from "lucide-react";
 
-export function AdminNavigation({ active }: { active: "health" | "audit" | "settings" | "mail" | "organizations" | "projects" | "users" | "operations" }) {
+export function AdminNavigation({ active }: { active: "health" | "audit" | "settings" | "organizations" | "projects" | "users" | "operations" }) {
   const t = useTranslations("admin");
   const links = [
     { key: "health" as const, href: "/admin/health", label: t("health"), Icon: Activity },
     { key: "settings" as const, href: "/admin/settings", label: t("settingsTitle"), Icon: SlidersHorizontal },
-    { key: "mail" as const, href: "/admin/mail", label: t("mailTitle"), Icon: Mail },
     { key: "organizations" as const, href: "/admin/organizations", label: t("organizationsTitle"), Icon: Building2 },
     { key: "projects" as const, href: "/admin/projects", label: t("projectsTitle"), Icon: FolderKanban },
     { key: "users" as const, href: "/admin/users", label: t("usersTitle"), Icon: UsersRound },

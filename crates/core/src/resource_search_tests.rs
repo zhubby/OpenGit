@@ -1,5 +1,5 @@
 // [INPUT]: 隔离实例中的真实 Git 提交、统一资源查询与知识协作索引测试 fixture
-// [OUTPUT]: 正式短链接、发布创建页、项目及系统配置路径冲突、路径编码、混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
+// [OUTPUT]: 正式短链接、发布创建页、项目及系统配置路径冲突、邮箱页移除后的仓库短地址、路径编码、混合分页、索引回退、路径过滤、部分结果标记与相关性排序回归
 // [POS]: resource_search.rs 的测试模块内容
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -66,6 +66,7 @@ fn search_urls_escape_only_actual_repository_conflicts() {
         ("organizations", "new", "/~organizations/new"),
         ("admin", "health", "/~admin/health"),
         ("admin", "settings", "/~admin/settings"),
+        ("admin", "mail", "/admin/mail"),
         ("admin", "users", "/~admin/users"),
         ("admin", "operations", "/~admin/operations"),
         ("account", "tokens", "/~account/tokens"),

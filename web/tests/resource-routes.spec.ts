@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 所有者与仓库名称、系统路径冲突、原始标签和非法路径段。
- * [OUTPUT]: 短链接生成和反向解析、系统配置、账号、项目、组织设置与同名仓库隔离、发布创建页冲突与编码回归。
+ * [OUTPUT]: 短链接生成和反向解析、系统路径冲突与 admin/mail 普通仓库路径、发布创建页冲突与编码回归。
  * [POS]: Web 页面、搜索和导航共用路由规则的纯函数测试。
  * [PROTOCOL]: 新增系统路径时同步更新路由规范和 Rust 搜索回归。
  */
@@ -44,7 +44,7 @@ test("owner and repository names round trip at their own route depth", () => {
     expect(parseOwnerSegment(path.startsWith("/~") ? name : "~" + name)).toBeNull();
   }
   for (const [fullName, path] of [
-    ["admin/github-opengit", "/admin/github-opengit"], ["login/demo", "/login/demo"],
+    ["admin/github-opengit", "/admin/github-opengit"], ["admin/mail", "/admin/mail"], ["login/demo", "/login/demo"],
     ["brand/opengit-logo.png", "/~brand/opengit-logo.png"], ["licenses/react-bits.md", "/~licenses/react-bits.md"],
     ["admin/organizations", "/~admin/organizations"], ["account/audit", "/~account/audit"],
   ]) {

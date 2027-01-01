@@ -254,7 +254,6 @@
     "storageHelp": "Space to keep free after online writes. The default is 64 MiB. If a high reserve blocks writes, you can still lower it here.",
     "minFreeBytes": "Minimum free space (bytes)"
   },
-  "mailTitle": "System email",
   "directory": "Organizations & projects",
   "organizationsTitle": "Organization management",
   "organizationsDescription": "Review every organization in the instance with member, repository and project summaries.",
