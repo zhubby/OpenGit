@@ -1,6 +1,6 @@
 // [INPUT]: 仓库管理员提交的 URL、实时生效的精确额外源、私有 CA 和每次投递时解析出的 IP
 // [OUTPUT]: 规范化地址与固定到已检查地址的无代理、无重定向 HTTP 客户端
-// [POS]: 服务端所有 Webhook 出站连接的唯一入口，DNS 查询在写事务之外
+// [POS]: Webhook 出站连接入口，与 S3 共用公网地址判断，DNS 查询在写事务之外
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::store::*;
@@ -9,7 +9,7 @@ use rustls::pki_types::{CertificateDer, pem::PemObject};
 use std::net::IpAddr;
 
 // 默认只允许公网单播，排除保留、过渡、文档及云平台特殊地址。
-fn public(ip: IpAddr) -> bool {
+pub(crate) fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => !matches!(
             ip.octets(),

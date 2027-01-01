@@ -1,5 +1,5 @@
 // [INPUT]: PostgreSQL 或 SQLite、裸仓库与含用户、仓库、组织和项目管理、仓库摘要、本人偏好、符号检索、知识协作与导入的 Protobuf
-// [OUTPUT]: 应用、RPC 元数据与操作回执、服务端 Webhook、随机头像、邮件投递和本人语言偏好、账号邮箱与密码、站点身份映射、评论分页、合并队列、在线备份与进程和业务指标、整库与单仓维护入口、部署状态与 OPENGIT_* 配置和受限导入 Git 会话
+// [OUTPUT]: 应用、RPC 元数据与操作回执、服务端 Webhook、随机头像、邮件投递和本人语言偏好、账号邮箱与密码、站点身份映射、评论分页、合并队列、在线备份与进程和业务指标、整库与单仓维护入口、Issue 与评论的本地或 S3 存储、部署状态与 OPENGIT_* 配置和受限导入 Git 会话
 // [POS]: 各协议和后台任务共享实例、动态限额和写入锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -39,6 +39,7 @@ mod maintenance;
 mod merge;
 mod migrations;
 mod monitor;
+mod object_storage;
 mod org;
 mod owners;
 mod passwords;
@@ -62,6 +63,7 @@ mod resource_search_knowledge;
 mod restore_repo;
 mod review_history;
 mod rpc;
+mod s3;
 mod saved;
 mod scheduler;
 mod search_index;

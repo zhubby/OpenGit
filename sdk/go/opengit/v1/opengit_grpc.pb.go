@@ -1,4 +1,4 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、仓库、组织与项目管理请求、带版本的运行参数与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、仓库、组织与项目管理请求、带版本的运行参数、对象存储与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
 // [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -279,6 +279,9 @@ const (
 	OpenGit_UpdateSystemSettings_FullMethodName            = "/opengit.v1.OpenGit/UpdateSystemSettings"
 	OpenGit_GetDeploymentSettings_FullMethodName           = "/opengit.v1.OpenGit/GetDeploymentSettings"
 	OpenGit_UpdateDeploymentSettings_FullMethodName        = "/opengit.v1.OpenGit/UpdateDeploymentSettings"
+	OpenGit_GetObjectStorageSettings_FullMethodName        = "/opengit.v1.OpenGit/GetObjectStorageSettings"
+	OpenGit_TestObjectStorage_FullMethodName               = "/opengit.v1.OpenGit/TestObjectStorage"
+	OpenGit_UpdateObjectStorageSettings_FullMethodName     = "/opengit.v1.OpenGit/UpdateObjectStorageSettings"
 	OpenGit_GetEventStreamLimits_FullMethodName            = "/opengit.v1.OpenGit/GetEventStreamLimits"
 	OpenGit_AdminListUsers_FullMethodName                  = "/opengit.v1.OpenGit/AdminListUsers"
 	OpenGit_AdminListRepositories_FullMethodName           = "/opengit.v1.OpenGit/AdminListRepositories"
@@ -573,6 +576,9 @@ type OpenGitClient interface {
 	UpdateSystemSettings(ctx context.Context, in *SystemSettings, opts ...grpc.CallOption) (*SystemSettings, error)
 	GetDeploymentSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*DeploymentSettings, error)
 	UpdateDeploymentSettings(ctx context.Context, in *DeploymentPatch, opts ...grpc.CallOption) (*DeploymentSettings, error)
+	GetObjectStorageSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ObjectStorageSettings, error)
+	TestObjectStorage(ctx context.Context, in *ObjectStoragePatch, opts ...grpc.CallOption) (*Empty, error)
+	UpdateObjectStorageSettings(ctx context.Context, in *ObjectStoragePatch, opts ...grpc.CallOption) (*ObjectStorageSettings, error)
 	GetEventStreamLimits(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EventStreamLimits, error)
 	// 仅完整实例管理员可读取带账号邮箱的目录和跨所有者仓库摘要。代码仍按普通仓库权限读取。
 	AdminListUsers(ctx context.Context, in *Page, opts ...grpc.CallOption) (*AdminUsers, error)
@@ -3212,6 +3218,36 @@ func (c *openGitClient) UpdateDeploymentSettings(ctx context.Context, in *Deploy
 	return out, nil
 }
 
+func (c *openGitClient) GetObjectStorageSettings(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ObjectStorageSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ObjectStorageSettings)
+	err := c.cc.Invoke(ctx, OpenGit_GetObjectStorageSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) TestObjectStorage(ctx context.Context, in *ObjectStoragePatch, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, OpenGit_TestObjectStorage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openGitClient) UpdateObjectStorageSettings(ctx context.Context, in *ObjectStoragePatch, opts ...grpc.CallOption) (*ObjectStorageSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ObjectStorageSettings)
+	err := c.cc.Invoke(ctx, OpenGit_UpdateObjectStorageSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *openGitClient) GetEventStreamLimits(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*EventStreamLimits, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(EventStreamLimits)
@@ -3558,6 +3594,9 @@ type OpenGitServer interface {
 	UpdateSystemSettings(context.Context, *SystemSettings) (*SystemSettings, error)
 	GetDeploymentSettings(context.Context, *Empty) (*DeploymentSettings, error)
 	UpdateDeploymentSettings(context.Context, *DeploymentPatch) (*DeploymentSettings, error)
+	GetObjectStorageSettings(context.Context, *Empty) (*ObjectStorageSettings, error)
+	TestObjectStorage(context.Context, *ObjectStoragePatch) (*Empty, error)
+	UpdateObjectStorageSettings(context.Context, *ObjectStoragePatch) (*ObjectStorageSettings, error)
 	GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error)
 	// 仅完整实例管理员可读取带账号邮箱的目录和跨所有者仓库摘要。代码仍按普通仓库权限读取。
 	AdminListUsers(context.Context, *Page) (*AdminUsers, error)
@@ -4339,6 +4378,15 @@ func (UnimplementedOpenGitServer) GetDeploymentSettings(context.Context, *Empty)
 }
 func (UnimplementedOpenGitServer) UpdateDeploymentSettings(context.Context, *DeploymentPatch) (*DeploymentSettings, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateDeploymentSettings not implemented")
+}
+func (UnimplementedOpenGitServer) GetObjectStorageSettings(context.Context, *Empty) (*ObjectStorageSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetObjectStorageSettings not implemented")
+}
+func (UnimplementedOpenGitServer) TestObjectStorage(context.Context, *ObjectStoragePatch) (*Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TestObjectStorage not implemented")
+}
+func (UnimplementedOpenGitServer) UpdateObjectStorageSettings(context.Context, *ObjectStoragePatch) (*ObjectStorageSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateObjectStorageSettings not implemented")
 }
 func (UnimplementedOpenGitServer) GetEventStreamLimits(context.Context, *Empty) (*EventStreamLimits, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetEventStreamLimits not implemented")
@@ -8887,6 +8935,60 @@ func _OpenGit_UpdateDeploymentSettings_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenGit_GetObjectStorageSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).GetObjectStorageSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_GetObjectStorageSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).GetObjectStorageSettings(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_TestObjectStorage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ObjectStoragePatch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).TestObjectStorage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_TestObjectStorage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).TestObjectStorage(ctx, req.(*ObjectStoragePatch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _OpenGit_UpdateObjectStorageSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ObjectStoragePatch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenGitServer).UpdateObjectStorageSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenGit_UpdateObjectStorageSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenGitServer).UpdateObjectStorageSettings(ctx, req.(*ObjectStoragePatch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenGit_GetEventStreamLimits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Empty)
 	if err := dec(in); err != nil {
@@ -9981,6 +10083,18 @@ var OpenGit_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateDeploymentSettings",
 			Handler:    _OpenGit_UpdateDeploymentSettings_Handler,
+		},
+		{
+			MethodName: "GetObjectStorageSettings",
+			Handler:    _OpenGit_GetObjectStorageSettings_Handler,
+		},
+		{
+			MethodName: "TestObjectStorage",
+			Handler:    _OpenGit_TestObjectStorage_Handler,
+		},
+		{
+			MethodName: "UpdateObjectStorageSettings",
+			Handler:    _OpenGit_UpdateObjectStorageSettings_Handler,
 		},
 		{
 			MethodName: "GetEventStreamLimits",

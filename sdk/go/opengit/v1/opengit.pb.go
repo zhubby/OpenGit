@@ -1,4 +1,4 @@
-// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、仓库、组织与项目管理请求、带版本的运行参数与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
+// [INPUT]: 本人账号邮箱与偏好、随机头像、通知邮箱、系统发信配置与测试邮件收件地址、账号密码、用户、仓库、组织与项目管理请求、带版本的运行参数、对象存储与部署配置、Git 原生字节流、生效引用策略、部署密钥与服务令牌轮换、跨仓快照和协作资源、Issue 指派候选查询、指派与关联
 // [OUTPUT]: opengit.v1 的请求标识、操作回执、实例指纹、受限令牌自查、站点账号映射、项目成员和用户凭据、仓库摘要、最新事件快照、提交作者关联、历史与父提交差异、仓库 Webhook、组织通知设置、本人偏好、评论与评审分页、管理、检索、项目、知识协作、导入授权、合并队列、历史导入、发布来源、系统运行参数、事件流限额及运维接口
 // [POS]: Rust 服务与客户端共享的网络边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8317,8 +8317,8 @@ var file_opengit_proto_rawDesc = []byte{
 	0x74, 0x12, 0x18, 0x0a, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01,
 	0x28, 0x03, 0x52, 0x07, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x21, 0x0a, 0x0c, 0x63,
 	0x6f, 0x6e, 0x66, 0x69, 0x72, 0x6d, 0x5f, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x03, 0x20, 0x01, 0x28,
-	0x09, 0x52, 0x0b, 0x63, 0x6f, 0x6e, 0x66, 0x69, 0x72, 0x6d, 0x4e, 0x61, 0x6d, 0x65, 0x32, 0x98,
-	0x8a, 0x01, 0x0a, 0x07, 0x4f, 0x70, 0x65, 0x6e, 0x47, 0x69, 0x74, 0x12, 0x33, 0x0a, 0x06, 0x48,
+	0x09, 0x52, 0x0b, 0x63, 0x6f, 0x6e, 0x66, 0x69, 0x72, 0x6d, 0x4e, 0x61, 0x6d, 0x65, 0x32, 0x94,
+	0x8c, 0x01, 0x0a, 0x07, 0x4f, 0x70, 0x65, 0x6e, 0x47, 0x69, 0x74, 0x12, 0x33, 0x0a, 0x06, 0x48,
 	0x65, 0x61, 0x6c, 0x74, 0x68, 0x12, 0x11, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e,
 	0x76, 0x31, 0x2e, 0x45, 0x6d, 0x70, 0x74, 0x79, 0x1a, 0x16, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67,
 	0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x48, 0x65, 0x61, 0x6c, 0x74, 0x68, 0x49, 0x6e, 0x66, 0x6f,
@@ -9393,38 +9393,53 @@ var file_opengit_proto_rawDesc = []byte{
 	0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x70, 0x6c, 0x6f, 0x79, 0x6d,
 	0x65, 0x6e, 0x74, 0x50, 0x61, 0x74, 0x63, 0x68, 0x1a, 0x1e, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67,
 	0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x70, 0x6c, 0x6f, 0x79, 0x6d, 0x65, 0x6e, 0x74,
-	0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x12, 0x48, 0x0a, 0x14, 0x47, 0x65, 0x74, 0x45,
-	0x76, 0x65, 0x6e, 0x74, 0x53, 0x74, 0x72, 0x65, 0x61, 0x6d, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x73,
-	0x12, 0x11, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x45, 0x6d,
-	0x70, 0x74, 0x79, 0x1a, 0x1d, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31,
-	0x2e, 0x45, 0x76, 0x65, 0x6e, 0x74, 0x53, 0x74, 0x72, 0x65, 0x61, 0x6d, 0x4c, 0x69, 0x6d, 0x69,
-	0x74, 0x73, 0x12, 0x3a, 0x0a, 0x0e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x4c, 0x69, 0x73, 0x74, 0x55,
-	0x73, 0x65, 0x72, 0x73, 0x12, 0x10, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76,
-	0x31, 0x2e, 0x50, 0x61, 0x67, 0x65, 0x1a, 0x16, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74,
-	0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x55, 0x73, 0x65, 0x72, 0x73, 0x12, 0x58,
-	0x0a, 0x15, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x4c, 0x69, 0x73, 0x74, 0x52, 0x65, 0x70, 0x6f, 0x73,
-	0x69, 0x74, 0x6f, 0x72, 0x69, 0x65, 0x73, 0x12, 0x20, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69,
-	0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69,
-	0x74, 0x6f, 0x72, 0x79, 0x51, 0x75, 0x65, 0x72, 0x79, 0x1a, 0x1d, 0x2e, 0x6f, 0x70, 0x65, 0x6e,
-	0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f,
-	0x73, 0x69, 0x74, 0x6f, 0x72, 0x69, 0x65, 0x73, 0x12, 0x49, 0x0a, 0x15, 0x41, 0x64, 0x6d, 0x69,
-	0x6e, 0x43, 0x72, 0x65, 0x61, 0x74, 0x65, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72,
-	0x79, 0x12, 0x13, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x4e,
-	0x65, 0x77, 0x52, 0x65, 0x70, 0x6f, 0x1a, 0x1b, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74,
-	0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74,
-	0x6f, 0x72, 0x79, 0x12, 0x56, 0x0a, 0x15, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x55, 0x70, 0x64, 0x61,
-	0x74, 0x65, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x12, 0x20, 0x2e, 0x6f,
-	0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52,
-	0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x50, 0x61, 0x74, 0x63, 0x68, 0x1a, 0x1b,
-	0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69,
-	0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x12, 0x5d, 0x0a, 0x19, 0x41,
-	0x64, 0x6d, 0x69, 0x6e, 0x53, 0x65, 0x74, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72,
-	0x79, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x64, 0x12, 0x23, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67,
+	0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x12, 0x50, 0x0a, 0x18, 0x47, 0x65, 0x74, 0x4f,
+	0x62, 0x6a, 0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x53, 0x65, 0x74, 0x74,
+	0x69, 0x6e, 0x67, 0x73, 0x12, 0x11, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76,
+	0x31, 0x2e, 0x45, 0x6d, 0x70, 0x74, 0x79, 0x1a, 0x21, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69,
+	0x74, 0x2e, 0x76, 0x31, 0x2e, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61,
+	0x67, 0x65, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x12, 0x46, 0x0a, 0x11, 0x54, 0x65,
+	0x73, 0x74, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x12,
+	0x1e, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x4f, 0x62, 0x6a,
+	0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x50, 0x61, 0x74, 0x63, 0x68, 0x1a,
+	0x11, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x45, 0x6d, 0x70,
+	0x74, 0x79, 0x12, 0x60, 0x0a, 0x1b, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x4f, 0x62, 0x6a, 0x65,
+	0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67,
+	0x73, 0x12, 0x1e, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x4f,
+	0x62, 0x6a, 0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x50, 0x61, 0x74, 0x63,
+	0x68, 0x1a, 0x21, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x4f,
+	0x62, 0x6a, 0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x53, 0x65, 0x74, 0x74,
+	0x69, 0x6e, 0x67, 0x73, 0x12, 0x48, 0x0a, 0x14, 0x47, 0x65, 0x74, 0x45, 0x76, 0x65, 0x6e, 0x74,
+	0x53, 0x74, 0x72, 0x65, 0x61, 0x6d, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x73, 0x12, 0x11, 0x2e, 0x6f,
+	0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x45, 0x6d, 0x70, 0x74, 0x79, 0x1a,
+	0x1d, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x45, 0x76, 0x65,
+	0x6e, 0x74, 0x53, 0x74, 0x72, 0x65, 0x61, 0x6d, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x73, 0x12, 0x3a,
+	0x0a, 0x0e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x4c, 0x69, 0x73, 0x74, 0x55, 0x73, 0x65, 0x72, 0x73,
+	0x12, 0x10, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x50, 0x61,
+	0x67, 0x65, 0x1a, 0x16, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e,
+	0x41, 0x64, 0x6d, 0x69, 0x6e, 0x55, 0x73, 0x65, 0x72, 0x73, 0x12, 0x58, 0x0a, 0x15, 0x41, 0x64,
+	0x6d, 0x69, 0x6e, 0x4c, 0x69, 0x73, 0x74, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72,
+	0x69, 0x65, 0x73, 0x12, 0x20, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31,
+	0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79,
+	0x51, 0x75, 0x65, 0x72, 0x79, 0x1a, 0x1d, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e,
+	0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f,
+	0x72, 0x69, 0x65, 0x73, 0x12, 0x49, 0x0a, 0x15, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x43, 0x72, 0x65,
+	0x61, 0x74, 0x65, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x12, 0x13, 0x2e,
+	0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x4e, 0x65, 0x77, 0x52, 0x65,
+	0x70, 0x6f, 0x1a, 0x1b, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e,
+	0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x12,
+	0x56, 0x0a, 0x15, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x55, 0x70, 0x64, 0x61, 0x74, 0x65, 0x52, 0x65,
+	0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x12, 0x20, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67,
 	0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73,
-	0x69, 0x74, 0x6f, 0x72, 0x79, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x69, 0x6f, 0x6e, 0x1a, 0x1b, 0x2e,
-	0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e,
-	0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x50, 0x00, 0x62, 0x06, 0x70, 0x72,
-	0x6f, 0x74, 0x6f, 0x33,
+	0x69, 0x74, 0x6f, 0x72, 0x79, 0x50, 0x61, 0x74, 0x63, 0x68, 0x1a, 0x1b, 0x2e, 0x6f, 0x70, 0x65,
+	0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70,
+	0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x12, 0x5d, 0x0a, 0x19, 0x41, 0x64, 0x6d, 0x69, 0x6e,
+	0x53, 0x65, 0x74, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x44, 0x65, 0x6c,
+	0x65, 0x74, 0x65, 0x64, 0x12, 0x23, 0x2e, 0x6f, 0x70, 0x65, 0x6e, 0x67, 0x69, 0x74, 0x2e, 0x76,
+	0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f, 0x73, 0x69, 0x74, 0x6f, 0x72,
+	0x79, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x69, 0x6f, 0x6e, 0x1a, 0x1b, 0x2e, 0x6f, 0x70, 0x65, 0x6e,
+	0x67, 0x69, 0x74, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x64, 0x6d, 0x69, 0x6e, 0x52, 0x65, 0x70, 0x6f,
+	0x73, 0x69, 0x74, 0x6f, 0x72, 0x79, 0x50, 0x00, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -9640,72 +9655,74 @@ var file_opengit_proto_goTypes = []interface{}{
 	(*AdminUserRole)(nil),            // 196: opengit.v1.AdminUserRole
 	(*SystemSettings)(nil),           // 197: opengit.v1.SystemSettings
 	(*DeploymentPatch)(nil),          // 198: opengit.v1.DeploymentPatch
-	(*AdminRepositoryQuery)(nil),     // 199: opengit.v1.AdminRepositoryQuery
-	(*AdminRepositoryPatch)(nil),     // 200: opengit.v1.AdminRepositoryPatch
-	(*AdminRepositoryDeletion)(nil),  // 201: opengit.v1.AdminRepositoryDeletion
-	(*Credential)(nil),               // 202: opengit.v1.Credential
-	(*PasswordLoginResult)(nil),      // 203: opengit.v1.PasswordLoginResult
-	(*TwoFactorStatus)(nil),          // 204: opengit.v1.TwoFactorStatus
-	(*TwoFactorSetup)(nil),           // 205: opengit.v1.TwoFactorSetup
-	(*TwoFactorRecoveryCodes)(nil),   // 206: opengit.v1.TwoFactorRecoveryCodes
-	(*EmailActionResult)(nil),        // 207: opengit.v1.EmailActionResult
-	(*PasswordResetResult)(nil),      // 208: opengit.v1.PasswordResetResult
-	(*PublicProfile)(nil),            // 209: opengit.v1.PublicProfile
-	(*HomeStats)(nil),                // 210: opengit.v1.HomeStats
-	(*TokenIdentity)(nil),            // 211: opengit.v1.TokenIdentity
-	(*SiteIntegration)(nil),          // 212: opengit.v1.SiteIntegration
-	(*SiteUser)(nil),                 // 213: opengit.v1.SiteUser
-	(*SiteUsers)(nil),                // 214: opengit.v1.SiteUsers
-	(*AvatarSeeds)(nil),              // 215: opengit.v1.AvatarSeeds
-	(*Users)(nil),                    // 216: opengit.v1.Users
-	(*Tokens)(nil),                   // 217: opengit.v1.Tokens
-	(*Repository)(nil),               // 218: opengit.v1.Repository
-	(*RepositoryCodeStats)(nil),      // 219: opengit.v1.RepositoryCodeStats
-	(*Repositories)(nil),             // 220: opengit.v1.Repositories
-	(*Grants)(nil),                   // 221: opengit.v1.Grants
-	(*PathRules)(nil),                // 222: opengit.v1.PathRules
-	(*MergeQueue)(nil),               // 223: opengit.v1.MergeQueue
-	(*Commit)(nil),                   // 224: opengit.v1.Commit
-	(*CodeData)(nil),                 // 225: opengit.v1.CodeData
-	(*RawChunk)(nil),                 // 226: opengit.v1.RawChunk
-	(*ForumCategories)(nil),          // 227: opengit.v1.ForumCategories
-	(*ForumTopic)(nil),               // 228: opengit.v1.ForumTopic
-	(*ForumTopics)(nil),              // 229: opengit.v1.ForumTopics
-	(*ForumReply)(nil),               // 230: opengit.v1.ForumReply
-	(*ForumReplies)(nil),             // 231: opengit.v1.ForumReplies
-	(*WikiPage)(nil),                 // 232: opengit.v1.WikiPage
-	(*WikiPages)(nil),                // 233: opengit.v1.WikiPages
-	(*WikiHistory)(nil),              // 234: opengit.v1.WikiHistory
-	(*HistoryResult)(nil),            // 235: opengit.v1.HistoryResult
-	(*HistoryMappings)(nil),          // 236: opengit.v1.HistoryMappings
-	(*SearchResults)(nil),            // 237: opengit.v1.SearchResults
-	(*SearchResourcesResults)(nil),   // 238: opengit.v1.SearchResourcesResults
-	(*SearchSymbolsResults)(nil),     // 239: opengit.v1.SearchSymbolsResults
-	(*SearchIndexStatuses)(nil),      // 240: opengit.v1.SearchIndexStatuses
-	(*SearchIndexRebuildResult)(nil), // 241: opengit.v1.SearchIndexRebuildResult
-	(*SavedSearches)(nil),            // 242: opengit.v1.SavedSearches
-	(*VersionComparison)(nil),        // 243: opengit.v1.VersionComparison
-	(*Discussions)(nil),              // 244: opengit.v1.Discussions
-	(*DiscussionPage)(nil),           // 245: opengit.v1.DiscussionPage
-	(*IssueAttachments)(nil),         // 246: opengit.v1.IssueAttachments
-	(*Decisions)(nil),                // 247: opengit.v1.Decisions
-	(*ReviewPage)(nil),               // 248: opengit.v1.ReviewPage
-	(*ReviewHistory)(nil),            // 249: opengit.v1.ReviewHistory
-	(*MergeVersions)(nil),            // 250: opengit.v1.MergeVersions
-	(*Webhooks)(nil),                 // 251: opengit.v1.Webhooks
-	(*Webhook)(nil),                  // 252: opengit.v1.Webhook
-	(*BackupResult)(nil),             // 253: opengit.v1.BackupResult
-	(*Monitoring)(nil),               // 254: opengit.v1.Monitoring
-	(*MaintenanceReport)(nil),        // 255: opengit.v1.MaintenanceReport
-	(*PlatformTask)(nil),             // 256: opengit.v1.PlatformTask
-	(*PlatformTasks)(nil),            // 257: opengit.v1.PlatformTasks
-	(*PlatformTaskClaim)(nil),        // 258: opengit.v1.PlatformTaskClaim
-	(*PlatformTaskMutation)(nil),     // 259: opengit.v1.PlatformTaskMutation
-	(*DeploymentSettings)(nil),       // 260: opengit.v1.DeploymentSettings
-	(*EventStreamLimits)(nil),        // 261: opengit.v1.EventStreamLimits
-	(*AdminUsers)(nil),               // 262: opengit.v1.AdminUsers
-	(*AdminRepositories)(nil),        // 263: opengit.v1.AdminRepositories
-	(*AdminRepository)(nil),          // 264: opengit.v1.AdminRepository
+	(*ObjectStoragePatch)(nil),       // 199: opengit.v1.ObjectStoragePatch
+	(*AdminRepositoryQuery)(nil),     // 200: opengit.v1.AdminRepositoryQuery
+	(*AdminRepositoryPatch)(nil),     // 201: opengit.v1.AdminRepositoryPatch
+	(*AdminRepositoryDeletion)(nil),  // 202: opengit.v1.AdminRepositoryDeletion
+	(*Credential)(nil),               // 203: opengit.v1.Credential
+	(*PasswordLoginResult)(nil),      // 204: opengit.v1.PasswordLoginResult
+	(*TwoFactorStatus)(nil),          // 205: opengit.v1.TwoFactorStatus
+	(*TwoFactorSetup)(nil),           // 206: opengit.v1.TwoFactorSetup
+	(*TwoFactorRecoveryCodes)(nil),   // 207: opengit.v1.TwoFactorRecoveryCodes
+	(*EmailActionResult)(nil),        // 208: opengit.v1.EmailActionResult
+	(*PasswordResetResult)(nil),      // 209: opengit.v1.PasswordResetResult
+	(*PublicProfile)(nil),            // 210: opengit.v1.PublicProfile
+	(*HomeStats)(nil),                // 211: opengit.v1.HomeStats
+	(*TokenIdentity)(nil),            // 212: opengit.v1.TokenIdentity
+	(*SiteIntegration)(nil),          // 213: opengit.v1.SiteIntegration
+	(*SiteUser)(nil),                 // 214: opengit.v1.SiteUser
+	(*SiteUsers)(nil),                // 215: opengit.v1.SiteUsers
+	(*AvatarSeeds)(nil),              // 216: opengit.v1.AvatarSeeds
+	(*Users)(nil),                    // 217: opengit.v1.Users
+	(*Tokens)(nil),                   // 218: opengit.v1.Tokens
+	(*Repository)(nil),               // 219: opengit.v1.Repository
+	(*RepositoryCodeStats)(nil),      // 220: opengit.v1.RepositoryCodeStats
+	(*Repositories)(nil),             // 221: opengit.v1.Repositories
+	(*Grants)(nil),                   // 222: opengit.v1.Grants
+	(*PathRules)(nil),                // 223: opengit.v1.PathRules
+	(*MergeQueue)(nil),               // 224: opengit.v1.MergeQueue
+	(*Commit)(nil),                   // 225: opengit.v1.Commit
+	(*CodeData)(nil),                 // 226: opengit.v1.CodeData
+	(*RawChunk)(nil),                 // 227: opengit.v1.RawChunk
+	(*ForumCategories)(nil),          // 228: opengit.v1.ForumCategories
+	(*ForumTopic)(nil),               // 229: opengit.v1.ForumTopic
+	(*ForumTopics)(nil),              // 230: opengit.v1.ForumTopics
+	(*ForumReply)(nil),               // 231: opengit.v1.ForumReply
+	(*ForumReplies)(nil),             // 232: opengit.v1.ForumReplies
+	(*WikiPage)(nil),                 // 233: opengit.v1.WikiPage
+	(*WikiPages)(nil),                // 234: opengit.v1.WikiPages
+	(*WikiHistory)(nil),              // 235: opengit.v1.WikiHistory
+	(*HistoryResult)(nil),            // 236: opengit.v1.HistoryResult
+	(*HistoryMappings)(nil),          // 237: opengit.v1.HistoryMappings
+	(*SearchResults)(nil),            // 238: opengit.v1.SearchResults
+	(*SearchResourcesResults)(nil),   // 239: opengit.v1.SearchResourcesResults
+	(*SearchSymbolsResults)(nil),     // 240: opengit.v1.SearchSymbolsResults
+	(*SearchIndexStatuses)(nil),      // 241: opengit.v1.SearchIndexStatuses
+	(*SearchIndexRebuildResult)(nil), // 242: opengit.v1.SearchIndexRebuildResult
+	(*SavedSearches)(nil),            // 243: opengit.v1.SavedSearches
+	(*VersionComparison)(nil),        // 244: opengit.v1.VersionComparison
+	(*Discussions)(nil),              // 245: opengit.v1.Discussions
+	(*DiscussionPage)(nil),           // 246: opengit.v1.DiscussionPage
+	(*IssueAttachments)(nil),         // 247: opengit.v1.IssueAttachments
+	(*Decisions)(nil),                // 248: opengit.v1.Decisions
+	(*ReviewPage)(nil),               // 249: opengit.v1.ReviewPage
+	(*ReviewHistory)(nil),            // 250: opengit.v1.ReviewHistory
+	(*MergeVersions)(nil),            // 251: opengit.v1.MergeVersions
+	(*Webhooks)(nil),                 // 252: opengit.v1.Webhooks
+	(*Webhook)(nil),                  // 253: opengit.v1.Webhook
+	(*BackupResult)(nil),             // 254: opengit.v1.BackupResult
+	(*Monitoring)(nil),               // 255: opengit.v1.Monitoring
+	(*MaintenanceReport)(nil),        // 256: opengit.v1.MaintenanceReport
+	(*PlatformTask)(nil),             // 257: opengit.v1.PlatformTask
+	(*PlatformTasks)(nil),            // 258: opengit.v1.PlatformTasks
+	(*PlatformTaskClaim)(nil),        // 259: opengit.v1.PlatformTaskClaim
+	(*PlatformTaskMutation)(nil),     // 260: opengit.v1.PlatformTaskMutation
+	(*DeploymentSettings)(nil),       // 261: opengit.v1.DeploymentSettings
+	(*ObjectStorageSettings)(nil),    // 262: opengit.v1.ObjectStorageSettings
+	(*EventStreamLimits)(nil),        // 263: opengit.v1.EventStreamLimits
+	(*AdminUsers)(nil),               // 264: opengit.v1.AdminUsers
+	(*AdminRepositories)(nil),        // 265: opengit.v1.AdminRepositories
+	(*AdminRepository)(nil),          // 266: opengit.v1.AdminRepository
 }
 var file_opengit_proto_depIdxs = []int32{
 	35,  // 0: opengit.v1.CrossSpec.item:type_name -> opengit.v1.NewItem
@@ -10003,275 +10020,281 @@ var file_opengit_proto_depIdxs = []int32{
 	197, // 292: opengit.v1.OpenGit.UpdateSystemSettings:input_type -> opengit.v1.SystemSettings
 	8,   // 293: opengit.v1.OpenGit.GetDeploymentSettings:input_type -> opengit.v1.Empty
 	198, // 294: opengit.v1.OpenGit.UpdateDeploymentSettings:input_type -> opengit.v1.DeploymentPatch
-	8,   // 295: opengit.v1.OpenGit.GetEventStreamLimits:input_type -> opengit.v1.Empty
-	27,  // 296: opengit.v1.OpenGit.AdminListUsers:input_type -> opengit.v1.Page
-	199, // 297: opengit.v1.OpenGit.AdminListRepositories:input_type -> opengit.v1.AdminRepositoryQuery
-	134, // 298: opengit.v1.OpenGit.AdminCreateRepository:input_type -> opengit.v1.NewRepo
-	200, // 299: opengit.v1.OpenGit.AdminUpdateRepository:input_type -> opengit.v1.AdminRepositoryPatch
-	201, // 300: opengit.v1.OpenGit.AdminSetRepositoryDeleted:input_type -> opengit.v1.AdminRepositoryDeletion
-	60,  // 301: opengit.v1.OpenGit.Health:output_type -> opengit.v1.HealthInfo
-	10,  // 302: opengit.v1.OpenGit.GetCapabilities:output_type -> opengit.v1.CapabilitySet
-	12,  // 303: opengit.v1.OpenGit.GetOperationReceipt:output_type -> opengit.v1.OperationReceipt
-	202, // 304: opengit.v1.OpenGit.PasswordLogin:output_type -> opengit.v1.Credential
-	203, // 305: opengit.v1.OpenGit.BeginPasswordLogin:output_type -> opengit.v1.PasswordLoginResult
-	202, // 306: opengit.v1.OpenGit.CompletePasswordLogin:output_type -> opengit.v1.Credential
-	204, // 307: opengit.v1.OpenGit.GetTwoFactorStatus:output_type -> opengit.v1.TwoFactorStatus
-	205, // 308: opengit.v1.OpenGit.BeginTwoFactorSetup:output_type -> opengit.v1.TwoFactorSetup
-	206, // 309: opengit.v1.OpenGit.ConfirmTwoFactorSetup:output_type -> opengit.v1.TwoFactorRecoveryCodes
-	8,   // 310: opengit.v1.OpenGit.DisableTwoFactor:output_type -> opengit.v1.Empty
-	202, // 311: opengit.v1.OpenGit.Register:output_type -> opengit.v1.Credential
-	207, // 312: opengit.v1.OpenGit.RegisterWithEmailVerification:output_type -> opengit.v1.EmailActionResult
-	207, // 313: opengit.v1.OpenGit.RequestAccountEmailVerification:output_type -> opengit.v1.EmailActionResult
-	207, // 314: opengit.v1.OpenGit.VerifyAccountEmail:output_type -> opengit.v1.EmailActionResult
-	8,   // 315: opengit.v1.OpenGit.RequestPasswordReset:output_type -> opengit.v1.Empty
-	208, // 316: opengit.v1.OpenGit.CompletePasswordReset:output_type -> opengit.v1.PasswordResetResult
-	8,   // 317: opengit.v1.OpenGit.ChangePassword:output_type -> opengit.v1.Empty
-	112, // 318: opengit.v1.OpenGit.GetRegistrationPolicy:output_type -> opengit.v1.RegistrationPolicy
-	112, // 319: opengit.v1.OpenGit.UpdateRegistrationPolicy:output_type -> opengit.v1.RegistrationPolicy
-	202, // 320: opengit.v1.OpenGit.Activate:output_type -> opengit.v1.Credential
-	202, // 321: opengit.v1.OpenGit.Invite:output_type -> opengit.v1.Credential
-	202, // 322: opengit.v1.OpenGit.AcceptInvite:output_type -> opengit.v1.Credential
-	115, // 323: opengit.v1.OpenGit.Profile:output_type -> opengit.v1.User
-	209, // 324: opengit.v1.OpenGit.GetPublicProfile:output_type -> opengit.v1.PublicProfile
-	209, // 325: opengit.v1.OpenGit.UpdatePublicProfile:output_type -> opengit.v1.PublicProfile
-	118, // 326: opengit.v1.OpenGit.GetPinnedRepositories:output_type -> opengit.v1.PinnedRepositories
-	118, // 327: opengit.v1.OpenGit.UpdatePinnedRepositories:output_type -> opengit.v1.PinnedRepositories
-	119, // 328: opengit.v1.OpenGit.GetHomeLayout:output_type -> opengit.v1.HomeLayout
-	119, // 329: opengit.v1.OpenGit.UpdateHomeLayout:output_type -> opengit.v1.HomeLayout
-	210, // 330: opengit.v1.OpenGit.GetHomeStats:output_type -> opengit.v1.HomeStats
-	211, // 331: opengit.v1.OpenGit.GetTokenIdentity:output_type -> opengit.v1.TokenIdentity
-	212, // 332: opengit.v1.OpenGit.GetSiteIntegration:output_type -> opengit.v1.SiteIntegration
-	213, // 333: opengit.v1.OpenGit.ResolveSiteUser:output_type -> opengit.v1.SiteUser
-	213, // 334: opengit.v1.OpenGit.BindSiteUser:output_type -> opengit.v1.SiteUser
-	213, // 335: opengit.v1.OpenGit.UnbindSiteUser:output_type -> opengit.v1.SiteUser
-	214, // 336: opengit.v1.OpenGit.ListSiteUserMappings:output_type -> opengit.v1.SiteUsers
-	202, // 337: opengit.v1.OpenGit.ExchangeUserToken:output_type -> opengit.v1.Credential
-	8,   // 338: opengit.v1.OpenGit.SyncProjectMember:output_type -> opengit.v1.Empty
-	125, // 339: opengit.v1.OpenGit.GetUserPreferences:output_type -> opengit.v1.UserPreferences
-	125, // 340: opengit.v1.OpenGit.UpdateUserPreferences:output_type -> opengit.v1.UserPreferences
-	115, // 341: opengit.v1.OpenGit.RandomizeAvatar:output_type -> opengit.v1.User
-	215, // 342: opengit.v1.OpenGit.GetAvatars:output_type -> opengit.v1.AvatarSeeds
-	127, // 343: opengit.v1.OpenGit.GetAccountEmail:output_type -> opengit.v1.AccountEmail
-	127, // 344: opengit.v1.OpenGit.UpdateAccountEmail:output_type -> opengit.v1.AccountEmail
-	128, // 345: opengit.v1.OpenGit.GetEmailPreferences:output_type -> opengit.v1.EmailPreferences
-	128, // 346: opengit.v1.OpenGit.UpdateEmailPreferences:output_type -> opengit.v1.EmailPreferences
-	128, // 347: opengit.v1.OpenGit.VerifyEmail:output_type -> opengit.v1.EmailPreferences
-	130, // 348: opengit.v1.OpenGit.GetMailSettings:output_type -> opengit.v1.MailSettings
-	130, // 349: opengit.v1.OpenGit.UpdateMailSettings:output_type -> opengit.v1.MailSettings
-	216, // 350: opengit.v1.OpenGit.ListUsers:output_type -> opengit.v1.Users
-	8,   // 351: opengit.v1.OpenGit.SetDisabled:output_type -> opengit.v1.Empty
-	202, // 352: opengit.v1.OpenGit.MintToken:output_type -> opengit.v1.Credential
-	202, // 353: opengit.v1.OpenGit.PrepareServiceTokenRotation:output_type -> opengit.v1.Credential
-	8,   // 354: opengit.v1.OpenGit.RotateServiceToken:output_type -> opengit.v1.Empty
-	217, // 355: opengit.v1.OpenGit.ListTokens:output_type -> opengit.v1.Tokens
-	8,   // 356: opengit.v1.OpenGit.RevokeToken:output_type -> opengit.v1.Empty
-	14,  // 357: opengit.v1.OpenGit.AddSshKey:output_type -> opengit.v1.SshKey
-	15,  // 358: opengit.v1.OpenGit.ListSshKeys:output_type -> opengit.v1.SshKeys
-	8,   // 359: opengit.v1.OpenGit.DeleteSshKey:output_type -> opengit.v1.Empty
-	17,  // 360: opengit.v1.OpenGit.CreateOrganization:output_type -> opengit.v1.Org
-	18,  // 361: opengit.v1.OpenGit.ListOrganizations:output_type -> opengit.v1.Orgs
-	92,  // 362: opengit.v1.OpenGit.AdminListOrganizations:output_type -> opengit.v1.AdminOrganizations
-	91,  // 363: opengit.v1.OpenGit.AdminGetOrganization:output_type -> opengit.v1.AdminOrganization
-	17,  // 364: opengit.v1.OpenGit.UpdateOrganization:output_type -> opengit.v1.Org
-	17,  // 365: opengit.v1.OpenGit.RenameOrganization:output_type -> opengit.v1.Org
-	8,   // 366: opengit.v1.OpenGit.DeleteOrganization:output_type -> opengit.v1.Empty
-	8,   // 367: opengit.v1.OpenGit.SetMember:output_type -> opengit.v1.Empty
-	26,  // 368: opengit.v1.OpenGit.ListMembers:output_type -> opengit.v1.Members
-	8,   // 369: opengit.v1.OpenGit.SetTeamMember:output_type -> opengit.v1.Empty
-	8,   // 370: opengit.v1.OpenGit.SetTeamParent:output_type -> opengit.v1.Empty
-	8,   // 371: opengit.v1.OpenGit.SetOrgDefault:output_type -> opengit.v1.Empty
-	23,  // 372: opengit.v1.OpenGit.GetOrgPolicy:output_type -> opengit.v1.OrgPolicy
-	24,  // 373: opengit.v1.OpenGit.GetOrgNotificationSettings:output_type -> opengit.v1.OrgNotificationSettings
-	24,  // 374: opengit.v1.OpenGit.UpdateOrgNotificationSettings:output_type -> opengit.v1.OrgNotificationSettings
-	218, // 375: opengit.v1.OpenGit.CreateRepository:output_type -> opengit.v1.Repository
-	202, // 376: opengit.v1.OpenGit.AuthorizeRepositoryImport:output_type -> opengit.v1.Credential
-	8,   // 377: opengit.v1.OpenGit.RevokeRepositoryImport:output_type -> opengit.v1.Empty
-	218, // 378: opengit.v1.OpenGit.GetRepository:output_type -> opengit.v1.Repository
-	219, // 379: opengit.v1.OpenGit.GetRepositoryCodeStats:output_type -> opengit.v1.RepositoryCodeStats
-	220, // 380: opengit.v1.OpenGit.ListRepositories:output_type -> opengit.v1.Repositories
-	218, // 381: opengit.v1.OpenGit.UpdateRepository:output_type -> opengit.v1.Repository
-	218, // 382: opengit.v1.OpenGit.TransferRepository:output_type -> opengit.v1.Repository
-	8,   // 383: opengit.v1.OpenGit.SetCollaborator:output_type -> opengit.v1.Empty
-	221, // 384: opengit.v1.OpenGit.ListCollaborators:output_type -> opengit.v1.Grants
-	140, // 385: opengit.v1.OpenGit.SetPathRule:output_type -> opengit.v1.PathRule
-	222, // 386: opengit.v1.OpenGit.ListPathRules:output_type -> opengit.v1.PathRules
-	218, // 387: opengit.v1.OpenGit.SetRules:output_type -> opengit.v1.Repository
-	8,   // 388: opengit.v1.OpenGit.DeleteRepository:output_type -> opengit.v1.Empty
-	218, // 389: opengit.v1.OpenGit.RestoreRepository:output_type -> opengit.v1.Repository
-	8,   // 390: opengit.v1.OpenGit.PurgeRepository:output_type -> opengit.v1.Empty
-	218, // 391: opengit.v1.OpenGit.ForkRepository:output_type -> opengit.v1.Repository
-	218, // 392: opengit.v1.OpenGit.SyncFork:output_type -> opengit.v1.Repository
-	36,  // 393: opengit.v1.OpenGit.CrossMerge:output_type -> opengit.v1.Item
-	36,  // 394: opengit.v1.OpenGit.RefreshCrossMerge:output_type -> opengit.v1.Item
-	36,  // 395: opengit.v1.OpenGit.MergeWith:output_type -> opengit.v1.Item
-	8,   // 396: opengit.v1.OpenGit.CancelMerge:output_type -> opengit.v1.Empty
-	223, // 397: opengit.v1.OpenGit.ListMergeQueue:output_type -> opengit.v1.MergeQueue
-	8,   // 398: opengit.v1.OpenGit.RetryMerge:output_type -> opengit.v1.Empty
-	224, // 399: opengit.v1.OpenGit.ApplyCommit:output_type -> opengit.v1.Commit
-	224, // 400: opengit.v1.OpenGit.CommitFiles:output_type -> opengit.v1.Commit
-	8,   // 401: opengit.v1.OpenGit.VerifyRepository:output_type -> opengit.v1.Empty
-	224, // 402: opengit.v1.OpenGit.RestoreRef:output_type -> opengit.v1.Commit
-	7,   // 403: opengit.v1.OpenGit.ListDeletedRefs:output_type -> opengit.v1.DeletedRefs
-	225, // 404: opengit.v1.OpenGit.ReadCode:output_type -> opengit.v1.CodeData
-	226, // 405: opengit.v1.OpenGit.ReadRaw:output_type -> opengit.v1.RawChunk
-	52,  // 406: opengit.v1.OpenGit.DownloadLfs:output_type -> opengit.v1.Chunk
-	147, // 407: opengit.v1.OpenGit.CreateForumCategory:output_type -> opengit.v1.ForumCategory
-	227, // 408: opengit.v1.OpenGit.ListForumCategories:output_type -> opengit.v1.ForumCategories
-	8,   // 409: opengit.v1.OpenGit.DeleteForumCategory:output_type -> opengit.v1.Empty
-	228, // 410: opengit.v1.OpenGit.CreateForumTopic:output_type -> opengit.v1.ForumTopic
-	228, // 411: opengit.v1.OpenGit.GetForumTopic:output_type -> opengit.v1.ForumTopic
-	229, // 412: opengit.v1.OpenGit.ListForumTopics:output_type -> opengit.v1.ForumTopics
-	228, // 413: opengit.v1.OpenGit.UpdateForumTopic:output_type -> opengit.v1.ForumTopic
-	8,   // 414: opengit.v1.OpenGit.DeleteForumTopic:output_type -> opengit.v1.Empty
-	230, // 415: opengit.v1.OpenGit.CreateForumReply:output_type -> opengit.v1.ForumReply
-	231, // 416: opengit.v1.OpenGit.ListForumReplies:output_type -> opengit.v1.ForumReplies
-	230, // 417: opengit.v1.OpenGit.UpdateForumReply:output_type -> opengit.v1.ForumReply
-	8,   // 418: opengit.v1.OpenGit.DeleteForumReply:output_type -> opengit.v1.Empty
-	232, // 419: opengit.v1.OpenGit.PutWikiPage:output_type -> opengit.v1.WikiPage
-	232, // 420: opengit.v1.OpenGit.GetWikiPage:output_type -> opengit.v1.WikiPage
-	232, // 421: opengit.v1.OpenGit.DeleteWikiPage:output_type -> opengit.v1.WikiPage
-	232, // 422: opengit.v1.OpenGit.RestoreWikiPage:output_type -> opengit.v1.WikiPage
-	233, // 423: opengit.v1.OpenGit.ListWikiPages:output_type -> opengit.v1.WikiPages
-	234, // 424: opengit.v1.OpenGit.ListWikiHistory:output_type -> opengit.v1.WikiHistory
-	235, // 425: opengit.v1.OpenGit.ImportHistory:output_type -> opengit.v1.HistoryResult
-	236, // 426: opengit.v1.OpenGit.ListHistoryMappings:output_type -> opengit.v1.HistoryMappings
-	237, // 427: opengit.v1.OpenGit.SearchCode:output_type -> opengit.v1.SearchResults
-	238, // 428: opengit.v1.OpenGit.SearchResources:output_type -> opengit.v1.SearchResourcesResults
-	239, // 429: opengit.v1.OpenGit.SearchSymbols:output_type -> opengit.v1.SearchSymbolsResults
-	240, // 430: opengit.v1.OpenGit.GetSearchIndexStatus:output_type -> opengit.v1.SearchIndexStatuses
-	241, // 431: opengit.v1.OpenGit.RebuildSearchIndex:output_type -> opengit.v1.SearchIndexRebuildResult
-	169, // 432: opengit.v1.OpenGit.SaveSearch:output_type -> opengit.v1.SavedSearch
-	169, // 433: opengit.v1.OpenGit.GetSavedSearch:output_type -> opengit.v1.SavedSearch
-	242, // 434: opengit.v1.OpenGit.ListSavedSearches:output_type -> opengit.v1.SavedSearches
-	237, // 435: opengit.v1.OpenGit.RunSavedSearch:output_type -> opengit.v1.SearchResults
-	238, // 436: opengit.v1.OpenGit.RunSavedResourcesSearch:output_type -> opengit.v1.SearchResourcesResults
-	8,   // 437: opengit.v1.OpenGit.DeleteSavedSearch:output_type -> opengit.v1.Empty
-	243, // 438: opengit.v1.OpenGit.CompareVersions:output_type -> opengit.v1.VersionComparison
-	224, // 439: opengit.v1.OpenGit.CommitFile:output_type -> opengit.v1.Commit
-	224, // 440: opengit.v1.OpenGit.ChangeRef:output_type -> opengit.v1.Commit
-	28,  // 441: opengit.v1.OpenGit.PutLabel:output_type -> opengit.v1.Label
-	29,  // 442: opengit.v1.OpenGit.PutMilestone:output_type -> opengit.v1.Milestone
-	30,  // 443: opengit.v1.OpenGit.ListMetadata:output_type -> opengit.v1.Metadata
-	96,  // 444: opengit.v1.OpenGit.ListIssueAssignees:output_type -> opengit.v1.IssueAssignees
-	36,  // 445: opengit.v1.OpenGit.CreateIssue:output_type -> opengit.v1.Item
-	36,  // 446: opengit.v1.OpenGit.GetItem:output_type -> opengit.v1.Item
-	36,  // 447: opengit.v1.OpenGit.UpdateItem:output_type -> opengit.v1.Item
-	36,  // 448: opengit.v1.OpenGit.SetAssignees:output_type -> opengit.v1.Item
-	8,   // 449: opengit.v1.OpenGit.SetRelation:output_type -> opengit.v1.Empty
-	34,  // 450: opengit.v1.OpenGit.ListRelations:output_type -> opengit.v1.IssueRelations
-	39,  // 451: opengit.v1.OpenGit.ListItems:output_type -> opengit.v1.Items
-	175, // 452: opengit.v1.OpenGit.Comment:output_type -> opengit.v1.Discussion
-	175, // 453: opengit.v1.OpenGit.ResolveDiscussion:output_type -> opengit.v1.Discussion
-	8,   // 454: opengit.v1.OpenGit.DeleteComment:output_type -> opengit.v1.Empty
-	244, // 455: opengit.v1.OpenGit.ListComments:output_type -> opengit.v1.Discussions
-	245, // 456: opengit.v1.OpenGit.ListCommentPage:output_type -> opengit.v1.DiscussionPage
-	246, // 457: opengit.v1.OpenGit.BindIssueAttachments:output_type -> opengit.v1.IssueAttachments
-	246, // 458: opengit.v1.OpenGit.ListIssueAttachments:output_type -> opengit.v1.IssueAttachments
-	56,  // 459: opengit.v1.OpenGit.Timeline:output_type -> opengit.v1.Events
-	36,  // 460: opengit.v1.OpenGit.CreateMergeRequest:output_type -> opengit.v1.Item
-	178, // 461: opengit.v1.OpenGit.Review:output_type -> opengit.v1.Decision
-	8,   // 462: opengit.v1.OpenGit.Unapprove:output_type -> opengit.v1.Empty
-	247, // 463: opengit.v1.OpenGit.ListReviews:output_type -> opengit.v1.Decisions
-	248, // 464: opengit.v1.OpenGit.ListReviewPage:output_type -> opengit.v1.ReviewPage
-	249, // 465: opengit.v1.OpenGit.ListReviewHistory:output_type -> opengit.v1.ReviewHistory
-	40,  // 466: opengit.v1.OpenGit.ReportCheck:output_type -> opengit.v1.Check
-	41,  // 467: opengit.v1.OpenGit.ListChecks:output_type -> opengit.v1.Checks
-	250, // 468: opengit.v1.OpenGit.ListMergeVersions:output_type -> opengit.v1.MergeVersions
-	42,  // 469: opengit.v1.OpenGit.MergeStatus:output_type -> opengit.v1.Eligibility
-	36,  // 470: opengit.v1.OpenGit.Merge:output_type -> opengit.v1.Item
-	44,  // 471: opengit.v1.OpenGit.CreateRelease:output_type -> opengit.v1.Release
-	44,  // 472: opengit.v1.OpenGit.UpdateRelease:output_type -> opengit.v1.Release
-	8,   // 473: opengit.v1.OpenGit.DeleteRelease:output_type -> opengit.v1.Empty
-	44,  // 474: opengit.v1.OpenGit.GetRelease:output_type -> opengit.v1.Release
-	45,  // 475: opengit.v1.OpenGit.ListReleases:output_type -> opengit.v1.Releases
-	49,  // 476: opengit.v1.OpenGit.ListAssets:output_type -> opengit.v1.Assets
-	50,  // 477: opengit.v1.OpenGit.GenerateReleaseNotes:output_type -> opengit.v1.ReleaseNotes
-	51,  // 478: opengit.v1.OpenGit.GetReleaseProvenance:output_type -> opengit.v1.ReleaseProvenance
-	8,   // 479: opengit.v1.OpenGit.DeleteAsset:output_type -> opengit.v1.Empty
-	53,  // 480: opengit.v1.OpenGit.SetPreference:output_type -> opengit.v1.Preference
-	53,  // 481: opengit.v1.OpenGit.GetPreference:output_type -> opengit.v1.Preference
-	251, // 482: opengit.v1.OpenGit.ListWebhooks:output_type -> opengit.v1.Webhooks
-	252, // 483: opengit.v1.OpenGit.CreateWebhook:output_type -> opengit.v1.Webhook
-	252, // 484: opengit.v1.OpenGit.UpdateWebhook:output_type -> opengit.v1.Webhook
-	8,   // 485: opengit.v1.OpenGit.DeleteWebhook:output_type -> opengit.v1.Empty
-	56,  // 486: opengit.v1.OpenGit.ListEvents:output_type -> opengit.v1.Events
-	59,  // 487: opengit.v1.OpenGit.ListNotifications:output_type -> opengit.v1.Notifications
-	8,   // 488: opengit.v1.OpenGit.MarkRead:output_type -> opengit.v1.Empty
-	56,  // 489: opengit.v1.OpenGit.ListAccessLog:output_type -> opengit.v1.Events
-	56,  // 490: opengit.v1.OpenGit.Audit:output_type -> opengit.v1.Events
-	60,  // 491: opengit.v1.OpenGit.Stats:output_type -> opengit.v1.HealthInfo
-	253, // 492: opengit.v1.OpenGit.CreateBackup:output_type -> opengit.v1.BackupResult
-	254, // 493: opengit.v1.OpenGit.GetMonitoring:output_type -> opengit.v1.Monitoring
-	255, // 494: opengit.v1.OpenGit.RunMaintenance:output_type -> opengit.v1.MaintenanceReport
-	256, // 495: opengit.v1.OpenGit.SubmitPlatformTask:output_type -> opengit.v1.PlatformTask
-	256, // 496: opengit.v1.OpenGit.GetPlatformTask:output_type -> opengit.v1.PlatformTask
-	257, // 497: opengit.v1.OpenGit.ListPlatformTasks:output_type -> opengit.v1.PlatformTasks
-	256, // 498: opengit.v1.OpenGit.CancelPlatformTask:output_type -> opengit.v1.PlatformTask
-	256, // 499: opengit.v1.OpenGit.RetryPlatformTask:output_type -> opengit.v1.PlatformTask
-	258, // 500: opengit.v1.OpenGit.ClaimPlatformTask:output_type -> opengit.v1.PlatformTaskClaim
-	259, // 501: opengit.v1.OpenGit.RenewPlatformTask:output_type -> opengit.v1.PlatformTaskMutation
-	259, // 502: opengit.v1.OpenGit.ReleasePlatformTask:output_type -> opengit.v1.PlatformTaskMutation
-	259, // 503: opengit.v1.OpenGit.CompletePlatformTask:output_type -> opengit.v1.PlatformTaskMutation
-	259, // 504: opengit.v1.OpenGit.FailPlatformTask:output_type -> opengit.v1.PlatformTaskMutation
-	259, // 505: opengit.v1.OpenGit.IsPlatformTaskCancelled:output_type -> opengit.v1.PlatformTaskMutation
-	191, // 506: opengit.v1.OpenGit.Git:output_type -> opengit.v1.Frame
-	52,  // 507: opengit.v1.OpenGit.Archive:output_type -> opengit.v1.Chunk
-	48,  // 508: opengit.v1.OpenGit.Upload:output_type -> opengit.v1.Asset
-	100, // 509: opengit.v1.OpenGit.UploadIssueAttachment:output_type -> opengit.v1.IssueAttachment
-	52,  // 510: opengit.v1.OpenGit.DownloadIssueAttachment:output_type -> opengit.v1.Chunk
-	52,  // 511: opengit.v1.OpenGit.Download:output_type -> opengit.v1.Chunk
-	55,  // 512: opengit.v1.OpenGit.Subscribe:output_type -> opengit.v1.Event
-	52,  // 513: opengit.v1.OpenGit.Export:output_type -> opengit.v1.Chunk
-	61,  // 514: opengit.v1.OpenGit.SetRefRule:output_type -> opengit.v1.RefRule
-	64,  // 515: opengit.v1.OpenGit.GetRefPolicy:output_type -> opengit.v1.RefPolicy
-	65,  // 516: opengit.v1.OpenGit.RotateDeployKey:output_type -> opengit.v1.DeployKey
-	62,  // 517: opengit.v1.OpenGit.ListRefRules:output_type -> opengit.v1.RefRules
-	65,  // 518: opengit.v1.OpenGit.AddDeployKey:output_type -> opengit.v1.DeployKey
-	8,   // 519: opengit.v1.OpenGit.DeleteDeployKey:output_type -> opengit.v1.Empty
-	66,  // 520: opengit.v1.OpenGit.ListDeployKeys:output_type -> opengit.v1.DeployKeys
-	65,  // 521: opengit.v1.OpenGit.SetSshKeyExpiry:output_type -> opengit.v1.DeployKey
-	66,  // 522: opengit.v1.OpenGit.ListKeyUsage:output_type -> opengit.v1.DeployKeys
-	67,  // 523: opengit.v1.OpenGit.VerifySignature:output_type -> opengit.v1.SignatureInfo
-	224, // 524: opengit.v1.OpenGit.MergePreview:output_type -> opengit.v1.Commit
-	70,  // 525: opengit.v1.OpenGit.CreateProject:output_type -> opengit.v1.Project
-	70,  // 526: opengit.v1.OpenGit.GetProject:output_type -> opengit.v1.Project
-	71,  // 527: opengit.v1.OpenGit.ListProjects:output_type -> opengit.v1.Projects
-	94,  // 528: opengit.v1.OpenGit.AdminListProjects:output_type -> opengit.v1.AdminProjects
-	70,  // 529: opengit.v1.OpenGit.UpdateProject:output_type -> opengit.v1.Project
-	8,   // 530: opengit.v1.OpenGit.DeleteProject:output_type -> opengit.v1.Empty
-	77,  // 531: opengit.v1.OpenGit.ListProjectColumns:output_type -> opengit.v1.ProjectColumns
-	76,  // 532: opengit.v1.OpenGit.CreateProjectColumn:output_type -> opengit.v1.ProjectColumn
-	76,  // 533: opengit.v1.OpenGit.UpdateProjectColumn:output_type -> opengit.v1.ProjectColumn
-	8,   // 534: opengit.v1.OpenGit.DeleteProjectColumn:output_type -> opengit.v1.Empty
-	82,  // 535: opengit.v1.OpenGit.ListProjectIterations:output_type -> opengit.v1.ProjectIterations
-	81,  // 536: opengit.v1.OpenGit.CreateProjectIteration:output_type -> opengit.v1.ProjectIteration
-	81,  // 537: opengit.v1.OpenGit.UpdateProjectIteration:output_type -> opengit.v1.ProjectIteration
-	8,   // 538: opengit.v1.OpenGit.DeleteProjectIteration:output_type -> opengit.v1.Empty
-	89,  // 539: opengit.v1.OpenGit.ListProjectItems:output_type -> opengit.v1.ProjectItems
-	88,  // 540: opengit.v1.OpenGit.AddProjectItem:output_type -> opengit.v1.ProjectItem
-	88,  // 541: opengit.v1.OpenGit.UpdateProjectItem:output_type -> opengit.v1.ProjectItem
-	8,   // 542: opengit.v1.OpenGit.DeleteProjectItem:output_type -> opengit.v1.Empty
-	8,   // 543: opengit.v1.OpenGit.SendTestEmail:output_type -> opengit.v1.Empty
-	115, // 544: opengit.v1.OpenGit.AdminCreateUser:output_type -> opengit.v1.User
-	115, // 545: opengit.v1.OpenGit.AdminSetUserRole:output_type -> opengit.v1.User
-	8,   // 546: opengit.v1.OpenGit.AdminDeleteUser:output_type -> opengit.v1.Empty
-	17,  // 547: opengit.v1.OpenGit.AdminUpdateOrganization:output_type -> opengit.v1.Org
-	8,   // 548: opengit.v1.OpenGit.AdminDeleteOrganization:output_type -> opengit.v1.Empty
-	70,  // 549: opengit.v1.OpenGit.AdminCreateProject:output_type -> opengit.v1.Project
-	70,  // 550: opengit.v1.OpenGit.AdminUpdateProject:output_type -> opengit.v1.Project
-	8,   // 551: opengit.v1.OpenGit.AdminDeleteProject:output_type -> opengit.v1.Empty
-	197, // 552: opengit.v1.OpenGit.GetSystemSettings:output_type -> opengit.v1.SystemSettings
-	197, // 553: opengit.v1.OpenGit.UpdateSystemSettings:output_type -> opengit.v1.SystemSettings
-	260, // 554: opengit.v1.OpenGit.GetDeploymentSettings:output_type -> opengit.v1.DeploymentSettings
-	260, // 555: opengit.v1.OpenGit.UpdateDeploymentSettings:output_type -> opengit.v1.DeploymentSettings
-	261, // 556: opengit.v1.OpenGit.GetEventStreamLimits:output_type -> opengit.v1.EventStreamLimits
-	262, // 557: opengit.v1.OpenGit.AdminListUsers:output_type -> opengit.v1.AdminUsers
-	263, // 558: opengit.v1.OpenGit.AdminListRepositories:output_type -> opengit.v1.AdminRepositories
-	264, // 559: opengit.v1.OpenGit.AdminCreateRepository:output_type -> opengit.v1.AdminRepository
-	264, // 560: opengit.v1.OpenGit.AdminUpdateRepository:output_type -> opengit.v1.AdminRepository
-	264, // 561: opengit.v1.OpenGit.AdminSetRepositoryDeleted:output_type -> opengit.v1.AdminRepository
-	301, // [301:562] is the sub-list for method output_type
-	40,  // [40:301] is the sub-list for method input_type
+	8,   // 295: opengit.v1.OpenGit.GetObjectStorageSettings:input_type -> opengit.v1.Empty
+	199, // 296: opengit.v1.OpenGit.TestObjectStorage:input_type -> opengit.v1.ObjectStoragePatch
+	199, // 297: opengit.v1.OpenGit.UpdateObjectStorageSettings:input_type -> opengit.v1.ObjectStoragePatch
+	8,   // 298: opengit.v1.OpenGit.GetEventStreamLimits:input_type -> opengit.v1.Empty
+	27,  // 299: opengit.v1.OpenGit.AdminListUsers:input_type -> opengit.v1.Page
+	200, // 300: opengit.v1.OpenGit.AdminListRepositories:input_type -> opengit.v1.AdminRepositoryQuery
+	134, // 301: opengit.v1.OpenGit.AdminCreateRepository:input_type -> opengit.v1.NewRepo
+	201, // 302: opengit.v1.OpenGit.AdminUpdateRepository:input_type -> opengit.v1.AdminRepositoryPatch
+	202, // 303: opengit.v1.OpenGit.AdminSetRepositoryDeleted:input_type -> opengit.v1.AdminRepositoryDeletion
+	60,  // 304: opengit.v1.OpenGit.Health:output_type -> opengit.v1.HealthInfo
+	10,  // 305: opengit.v1.OpenGit.GetCapabilities:output_type -> opengit.v1.CapabilitySet
+	12,  // 306: opengit.v1.OpenGit.GetOperationReceipt:output_type -> opengit.v1.OperationReceipt
+	203, // 307: opengit.v1.OpenGit.PasswordLogin:output_type -> opengit.v1.Credential
+	204, // 308: opengit.v1.OpenGit.BeginPasswordLogin:output_type -> opengit.v1.PasswordLoginResult
+	203, // 309: opengit.v1.OpenGit.CompletePasswordLogin:output_type -> opengit.v1.Credential
+	205, // 310: opengit.v1.OpenGit.GetTwoFactorStatus:output_type -> opengit.v1.TwoFactorStatus
+	206, // 311: opengit.v1.OpenGit.BeginTwoFactorSetup:output_type -> opengit.v1.TwoFactorSetup
+	207, // 312: opengit.v1.OpenGit.ConfirmTwoFactorSetup:output_type -> opengit.v1.TwoFactorRecoveryCodes
+	8,   // 313: opengit.v1.OpenGit.DisableTwoFactor:output_type -> opengit.v1.Empty
+	203, // 314: opengit.v1.OpenGit.Register:output_type -> opengit.v1.Credential
+	208, // 315: opengit.v1.OpenGit.RegisterWithEmailVerification:output_type -> opengit.v1.EmailActionResult
+	208, // 316: opengit.v1.OpenGit.RequestAccountEmailVerification:output_type -> opengit.v1.EmailActionResult
+	208, // 317: opengit.v1.OpenGit.VerifyAccountEmail:output_type -> opengit.v1.EmailActionResult
+	8,   // 318: opengit.v1.OpenGit.RequestPasswordReset:output_type -> opengit.v1.Empty
+	209, // 319: opengit.v1.OpenGit.CompletePasswordReset:output_type -> opengit.v1.PasswordResetResult
+	8,   // 320: opengit.v1.OpenGit.ChangePassword:output_type -> opengit.v1.Empty
+	112, // 321: opengit.v1.OpenGit.GetRegistrationPolicy:output_type -> opengit.v1.RegistrationPolicy
+	112, // 322: opengit.v1.OpenGit.UpdateRegistrationPolicy:output_type -> opengit.v1.RegistrationPolicy
+	203, // 323: opengit.v1.OpenGit.Activate:output_type -> opengit.v1.Credential
+	203, // 324: opengit.v1.OpenGit.Invite:output_type -> opengit.v1.Credential
+	203, // 325: opengit.v1.OpenGit.AcceptInvite:output_type -> opengit.v1.Credential
+	115, // 326: opengit.v1.OpenGit.Profile:output_type -> opengit.v1.User
+	210, // 327: opengit.v1.OpenGit.GetPublicProfile:output_type -> opengit.v1.PublicProfile
+	210, // 328: opengit.v1.OpenGit.UpdatePublicProfile:output_type -> opengit.v1.PublicProfile
+	118, // 329: opengit.v1.OpenGit.GetPinnedRepositories:output_type -> opengit.v1.PinnedRepositories
+	118, // 330: opengit.v1.OpenGit.UpdatePinnedRepositories:output_type -> opengit.v1.PinnedRepositories
+	119, // 331: opengit.v1.OpenGit.GetHomeLayout:output_type -> opengit.v1.HomeLayout
+	119, // 332: opengit.v1.OpenGit.UpdateHomeLayout:output_type -> opengit.v1.HomeLayout
+	211, // 333: opengit.v1.OpenGit.GetHomeStats:output_type -> opengit.v1.HomeStats
+	212, // 334: opengit.v1.OpenGit.GetTokenIdentity:output_type -> opengit.v1.TokenIdentity
+	213, // 335: opengit.v1.OpenGit.GetSiteIntegration:output_type -> opengit.v1.SiteIntegration
+	214, // 336: opengit.v1.OpenGit.ResolveSiteUser:output_type -> opengit.v1.SiteUser
+	214, // 337: opengit.v1.OpenGit.BindSiteUser:output_type -> opengit.v1.SiteUser
+	214, // 338: opengit.v1.OpenGit.UnbindSiteUser:output_type -> opengit.v1.SiteUser
+	215, // 339: opengit.v1.OpenGit.ListSiteUserMappings:output_type -> opengit.v1.SiteUsers
+	203, // 340: opengit.v1.OpenGit.ExchangeUserToken:output_type -> opengit.v1.Credential
+	8,   // 341: opengit.v1.OpenGit.SyncProjectMember:output_type -> opengit.v1.Empty
+	125, // 342: opengit.v1.OpenGit.GetUserPreferences:output_type -> opengit.v1.UserPreferences
+	125, // 343: opengit.v1.OpenGit.UpdateUserPreferences:output_type -> opengit.v1.UserPreferences
+	115, // 344: opengit.v1.OpenGit.RandomizeAvatar:output_type -> opengit.v1.User
+	216, // 345: opengit.v1.OpenGit.GetAvatars:output_type -> opengit.v1.AvatarSeeds
+	127, // 346: opengit.v1.OpenGit.GetAccountEmail:output_type -> opengit.v1.AccountEmail
+	127, // 347: opengit.v1.OpenGit.UpdateAccountEmail:output_type -> opengit.v1.AccountEmail
+	128, // 348: opengit.v1.OpenGit.GetEmailPreferences:output_type -> opengit.v1.EmailPreferences
+	128, // 349: opengit.v1.OpenGit.UpdateEmailPreferences:output_type -> opengit.v1.EmailPreferences
+	128, // 350: opengit.v1.OpenGit.VerifyEmail:output_type -> opengit.v1.EmailPreferences
+	130, // 351: opengit.v1.OpenGit.GetMailSettings:output_type -> opengit.v1.MailSettings
+	130, // 352: opengit.v1.OpenGit.UpdateMailSettings:output_type -> opengit.v1.MailSettings
+	217, // 353: opengit.v1.OpenGit.ListUsers:output_type -> opengit.v1.Users
+	8,   // 354: opengit.v1.OpenGit.SetDisabled:output_type -> opengit.v1.Empty
+	203, // 355: opengit.v1.OpenGit.MintToken:output_type -> opengit.v1.Credential
+	203, // 356: opengit.v1.OpenGit.PrepareServiceTokenRotation:output_type -> opengit.v1.Credential
+	8,   // 357: opengit.v1.OpenGit.RotateServiceToken:output_type -> opengit.v1.Empty
+	218, // 358: opengit.v1.OpenGit.ListTokens:output_type -> opengit.v1.Tokens
+	8,   // 359: opengit.v1.OpenGit.RevokeToken:output_type -> opengit.v1.Empty
+	14,  // 360: opengit.v1.OpenGit.AddSshKey:output_type -> opengit.v1.SshKey
+	15,  // 361: opengit.v1.OpenGit.ListSshKeys:output_type -> opengit.v1.SshKeys
+	8,   // 362: opengit.v1.OpenGit.DeleteSshKey:output_type -> opengit.v1.Empty
+	17,  // 363: opengit.v1.OpenGit.CreateOrganization:output_type -> opengit.v1.Org
+	18,  // 364: opengit.v1.OpenGit.ListOrganizations:output_type -> opengit.v1.Orgs
+	92,  // 365: opengit.v1.OpenGit.AdminListOrganizations:output_type -> opengit.v1.AdminOrganizations
+	91,  // 366: opengit.v1.OpenGit.AdminGetOrganization:output_type -> opengit.v1.AdminOrganization
+	17,  // 367: opengit.v1.OpenGit.UpdateOrganization:output_type -> opengit.v1.Org
+	17,  // 368: opengit.v1.OpenGit.RenameOrganization:output_type -> opengit.v1.Org
+	8,   // 369: opengit.v1.OpenGit.DeleteOrganization:output_type -> opengit.v1.Empty
+	8,   // 370: opengit.v1.OpenGit.SetMember:output_type -> opengit.v1.Empty
+	26,  // 371: opengit.v1.OpenGit.ListMembers:output_type -> opengit.v1.Members
+	8,   // 372: opengit.v1.OpenGit.SetTeamMember:output_type -> opengit.v1.Empty
+	8,   // 373: opengit.v1.OpenGit.SetTeamParent:output_type -> opengit.v1.Empty
+	8,   // 374: opengit.v1.OpenGit.SetOrgDefault:output_type -> opengit.v1.Empty
+	23,  // 375: opengit.v1.OpenGit.GetOrgPolicy:output_type -> opengit.v1.OrgPolicy
+	24,  // 376: opengit.v1.OpenGit.GetOrgNotificationSettings:output_type -> opengit.v1.OrgNotificationSettings
+	24,  // 377: opengit.v1.OpenGit.UpdateOrgNotificationSettings:output_type -> opengit.v1.OrgNotificationSettings
+	219, // 378: opengit.v1.OpenGit.CreateRepository:output_type -> opengit.v1.Repository
+	203, // 379: opengit.v1.OpenGit.AuthorizeRepositoryImport:output_type -> opengit.v1.Credential
+	8,   // 380: opengit.v1.OpenGit.RevokeRepositoryImport:output_type -> opengit.v1.Empty
+	219, // 381: opengit.v1.OpenGit.GetRepository:output_type -> opengit.v1.Repository
+	220, // 382: opengit.v1.OpenGit.GetRepositoryCodeStats:output_type -> opengit.v1.RepositoryCodeStats
+	221, // 383: opengit.v1.OpenGit.ListRepositories:output_type -> opengit.v1.Repositories
+	219, // 384: opengit.v1.OpenGit.UpdateRepository:output_type -> opengit.v1.Repository
+	219, // 385: opengit.v1.OpenGit.TransferRepository:output_type -> opengit.v1.Repository
+	8,   // 386: opengit.v1.OpenGit.SetCollaborator:output_type -> opengit.v1.Empty
+	222, // 387: opengit.v1.OpenGit.ListCollaborators:output_type -> opengit.v1.Grants
+	140, // 388: opengit.v1.OpenGit.SetPathRule:output_type -> opengit.v1.PathRule
+	223, // 389: opengit.v1.OpenGit.ListPathRules:output_type -> opengit.v1.PathRules
+	219, // 390: opengit.v1.OpenGit.SetRules:output_type -> opengit.v1.Repository
+	8,   // 391: opengit.v1.OpenGit.DeleteRepository:output_type -> opengit.v1.Empty
+	219, // 392: opengit.v1.OpenGit.RestoreRepository:output_type -> opengit.v1.Repository
+	8,   // 393: opengit.v1.OpenGit.PurgeRepository:output_type -> opengit.v1.Empty
+	219, // 394: opengit.v1.OpenGit.ForkRepository:output_type -> opengit.v1.Repository
+	219, // 395: opengit.v1.OpenGit.SyncFork:output_type -> opengit.v1.Repository
+	36,  // 396: opengit.v1.OpenGit.CrossMerge:output_type -> opengit.v1.Item
+	36,  // 397: opengit.v1.OpenGit.RefreshCrossMerge:output_type -> opengit.v1.Item
+	36,  // 398: opengit.v1.OpenGit.MergeWith:output_type -> opengit.v1.Item
+	8,   // 399: opengit.v1.OpenGit.CancelMerge:output_type -> opengit.v1.Empty
+	224, // 400: opengit.v1.OpenGit.ListMergeQueue:output_type -> opengit.v1.MergeQueue
+	8,   // 401: opengit.v1.OpenGit.RetryMerge:output_type -> opengit.v1.Empty
+	225, // 402: opengit.v1.OpenGit.ApplyCommit:output_type -> opengit.v1.Commit
+	225, // 403: opengit.v1.OpenGit.CommitFiles:output_type -> opengit.v1.Commit
+	8,   // 404: opengit.v1.OpenGit.VerifyRepository:output_type -> opengit.v1.Empty
+	225, // 405: opengit.v1.OpenGit.RestoreRef:output_type -> opengit.v1.Commit
+	7,   // 406: opengit.v1.OpenGit.ListDeletedRefs:output_type -> opengit.v1.DeletedRefs
+	226, // 407: opengit.v1.OpenGit.ReadCode:output_type -> opengit.v1.CodeData
+	227, // 408: opengit.v1.OpenGit.ReadRaw:output_type -> opengit.v1.RawChunk
+	52,  // 409: opengit.v1.OpenGit.DownloadLfs:output_type -> opengit.v1.Chunk
+	147, // 410: opengit.v1.OpenGit.CreateForumCategory:output_type -> opengit.v1.ForumCategory
+	228, // 411: opengit.v1.OpenGit.ListForumCategories:output_type -> opengit.v1.ForumCategories
+	8,   // 412: opengit.v1.OpenGit.DeleteForumCategory:output_type -> opengit.v1.Empty
+	229, // 413: opengit.v1.OpenGit.CreateForumTopic:output_type -> opengit.v1.ForumTopic
+	229, // 414: opengit.v1.OpenGit.GetForumTopic:output_type -> opengit.v1.ForumTopic
+	230, // 415: opengit.v1.OpenGit.ListForumTopics:output_type -> opengit.v1.ForumTopics
+	229, // 416: opengit.v1.OpenGit.UpdateForumTopic:output_type -> opengit.v1.ForumTopic
+	8,   // 417: opengit.v1.OpenGit.DeleteForumTopic:output_type -> opengit.v1.Empty
+	231, // 418: opengit.v1.OpenGit.CreateForumReply:output_type -> opengit.v1.ForumReply
+	232, // 419: opengit.v1.OpenGit.ListForumReplies:output_type -> opengit.v1.ForumReplies
+	231, // 420: opengit.v1.OpenGit.UpdateForumReply:output_type -> opengit.v1.ForumReply
+	8,   // 421: opengit.v1.OpenGit.DeleteForumReply:output_type -> opengit.v1.Empty
+	233, // 422: opengit.v1.OpenGit.PutWikiPage:output_type -> opengit.v1.WikiPage
+	233, // 423: opengit.v1.OpenGit.GetWikiPage:output_type -> opengit.v1.WikiPage
+	233, // 424: opengit.v1.OpenGit.DeleteWikiPage:output_type -> opengit.v1.WikiPage
+	233, // 425: opengit.v1.OpenGit.RestoreWikiPage:output_type -> opengit.v1.WikiPage
+	234, // 426: opengit.v1.OpenGit.ListWikiPages:output_type -> opengit.v1.WikiPages
+	235, // 427: opengit.v1.OpenGit.ListWikiHistory:output_type -> opengit.v1.WikiHistory
+	236, // 428: opengit.v1.OpenGit.ImportHistory:output_type -> opengit.v1.HistoryResult
+	237, // 429: opengit.v1.OpenGit.ListHistoryMappings:output_type -> opengit.v1.HistoryMappings
+	238, // 430: opengit.v1.OpenGit.SearchCode:output_type -> opengit.v1.SearchResults
+	239, // 431: opengit.v1.OpenGit.SearchResources:output_type -> opengit.v1.SearchResourcesResults
+	240, // 432: opengit.v1.OpenGit.SearchSymbols:output_type -> opengit.v1.SearchSymbolsResults
+	241, // 433: opengit.v1.OpenGit.GetSearchIndexStatus:output_type -> opengit.v1.SearchIndexStatuses
+	242, // 434: opengit.v1.OpenGit.RebuildSearchIndex:output_type -> opengit.v1.SearchIndexRebuildResult
+	169, // 435: opengit.v1.OpenGit.SaveSearch:output_type -> opengit.v1.SavedSearch
+	169, // 436: opengit.v1.OpenGit.GetSavedSearch:output_type -> opengit.v1.SavedSearch
+	243, // 437: opengit.v1.OpenGit.ListSavedSearches:output_type -> opengit.v1.SavedSearches
+	238, // 438: opengit.v1.OpenGit.RunSavedSearch:output_type -> opengit.v1.SearchResults
+	239, // 439: opengit.v1.OpenGit.RunSavedResourcesSearch:output_type -> opengit.v1.SearchResourcesResults
+	8,   // 440: opengit.v1.OpenGit.DeleteSavedSearch:output_type -> opengit.v1.Empty
+	244, // 441: opengit.v1.OpenGit.CompareVersions:output_type -> opengit.v1.VersionComparison
+	225, // 442: opengit.v1.OpenGit.CommitFile:output_type -> opengit.v1.Commit
+	225, // 443: opengit.v1.OpenGit.ChangeRef:output_type -> opengit.v1.Commit
+	28,  // 444: opengit.v1.OpenGit.PutLabel:output_type -> opengit.v1.Label
+	29,  // 445: opengit.v1.OpenGit.PutMilestone:output_type -> opengit.v1.Milestone
+	30,  // 446: opengit.v1.OpenGit.ListMetadata:output_type -> opengit.v1.Metadata
+	96,  // 447: opengit.v1.OpenGit.ListIssueAssignees:output_type -> opengit.v1.IssueAssignees
+	36,  // 448: opengit.v1.OpenGit.CreateIssue:output_type -> opengit.v1.Item
+	36,  // 449: opengit.v1.OpenGit.GetItem:output_type -> opengit.v1.Item
+	36,  // 450: opengit.v1.OpenGit.UpdateItem:output_type -> opengit.v1.Item
+	36,  // 451: opengit.v1.OpenGit.SetAssignees:output_type -> opengit.v1.Item
+	8,   // 452: opengit.v1.OpenGit.SetRelation:output_type -> opengit.v1.Empty
+	34,  // 453: opengit.v1.OpenGit.ListRelations:output_type -> opengit.v1.IssueRelations
+	39,  // 454: opengit.v1.OpenGit.ListItems:output_type -> opengit.v1.Items
+	175, // 455: opengit.v1.OpenGit.Comment:output_type -> opengit.v1.Discussion
+	175, // 456: opengit.v1.OpenGit.ResolveDiscussion:output_type -> opengit.v1.Discussion
+	8,   // 457: opengit.v1.OpenGit.DeleteComment:output_type -> opengit.v1.Empty
+	245, // 458: opengit.v1.OpenGit.ListComments:output_type -> opengit.v1.Discussions
+	246, // 459: opengit.v1.OpenGit.ListCommentPage:output_type -> opengit.v1.DiscussionPage
+	247, // 460: opengit.v1.OpenGit.BindIssueAttachments:output_type -> opengit.v1.IssueAttachments
+	247, // 461: opengit.v1.OpenGit.ListIssueAttachments:output_type -> opengit.v1.IssueAttachments
+	56,  // 462: opengit.v1.OpenGit.Timeline:output_type -> opengit.v1.Events
+	36,  // 463: opengit.v1.OpenGit.CreateMergeRequest:output_type -> opengit.v1.Item
+	178, // 464: opengit.v1.OpenGit.Review:output_type -> opengit.v1.Decision
+	8,   // 465: opengit.v1.OpenGit.Unapprove:output_type -> opengit.v1.Empty
+	248, // 466: opengit.v1.OpenGit.ListReviews:output_type -> opengit.v1.Decisions
+	249, // 467: opengit.v1.OpenGit.ListReviewPage:output_type -> opengit.v1.ReviewPage
+	250, // 468: opengit.v1.OpenGit.ListReviewHistory:output_type -> opengit.v1.ReviewHistory
+	40,  // 469: opengit.v1.OpenGit.ReportCheck:output_type -> opengit.v1.Check
+	41,  // 470: opengit.v1.OpenGit.ListChecks:output_type -> opengit.v1.Checks
+	251, // 471: opengit.v1.OpenGit.ListMergeVersions:output_type -> opengit.v1.MergeVersions
+	42,  // 472: opengit.v1.OpenGit.MergeStatus:output_type -> opengit.v1.Eligibility
+	36,  // 473: opengit.v1.OpenGit.Merge:output_type -> opengit.v1.Item
+	44,  // 474: opengit.v1.OpenGit.CreateRelease:output_type -> opengit.v1.Release
+	44,  // 475: opengit.v1.OpenGit.UpdateRelease:output_type -> opengit.v1.Release
+	8,   // 476: opengit.v1.OpenGit.DeleteRelease:output_type -> opengit.v1.Empty
+	44,  // 477: opengit.v1.OpenGit.GetRelease:output_type -> opengit.v1.Release
+	45,  // 478: opengit.v1.OpenGit.ListReleases:output_type -> opengit.v1.Releases
+	49,  // 479: opengit.v1.OpenGit.ListAssets:output_type -> opengit.v1.Assets
+	50,  // 480: opengit.v1.OpenGit.GenerateReleaseNotes:output_type -> opengit.v1.ReleaseNotes
+	51,  // 481: opengit.v1.OpenGit.GetReleaseProvenance:output_type -> opengit.v1.ReleaseProvenance
+	8,   // 482: opengit.v1.OpenGit.DeleteAsset:output_type -> opengit.v1.Empty
+	53,  // 483: opengit.v1.OpenGit.SetPreference:output_type -> opengit.v1.Preference
+	53,  // 484: opengit.v1.OpenGit.GetPreference:output_type -> opengit.v1.Preference
+	252, // 485: opengit.v1.OpenGit.ListWebhooks:output_type -> opengit.v1.Webhooks
+	253, // 486: opengit.v1.OpenGit.CreateWebhook:output_type -> opengit.v1.Webhook
+	253, // 487: opengit.v1.OpenGit.UpdateWebhook:output_type -> opengit.v1.Webhook
+	8,   // 488: opengit.v1.OpenGit.DeleteWebhook:output_type -> opengit.v1.Empty
+	56,  // 489: opengit.v1.OpenGit.ListEvents:output_type -> opengit.v1.Events
+	59,  // 490: opengit.v1.OpenGit.ListNotifications:output_type -> opengit.v1.Notifications
+	8,   // 491: opengit.v1.OpenGit.MarkRead:output_type -> opengit.v1.Empty
+	56,  // 492: opengit.v1.OpenGit.ListAccessLog:output_type -> opengit.v1.Events
+	56,  // 493: opengit.v1.OpenGit.Audit:output_type -> opengit.v1.Events
+	60,  // 494: opengit.v1.OpenGit.Stats:output_type -> opengit.v1.HealthInfo
+	254, // 495: opengit.v1.OpenGit.CreateBackup:output_type -> opengit.v1.BackupResult
+	255, // 496: opengit.v1.OpenGit.GetMonitoring:output_type -> opengit.v1.Monitoring
+	256, // 497: opengit.v1.OpenGit.RunMaintenance:output_type -> opengit.v1.MaintenanceReport
+	257, // 498: opengit.v1.OpenGit.SubmitPlatformTask:output_type -> opengit.v1.PlatformTask
+	257, // 499: opengit.v1.OpenGit.GetPlatformTask:output_type -> opengit.v1.PlatformTask
+	258, // 500: opengit.v1.OpenGit.ListPlatformTasks:output_type -> opengit.v1.PlatformTasks
+	257, // 501: opengit.v1.OpenGit.CancelPlatformTask:output_type -> opengit.v1.PlatformTask
+	257, // 502: opengit.v1.OpenGit.RetryPlatformTask:output_type -> opengit.v1.PlatformTask
+	259, // 503: opengit.v1.OpenGit.ClaimPlatformTask:output_type -> opengit.v1.PlatformTaskClaim
+	260, // 504: opengit.v1.OpenGit.RenewPlatformTask:output_type -> opengit.v1.PlatformTaskMutation
+	260, // 505: opengit.v1.OpenGit.ReleasePlatformTask:output_type -> opengit.v1.PlatformTaskMutation
+	260, // 506: opengit.v1.OpenGit.CompletePlatformTask:output_type -> opengit.v1.PlatformTaskMutation
+	260, // 507: opengit.v1.OpenGit.FailPlatformTask:output_type -> opengit.v1.PlatformTaskMutation
+	260, // 508: opengit.v1.OpenGit.IsPlatformTaskCancelled:output_type -> opengit.v1.PlatformTaskMutation
+	191, // 509: opengit.v1.OpenGit.Git:output_type -> opengit.v1.Frame
+	52,  // 510: opengit.v1.OpenGit.Archive:output_type -> opengit.v1.Chunk
+	48,  // 511: opengit.v1.OpenGit.Upload:output_type -> opengit.v1.Asset
+	100, // 512: opengit.v1.OpenGit.UploadIssueAttachment:output_type -> opengit.v1.IssueAttachment
+	52,  // 513: opengit.v1.OpenGit.DownloadIssueAttachment:output_type -> opengit.v1.Chunk
+	52,  // 514: opengit.v1.OpenGit.Download:output_type -> opengit.v1.Chunk
+	55,  // 515: opengit.v1.OpenGit.Subscribe:output_type -> opengit.v1.Event
+	52,  // 516: opengit.v1.OpenGit.Export:output_type -> opengit.v1.Chunk
+	61,  // 517: opengit.v1.OpenGit.SetRefRule:output_type -> opengit.v1.RefRule
+	64,  // 518: opengit.v1.OpenGit.GetRefPolicy:output_type -> opengit.v1.RefPolicy
+	65,  // 519: opengit.v1.OpenGit.RotateDeployKey:output_type -> opengit.v1.DeployKey
+	62,  // 520: opengit.v1.OpenGit.ListRefRules:output_type -> opengit.v1.RefRules
+	65,  // 521: opengit.v1.OpenGit.AddDeployKey:output_type -> opengit.v1.DeployKey
+	8,   // 522: opengit.v1.OpenGit.DeleteDeployKey:output_type -> opengit.v1.Empty
+	66,  // 523: opengit.v1.OpenGit.ListDeployKeys:output_type -> opengit.v1.DeployKeys
+	65,  // 524: opengit.v1.OpenGit.SetSshKeyExpiry:output_type -> opengit.v1.DeployKey
+	66,  // 525: opengit.v1.OpenGit.ListKeyUsage:output_type -> opengit.v1.DeployKeys
+	67,  // 526: opengit.v1.OpenGit.VerifySignature:output_type -> opengit.v1.SignatureInfo
+	225, // 527: opengit.v1.OpenGit.MergePreview:output_type -> opengit.v1.Commit
+	70,  // 528: opengit.v1.OpenGit.CreateProject:output_type -> opengit.v1.Project
+	70,  // 529: opengit.v1.OpenGit.GetProject:output_type -> opengit.v1.Project
+	71,  // 530: opengit.v1.OpenGit.ListProjects:output_type -> opengit.v1.Projects
+	94,  // 531: opengit.v1.OpenGit.AdminListProjects:output_type -> opengit.v1.AdminProjects
+	70,  // 532: opengit.v1.OpenGit.UpdateProject:output_type -> opengit.v1.Project
+	8,   // 533: opengit.v1.OpenGit.DeleteProject:output_type -> opengit.v1.Empty
+	77,  // 534: opengit.v1.OpenGit.ListProjectColumns:output_type -> opengit.v1.ProjectColumns
+	76,  // 535: opengit.v1.OpenGit.CreateProjectColumn:output_type -> opengit.v1.ProjectColumn
+	76,  // 536: opengit.v1.OpenGit.UpdateProjectColumn:output_type -> opengit.v1.ProjectColumn
+	8,   // 537: opengit.v1.OpenGit.DeleteProjectColumn:output_type -> opengit.v1.Empty
+	82,  // 538: opengit.v1.OpenGit.ListProjectIterations:output_type -> opengit.v1.ProjectIterations
+	81,  // 539: opengit.v1.OpenGit.CreateProjectIteration:output_type -> opengit.v1.ProjectIteration
+	81,  // 540: opengit.v1.OpenGit.UpdateProjectIteration:output_type -> opengit.v1.ProjectIteration
+	8,   // 541: opengit.v1.OpenGit.DeleteProjectIteration:output_type -> opengit.v1.Empty
+	89,  // 542: opengit.v1.OpenGit.ListProjectItems:output_type -> opengit.v1.ProjectItems
+	88,  // 543: opengit.v1.OpenGit.AddProjectItem:output_type -> opengit.v1.ProjectItem
+	88,  // 544: opengit.v1.OpenGit.UpdateProjectItem:output_type -> opengit.v1.ProjectItem
+	8,   // 545: opengit.v1.OpenGit.DeleteProjectItem:output_type -> opengit.v1.Empty
+	8,   // 546: opengit.v1.OpenGit.SendTestEmail:output_type -> opengit.v1.Empty
+	115, // 547: opengit.v1.OpenGit.AdminCreateUser:output_type -> opengit.v1.User
+	115, // 548: opengit.v1.OpenGit.AdminSetUserRole:output_type -> opengit.v1.User
+	8,   // 549: opengit.v1.OpenGit.AdminDeleteUser:output_type -> opengit.v1.Empty
+	17,  // 550: opengit.v1.OpenGit.AdminUpdateOrganization:output_type -> opengit.v1.Org
+	8,   // 551: opengit.v1.OpenGit.AdminDeleteOrganization:output_type -> opengit.v1.Empty
+	70,  // 552: opengit.v1.OpenGit.AdminCreateProject:output_type -> opengit.v1.Project
+	70,  // 553: opengit.v1.OpenGit.AdminUpdateProject:output_type -> opengit.v1.Project
+	8,   // 554: opengit.v1.OpenGit.AdminDeleteProject:output_type -> opengit.v1.Empty
+	197, // 555: opengit.v1.OpenGit.GetSystemSettings:output_type -> opengit.v1.SystemSettings
+	197, // 556: opengit.v1.OpenGit.UpdateSystemSettings:output_type -> opengit.v1.SystemSettings
+	261, // 557: opengit.v1.OpenGit.GetDeploymentSettings:output_type -> opengit.v1.DeploymentSettings
+	261, // 558: opengit.v1.OpenGit.UpdateDeploymentSettings:output_type -> opengit.v1.DeploymentSettings
+	262, // 559: opengit.v1.OpenGit.GetObjectStorageSettings:output_type -> opengit.v1.ObjectStorageSettings
+	8,   // 560: opengit.v1.OpenGit.TestObjectStorage:output_type -> opengit.v1.Empty
+	262, // 561: opengit.v1.OpenGit.UpdateObjectStorageSettings:output_type -> opengit.v1.ObjectStorageSettings
+	263, // 562: opengit.v1.OpenGit.GetEventStreamLimits:output_type -> opengit.v1.EventStreamLimits
+	264, // 563: opengit.v1.OpenGit.AdminListUsers:output_type -> opengit.v1.AdminUsers
+	265, // 564: opengit.v1.OpenGit.AdminListRepositories:output_type -> opengit.v1.AdminRepositories
+	266, // 565: opengit.v1.OpenGit.AdminCreateRepository:output_type -> opengit.v1.AdminRepository
+	266, // 566: opengit.v1.OpenGit.AdminUpdateRepository:output_type -> opengit.v1.AdminRepository
+	266, // 567: opengit.v1.OpenGit.AdminSetRepositoryDeleted:output_type -> opengit.v1.AdminRepository
+	304, // [304:568] is the sub-list for method output_type
+	40,  // [40:304] is the sub-list for method input_type
 	40,  // [40:40] is the sub-list for extension type_name
 	40,  // [40:40] is the sub-list for extension extendee
 	0,   // [0:40] is the sub-list for field type_name

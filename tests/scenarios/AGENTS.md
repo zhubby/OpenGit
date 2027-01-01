@@ -45,6 +45,7 @@
 
 - backup.rs 核对实例备份授权、拒绝覆盖、冻结后写入与撤权和跨库恢复。
 - restore_repo.rs 覆盖单仓预演、恢复、附件配额、损坏拒绝、回收后下载、回执占位键、权限、关联、编号与异常重试。
+- [object_storage.rs](object_storage.rs) 用独立回环 S3 服务验证对象存储权限、试连与密钥轮换、Issue 与评论附件的存储切换、巡检、备份恢复与回收。
 - [deployment_network.rs](deployment_network.rs) 验证管理员权限、端口和证书组保存、实际 TLS 重启、救援启动与清空覆盖。
 - [system_settings.rs](system_settings.rs) 验证系统配置权限、参数边界、版本冲突、审计、重启优先级、旧客户端兼容、磁盘预留与订阅和请求限频的在线调整。
 - [maintenance_settings.rs](maintenance_settings.rs) 验证定时巡检与回收的在线启停、改期及新旧引用各自的保留期限。

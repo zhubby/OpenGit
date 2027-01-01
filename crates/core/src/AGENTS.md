@@ -6,6 +6,7 @@
 - scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
 - platform_task_policy.rs 集中注册任务类型的并发、租约、重试退避和提交权限策略。platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，platform_tasks_tests.rs 覆盖策略和租约回归。控制面提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。account_security.sql 追加格式 32 的账号邮箱验证、密码找回动作和独立投递队列，issue_attachments.sql 追加格式 33 的 Issue 与评论附件登记。issue_attachments.rs 与 maintenance.rs 统一上传配额、文件校验和回收范围。Issue 附件上传下载占用普通文件和传输总名额，评论附件按页批量读取。
+- [object_storage.rs](object_storage.rs) 保存管理员配置和按 ID 的附件位置，凭据由 instance_secrets.rs 使用独立卷密钥密封。[s3.rs](s3.rs) 负责 S3 签名传输与读写测试，s3_tests.rs 覆盖地址、限制和出站错误处理。[object_storage_files.rs](object_storage_files.rs) 在事务外校验远端对象、生成本地备份副本，停服时精确回收。
 - database.rs 统一参数绑定、事务、每实例最多四条空闲连接的复用、PostgreSQL 卷标记探活、TLS 连接和按仓锁，平台任务领取使用独立事务锁。
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。PostgreSQL 有待执行迁移时，在当前事务内将单条语句时限调至 15 分钟，锁等待仍为 5 秒。
 - snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留站点身份、授权、账号邮箱、个人资料、置顶仓库和主页布局，并补齐旧快照中的缺失邮箱记录。单仓恢复仅复制协作记录和附件元数据。格式 35 起不再传输已下线的片段表。

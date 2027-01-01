@@ -1,4 +1,4 @@
-// [INPUT]: 实例私有目录、密钥用途、绑定上下文与明文或密文
+// [INPUT]: 实例私有目录、含对象存储凭据的密钥用途、绑定上下文与明文或密文
 // [OUTPUT]: 使用独立卷内密钥的密封与解封，保留既有 Webhook 密文格式
 // [POS]: 仅在受信服务端使用，密钥不进入数据库、备份或日志
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,6 +22,7 @@ pub(crate) enum Keys {
     Webhook,
     Mail,
     Totp,
+    ObjectStorage,
 }
 
 impl Keys {
@@ -30,6 +31,7 @@ impl Keys {
             Self::Webhook => "webhook.key",
             Self::Mail => "mail.key",
             Self::Totp => "totp.key",
+            Self::ObjectStorage => "object-storage.key",
         });
         // 创建只发生在独占写事务内，持久化密钥后才能提交第一条密文。
         if create && !path.try_exists()? {

@@ -1,13 +1,15 @@
 <!--
 [INPUT]: PostgreSQL 或 SQLite、独立数据目录与版本化迁移。
-[OUTPUT]: 新建、1.18.6 PostgreSQL 迁移时限、格式 21 至 36 的原地升级与账号映射、账号邮箱、邮件、个人主页资料、组织详情、仓库可见性、持久搜索索引恢复边界、写入并发、在线快照、单仓恢复和跨数据库切换流程。
+[OUTPUT]: 新建、1.18.6 PostgreSQL 迁移时限、格式 21 至 36 的原地升级与账号映射、账号邮箱、邮件、个人主页资料、组织详情、仓库可见性、持久搜索索引恢复边界、写入并发、远端附件与卷密钥、在线快照、单仓恢复和跨数据库切换流程。
 [POS]: 裸机和部署模板共用的持久化契约。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 
 # 数据库与应用目录
 
-单机快速部署沿用默认配置。设置 `OPENGIT_DATA=/srv/opengit/data` 和 `OPENGIT_DATABASE=sqlite` 后启动，首次激活按 [README](../README.md) 操作。目录内的 `meta.db`、WAL、仓库、LFS、附件、写入日志、Webhook 的 `webhook.key`、保护 SMTP 密码和验证码的 `mail.key` 和启用 SSH 后的主机密钥共同构成实例。停服后可把整个目录搬到另一块本地磁盘，保留权限并更新路径。运行时单独复制主数据库文件可能漏掉已提交事务。
+单机快速部署沿用默认配置。设置 `OPENGIT_DATA=/srv/opengit/data` 和 `OPENGIT_DATABASE=sqlite` 后启动，首次激活按 [README](../README.md) 操作。目录内的 `meta.db`、WAL、仓库、LFS、本地附件、写入日志、Webhook 的 `webhook.key`、保护 SMTP 密码和验证码的 `mail.key` 和启用 SSH 后的主机密钥共同构成实例。停服后可把整个目录搬到另一块本地磁盘，保留权限并更新路径。运行时单独复制主数据库文件可能漏掉已提交事务。
+
+SQLite 和 PostgreSQL 共用[附件对象存储](upkeep.md#对象存储)设置。数据库的 `settings` 表保存目标、加密凭据和远端对象登记，数据卷内的 `object-storage.key` 用于解密凭据。搬迁原实例时保留该密钥和桶内对象，并核对目标网络和证书。若希望恢复后脱离原桶运行，请使用[便携备份与恢复](operations.md#停服备份与恢复)。
 
 正式部署使用专用 PostgreSQL 数据库，测试覆盖 PostgreSQL 17。服务账号需要在 public 模式创建和修改表、索引和序列。应用仍然需要有可靠文件锁和原子改名能力的持久卷。每个数据库只对应一个卷、一个写服务。服务在卷内保存 `postgres.id` 并和数据库记录对照。连接失败、卷不匹配或两种配置混用时拒绝操作。
 

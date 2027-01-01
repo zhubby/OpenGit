@@ -1,4 +1,4 @@
-// [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和不可变附件
+// [INPUT]: 冻结的副本或实例独占锁、含 WAL 事务的 SQLite 快照、裸仓库和本地与远端不可变附件
 // [OUTPUT]: 在线与停服备份目标隔离、仓库及 Release/Issue 附件对象图校验与回收、整库和单仓恢复、原管理员优先恢复、清除原部署覆盖、邮件与 Webhook 停用、令牌与公钥失效及清理
 // [POS]: 仅接受当前格式的本机数据，整库恢复目标必须为空，单仓恢复仅限当前实例
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -78,6 +78,11 @@ pub(crate) fn copy(
     Ok(())
 }
 pub(crate) fn verify(root: &Path, db: &Connection) -> R<()> {
+    verify_local(root, db)?;
+    crate::object_storage::batch(root, db, "")?.run(None)
+}
+
+fn verify_local(root: &Path, db: &Connection) -> R<()> {
     if !db.postgres() {
         ensure!(
             db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
@@ -158,17 +163,26 @@ pub(crate) fn verify_one(root: &Path, db: &Connection, r: &Repository) -> R<()> 
             "asset damaged"
         );
     }
-    for (id, size, sha256) in db.rows(
-        "SELECT id,size,sha256 FROM issue_attachments WHERE repo=?",
+    for (id, size, sha256, location) in db.rows(
+        "SELECT a.id,a.size,a.sha256,coalesce(s.value,'local') FROM issue_attachments a
+        LEFT JOIN settings s ON s.key='s3-attachment/' || a.id WHERE a.repo=?",
         [&r.id],
         |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
                 row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
             ))
         },
     )? {
+        if location == "stored" {
+            continue;
+        }
+        ensure!(
+            matches!(location.as_str(), "local" | "retired"),
+            "invalid attachment location"
+        );
         let path = root.join("blobs").join(&id);
         let metadata = fs::symlink_metadata(&path)?;
         ensure!(
@@ -307,7 +321,8 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
         fs::create_dir(tmp.path().join("pending"))?;
         let mut db = Connection::local(tmp.path())?;
         crate::migrations::prepare(tmp.path(), &mut db, None)?;
-        verify(tmp.path(), &db)?;
+        crate::object_storage::localize(&db)?;
+        verify_local(tmp.path(), &db)?;
         reset(&mut db, true)?;
         drop(db);
         crate::snapshot::restore(tmp.path())?;
@@ -315,7 +330,10 @@ fn snapshot(root: &Path, dest: &Path, source_db: Option<&Connection>) -> R<()> {
             tmp.path().join("local-only"),
             "review restored grants before remote access",
         )?;
-    } else {
+    } else if let Some(db) = source_db {
+        let remote = crate::object_storage::batch(root, db, "")?;
+        crate::security::space(&parent, remote.bytes()?)?;
+        remote.run(Some((tmp.path(), &mut sums)))?;
         fs::write(tmp.path().join("manifest.json"), encode(&sums)?)?;
     }
     fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700))?;
@@ -368,11 +386,12 @@ pub fn offline(root: &Path, action: &str) -> R<()> {
             Ok(())
         }
         "backup" => {
-            verify(root, &db)?;
+            verify_local(root, &db)?;
             snapshot(root, &other()?, Some(&db))
         }
         "gc" => {
             verify(root, &db)?;
+            crate::object_storage::collect(root, &db)?;
             for dir in ["repos", "blobs"] {
                 for entry in fs::read_dir(root.join(dir))? {
                     let path = entry?.path();

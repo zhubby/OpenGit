@@ -1,4 +1,4 @@
-// [INPUT]: 完整管理员凭据、核对实际挂载位置的外置目录、数据库读视图和实例内仓库文件与在线磁盘预留
+// [INPUT]: 完整管理员凭据、核对实际挂载位置的外置目录、数据库读视图和仓库文件、远端附件与在线磁盘预留
 // [OUTPUT]: 带清单的独立在线快照，发布前复核权限并记录审计
 // [POS]: 全局写事务内等待引用日志清理后冻结，在事务外校验、导出和复制，再用写事务发布
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -143,7 +143,11 @@ fn create(app: &App, token: &str, name: String) -> R<BackupResult> {
     }
     barrier.commit()?;
 
-    app.check_space(&parent, frozen.bytes)?;
+    let remote = crate::object_storage::batch(root, &view, "")?;
+    app.check_space(
+        &parent,
+        frozen.bytes.checked_add(remote.bytes()?).ok_or_else(full)?,
+    )?;
     let stage = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(&parent)?;
@@ -154,6 +158,7 @@ fn create(app: &App, token: &str, name: String) -> R<BackupResult> {
         maintenance::copy(frozen.dir.path(), stage.path(), Path::new(key), &mut sums)?;
     }
     drop(frozen);
+    remote.run(Some((stage.path(), &mut sums)))?;
     // 直接验证最终副本，避免在长时间校验期间保留 WAL 或 PostgreSQL 旧读视图。
     maintenance::verify(stage.path(), &Connection::local(stage.path())?)?;
     sums.insert(

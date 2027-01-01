@@ -1,5 +1,5 @@
 // [INPUT]: 管理员令牌或在线更新的巡检与回收周期、仓库登记表、对象库和流式访问记录与在线磁盘预留
-// [OUTPUT]: 快照任务互斥、逐仓校验与可选回收、维护审计和最近一次报告
+// [OUTPUT]: 快照任务互斥、逐仓校验与可选回收、事务外校验远端附件、维护审计和最近一次报告
 // [POS]: 实例后台任务托管定时巡检，与手动维护互斥，逐仓取得写事务和独占访问权，故障不跨仓传播
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -122,7 +122,7 @@ fn check_tree(root: &Path) -> R<()> {
 }
 
 fn one(app: &App, db: &mut Connection, repo: &str, gc: bool, reason: &mut &'static str) -> R<()> {
-    let tx = db.transaction()?;
+    let mut tx = db.transaction()?;
     let Some(_lease) = app.upkeep.exclusive(repo)? else {
         *reason = "busy";
         anyhow::bail!("repository in use")
@@ -146,6 +146,14 @@ fn one(app: &App, db: &mut Connection, repo: &str, gc: bool, reason: &mut &'stat
     );
     let dir = repos.join(repo);
     check_tree(&dir)?;
+    let remote = crate::object_storage::batch(&app.root, &tx, repo)?;
+    if !remote.is_empty() {
+        // 网络读取期间仅保留本仓独占租约，校验通过后才允许回收。
+        tx.commit()?;
+        remote.run(None)?;
+        tx = db.transaction()?;
+        remote.unchanged(&tx, repo)?;
+    }
     maintenance::verify_one(&app.root, &tx, &r)?;
     if gc {
         *reason = "space";
@@ -157,8 +165,7 @@ fn one(app: &App, db: &mut Connection, repo: &str, gc: bool, reason: &mut &'stat
         maintenance::verify_one(&app.root, &tx, &r)?;
     }
     *reason = "database";
-    tx.commit()?;
-    Ok(())
+    tx.commit()
 }
 
 fn process(app: &App, mut report: MaintenanceReport) -> R<MaintenanceReport> {

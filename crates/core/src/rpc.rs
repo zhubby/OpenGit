@@ -1,6 +1,6 @@
-// [INPUT]: Protobuf 服务 trait、系统与部署配置、实例用户、仓库、组织和项目管理、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
+// [INPUT]: Protobuf 服务 trait、系统、对象存储与部署配置、实例用户、仓库、组织和项目管理、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
 // [OUTPUT]: OpenGit 服务实现及幂等回执响应类型，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、符号检索、个人查询、讨论、Wiki、在线备份、运维监控与历史导入
-// [POS]: 单仓和全局调用进入事务执行器，快照、维护与测试邮件分阶段执行，流式调用保留背压并统一标注开流和终态错误
+// [POS]: 单仓和全局调用进入事务执行器，对象存储探测、快照、维护与测试邮件分阶段执行，流式调用保留背压并统一标注开流和终态错误
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
@@ -44,6 +44,7 @@ macro_rules! routes {
         // 直接沿用 RPC 签名，新增可重放的写入无需再维护一份响应类型表。
         pub(crate) fn result_type(method: &str) -> &'static str {
             match method {
+                "verify_repository" => "opengit.v1.Empty",
                 $(stringify!($method) => concat!("opengit.v1.", stringify!($reply)),)*
                 _ => "",
             }
@@ -59,6 +60,21 @@ macro_rules! routes {
                     protocol::finish(result, &id)
                 }
             )*
+
+            async fn verify_repository(&self, req: Request<Repo>) -> Result<Response<Empty>, Status> {
+                let id = protocol::request_id(&req);
+                protocol::finish(self.monitor.measure(crate::collaboration::verify_repository(self, req)).await, &id)
+            }
+
+            async fn test_object_storage(&self, req: Request<ObjectStoragePatch>) -> Result<Response<Empty>, Status> {
+                let id = protocol::request_id(&req);
+                protocol::finish(self.monitor.measure(crate::object_storage::test(self, req)).await, &id)
+            }
+
+            async fn update_object_storage_settings(&self, req: Request<ObjectStoragePatch>) -> Result<Response<ObjectStorageSettings>, Status> {
+                let id = protocol::request_id(&req);
+                protocol::finish(self.monitor.measure(crate::object_storage::update(self, req)).await, &id)
+            }
 
             async fn send_test_email(&self, req: Request<TestEmailRequest>) -> Result<Response<Empty>, Status> {
                 let request_id = protocol::request_id(&req);
@@ -216,6 +232,7 @@ user_preferences::get_user_preferences(Empty) -> UserPreferences;
 user_preferences::update_user_preferences(UserPreferences) -> UserPreferences;
 identity::randomize_avatar(Empty) -> User;
 identity::get_avatars(AvatarQuery) -> AvatarSeeds;
+object_storage::get_object_storage_settings(Empty) -> ObjectStorageSettings;
 deployment::get_deployment_settings(Empty) -> DeploymentSettings;
 deployment::update_deployment_settings(DeploymentPatch) -> DeploymentSettings;
 system_settings::get_system_settings(Empty) -> SystemSettings;
@@ -303,7 +320,7 @@ merge::merge_with(MergePlan) -> Item;
 merge::cancel_merge(ItemKey) -> Empty;
 queue::list_merge_queue(MergeQueueQuery) -> MergeQueue;
 queue::retry_merge(ItemKey) -> Empty;
-collaboration::verify_repository(Repo) -> Empty;
+
 collaboration::restore_ref(RefChange) -> Commit;
 collaboration::list_deleted_refs(Repo) -> DeletedRefs;
 code::change_ref(RefChange) -> Commit [repo];

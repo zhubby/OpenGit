@@ -11,7 +11,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 
 ## 项目地图
 
-- [候选检查](packaging/check-candidate.py) 固定 261 个 RPC 与格式 36，核对离线包、协议和镜像。[双库升级](deploy/test-upgrade.py)、[Compose 回滚](deploy/test-compose-upgrade.py)、[账号验收](web/tests/security-live.spec.ts)和 [Linux 预算](tests/linux-budget.sh) 的证据见[验收记录](docs/validation.md)。[长测检查](tests/check-soak.py)汇总[持续负载](tests/soak.py)与[浏览器 SSE](web/scripts/integration-performance.mjs) 的四份报告。
+- [候选检查](packaging/check-candidate.py) 固定 264 个 RPC 与格式 36，核对离线包、协议和镜像。[双库升级](deploy/test-upgrade.py)、[Compose 回滚](deploy/test-compose-upgrade.py)、[账号验收](web/tests/security-live.spec.ts)和 [Linux 预算](tests/linux-budget.sh) 的证据见[验收记录](docs/validation.md)。[长测检查](tests/check-soak.py)汇总[持续负载](tests/soak.py)与[浏览器 SSE](web/scripts/integration-performance.mjs) 的四份报告。
 
 - [src/](src/AGENTS.md) 装配服务、Webhook 后台投递、og 与 Git 适配器入口。
 - [crates/](crates/AGENTS.md) 包含九个库。Git 仓库、对象存储与传输协议各自独立。

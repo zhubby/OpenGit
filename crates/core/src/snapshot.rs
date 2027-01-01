@@ -1,6 +1,6 @@
 // [INPUT]: 独占实例的元数据库、快照目录
 // [OUTPUT]: 含 WAL 的 SQLite 副本和含站点账号映射和项目授权、账号邮箱、头像、个人资料、置顶仓库、主页布局、邮箱偏好、组织通知、发信配置、Webhook 配置与投递、本人语言偏好、密码摘要、项目、查询、讨论、Issue/评论附件、Wiki 和历史映射的跨引擎数据
-// [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换
+// [POS]: 与整库和单仓恢复共用固定表清单与跨引擎字段转换，便携副本清除对象存储配置和位置
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
@@ -303,6 +303,7 @@ pub(crate) fn save(db: &Connection, path: &Path) -> Result<()> {
         // Remove the encrypted methods and one-time challenges from the copy so
         // restoring it cannot create accounts whose second factor is unusable.
         let copy = Connection::local(path)?;
+        crate::object_storage::localize(&copy)?;
         copy.execute_batch(
             "DELETE FROM two_factor_challenges;
              DELETE FROM two_factor_recovery_codes;
@@ -317,6 +318,7 @@ pub(crate) fn save(db: &Connection, path: &Path) -> Result<()> {
         let tx = local.transaction()?;
         tx.execute("DELETE FROM settings", [])?;
         transfer(db, &tx)?;
+        crate::object_storage::localize(&tx)?;
         tx.execute("DELETE FROM tokens WHERE substr(id,1,5)='site:'", [])?;
         tx.execute(
             "DELETE FROM settings WHERE key IN ('volume','application','version')",

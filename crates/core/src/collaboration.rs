@@ -1,5 +1,5 @@
 // [INPUT]: 已授权的仓库、引用、派生关系、工作项与删除时的系统保留期
-// [OUTPUT]: 含 LFS 的派生与同步、跨仓评审快照与作者更新、引用保留和恢复
+// [OUTPUT]: 含 LFS 的派生与同步、跨仓评审快照与作者更新、引用保留和恢复、分阶段仓库与远端附件校验
 // [POS]: 在写事务内只复制指定提交可达对象，所有写引用走统一策略
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -195,12 +195,41 @@ pub(crate) fn refresh_cross_merge(c: &Ctx, x: CrossUpdate) -> R<Item> {
     issues::save(c, item, "mr.refreshed")
 }
 
-pub fn verify_repository(c: &Ctx, x: Repo) -> R<Empty> {
-    let r = c.repo(&x.repo, 1)?;
+fn verify_target(c: &Ctx, repo: &str) -> R<Repository> {
+    c.authorize("verify_repository")?;
+    let r = c.repo(repo, 1)?;
     ensure!(r.role >= 4, denied());
     c.writable(&r.id)?;
-    maintenance::verify_one(c.root, c.db, &r)?;
-    Ok(Empty {})
+    Ok(r)
+}
+
+pub(crate) async fn verify_repository(
+    app: &App,
+    req: Request<Repo>,
+) -> Result<Response<Empty>, Status> {
+    app.peer(&req)?;
+    let repo = req.get_ref().repo.clone();
+    let (id, remote) = app
+        .execute(bearer(&req)?, true, move |c| {
+            let r = verify_target(c, &repo)?;
+            let remote = crate::object_storage::batch(c.root, c.db, &r.id)?;
+            Ok((r.id, remote))
+        })
+        .await?;
+    remote.read(None).await.map_err(status)?;
+    app.rpc_scoped(
+        req,
+        "verify_repository",
+        move |c, x| {
+            let r = verify_target(c, &x.repo)?;
+            ensure!(r.id == id, stale());
+            remote.unchanged(c.db, &r.id)?;
+            maintenance::verify_one(c.root, c.db, &r)?;
+            Ok(Empty {})
+        },
+        None,
+    )
+    .await
 }
 
 fn pin(name: &str, oid: &str) -> String {

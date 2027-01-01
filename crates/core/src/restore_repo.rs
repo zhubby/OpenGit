@@ -1,5 +1,5 @@
 // [INPUT]: 同一实例的便携备份、现行授权、仓库 ID 或当前路径和独占锁
-// [OUTPUT]: 单仓预演或替换、Release 与 Issue/评论附件恢复、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
+// [OUTPUT]: 单仓预演或替换、Release 与 Issue/评论附件本地恢复和原远端对象退役、派生索引清理、关联保护、重放保护、恢复审计与可重入的失败回滚
 // [POS]: 停服命令先在独立目录校验，依靠数据库提交标记核对文件切换
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -62,6 +62,7 @@ fn stage(
         "single repository restore requires a newer backup"
     );
     migrations::prepare(work, &mut source, None)?;
+    crate::object_storage::localize(&source)?;
     ensure!(
         setting(&source, "epoch")? == setting(db, "epoch")?,
         "backup belongs to a different instance or epoch"
@@ -155,6 +156,7 @@ fn stage(
 }
 
 fn replace_content(source: &Connection, db: &Connection, repo: &str) -> R<()> {
+    crate::object_storage::retire(db, repo)?;
     let last = issues::next_number(db, repo)? - 1;
     crate::merge::reserve_review_ids(db)?;
     // 看板和跨仓关系沿用现状。引用快照中不存在的工作项时整个恢复回滚。

@@ -1,5 +1,5 @@
 // [INPUT]: 调用者凭证、可选的仓库选择和带版本的系统限额、部署、维护与存储配置
-// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置、部署状态和事件流限额
+// [OUTPUT]: 在线快照、手动巡检和对象回收结果、服务请求、磁盘统计与采样时刻、系统配置、附件对象存储与部署状态和事件流限额
 // [POS]: 实例管理员可读写配置，Web 事件流接入单独读取三项限额
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -1278,6 +1278,231 @@ func (x *DeploymentSettings) GetWebhookCaConfigured() bool {
 	return false
 }
 
+// 仅影响 Issue 和评论的新附件。切回本地后保留读取已上传对象的配置。
+type ObjectStorageSettings struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Revision          uint64 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	Enabled           bool   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Endpoint          string `protobuf:"bytes,3,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Region            string `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"`
+	Bucket            string `protobuf:"bytes,5,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	Prefix            string `protobuf:"bytes,6,opt,name=prefix,proto3" json:"prefix,omitempty"`
+	PathStyle         bool   `protobuf:"varint,7,opt,name=path_style,json=pathStyle,proto3" json:"path_style,omitempty"`
+	HasCredentials    bool   `protobuf:"varint,8,opt,name=has_credentials,json=hasCredentials,proto3" json:"has_credentials,omitempty"`
+	RemoteAttachments uint64 `protobuf:"varint,9,opt,name=remote_attachments,json=remoteAttachments,proto3" json:"remote_attachments,omitempty"`
+}
+
+func (x *ObjectStorageSettings) Reset() {
+	*x = ObjectStorageSettings{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_upkeep_proto_msgTypes[13]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ObjectStorageSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectStorageSettings) ProtoMessage() {}
+
+func (x *ObjectStorageSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_upkeep_proto_msgTypes[13]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectStorageSettings.ProtoReflect.Descriptor instead.
+func (*ObjectStorageSettings) Descriptor() ([]byte, []int) {
+	return file_upkeep_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ObjectStorageSettings) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ObjectStorageSettings) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *ObjectStorageSettings) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *ObjectStorageSettings) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *ObjectStorageSettings) GetBucket() string {
+	if x != nil {
+		return x.Bucket
+	}
+	return ""
+}
+
+func (x *ObjectStorageSettings) GetPrefix() string {
+	if x != nil {
+		return x.Prefix
+	}
+	return ""
+}
+
+func (x *ObjectStorageSettings) GetPathStyle() bool {
+	if x != nil {
+		return x.PathStyle
+	}
+	return false
+}
+
+func (x *ObjectStorageSettings) GetHasCredentials() bool {
+	if x != nil {
+		return x.HasCredentials
+	}
+	return false
+}
+
+func (x *ObjectStorageSettings) GetRemoteAttachments() uint64 {
+	if x != nil {
+		return x.RemoteAttachments
+	}
+	return 0
+}
+
+// 凭据只写。两者均空时只允许复用原目标的凭据。
+// 关闭时只传 revision 和 enabled=false。测试与启用均先写入、读回和删除临时对象。
+type ObjectStoragePatch struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Revision        uint64 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	Enabled         bool   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Endpoint        string `protobuf:"bytes,3,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Region          string `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"`
+	Bucket          string `protobuf:"bytes,5,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	Prefix          string `protobuf:"bytes,6,opt,name=prefix,proto3" json:"prefix,omitempty"`
+	PathStyle       bool   `protobuf:"varint,7,opt,name=path_style,json=pathStyle,proto3" json:"path_style,omitempty"`
+	AccessKeyId     string `protobuf:"bytes,8,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
+	SecretAccessKey string `protobuf:"bytes,9,opt,name=secret_access_key,json=secretAccessKey,proto3" json:"secret_access_key,omitempty"`
+}
+
+func (x *ObjectStoragePatch) Reset() {
+	*x = ObjectStoragePatch{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_upkeep_proto_msgTypes[14]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ObjectStoragePatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectStoragePatch) ProtoMessage() {}
+
+func (x *ObjectStoragePatch) ProtoReflect() protoreflect.Message {
+	mi := &file_upkeep_proto_msgTypes[14]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectStoragePatch.ProtoReflect.Descriptor instead.
+func (*ObjectStoragePatch) Descriptor() ([]byte, []int) {
+	return file_upkeep_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ObjectStoragePatch) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ObjectStoragePatch) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *ObjectStoragePatch) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *ObjectStoragePatch) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *ObjectStoragePatch) GetBucket() string {
+	if x != nil {
+		return x.Bucket
+	}
+	return ""
+}
+
+func (x *ObjectStoragePatch) GetPrefix() string {
+	if x != nil {
+		return x.Prefix
+	}
+	return ""
+}
+
+func (x *ObjectStoragePatch) GetPathStyle() bool {
+	if x != nil {
+		return x.PathStyle
+	}
+	return false
+}
+
+func (x *ObjectStoragePatch) GetAccessKeyId() string {
+	if x != nil {
+		return x.AccessKeyId
+	}
+	return ""
+}
+
+func (x *ObjectStoragePatch) GetSecretAccessKey() string {
+	if x != nil {
+		return x.SecretAccessKey
+	}
+	return ""
+}
+
 var File_upkeep_proto protoreflect.FileDescriptor
 
 var file_upkeep_proto_rawDesc = []byte{
@@ -1515,7 +1740,44 @@ var file_upkeep_proto_rawDesc = []byte{
 	0x64, 0x12, 0x32, 0x0a, 0x15, 0x77, 0x65, 0x62, 0x68, 0x6f, 0x6f, 0x6b, 0x5f, 0x63, 0x61, 0x5f,
 	0x63, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x75, 0x72, 0x65, 0x64, 0x18, 0x0a, 0x20, 0x01, 0x28, 0x08,
 	0x52, 0x13, 0x77, 0x65, 0x62, 0x68, 0x6f, 0x6f, 0x6b, 0x43, 0x61, 0x43, 0x6f, 0x6e, 0x66, 0x69,
-	0x67, 0x75, 0x72, 0x65, 0x64, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x67, 0x75, 0x72, 0x65, 0x64, 0x22, 0xa8, 0x02, 0x0a, 0x15, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74,
+	0x53, 0x74, 0x6f, 0x72, 0x61, 0x67, 0x65, 0x53, 0x65, 0x74, 0x74, 0x69, 0x6e, 0x67, 0x73, 0x12,
+	0x1a, 0x0a, 0x08, 0x72, 0x65, 0x76, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x04, 0x52, 0x08, 0x72, 0x65, 0x76, 0x69, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x18, 0x0a, 0x07, 0x65,
+	0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x07, 0x65, 0x6e,
+	0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x1a, 0x0a, 0x08, 0x65, 0x6e, 0x64, 0x70, 0x6f, 0x69, 0x6e,
+	0x74, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x08, 0x65, 0x6e, 0x64, 0x70, 0x6f, 0x69, 0x6e,
+	0x74, 0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x06, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x12, 0x16, 0x0a, 0x06, 0x62, 0x75, 0x63,
+	0x6b, 0x65, 0x74, 0x18, 0x05, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x62, 0x75, 0x63, 0x6b, 0x65,
+	0x74, 0x12, 0x16, 0x0a, 0x06, 0x70, 0x72, 0x65, 0x66, 0x69, 0x78, 0x18, 0x06, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x06, 0x70, 0x72, 0x65, 0x66, 0x69, 0x78, 0x12, 0x1d, 0x0a, 0x0a, 0x70, 0x61, 0x74,
+	0x68, 0x5f, 0x73, 0x74, 0x79, 0x6c, 0x65, 0x18, 0x07, 0x20, 0x01, 0x28, 0x08, 0x52, 0x09, 0x70,
+	0x61, 0x74, 0x68, 0x53, 0x74, 0x79, 0x6c, 0x65, 0x12, 0x27, 0x0a, 0x0f, 0x68, 0x61, 0x73, 0x5f,
+	0x63, 0x72, 0x65, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x61, 0x6c, 0x73, 0x18, 0x08, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x0e, 0x68, 0x61, 0x73, 0x43, 0x72, 0x65, 0x64, 0x65, 0x6e, 0x74, 0x69, 0x61, 0x6c,
+	0x73, 0x12, 0x2d, 0x0a, 0x12, 0x72, 0x65, 0x6d, 0x6f, 0x74, 0x65, 0x5f, 0x61, 0x74, 0x74, 0x61,
+	0x63, 0x68, 0x6d, 0x65, 0x6e, 0x74, 0x73, 0x18, 0x09, 0x20, 0x01, 0x28, 0x04, 0x52, 0x11, 0x72,
+	0x65, 0x6d, 0x6f, 0x74, 0x65, 0x41, 0x74, 0x74, 0x61, 0x63, 0x68, 0x6d, 0x65, 0x6e, 0x74, 0x73,
+	0x22, 0x9d, 0x02, 0x0a, 0x12, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74, 0x53, 0x74, 0x6f, 0x72, 0x61,
+	0x67, 0x65, 0x50, 0x61, 0x74, 0x63, 0x68, 0x12, 0x1a, 0x0a, 0x08, 0x72, 0x65, 0x76, 0x69, 0x73,
+	0x69, 0x6f, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x04, 0x52, 0x08, 0x72, 0x65, 0x76, 0x69, 0x73,
+	0x69, 0x6f, 0x6e, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x02,
+	0x20, 0x01, 0x28, 0x08, 0x52, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x1a, 0x0a,
+	0x08, 0x65, 0x6e, 0x64, 0x70, 0x6f, 0x69, 0x6e, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x08, 0x65, 0x6e, 0x64, 0x70, 0x6f, 0x69, 0x6e, 0x74, 0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x67,
+	0x69, 0x6f, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x72, 0x65, 0x67, 0x69, 0x6f,
+	0x6e, 0x12, 0x16, 0x0a, 0x06, 0x62, 0x75, 0x63, 0x6b, 0x65, 0x74, 0x18, 0x05, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x06, 0x62, 0x75, 0x63, 0x6b, 0x65, 0x74, 0x12, 0x16, 0x0a, 0x06, 0x70, 0x72, 0x65,
+	0x66, 0x69, 0x78, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x70, 0x72, 0x65, 0x66, 0x69,
+	0x78, 0x12, 0x1d, 0x0a, 0x0a, 0x70, 0x61, 0x74, 0x68, 0x5f, 0x73, 0x74, 0x79, 0x6c, 0x65, 0x18,
+	0x07, 0x20, 0x01, 0x28, 0x08, 0x52, 0x09, 0x70, 0x61, 0x74, 0x68, 0x53, 0x74, 0x79, 0x6c, 0x65,
+	0x12, 0x22, 0x0a, 0x0d, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73, 0x5f, 0x6b, 0x65, 0x79, 0x5f, 0x69,
+	0x64, 0x18, 0x08, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x61, 0x63, 0x63, 0x65, 0x73, 0x73, 0x4b,
+	0x65, 0x79, 0x49, 0x64, 0x12, 0x2a, 0x0a, 0x11, 0x73, 0x65, 0x63, 0x72, 0x65, 0x74, 0x5f, 0x61,
+	0x63, 0x63, 0x65, 0x73, 0x73, 0x5f, 0x6b, 0x65, 0x79, 0x18, 0x09, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x0f, 0x73, 0x65, 0x63, 0x72, 0x65, 0x74, 0x41, 0x63, 0x63, 0x65, 0x73, 0x73, 0x4b, 0x65, 0x79,
+	0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -1530,21 +1792,23 @@ func file_upkeep_proto_rawDescGZIP() []byte {
 	return file_upkeep_proto_rawDescData
 }
 
-var file_upkeep_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_upkeep_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_upkeep_proto_goTypes = []interface{}{
-	(*BackupRequest)(nil),      // 0: opengit.v1.BackupRequest
-	(*BackupResult)(nil),       // 1: opengit.v1.BackupResult
-	(*MaintenanceRequest)(nil), // 2: opengit.v1.MaintenanceRequest
-	(*MaintenanceIssue)(nil),   // 3: opengit.v1.MaintenanceIssue
-	(*MaintenanceReport)(nil),  // 4: opengit.v1.MaintenanceReport
-	(*Monitoring)(nil),         // 5: opengit.v1.Monitoring
-	(*SystemSettings)(nil),     // 6: opengit.v1.SystemSettings
-	(*EventStreamLimits)(nil),  // 7: opengit.v1.EventStreamLimits
-	(*DeploymentNetwork)(nil),  // 8: opengit.v1.DeploymentNetwork
-	(*DeploymentRuntime)(nil),  // 9: opengit.v1.DeploymentRuntime
-	(*DeploymentWebhooks)(nil), // 10: opengit.v1.DeploymentWebhooks
-	(*DeploymentPatch)(nil),    // 11: opengit.v1.DeploymentPatch
-	(*DeploymentSettings)(nil), // 12: opengit.v1.DeploymentSettings
+	(*BackupRequest)(nil),         // 0: opengit.v1.BackupRequest
+	(*BackupResult)(nil),          // 1: opengit.v1.BackupResult
+	(*MaintenanceRequest)(nil),    // 2: opengit.v1.MaintenanceRequest
+	(*MaintenanceIssue)(nil),      // 3: opengit.v1.MaintenanceIssue
+	(*MaintenanceReport)(nil),     // 4: opengit.v1.MaintenanceReport
+	(*Monitoring)(nil),            // 5: opengit.v1.Monitoring
+	(*SystemSettings)(nil),        // 6: opengit.v1.SystemSettings
+	(*EventStreamLimits)(nil),     // 7: opengit.v1.EventStreamLimits
+	(*DeploymentNetwork)(nil),     // 8: opengit.v1.DeploymentNetwork
+	(*DeploymentRuntime)(nil),     // 9: opengit.v1.DeploymentRuntime
+	(*DeploymentWebhooks)(nil),    // 10: opengit.v1.DeploymentWebhooks
+	(*DeploymentPatch)(nil),       // 11: opengit.v1.DeploymentPatch
+	(*DeploymentSettings)(nil),    // 12: opengit.v1.DeploymentSettings
+	(*ObjectStorageSettings)(nil), // 13: opengit.v1.ObjectStorageSettings
+	(*ObjectStoragePatch)(nil),    // 14: opengit.v1.ObjectStoragePatch
 }
 var file_upkeep_proto_depIdxs = []int32{
 	3,  // 0: opengit.v1.MaintenanceReport.issues:type_name -> opengit.v1.MaintenanceIssue
@@ -1725,6 +1989,30 @@ func file_upkeep_proto_init() {
 				return nil
 			}
 		}
+		file_upkeep_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*ObjectStorageSettings); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_upkeep_proto_msgTypes[14].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*ObjectStoragePatch); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
 	}
 	file_upkeep_proto_msgTypes[6].OneofWrappers = []interface{}{}
 	file_upkeep_proto_msgTypes[11].OneofWrappers = []interface{}{
@@ -1737,7 +2025,7 @@ func file_upkeep_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_upkeep_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

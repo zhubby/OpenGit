@@ -1,6 +1,6 @@
 # [INPUT]: 项目共享版本与依赖
 # [OUTPUT]: opengit-core 库
-# [POS]: 事务、权限、Webhook 与邮件投递、Git 会话与协作服务
+# [POS]: 事务、权限、S3 附件传输、Webhook 与邮件投递、Git 会话与协作服务
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 [package]
@@ -29,7 +29,8 @@ sha2.workspace = true
 crc32fast.workspace = true
 ring.workspace = true
 lettre = { version = "0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "stream"] }
+rusty-s3 = { version = "0.8.1", default-features = false }
 webpki-roots = "1"
 rustix.workspace = true
 tempfile.workspace = true
