@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 主页统计 RPC 响应或演示数据。
- * [OUTPUT]: 严格校验后的时间桶、语言分布和工作项统计。
+ * [INPUT]: 主页统计 RPC 响应或仅供演示的提交样本。
+ * [OUTPUT]: 首页读取最近 26 周的逐日提交量，通用投影保留语言分布和工作项统计。
  * [POS]: P2-2 主页统计的 Web 投影，拒绝不安全的 int64 或未约束的数组。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import { openGitClient } from "@/lib/opengit/grpc";
 const MAX_INT64 = BigInt("9223372036854775807");
 const MAX_BUCKETS = 365;
 const MAX_LANGUAGES = 128;
+const HOME_WINDOW_DAYS = 26 * 7;
 
 export type HomeStatsBucket = { start: string; end: string; commits: string };
 export type HomeLanguageStat = { language: string; files: string };
@@ -78,12 +79,19 @@ export function projectHomeStats(value: Record<string, unknown>): HomeStats {
 }
 
 function fixtureStats(): HomeStats {
-  const commits = Array.from({ length: 90 }, () => "0");
+  const recent = [
+    0, 2, 4, 1, 0, 0, 0, 0, 7, 0, 12, 5, 0, 0, 2, 0, 0, 4, 0, 0, 0,
+    3, 8, 15, 0, 5, 0, 1, 0, 0, 2, 0, 0, 0, 0, 6, 13, 9, 4, 1, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 1, 6, 0, 18, 5, 0, 0, 4, 1, 0, 8, 23, 3, 0,
+    11, 0, 14, 6, 8, 0, 0, 4, 0, 0, 7, 2, 0, 1, 0, 3, 10, 16, 4, 1, 8,
+  ];
+  const commits = Array.from({ length: HOME_WINDOW_DAYS }, (_, i) => String(recent[i - (HOME_WINDOW_DAYS - recent.length)] ?? 0));
   const total = commits.reduce((sum, value) => sum + BigInt(value), BigInt("0")).toString();
   const now = Math.floor(Date.now() / 1000);
+  const from = now - HOME_WINDOW_DAYS * 86400;
   return projectHomeStats({
-    from: String(now - 90 * 86400), to: String(now), windowDays: "90", bucketDays: "1", timezone: "UTC", branchScope: "default",
-    eventTypes: ["commit"], commitTrend: commits.map((commits, index) => ({ start: String(now - (90 - index) * 86400), end: String(now - (89 - index) * 86400), commits })),
+    from: String(from), to: String(now), windowDays: String(HOME_WINDOW_DAYS), bucketDays: "1", timezone: "UTC", branchScope: "default",
+    eventTypes: ["commit"], commitTrend: commits.map((commits, index) => ({ start: String(from + index * 86400), end: String(from + (index + 1) * 86400), commits })),
     languages: [{ language: "TypeScript", files: "18" }, { language: "Rust", files: "11" }, { language: "CSS", files: "7" }],
     totalContributions: total, repositories: "3", openIssues: "3", openMergeRequests: "2", sampled: false, truncated: false,
     visibilityVersion: "fixture", languageFilter: "",
@@ -94,5 +102,5 @@ export async function readHomeStats(): Promise<HomeStats> {
   if (process.env.OPENGIT_WEB_DATA_SOURCE !== "remote") return fixtureStats();
   const session = await currentSession();
   if (!session) throw new Error("A valid session is required.");
-  return projectHomeStats(await openGitClient().getHomeStats(session.token, { windowDays: "90", bucketDays: "1", timezone: "UTC", language: "" }));
+  return projectHomeStats(await openGitClient().getHomeStats(session.token, { windowDays: String(HOME_WINDOW_DAYS), bucketDays: "1", timezone: "UTC", language: "" }));
 }

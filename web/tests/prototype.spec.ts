@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 含系统配置与邮箱分区、单栏全宽收件箱与组织设置三页的本地 Web 原型和 Chromium 桌面、手机视口。
- * [OUTPUT]: 固定双栏主页与活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库短路由与标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛和仓库名称、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
+ * [OUTPUT]: 固定双栏主页、贡献图八档绿色、零值与提交提示、活动详情、个人设置共享顶栏、品牌首页导航、页脚署名与项目链接、浏览器图标尺寸和透明圆角、仓库短路由与标题、成员搜索到资料页和搜索切换、排序与个人星标、顶部通知铃铛和仓库名称、克隆菜单、仓库设置等应用页面统一内容宽度、演示交互、响应式和数据隔离回归断言。
  * [POS]: 静态原型验收，不覆盖真实服务端鉴权、写入或 SSE。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -100,7 +100,6 @@ test("login showcase cycles highlighted code without affecting authentication", 
 test("issue search keeps # numbers separate from ! merge requests", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Personal activity" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Contribution grid with 0 contributions" })).toBeVisible();
   const mergeRequests = page.getByRole("region", { name: "Open merge requests" });
   await expect(mergeRequests).toContainText("Fix event replay");
   await expect(mergeRequests.locator('a[href="/alice/demo/pulls/43"]')).toContainText("Fix event replay");
@@ -310,6 +309,61 @@ test("issue counts, state filter, wrapping and closed detail", async ({ page }) 
   await expect(page).toHaveURL(repo + "/issues/37");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Document private CA rotation");
   await expect(page.getByRole("button", { name: "Reopen issue" })).toBeDisabled();
+});
+
+for (const locale of ["en", "zh-CN"]) test.describe(`home contribution grid in ${locale}`, () => {
+  test.use({ locale });
+  test("shows eight green shades, separate empty cells and exact commit counts", async ({ page, hasTouch }) => {
+    const chinese = locale === "zh-CN";
+    await page.goto("/");
+    const panel = page.getByRole("region", { name: chinese ? "个人活动统计" : "Personal activity" });
+    await expect(panel).toContainText(chinese ? "最近 182 天" : "Last 182 days");
+    await expect(panel).not.toContainText(/默认分支语言分布|Languages on default branches|TypeScript|Rust|CSS/);
+    const grid = panel.getByRole("group", { name: chinese ? /贡献网格/ : /Contribution grid/ });
+    const cells = grid.getByRole("button");
+    await expect(cells).toHaveCount(182);
+    const days = await cells.evaluateAll(items => items.map(el => ({
+      count: parseInt(el.getAttribute("aria-label")!, 10),
+      color: getComputedStyle(el).backgroundColor,
+    })));
+    const total = days.reduce((sum, day) => sum + day.count, 0);
+    await expect(panel).toContainText(chinese ? `共 ${total} 次贡献` : `${total} total contributions`);
+    const empty = new Set(days.filter(day => day.count === 0).map(day => day.color));
+    const active = days.filter(day => day.count > 0).sort((a, b) => a.count - b.count);
+    const colors = [...new Set(active.map(day => day.color))];
+    expect(empty.size).toBe(1);
+    expect(colors).toHaveLength(8);
+    expect(colors.every(color => !empty.has(color))).toBe(true);
+    const legend = panel.locator("span[aria-hidden]").filter({ hasText: chinese ? "少" : "Less" });
+    const swatches = await legend.locator("span").evaluateAll(items => items.map(el => getComputedStyle(el).backgroundColor));
+    expect(swatches).toEqual([...empty, ...colors]);
+
+    const tip = panel.getByRole("tooltip");
+    await grid.scrollIntoViewIfNeeded();
+    for (const [index, count] of [[0, 0], [181, 8], [180, 1]]) {
+      const cell = cells.nth(index);
+      if (hasTouch) await cell.tap();
+      else await cell.hover();
+      await expect(tip).toContainText(chinese ? `${count} 次提交` : `${count} commit${count === 1 ? "" : "s"}`);
+      await expect(tip).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} – \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+      expect(await tip.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight;
+      })).toBe(true);
+    }
+    if (hasTouch) await panel.getByRole("heading").tap();
+    else await page.mouse.move(1, 1);
+    await expect(tip).toBeHidden();
+    await cells.first().focus();
+    await page.keyboard.press("End");
+    await expect(cells.last()).toBeFocused();
+    await expect(tip).toContainText(chinese ? "8 次提交" : "8 commits");
+    await page.keyboard.press("ArrowUp");
+    await expect(tip).toContainText(chinese ? "1 次提交" : "1 commit");
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
 });
 
 test("home uses two independent columns and a fixed reading order on small screens", async ({ page }) => {
