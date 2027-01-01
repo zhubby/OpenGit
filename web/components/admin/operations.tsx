@@ -1,18 +1,130 @@
 /**
- * [INPUT]: Admin 运维状态快照和写入结果。
- * [OUTPUT]: 搜索索引、备份、维护、令牌轮换与平台任务控制面板。
- * [POS]: Admin 运维入口。
+ * [INPUT]: 管理员可见的索引、监控与本人平台任务快照、演示模式标志。
+ * [OUTPUT]: 双语运维操作列表、最近维护结果和任务状态，所有写入通过弹窗发起。
+ * [POS]: 运维控制台，手动刷新与操作完成后均重新读取已授权的快照。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
+
+import { Archive, Database, KeyRound, ListChecks, RefreshCw, Wrench } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
-import { browserWrite } from "@/lib/api/browser-write";
+import { Button } from "@/components/ui/button";
+import type { OperationsSnapshot, OperationTask, Report } from "@/lib/admin/operations";
+import { adminCount, adminEventTime } from "./format";
 import { AdminNavigation } from "./navigation";
-type Snapshot = { index?: { indexes?: unknown[] }; monitoring?: Record<string, unknown>; tasks?: { tasks?: unknown[] } };
-export function AdminOperationsView({ initial }: { initial: Snapshot }) {
-  const [snapshot, setSnapshot] = useState(initial); const [repo, setRepo] = useState(""); const [backup, setBackup] = useState(""); const [gc, setGc] = useState(false); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [serviceId, setServiceId] = useState(""); const [serviceTtl, setServiceTtl] = useState("2592000"); const [serviceToken, setServiceToken] = useState(""); const [rotation, setRotation] = useState<Record<string, unknown> | null>(null);
-  async function action(body: Record<string, unknown>) { setBusy(true); try { await browserWrite("/api/admin/operations", "POST", body); setMessage("Operation submitted."); const response = await fetch("/api/admin/operations", { cache: "no-store" }); if (response.ok) setSnapshot((await response.json()).data); } catch { setMessage("Operation failed."); } finally { setBusy(false); } }
-  async function prepareServiceToken() { setBusy(true); try { const result = await browserWrite<Record<string, unknown>>("/api/admin/service-token", "POST", { action: "prepare", id: serviceId, ttl: serviceTtl }); setServiceToken(String(result.token ?? "")); setRotation(result.rotation && typeof result.rotation === "object" ? result.rotation as Record<string, unknown> : null); setMessage("Service token prepared. Store it before confirming rotation."); } catch { setMessage("Service token preparation failed."); } finally { setBusy(false); } }
-  async function rotateServiceToken() { if (!rotation || !window.confirm("Rotate the service token now?")) return; setBusy(true); try { await browserWrite("/api/admin/service-token", "POST", { action: "rotate", rotation }); setServiceToken(""); setRotation(null); setMessage("Service token rotated."); } catch { setMessage("Service token rotation failed."); } finally { setBusy(false); } }
-  return <><AdminNavigation active="operations" handbook /><header className="mb-5"><p className="mb-2 text-xs tracking-widest text-primary">ADMIN CONTROL PLANE</p><h1 className="font-pixel text-4xl font-semibold sm:text-5xl">Operations</h1><p className="mt-2 text-sm text-muted-foreground">Index maintenance, backups, repository checks and platform tasks.</p></header><div className="grid gap-5 lg:grid-cols-2"><section className="panel p-5"><h2 className="text-lg font-semibold">Search index</h2><p className="mt-2 text-sm text-muted-foreground">{Array.isArray(snapshot.index?.indexes) ? `${snapshot.index?.indexes.length} index records` : "Status unavailable"}</p><div className="mt-4 flex gap-2"><input value={repo} onChange={event => setRepo(event.target.value)} placeholder="Repository (blank for all)" className="min-h-11 min-w-0 flex-1 border border-border bg-background px-3 text-sm" /><button disabled={busy} onClick={() => void action({ action: "rebuild-index", repo, all: !repo })} className="min-h-11 border border-primary px-3 text-xs text-primary">Rebuild</button></div></section><section className="panel p-5"><h2 className="text-lg font-semibold">Backup</h2><div className="mt-4 flex gap-2"><input value={backup} onChange={event => setBackup(event.target.value)} placeholder="Backup name" className="min-h-11 min-w-0 flex-1 border border-border bg-background px-3 text-sm" /><button disabled={busy || !backup} onClick={() => void action({ action: "backup", name: backup })} className="min-h-11 border border-primary px-3 text-xs text-primary">Create</button></div></section><section className="panel p-5 lg:col-span-2"><h2 className="text-lg font-semibold">Maintenance</h2><p className="mt-2 text-sm text-muted-foreground">Run a verification pass. Garbage collection is destructive and should be scheduled deliberately.</p><label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={gc} onChange={event => setGc(event.target.checked)} />Enable garbage collection</label><button disabled={busy} onClick={() => { if (gc && !window.confirm("Run garbage collection across the selected scope?")) return; void action({ action: "maintenance", repo, gc }); }} className="mt-4 min-h-11 border border-border px-4 text-xs">Run maintenance</button></section><section className="panel p-5 lg:col-span-2"><h2 className="text-lg font-semibold">Service token rotation</h2><p className="mt-2 text-sm text-muted-foreground">The prepared secret is shown once. Store it before confirming the rotation.</p><div className="mt-3 grid gap-2 sm:grid-cols-[1fr_12rem_auto]"><input value={serviceId} onChange={event => setServiceId(event.target.value)} placeholder="Service token ID" className="min-h-11 border border-border bg-background px-3 text-sm" /><input value={serviceTtl} onChange={event => setServiceTtl(event.target.value)} placeholder="TTL seconds" className="min-h-11 border border-border bg-background px-3 text-sm" /><button disabled={busy || !serviceId} onClick={() => void prepareServiceToken()} className="min-h-11 border border-primary px-3 text-xs text-primary">Prepare</button></div>{serviceToken && <code className="mt-3 block break-all border border-primary p-3 text-sm">{serviceToken}</code>}{rotation && <button disabled={busy} onClick={() => void rotateServiceToken()} className="mt-3 min-h-10 border border-destructive px-3 text-xs text-destructive">Confirm rotation</button>}</section></div>{message && <p role="status" className="mt-4 text-xs text-muted-foreground">{message}</p>}<section className="panel mt-5 p-5"><h2 className="text-lg font-semibold">Platform tasks</h2><pre className="mt-3 max-h-64 overflow-auto border border-border p-3 text-xs">{JSON.stringify(snapshot.tasks?.tasks ?? [], null, 2)}</pre></section></>;
+import { OperationDialog, type Operation } from "./operation-dialog";
+
+const tools = [
+  { kind: "index", Icon: Database },
+  { kind: "backup", Icon: Archive },
+  { kind: "maintenance", Icon: Wrench },
+  { kind: "token", Icon: KeyRound },
+] as const;
+
+function MaintenanceResult({ label, report }: { label: string; report: Report | null }) {
+  const t = useTranslations("admin.ops");
+  const locale = useLocale();
+  return <div className="flex flex-wrap gap-x-2 text-xs leading-5 text-muted-foreground">
+    <dt>{label}</dt>
+    <dd className={report && report.failed !== "0" ? "text-destructive" : ""}>
+      {report ? t("report", {
+        completed: adminCount(report.completed, locale), failed: adminCount(report.failed, locale),
+        skipped: adminCount(report.skipped, locale),
+      }) : t("noReport")}
+    </dd>
+    {report && <dd>{adminEventTime(report.finished, locale)}</dd>}
+  </div>;
+}
+
+function TaskRow({ task, open, disabled }: { task: OperationTask; open: (value: Operation) => void; disabled: boolean }) {
+  const t = useTranslations("admin.ops");
+  const locale = useLocale();
+  const kind = task.kind === "repository.import" ? "import" : task.kind === "search.index" ? "index"
+    : task.kind === "maintenance.gc" ? "gc" : "other";
+  const state = ["queued", "running", "failed", "cancelled", "succeeded"].includes(task.state) ? task.state : "unknown";
+  const action = state === "failed" || state === "cancelled" ? "retryTask"
+    : state === "running" || state === "queued" ? "cancelTask" : null;
+  const color = state === "failed" ? "text-destructive" : state === "running" || state === "succeeded"
+    ? "text-primary" : "text-muted-foreground";
+  return <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 text-xs sm:px-5 md:grid-cols-[minmax(0,1fr)_7rem_7rem_13rem_7rem]">
+    <div className="min-w-0">
+      <span className="text-sm font-semibold">{t("taskKind." + kind)}</span>
+      <p className="break-all font-mono text-muted-foreground">{task.id}</p>
+    </div>
+    <span className={`flex items-center gap-1.5 ${color}`}><span className="size-1.5 bg-current" aria-hidden />{t("state." + state)}</span>
+    <span className="text-muted-foreground">{t("attempts", { count: Number(task.attempts) })}</span>
+    <span className="col-start-1 text-muted-foreground md:col-start-auto">{adminEventTime(task.updated, locale)}</span>
+    {action && <button type="button" className="col-start-2 row-span-2 row-start-2 min-h-9 justify-self-end px-1 text-primary hover:underline disabled:opacity-50 md:col-auto md:row-auto"
+      aria-haspopup="dialog" disabled={disabled} onClick={() => open({ kind: action, task })}>{t(action + ".button")}</button>}
+  </li>;
+}
+
+export function AdminOperationsView({ initial, demo }: { initial: OperationsSnapshot; demo: boolean }) {
+  const t = useTranslations("admin.ops");
+  const admin = useTranslations("admin");
+  const [snapshot, setSnapshot] = useState(initial);
+  const [active, setActive] = useState<Operation | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
+  const { index, monitoring, tasks: { tasks } } = snapshot;
+  const ready = index.indexes.filter(row => row.state === "ready").length;
+
+  async function refresh() {
+    if (refreshing || demo) return;
+    setRefreshing(true);
+    setRefreshError(false);
+    try {
+      const response = await fetch("/api/admin/operations", { cache: "no-store", redirect: "error" });
+      if (response.status === 401 || response.status === 403) return window.location.reload();
+      if (!response.ok) throw new Error();
+      const { data } = await response.json();
+      if (!data?.monitoring || !Array.isArray(data.index?.indexes) || !Array.isArray(data.tasks?.tasks)) throw new Error();
+      setSnapshot(data);
+    } catch { setRefreshError(true); }
+    finally { setRefreshing(false); }
+  }
+
+  return <>
+    <AdminNavigation active="operations" />
+    <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="font-pixel text-2xl font-semibold">{admin("operations")}</h1>
+      {demo ? <span className="text-xs text-[var(--amber)]">{t("preview")}</span>
+        : <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
+          <RefreshCw aria-hidden />{refreshing ? t("refreshing") : admin("refresh")}
+        </Button>}
+    </header>
+    {refreshError && <p role="alert" className="mb-3 text-sm text-destructive">{t("refreshError")}</p>}
+    <section className="panel divide-y divide-border" aria-label={t("tools")} aria-busy={refreshing}>
+      {tools.map(({ kind, Icon }) => <div key={kind}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 p-4 sm:px-5 md:grid-cols-[12rem_minmax(0,1fr)_auto]">
+        <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <Icon size={17} className="shrink-0 text-primary" aria-hidden />{t(kind + ".title")}
+        </h2>
+        <div className="col-span-full row-start-2 text-xs leading-5 text-muted-foreground md:col-span-1 md:row-auto">
+          {kind === "index" ? <p>{t(index.truncated ? "index.partial" : "index.summary", { count: index.indexes.length, ready })}</p>
+            : kind === "maintenance" ? <>
+              {monitoring.running && <p className="text-primary">{t("maintenance.running")}</p>}
+              <dl>
+                <MaintenanceResult label={t("maintenance.lastVerify")} report={monitoring.lastVerify} />
+                <MaintenanceResult label={t("maintenance.lastGc")} report={monitoring.lastGc} />
+              </dl>
+            </> : <p>{t(kind + ".summary")}</p>}
+        </div>
+        <Button variant="outline" size="sm" className="min-w-24 justify-self-end md:min-w-36" aria-haspopup="dialog"
+          disabled={refreshing || (kind === "maintenance" && monitoring.running)}
+          onClick={() => setActive({ kind })}>{t(kind + ".button")}</Button>
+      </div>)}
+    </section>
+    <section className="panel mt-5" aria-labelledby="platform-tasks" aria-busy={refreshing}>
+      <header className="panel-heading">
+        <h2 id="platform-tasks" className="section-label"><ListChecks aria-hidden />{t("tasks")}</h2>
+        <p className="text-xs text-muted-foreground">{t("taskScope")}</p>
+      </header>
+      {tasks.length ? <ul className="divide-y divide-border">
+        {tasks.map(task => <TaskRow key={task.id} task={task} open={setActive} disabled={refreshing} />)}
+      </ul> : <p className="p-5 text-center text-sm text-muted-foreground">{t("empty")}</p>}
+    </section>
+    {active && <OperationDialog action={active} demo={demo} onClose={() => setActive(null)} onSaved={() => void refresh()} />}
+  </>;
 }
