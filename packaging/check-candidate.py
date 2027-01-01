@@ -15,7 +15,8 @@ import tempfile
 import tomllib
 
 BASE = "3c393d899a50b675cfbbffce410706d03632a5e0"
-SITE_DESCRIPTOR = "6801e323fc91788f685e7894c9ca901e336f6ce3002aec6e1fae6a40ba3931da"
+# cdbd659 的 proto/opengit.proto，包含导入，不含源码位置。
+SITE_DESCRIPTOR = "7dc6137e7803e7fc6e9d820b859530ea2225a83ec43d02fc138ceb68dbf2b455"
 SITE_MIGRATION = [
     "site_integrations.sql",
     "bf5688159694af388dcdb2c3cb70e21b8e5b1f029401fadd68dd1c8cc97c065c",
@@ -155,7 +156,7 @@ def contract(root, output, schema):
 def compare(current, frozen):
     require(
         current["rpc"] == 242 and current["descriptor"] == SITE_DESCRIPTOR,
-        "协议已变更",
+        f"协议已变更，RPC 数量 {current['rpc']}，描述符 SHA-256 {current['descriptor']}",
     )
     require(
         current["migrations"] == [*frozen["migrations"], SITE_MIGRATION],
@@ -271,23 +272,23 @@ def check_bundle_cases(temp, version):
             require(not fault, f"错误离线包通过检查 {fault}")
 
 
-def check_negative_cases(frozen, current):
+def check_negative_cases(frozen, current, version):
     item = {
         "Os": "linux",
         "Architecture": "arm64",
         "Id": "sha256:" + "0" * 64,
         "Config": {
             "Labels": {
-                "org.opencontainers.image.version": "1.18.5",
+                "org.opencontainers.image.version": version,
                 "org.opencontainers.image.revision": BASE,
                 "org.opencontainers.image.source": "https://example.test/repository",
             }
         },
     }
-    image_metadata(item, "arm64", "1.18.5", BASE)
+    image_metadata(item, "arm64", version, BASE)
     for check in [
         lambda: image_metadata(item, "arm64", "1.14.11", BASE),
-        lambda: image_metadata(item, "amd64", "1.18.5", BASE),
+        lambda: image_metadata(item, "amd64", version, BASE),
         lambda: image_metadata(
             dict(
                 item,
@@ -299,10 +300,11 @@ def check_negative_cases(frozen, current):
                 },
             ),
             "arm64",
-            "1.18.5",
+            version,
             BASE,
         ),
-        lambda: image_metadata(dict(item, Id=""), "arm64", "1.18.5", BASE),
+        lambda: image_metadata(dict(item, Id=""), "arm64", version, BASE),
+        lambda: compare(dict(current, rpc=current["rpc"] - 1), frozen),
         lambda: compare(dict(current, descriptor="0" * 64), frozen),
         lambda: compare(
             dict(
@@ -350,7 +352,7 @@ def main():
         current = contract(Path("."), temp / "candidate.pb", 36)
         compare(current, frozen)
         if args.self_test:
-            check_negative_cases(frozen, current)
+            check_negative_cases(frozen, current, version)
             check_bundle_cases(temp, version)
     report = dict(
         version=version,
