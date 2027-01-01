@@ -1,6 +1,6 @@
 <!--
 [INPUT]: OpenGit 的个人、组织和仓库名称空间，Web 页面、系统路径与搜索结果。
-[OUTPUT]: GitHub 风格短路由的唯一正式地址、个人公开仓库、组织详情设置、通知与成员的独立地址、合并请求与发布创建页、系统配置分区与同名仓库、讨论区、Wiki、Git 标签与仓库设置入口、冲突处理、权限、编码和回归规则。
+[OUTPUT]: GitHub 风格短路由的唯一正式地址、个人公开仓库、组织详情设置、通知与成员的独立地址、合并请求与发布创建页、系统配置分区与同名仓库、仓库分区导航顺序与设置入口、冲突处理、权限、编码和回归规则。
 [POS]: 页面、导航、Web BFF 与 Rust 核心搜索链接共用的契约。
 [PROTOCOL]: 修改路径时同步更新地址生成、解析、页面清单、目录地图和回归测试。
 -->
@@ -40,13 +40,13 @@ OpenGit Web 的个人、组织和仓库页面只使用 GitHub 风格短地址。
 | 概览 | `/alice/demo` |
 | 代码根目录、文件或子目录 | `/alice/demo/tree`、`/alice/demo/tree/src/main.rs?ref=main#L12` |
 | 提交历史、提交详情 | `/alice/demo/commits`、`/alice/demo/commit/{oid}` |
-| 代码统计 | `/alice/demo/stats` |
 | Issue 列表、新建、详情 | `/alice/demo/issues?state=closed`、`/alice/demo/issues/new`、`/alice/demo/issues/42` |
 | MR 列表、新建、详情 | `/alice/demo/pulls`、`/alice/demo/pulls/new`、`/alice/demo/pulls/43` |
-| Release 列表、新建、详情 | `/alice/demo/releases`、`/alice/demo/releases/new`、`/alice/demo/releases/v1.7.2` |
 | 讨论区、主题 | `/alice/demo/forum`、`/alice/demo/forum/1` |
 | Wiki 目录、页面 | `/alice/demo/wiki`、`/alice/demo/wiki/Guides/Setup` |
+| Release 列表、新建、详情 | `/alice/demo/releases`、`/alice/demo/releases/new`、`/alice/demo/releases/v1.7.2` |
 | Git 标签 | `/alice/demo/tags` |
+| 代码统计 | `/alice/demo/stats` |
 | 仓库设置、访问权限 | `/alice/demo/settings`、`/alice/demo/settings?tab=access` |
 | Webhooks | `/alice/demo/settings?tab=webhooks` |
 
@@ -54,7 +54,7 @@ OpenGit Web 的个人、组织和仓库页面只使用 GitHub 风格短地址。
 
 「讨论区」和「Wiki」从各自列表展开新建表单。主题地址使用不带前导零的正整数 ID。Wiki 路径按斜线分段编码，删除页面后仍可通过原地址查看历史和恢复。
 
-仓库一级导航中的「标签」位于「Wiki」与「仓库设置」之间。拥有仓库读取权限的用户可在 `/{owner}/{repo}/tags` 查看 Git 标签。未归档仓库的维护者和仓库管理员还可在该页创建、移动和删除标签。旧地址 `/{owner}/{repo}/settings?tab=tags` 直接返回 404。
+仓库一级导航中的「标签」位于「发布」与「代码统计」之间。拥有仓库读取权限的用户可在 `/{owner}/{repo}/tags` 查看 Git 标签。未归档仓库的维护者和仓库管理员还可在该页创建、移动和删除标签。旧地址 `/{owner}/{repo}/settings?tab=tags` 直接返回 404。
 
 打开「仓库设置」时，维护者和仓库管理员默认进入「常规」，read、triage、write 角色仅可进入只读的「访问权限」。顶栏搜索的权限结果直接打开 `?tab=access`。独立的 `/{owner}/{repo}/access` 返回 404。
 

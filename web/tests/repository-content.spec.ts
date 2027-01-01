@@ -1,19 +1,24 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面、平板与手机宽度的 Chromium。
- * [OUTPUT]: 共享短路由的组织仓库和个人公开仓库隔离、仓库标题导航、独立代码统计与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 共享短路由的组织仓库和个人公开仓库隔离、仓库导航顺序与窄屏分组、独立代码统计与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
 import { expect, test, type Locator } from "@playwright/test";
 import { findTreeNode, getRepoTree } from "../lib/tree";
 
-test("opens read-only Git tags between releases and settings without requesting live data", async ({ page }, info) => {
+test("keeps related repository links together and opens read-only tags next to releases", async ({ page }, info) => {
   const requests: string[] = [];
   page.on("request", request => {
     if (new URL(request.url()).pathname === "/api/repos/alice/demo/tags") requests.push(request.url());
   });
   await page.goto("/alice/demo/releases");
   const nav = page.getByRole("navigation", { name: "Repository navigation" });
+  const links = nav.getByRole("link");
+  expect(await links.evaluateAll(items => items.map(item => item.getAttribute("href")))).toEqual(
+    ["", "/tree", "/issues", "/pulls", "/forum", "/wiki", "/releases", "/tags", "/stats", "/settings?tab=access"]
+      .map(suffix => "/alice/demo" + suffix),
+  );
   const tags = nav.getByRole("link", { name: "Tags", exact: true });
   const settings = nav.getByRole("link", { name: "Repository settings" });
   await expect(nav.locator('[aria-current="page"]')).toHaveText("Releases");
@@ -27,11 +32,15 @@ test("opens read-only Git tags between releases and settings without requesting 
   for (const width of info.project.name === "desktop" ? [768, 840, 896, viewport.width] : [viewport.width]) {
     await page.setViewportSize({ ...viewport, width });
     await page.evaluate(() => document.fonts.ready);
-    const [release, tag, settings] = await nav.getByRole("link").evaluateAll(links =>
-      links.slice(-3).map(link => link.getBoundingClientRect().toJSON()));
-    expect(release.x).toBeLessThan(tag.x);
-    expect(tag.x).toBeLessThan(settings.x);
-    expect(release.y).toBe(settings.y);
+    const boxes = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+    for (let i = 0; i < boxes.length; i += 2) {
+      expect(boxes[i].y).toBe(boxes[i + 1].y);
+      expect(boxes[i].right).toBeLessThan(boxes[i + 1].left);
+    }
+    if (width < 640) {
+      const rows = boxes.map(box => box.y);
+      expect([...new Set(rows)].map(y => rows.filter(row => row === y).length)).toEqual([4, 4, 2]);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.screenshot({ path: info.outputPath("repository-tags.png"), fullPage: true });
@@ -209,7 +218,8 @@ test("opens a recent release from the overview sidebar", async ({ page }) => {
 test("follows a README line link and preserves the selectable source across branch changes", async ({ page }, info) => {
   await page.goto("/alice/demo");
   await page.getByRole("article").getByRole("link", { name: "Rust event stream" }).click();
-  await expect(page).toHaveURL("/alice/demo/tree/crates/core/src/activity.rs?ref=main#L2");
+  // 等浏览器完成行锚点定位，避免页面加载期间焦点移走，关闭刚打开的分支菜单。
+  await page.waitForURL("/alice/demo/tree/crates/core/src/activity.rs?ref=main#L2", { waitUntil: "load" });
   const source = page.getByRole("region", { name: "Source preview" });
   const code = source.locator("pre code");
   await expect(code.locator("#L2")).toBeInViewport();

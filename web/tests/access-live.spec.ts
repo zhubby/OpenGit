@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、四种真实身份及显式写入许可。
- * [OUTPUT]: 建仓、授权与组织资料响应丢失、设置并发版本核对、归档与取消归档、个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、团队和仓库安全双语表单、独立通知页、同名系统路径与仓库导航、发布、讨论、Wiki 与标签导航顺序、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
+ * [OUTPUT]: 建仓、授权与组织资料响应丢失、设置并发版本核对、归档与取消归档、个人公开仓库与置顶偏好隔离、个人与组织共享的所有者短路由、组织图标生成、建仓所有者切换与表单对齐、组织成员检索与角色下拉切换、团队和仓库安全双语表单、独立通知页、同名系统路径与仓库一级导航顺序、独立 Git 标签页读写、仓库设置中访问权限的角色边界、外部协作者隔离、邮件通知、团队继承、撤权及引用规则的真实 BFF 与浏览器验收。
  * [POS]: 只创建本套件独有组织和仓库，既有身份与仓库授权保持不变。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -586,7 +586,9 @@ test.describe("real OpenGit organization and access management", () => {
       await page.goto(`/${repo}`);
       const navigation = page.getByRole("navigation", { name: "Repository navigation" });
       await expect(navigation.getByRole("link", { name: "Access", exact: true })).toHaveCount(0);
-      expect((await navigation.getByRole("link").allTextContents()).slice(-5)).toEqual(["Releases", "Forum", "Wiki", "Tags", "Repository settings"]);
+      await expect(navigation.getByRole("link")).toHaveText([
+        "Overview", "Code", /^Issues\s*\d+$/, "MRs", "Forum", "Wiki", "Releases", "Tags", "Code statistics", "Repository settings",
+      ]);
       const tags = navigation.getByRole("link", { name: "Tags", exact: true });
       await expect(tags).toHaveAttribute("href", `/${repo}/tags`);
       await tags.click();

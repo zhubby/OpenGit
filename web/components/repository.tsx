@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已匹配仓库、已核验的所有者类型、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 所有者与仓库短链接、关注和星标、双语讨论区、Wiki 等分区导航和 Issue 数，统计与 Git 标签按需加载，历史与详情沿用代码分区。
- * [POS]: 仓库页面的客户端导航，窄屏下 Wiki、标签与设置保持同行，访问权限由仓库设置进入。
+ * [OUTPUT]: 所有者与仓库短链接、关注和星标、按用途分组的双语导航和议题数，统计与 Git 标签按需加载，历史与详情沿用代码分区。
+ * [POS]: 仓库页面的客户端导航，换行时保留相邻入口配对，访问权限由仓库设置进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -21,6 +21,8 @@ import { useRepositoryEvents } from "./repository-events";
 import { ClickSpark } from "./react-bits/click-spark";
 import { Button } from "./ui/button";
 
+type RepoLink = { label: string; href: string; icon: Glyph; count?: number; prefetch?: false };
+
 export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Repo; ownerKind: "organization" | "user" | null; issueCount?: number; children: React.ReactNode }) {
   const t = useTranslations("repository");
   const path = usePathname();
@@ -34,19 +36,29 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
   const watching = isWatched(repo);
   const muted = isMuted(repo);
   const count = issueCount ?? issuesForRepo(name).filter(item => item.state === "OPEN").length;
-  const links: { label: string; href: string; icon: Glyph; count?: number; prefetch?: false }[] = [
-    { label: t("overview"), href: base, icon: "repo" },
-    { label: t("code"), href: base + "/tree", icon: "code" },
-    { label: t("code_statistics"), href: base + "/stats", icon: "stats", prefetch: false },
-    { label: t("issues"), href: base + "/issues", icon: "issue", count },
-    { label: t("mrs"), href: base + "/pulls", icon: "merge" },
-    { label: t("releases"), href: base + "/releases", icon: "release" },
-    { label: t("forum"), href: base + "/forum", icon: "forum", prefetch: false },
-    { label: t("wiki"), href: base + "/wiki", icon: "wiki", prefetch: false },
-    { label: t("tags"), href: base + "/tags", icon: "tag", prefetch: false },
-    { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
+  const groups: [RepoLink, RepoLink][] = [
+    [
+      { label: t("overview"), href: base, icon: "repo" },
+      { label: t("code"), href: base + "/tree", icon: "code" },
+    ],
+    [
+      { label: t("issues"), href: base + "/issues", icon: "issue", count },
+      { label: t("mrs"), href: base + "/pulls", icon: "merge" },
+    ],
+    [
+      { label: t("forum"), href: base + "/forum", icon: "forum", prefetch: false },
+      { label: t("wiki"), href: base + "/wiki", icon: "wiki", prefetch: false },
+    ],
+    [
+      { label: t("releases"), href: base + "/releases", icon: "release" },
+      { label: t("tags"), href: base + "/tags", icon: "tag", prefetch: false },
+    ],
+    [
+      { label: t("code_statistics"), href: base + "/stats", icon: "stats", prefetch: false },
+      { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
+    ],
   ];
-  const renderLink = ({ label, href, icon, count, prefetch }: (typeof links)[number]) => {
+  const renderLink = ({ label, href, icon, count, prefetch }: RepoLink) => {
     const [pathname] = href.split("?");
     const active = path === pathname || (pathname !== base && path.startsWith(pathname + "/"))
       || (icon === "code" && (path === base + "/commits" || path.startsWith(base + "/commit/")));
@@ -114,9 +126,12 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     {preferenceStatus === "failed" && <p role="alert" className="mb-3 text-sm text-destructive">{t("preference_failed")}</p>}
     <nav aria-label={t("repository_navigation")} data-stream-status={live?.status}
       data-event-ids={live?.events.map(event => event.id).join(" ")}
-      className="mb-6 grid grid-cols-[repeat(4,auto)] gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">
-      {links.slice(0, -3).map(renderLink)}
-      <span className="col-span-full flex justify-evenly gap-x-2 sm:shrink-0 sm:flex-nowrap sm:gap-x-4">{links.slice(-3).map(renderLink)}</span>
+      className="mb-6 grid grid-cols-2 gap-x-2 border-b border-border sm:flex sm:flex-wrap sm:gap-x-4 lg:gap-x-7">
+      {groups.map(group => (
+        <span key={group[0].href} className="grid grid-cols-2 gap-x-[inherit] last:col-span-full sm:flex">
+          {group.map(renderLink)}
+        </span>
+      ))}
     </nav>
     {children}
   </>;
