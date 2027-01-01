@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时新旧 SQLite 凭证记录、随机测试令牌和人工快照。
- * [OUTPUT]: 四类平台、自建 GitLab HTTP 直连与凭证作用域校验、删号凭证隔离、密文绑定、旧记录兼容、全局顺序与预检名额、过期租约、平台重试耗尽、取消和恢复回归。
+ * [OUTPUT]: 四类平台、GitLab HTTP 直连、凭证隔离、密文绑定、旧记录兼容、排队与预检名额、过期租约、取消和恢复、本人终态通知及分页已读回归。
  * [POS]: 无网络访问，测试进程使用独立的临时目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,8 +13,8 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { actionJob, admit, createJob, platformTaskId, failQueued, jobById, queuedJobs, recover, renew, report, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
-import { account, credentials, database, randomId, removeAccountCredentials, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
+import { actionJob, admit, createJob, platformTaskId, failQueued, jobById, queuedJobs, recover, renew, report, reports, save, snapshotMs, type Snapshot } from "../lib/imports/jobs";
+import { account, atomic, credentials, database, importNotices, markImportRead, randomId, removeAccountImports, removeCredential, saveCredential, sourceToken } from "../lib/imports/storage";
 import { credentialErrors, instanceRoot, parseSource, sameInstance } from "../lib/imports/source";
 import { instances } from "../lib/imports/instances";
 import { dispatch, recoverImports } from "../lib/imports/scheduler";
@@ -63,6 +63,13 @@ test.beforeAll(() => {
         orgRole: "0", imported: 0, skipped: 0, excluded: 0, mappings: 0, attempts: 0,
       }),
     );
+    oldDB.exec(`INSERT INTO imports SELECT 'legacy-done',account,'old-success',digest,revision,lease,updated,
+      json_set(state,'$.id','legacy-done','$.state','done') FROM imports WHERE id='legacy-job'`);
+    for (const state of ["failed", "unknown", "conflict", "cancelled"]) {
+      oldDB.prepare(`INSERT INTO imports SELECT ?,account,?,digest,revision,lease,updated,
+        json_set(state,'$.id',?,'$.state',?) FROM imports WHERE id='legacy-job'`)
+        .run(state, "old-" + state, state, state);
+    }
   } finally { oldDB.close(); }
 });
 test.afterAll(() => {
@@ -121,6 +128,8 @@ test("GHES credentials require an exact platform and instance match", () => {
 });
 
 test("startup normalization persists the provider and canonical request digest", () => {
+  expect(importNotices("legacy", true, "0", 10)).toEqual([]);
+  expect(importNotices("legacy", false, "0", 10).map(item => item.state).sort()).toEqual(["failed", "unknown"]);
   const legacy = jobById("legacy", "legacy-job");
   expect(legacy.provider).toBe(selfManaged.provider);
   expect(database().prepare("SELECT json_extract(state,'$.provider') AS provider FROM imports WHERE id=?").get("legacy-job")?.provider)
@@ -165,17 +174,86 @@ test("encrypts tokens, binds account and metadata, and rejects stale rotations",
   expect(() => sourceToken("alice", id, github)).toThrow();
 });
 
-test("removes all saved credentials only for the deleted instance account", () => {
+test("removes saved credentials, tasks and notices only for the deleted instance account", () => {
   const deleted = JSON.stringify(["one", "", "departed"]);
   const other = JSON.stringify(["two", "", "departed"]);
   for (const user of [deleted, other]) {
+    const { job } = createJob(user, input, "0", "create");
+    actionJob(user, job.id, "cancel", job.version, "", "cancel");
     for (const label of ["first", "second"]) {
       expect(saveCredential(user, { id: randomId(), label, ...github, version: 0 }, originalToken)).toBe(true);
     }
   }
-  removeAccountCredentials(deleted);
+  removeAccountImports(deleted);
   expect(credentials(deleted)).toHaveLength(0);
   expect(credentials(other)).toHaveLength(2);
+  expect(reports(deleted)).toEqual([]);
+  expect(importNotices(deleted, false, "0", 10)).toEqual([]);
+  expect(importNotices(other, true, "0", 10)).toMatchObject([{ state: "cancelled" }]);
+});
+
+test("commits each import outcome with its task and notifies again only after retry", () => {
+  const user = "inbox";
+  const all = () => importNotices(user, false, "0", 10);
+  const { job } = createJob(user, { ...input, credentialId: randomId() }, "0", "check");
+  save(user, job, { state: "ready", snapshot, checkedAt: Date.now() }, false);
+  expect(all()).toEqual([]);
+  expect(() => atomic(() => {
+    save(user, { ...job }, { state: "failed" }, false);
+    expect(all()).toHaveLength(1);
+    throw new Error("rollback");
+  })).toThrow("rollback");
+  expect(all()).toEqual([]);
+  const started = actionJob(user, job.id, "confirm", job.version, snapshot.digest, "confirm").job;
+  save(user, started, { state: "publishing", repoId: randomId(), creatorHash: "private" }, true);
+  expect(all()).toEqual([]);
+  database().prepare("UPDATE imports SET lease=1 WHERE id=?").run(job.id);
+  recover();
+  recover();
+  const interrupted = jobById(user, job.id);
+  expect(all()).toEqual([{
+    id: expect.stringMatching(/^import:[1-9]\d*$/), job: job.id, state: "unknown", read: false,
+    owner: input.owner, name: input.name, updated: interrupted.updated,
+  }]);
+  expect(() => save(user, started, { state: "done" }, false)).toThrow("stale");
+  save(user, interrupted, { error: "interrupted" }, false);
+  const retry = actionJob(user, job.id, "retry", interrupted.version, "", "retry").job;
+  save(user, retry, { state: "done" }, false);
+  expect(all().map(item => item.state)).toEqual(["done", "unknown"]);
+  database().prepare("UPDATE imports SET updated=1 WHERE id=?").run(job.id);
+  recover();
+  expect(all()).toEqual([]);
+});
+
+test("isolates read state and pages notices newest first while keeping older active tasks visible", () => {
+  const user = "many";
+  const other = "other-inbox";
+  const active = createJob(user, input, "0", "old-active").job;
+  database().prepare("UPDATE imports SET updated=1 WHERE id=?").run(active.id);
+  for (let index = 0; index < 50; index++) {
+    const { job } = createJob(user, input, "0", String(index));
+    save(user, job, { state: index % 2 ? "conflict" : "failed" }, false);
+  }
+  expect(reports(user).some(job => job.id === active.id)).toBe(false);
+  expect(reports(user, true).map(job => job.id)).toEqual([active.id]);
+  const cancel = () => actionJob(user, active.id, "cancel", active.version, "", "cancel");
+  expect(cancel().start).toBe(true);
+  expect(cancel().start).toBe(false);
+  expect(reports(user, true)).toEqual([]);
+  const [first, second] = importNotices(user, true, "0", 2);
+  expect([first.state, second.state]).toEqual(["cancelled", "conflict"]);
+  expect(importNotices(user, true, first.id.slice("import:".length), 1)).toEqual([second]);
+  expect(importNotices(other, false, "0", 100)).toEqual([]);
+  markImportRead(other, first.id);
+  expect(importNotices(user, true, "0", 100)).toHaveLength(51);
+  markImportRead(user, first.id);
+  expect(importNotices(user, true, "0", 1)).toEqual([second]);
+  expect(importNotices(user, false, "0", 1)).toEqual([{ ...first, read: true }]);
+  const queued = createJob(other, input, "0", "late").job;
+  failQueued(other, queued, "interrupted");
+  markImportRead(user, "0");
+  expect(importNotices(user, true, "0", 100)).toEqual([]);
+  expect(importNotices(other, true, "0", 100)).toMatchObject([{ state: "failed" }]);
 });
 
 test("binds confirmation to the snapshot and protects jobs from cancellation races", () => {

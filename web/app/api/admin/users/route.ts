@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 管理员会话、用户目录分页或单项账号操作及 CSRF 证明。
- * [OUTPUT]: 含账号邮箱的用户摘要或写入结果，撤销失效会话并在删号后清理当前实例的第三方凭证。
+ * [OUTPUT]: 含账号邮箱的用户摘要或写入结果，撤销失效会话并在删号后清理当前实例的第三方凭证、导入任务及通知。
  * [POS]: 每次请求重新核验实例管理员身份，禁止自行改权、禁用或删除。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -12,7 +12,7 @@ import { isSession, pathPart, requestClient, upstreamFailure } from "@/lib/api/o
 import { csrfFailure } from "@/lib/api/security";
 import { revokeLoginSessions } from "@/lib/auth/session";
 import { objectBody, stringField } from "@/lib/api/validation";
-import { account, removeAccountCredentials } from "@/lib/imports/storage";
+import { account, removeAccountImports } from "@/lib/imports/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,7 +65,7 @@ async function write(request: Request) {
       await client.adminSetUserRole(session.token, { login, admin: body.admin }, id);
     } else return invalid();
     if (request.method === "DELETE" || body.disabled === true || "admin" in body) revokeLoginSessions(login);
-    if (request.method === "DELETE") removeAccountCredentials(account(login));
+    if (request.method === "DELETE") removeAccountImports(account(login));
     return noContent(request);
   } catch (error) { return upstreamFailure(request, error); }
 }

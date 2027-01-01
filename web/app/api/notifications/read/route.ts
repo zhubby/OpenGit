@@ -1,13 +1,15 @@
 /**
- * [INPUT]: 真实会话、非负十进制通知 ID（0 表示全部）和 CSRF 证明。
- * [OUTPUT]: 单条或全部通知持久化已读后的空响应。
- * [POS]: 通知写入边界，显式复用协议中 id=0 的全部已读语义。
- * [PROTOCOL]: Update this header, then check AGENTS.md
+ * [INPUT]: 真实会话、仓库事件 ID 或带 import 前缀的导入通知 ID 和 CSRF 证明。
+ * [OUTPUT]: 单条或全部通知持久化已读后的空响应，0 同时处理两类通知。
+ * [POS]: 单条导入结果复核本人身份，全部已读先等待上游完整个人权限检查成功。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import { csrfFailure, readJsonBody, RequestBodyTooLargeError } from "@/lib/api/security";
 import { jsonFailure, noContent } from "@/lib/api/errors";
-import { isSession, requestClient, requireSession, upstreamFailure } from "@/lib/api/opengit";
+import { isSession, requestClient, requireSession, strictNonNegativeInt, upstreamFailure } from "@/lib/api/opengit";
+import { authorize } from "@/lib/imports/access";
+import { account, markImportRead } from "@/lib/imports/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,16 +31,23 @@ export async function POST(request: Request) {
   if (keys.length !== 1 || keys[0] !== "id") {
     return jsonFailure(request, 400, "BAD_REQUEST", "Only a notification id is accepted.");
   }
-  const rawId = (body as { id?: unknown }).id;
-  const id = typeof rawId === "string" && /^(?:0|[1-9][0-9]*)$/.test(rawId) && BigInt(rawId) <= BigInt("9223372036854775807") ? rawId : null;
-  if (id === null) return jsonFailure(request, 400, "BAD_REQUEST", "A non-negative notification id is required.");
+  const id = (body as { id?: unknown }).id;
+  if (typeof id !== "string" || !/^(?:0|(?:import:)?[1-9][0-9]{0,18})$/.test(id) || !strictNonNegativeInt(id.replace(/^import:/, ""))) {
+    return jsonFailure(request, 400, "BAD_REQUEST", "Invalid notification id.");
+  }
 
   try {
+    if (id.startsWith("import:")) {
+      const access = await authorize(session);
+      markImportRead(access.user, id);
+      return noContent(request);
+    }
     await requestClient(request).markRead(
       session.token,
       { id },
       request.headers.get("x-request-id") ?? undefined,
     );
+    if (id === "0" && (process.env.WEB_IMPORT_DB || process.env.WEB_SESSION_DB)) markImportRead(account(session.login), id);
     return noContent(request);
   } catch (error) {
     return upstreamFailure(request, error);

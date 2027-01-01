@@ -1,17 +1,17 @@
 /**
  * [INPUT]: 原会话、本人命名空间、来源平台与实例、存储层请求摘要、目标版本和预检快照。
- * [OUTPUT]: 任务幂等登记、稳定的平台任务 ID、全平台排队、预检名额预留、执行租约、取消、过期回收和脱敏结果。
- * [POS]: SQLite 按版本写入。仅排队任务自动恢复，执行中断须核验目标。
+ * [OUTPUT]: 任务幂等登记、稳定的平台任务 ID、全平台排队、预检名额预留、执行租约、取消、过期回收和按活跃状态筛选的脱敏结果。
+ * [POS]: SQLite 按版本写入并同步记录终态通知。仅排队任务自动恢复，执行中断须核验目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createHash } from "node:crypto";
 import { sealTaskSession, type Session } from "@/lib/auth/session";
-import { atomic, database, importRequestDigest, randomId } from "./storage";
+import { activeImportSql, atomic, database, importRequestDigest, randomId } from "./storage";
+import { canRetry, isFinished, type Stage } from "./stages";
 import type { Instance } from "./source";
 import { importLimits } from "./limits";
 
-export type Stage = "queued" | "checking" | "ready" | "downloading" | "creating" | "publishing" | "verifying" | "history"
-  | "done" | "failed" | "conflict" | "cancelled" | "unknown";
+export type { Stage } from "./stages";
 export type Snapshot = {
   branch: string; digest: string; objects: number; bytes: string; submodules: number;
   branches: number; tags: number; notes: number; lfs: { oid: string; size: string }[];
@@ -61,9 +61,17 @@ export function jobById(user: string, id: string) {
   if (!row) throw new JobError("missing", 404);
   return readJob(row.state);
 }
-export function reports(user: string) {
-  return database().prepare("SELECT state FROM imports WHERE account=? ORDER BY updated DESC LIMIT 50")
+export function reports(user: string, activeOnly = false) {
+  const filter = activeOnly ? `AND ${activeImportSql}` : "";
+  return database().prepare(`SELECT state FROM imports WHERE account=? ${filter} ORDER BY updated DESC LIMIT 50`)
     .all(user).map(row => report(readJob(row.state)));
+}
+
+// 顶栏轮询只读进度，避免反复解析整个 LFS 快照并计算汇总大小。
+export function activeImports(user: string) {
+  return database().prepare(`SELECT id,json_extract(state,'$.owner') AS owner,json_extract(state,'$.name') AS name,
+    json_extract(state,'$.state') AS state FROM imports WHERE account=? AND ${activeImportSql} ORDER BY updated DESC LIMIT 50`)
+    .all(user);
 }
 
 export function save(user: string, job: Job, change: Partial<Job>, leased: boolean) {
@@ -173,8 +181,8 @@ export function actionJob(user: string, id: string, operation: JobAction, versio
     if (job.version !== version) throw new JobError("stale");
     if (operation === "confirm" && (job.state !== "ready" || !job.snapshot || job.snapshot.digest !== digest ||
       !job.checkedAt || Date.now() - job.checkedAt > snapshotMs)) throw new JobError("stale");
-    if (operation === "retry" && !["unknown", "failed"].includes(job.state)) throw new JobError("stale");
-    if (operation === "cancel" && ["done", "cancelled", "conflict", "failed", "unknown"].includes(job.state)) throw new JobError("stale");
+    if (operation === "retry" && !canRetry(job.state)) throw new JobError("stale");
+    if (operation === "cancel" && isFinished(job.state)) throw new JobError("stale");
     const running = operation !== "cancel";
     const state: Stage = operation === "confirm" ? "downloading" : operation === "retry" ?
       job.gitVerified ? "history" : job.repoId ? "verifying" : "checking"

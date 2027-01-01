@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 结构化事件动作、编号和服务器时间或演示相对时间。
+ * [INPUT]: 结构化事件动作、通知与导入结果、编号和服务器时间或演示相对时间。
  * [OUTPUT]: 当前语言的活动描述（含评论删除、撤回评审、标签、里程碑和权限变更）、演示相对时间和 UTC 时间，用户数据与机器字段保持原文。
  * [POS]: 页面、通知和历史记录共用的展示适配器，不改 SSE 或 BFF 协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
+import type { NotificationRecord } from "@/lib/notifications";
 
 export function DisplayTime({ value }: { value: string }) {
   const t = useTranslations("home");
@@ -92,4 +93,17 @@ export function useEventText() {
 export function EventAction(props: Action) {
   const text = useEventText();
   return <>{text(props)}</>;
+}
+
+/** 顶栏、收件箱及已读按钮共用通知文案。 */
+export function useNoticeText() {
+  const t = useTranslations("notifications");
+  const eventText = useEventText();
+  return (item: NotificationRecord) => {
+    if (item.importState) return t(`import_${item.importState}`, { repository: item.text });
+    const event = item.event ?? item.activity;
+    if (event) return `${event.actor} ${eventText(event)}`;
+    if (item.text === "You were added as a reviewer on a change") return t("added_reviewer");
+    return item.text;
+  };
 }

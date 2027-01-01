@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离真实 OpenGit、多用户令牌、关注通知和仅回环的 fixture 控制入口。
- * [OUTPUT]: 未读摘要、分页、轮询、单条已读、来源类型与短链接、来源解析失败保留未读、首次刷新恢复及续页失败时保留前页。
+ * [OUTPUT]: 未读摘要、两类通知游标与已读参数校验、轮询、来源类型与短链接、来源解析失败保留未读、首次刷新恢复及续页失败时保留前页。
  * [POS]: 完整真实验收的通知场景，普通 fixture 回归默认跳过。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -87,12 +87,14 @@ test.describe("real OpenGit notifications", () => {
       expect(Object.keys(notice.event).sort()).toEqual(["action", "actor", "created", "id", "number", "repo"]);
       expect(notice.event).not.toHaveProperty("detail");
     }
-    for (const query of ["unread=", "unread=true&unread=false", "limit=1&limit=2", "after=-1", "limit=0", "unknown=1"]) {
+    for (const query of ["unread=", "unread=true&unread=false", "limit=1&limit=2", "after=-1", "limit=0", "unknown=1",
+      "beforeImport=0", "beforeImport=01", "beforeImport=1&after=1", "beforeImport=1&beforeImport=2", "beforeImport=9223372036854775808"]) {
       expect((await request.get(`/api/notifications?${query}`)).status()).toBe(400);
     }
     const before = (await notices(request, "limit=200&unread=true")).map(notice => notice.event.id);
     const headers = await proof(request);
-    for (const data of [{}, { id: "00" }, { id: "000" }, { id: 0 }, { id: 1 }, { id: "-1" }, { id: "1", all: true }]) {
+    for (const data of [{}, { id: "00" }, { id: "000" }, { id: 0 }, { id: 1 }, { id: "-1" }, { id: "1", all: true },
+      { id: "import:0" }, { id: "import:01" }, { id: "import:9223372036854775808" }, { id: "import:1", all: true }]) {
       const response = await request.post("/api/notifications/read", { headers, data });
       expect(response.status()).toBe(400);
     }

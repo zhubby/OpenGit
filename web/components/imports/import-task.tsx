@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 本人任务报告、导入服务可用性和目标组织标记。
- * [OUTPUT]: 按任务版本确认、取消或核验，失败后回读进度并拦截迟到的轮询和重复提交。
- * [POS]: 导入页逐任务轮询；表单与任务按钮复用写入锁，响应丢失后重试相同操作沿用原幂等键。
+ * [OUTPUT]: 按任务版本确认、取消或核验，通知打开的恢复卡只展示错误与重试操作。
+ * [POS]: 导入页逐任务轮询，表单与任务按钮复用写入锁，响应丢失后重试相同操作沿用原幂等键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { RequestFailure } from "@/components/ui/request-failure";
 import { asFailure, browserWrite, readFailure, type WriteFailure } from "@/lib/api/browser-write";
 import type { JobAction, Report } from "@/lib/imports/jobs";
+import { canRetry, isFinished } from "@/lib/imports/stages";
 import { repositoryHref } from "@/lib/resource-routes";
 
 export function useImportWrite() {
@@ -47,7 +48,7 @@ export function ImportTask({ job, enabled, organization, onUpdate }: TaskProps) 
   const deadline = useRef(0);
   const [refresh, setRefresh] = useState(0);
   const url = "/api/imports/" + job.id;
-  const active = !["done", "failed", "unknown", "conflict", "cancelled"].includes(job.state);
+  const active = !isFinished(job.state);
   const ready = job.state === "ready";
   const snapshot = job.snapshot;
 
@@ -111,8 +112,8 @@ export function ImportTask({ job, enabled, organization, onUpdate }: TaskProps) 
       <strong role="status" className={job.error ? "text-destructive" : "text-primary"}>{t("stage_" + job.state)}</strong>
     </div>
     <div className="grid min-w-0 gap-3 p-4 sm:p-5">
-      <p className="text-muted-foreground">{job.source}</p>
-      {snapshot && <div className="grid min-w-0 gap-1 border-y border-border py-3">
+      {active && <p className="text-muted-foreground">{job.source}</p>}
+      {active && snapshot && <div className="grid min-w-0 gap-1 border-y border-border py-3">
         {job.checkedAt && <p>{t("snapshot_at")} · <DisplayTime value={new Date(job.checkedAt).toISOString()} /></p>}
         <p>{t("default_branch", { branch: snapshot.branch })}</p>
         <p>{t("refs", { branches: snapshot.branches, tags: snapshot.tags, notes: snapshot.notes, objects: snapshot.objects, bytes: snapshot.bytes })}</p>
@@ -121,16 +122,16 @@ export function ImportTask({ job, enabled, organization, onUpdate }: TaskProps) 
         <p className="break-all font-mono text-muted-foreground">SHA-256 · {snapshot.digest}</p>
       </div>}
       {ready && <p>{t("private")} {organization && t("org", { role: t("role_" + job.orgRole) })}</p>}
-      {job.history && <p>{t("counts", { added: job.imported, repeated: job.skipped, excluded: job.excluded, mapped: job.mappings, pages: job.pages ?? 0 })}</p>}
-      {job.repoId && !job.gitVerified && <p>{t("retained", { id: job.repoId })}</p>}
-      {job.gitVerified && <p>{t("verified")} <Link prefetch={false} className="terminal-link" href={repositoryHref(job.owner, job.name)}>{t("open_repo")}</Link></p>}
+      {active && job.history && <p>{t("counts", { added: job.imported, repeated: job.skipped, excluded: job.excluded, mapped: job.mappings, pages: job.pages ?? 0 })}</p>}
+      {active && job.repoId && !job.gitVerified && <p>{t("retained", { id: job.repoId })}</p>}
+      {active && job.gitVerified && <p>{t("verified")} <Link prefetch={false} className="terminal-link" href={repositoryHref(job.owner, job.name)}>{t("open_repo")}</Link></p>}
       {job.error && <p className="text-destructive">{t("error_" + job.error)}</p>}
       {syncError && <RequestFailure failure={syncError} message={t("sync_error")} onRetry={() => setRefresh(value => value + 1)} />}
       {error && <RequestFailure failure={error} message={t("request_" + error.kind)} />}
       {!!refresh && !syncError && <p role="status">{t("readback")}</p>}
-      {(active || job.state === "failed" || job.state === "unknown") && <div className="flex flex-wrap gap-2">
+      {(active || canRetry(job.state)) && <div className="flex flex-wrap gap-2">
         {ready && <Button disabled={blocked || !enabled || !snapshot} onClick={() => void act("confirm")}>{t("confirm")}</Button>}
-        {(job.state === "failed" || job.state === "unknown") && <Button disabled={blocked || !enabled} onClick={() => void act("retry")}>
+        {canRetry(job.state) && <Button disabled={blocked || !enabled} onClick={() => void act("retry")}>
           {t(job.state === "unknown" ? "verify" : "retry")}
         </Button>}
         {active && <Button variant="outline" disabled={blocked} onClick={() => void act("cancel")}>{t("cancel")}</Button>}

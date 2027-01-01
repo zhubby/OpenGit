@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 本人可用的第三方凭证、来源仓库列表、目标所有者和最近导入任务。
- * [OUTPUT]: 凭证优先的仓库导入表单与可恢复的预检、确认、取消和重试列表，预检响应丢失后先核对本人最近任务。
- * [POS]: 导入页面主交互，凭证由 BFF 保管，浏览器只接收仓库和本人任务摘要。
+ * [INPUT]: 本人可用的第三方凭证、来源仓库列表、目标所有者、未结束任务和可选的通知目标。
+ * [OUTPUT]: 导入预检、确认、取消和从通知恢复的单项重试，任务结束后引导去收件箱。
+ * [POS]: 导入页面主交互，凭证由 BFF 保管，结束的任务只保留版本号以拦截迟到的轮询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 "use client";
@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
+import { useDemo } from "@/components/demo-state";
 import { Button } from "@/components/ui/button";
 import { RequestFailure, useRetrySeconds } from "@/components/ui/request-failure";
 import { asFailure, readFailure, type WriteFailure } from "@/lib/api/browser-write";
@@ -16,6 +17,7 @@ import { Select } from "@/components/ui/select";
 import { pathPart } from "@/lib/resource-routes";
 import type { dashboard } from "@/lib/imports/api";
 import type { Report } from "@/lib/imports/jobs";
+import { canRetry, isFinished } from "@/lib/imports/stages";
 import { ImportTask, useImportWrite } from "./import-task";
 
 type Initial = Awaited<ReturnType<typeof dashboard>>;
@@ -30,8 +32,10 @@ const validationMessages = new Map([
   ["IMPORT_BRANCH_INVALID", "branch_invalid"],
 ]);
 
-export function ImportPanel({ initial }: { initial: Initial }) {
+export function ImportPanel({ initial, linked }: { initial: Initial; linked?: Report | null }) {
   const t = useTranslations("imports");
+  const notifications = useTranslations("notifications");
+  const { refreshNotifications } = useDemo();
   const [credentialId, setCredentialId] = useState("");
   const [repositories, setRepositories] = useState<SourceRepository[]>([]);
   const [repositoryId, setRepositoryId] = useState("");
@@ -40,7 +44,14 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   const [branch, setBranch] = useState("");
   const [history, setHistory] = useState(false);
   const [loadingRepositories, setLoadingRepositories] = useState(false);
-  const [jobs, setJobs] = useState(initial.jobs);
+  const linkedFinished = !!linked && isFinished(linked.state) && !canRetry(linked.state);
+  const [jobs, setJobs] = useState(() => {
+    if (!linked) return initial.jobs;
+    const others = initial.jobs.filter(job => job.id !== linked.id);
+    return linkedFinished ? others : [linked, ...others];
+  });
+  const versions = useRef(new Map(jobs.map(job => [job.id, job.version])));
+  const [hasResult, setHasResult] = useState(linkedFinished);
   const { pending: pendingForm, send } = useImportWrite();
   const [error, setError] = useState("");
   const [failure, setFailure] = useState<WriteFailure>();
@@ -53,13 +64,19 @@ export function ImportPanel({ initial }: { initial: Initial }) {
 
   // 轮询与写入都可能返回同一个任务。保留操作中的卡片位置，忽略迟到的旧版本。
   const update = useCallback((job: Report) => {
-    setJobs(rows => {
-      const previous = rows.find(row => row.id === job.id);
-      if (!previous) return [job, ...rows].slice(0, 50);
-      if (previous.version >= job.version) return rows;
-      return rows.map(row => row.id === job.id ? job : row);
-    });
-  }, []);
+    if ((versions.current.get(job.id) ?? 0) >= job.version) return;
+    versions.current.set(job.id, job.version);
+    if (isFinished(job.state)) {
+      setJobs(rows => rows.filter(row => row.id !== job.id));
+      setNotice(current => current === "import_started" ? "" : current);
+      setHasResult(true);
+      void refreshNotifications().catch(() => {});
+      return;
+    }
+    setJobs(rows => rows.some(row => row.id === job.id)
+      ? rows.map(row => row.id === job.id ? job : row)
+      : [job, ...rows]);
+  }, [refreshNotifications]);
 
   async function chooseCredential(id: string) {
     repositoryRequest.current?.abort();
@@ -104,7 +121,9 @@ export function ImportPanel({ initial }: { initial: Initial }) {
       const response = await fetch("/api/imports", { cache: "no-store" });
       if (!response.ok) throw await readFailure(response);
       const { data } = await response.json() as { data: Initial };
-      for (const job of data.jobs.slice().reverse()) update(job);
+      for (const job of data.jobs.slice().reverse()) {
+        if (!isFinished(job.state) || versions.current.has(job.id)) update(job);
+      }
       setFailure(undefined);
       setNeedsCheck(false);
       setNotice("verify_preview");
@@ -128,7 +147,10 @@ export function ImportPanel({ initial }: { initial: Initial }) {
       const job = await send("/api/imports", data);
       if (!job) return;
       update(job);
-      setNotice("import_started");
+      if (!isFinished(job.state)) {
+        setHasResult(false);
+        setNotice("import_started");
+      }
     } catch (cause) {
       const problem = asFailure(cause);
       const validation = validationMessages.get(problem.code ?? "");
@@ -141,7 +163,13 @@ export function ImportPanel({ initial }: { initial: Initial }) {
   }
 
   if (failure?.kind === "forbidden") return <RequestFailure failure={failure} />;
+  const task = (job: Report) => <ImportTask key={job.id} job={job} enabled={initial.enabled}
+    organization={job.owner !== initial.owners[0]} onUpdate={update} />;
+  const target = jobs.find(job => job.id === linked?.id);
+  const pending = jobs.filter(job => job !== target);
   return <>
+    {linked === null && <p role="alert" className="mb-4 text-sm text-muted-foreground">{t("job_unavailable")}</p>}
+    {target && <div className="mb-6">{task(target)}</div>}
     {!initial.enabled ? <p role="alert" className="panel p-4 text-sm">{t("disabled")}</p> :
       <form className="panel grid min-w-0 gap-5 p-4 text-xs sm:p-6" method="post" noValidate onSubmit={submit}>
         <div className="grid gap-2">
@@ -179,11 +207,9 @@ export function ImportPanel({ initial }: { initial: Initial }) {
         {notice && <p role="status" className="text-primary">{t(notice)}</p>}
         <div><Button type="submit" disabled={!selected || !credentialId || pendingForm || loadingRepositories || needsCheck || waiting}>{t("preview")}</Button></div>
       </form>}
-    <section aria-label={t("recent")} className="mt-6 grid min-w-0 gap-4">
-      <h2 className="section-label">{t("recent")}</h2>
-      {!jobs.length && <p className="text-sm text-muted-foreground">{t("no_jobs")}</p>}
-      {jobs.map(job => <ImportTask key={job.id} job={job} enabled={initial.enabled}
-        organization={job.owner !== initial.owners[0]} onUpdate={update} />)}
-    </section>
+    {hasResult && <p role="status" className="mt-4 text-sm text-muted-foreground">{t("result_inbox")}{" "}
+      <Link className="terminal-link" href="/notifications">{notifications("view_inbox")}</Link>
+    </p>}
+    {pending.length > 0 && <div className="mt-6 grid min-w-0 gap-4">{pending.map(task)}</div>}
   </>;
 }

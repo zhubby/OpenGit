@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Rust 平台任务租约、Web 导入会话和导入进程状态。
- * [OUTPUT]: 按入队 ID 执行导入、回写租约与结果、核对排队终态并回收过期快照。
+ * [OUTPUT]: 按入队 ID 执行导入、回写租约与结果、按业务终态结算平台任务并回收过期快照。
  * [POS]: Rust 负责平台重试和领取，Web 只恢复本地业务状态，失去租约后不重放发布。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,7 @@ import { failQueued, jobById, taskBinding, liveLeases, queuedJobs, recover, plat
 import { execute } from "./runner";
 import { account } from "./storage";
 import { importLimits } from "./limits";
+import { isFinished } from "./stages";
 
 type ClaimedTask = { id?: unknown; actor?: unknown; kind?: unknown; payload?: unknown; attempts?: unknown; leaseToken?: unknown };
 const workerToken = () => process.env.OPENGIT_PLATFORM_TASK_TOKEN?.trim() || "";
@@ -85,7 +86,7 @@ export async function recoverImports(client: ReadonlyOpenGitClient = openGitClie
 async function settle(client: ReadonlyOpenGitClient, id: string, leaseToken: string, job: Job) {
   if (job.platformId !== id) return fail(client, id, leaseToken, "superseded import");
   if (job.state === "ready" || job.state === "done") return complete(client, id, leaseToken);
-  if (["failed", "unknown", "conflict", "cancelled"].includes(job.state)) {
+  if (isFinished(job.state)) {
     return fail(client, id, leaseToken, job.error || job.state);
   }
   // 未取得本地执行槽或旧执行者尚未失租，不消耗平台尝试次数。

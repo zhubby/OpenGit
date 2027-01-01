@@ -1,16 +1,23 @@
 /**
  * [INPUT]: 独立 Web 数据目录、当前上游实例和个人账号。
- * [OUTPUT]: 导入请求摘要、本地导入任务、全局排队与租约索引、加密第三方令牌的持久存储与账号删除后的凭证清理。
- * [POS]: 读取前核对平台和规范化实例地址。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
+ * [OUTPUT]: 导入请求摘要、任务和租约、本人终态通知、旧任务恢复入口、加密第三方令牌及删号清理。
+ * [POS]: 任务进入终态时同一事务写入收件箱，通知随任务清理。密文绑定账号、平台、实例、标签、凭证 ID 和版本，兼容旧版绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { terminalStates, type ImportOutcome } from "./stages";
 import { isCanonicalInstance, isProvider, legacyProvider, type Instance, type Provider } from "./source";
 
 export type Credential = Instance & { id: string; label: string; version: number };
+const terminalStatesSql = `('${terminalStates.join("','")}')`;
+export const activeImportSql = `json_extract(state,'$.state') NOT IN ${terminalStatesSql}`;
+export type ImportNotice = {
+  id: string; job: string; owner: string; name: string;
+  state: ImportOutcome; updated: number; read: boolean;
+};
 export const randomId = () => randomBytes(16).toString("hex");
 export const isId = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
 
@@ -23,7 +30,7 @@ export function database() {
   mkdirSync(dirname(resolve(path)), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
   try {
-    db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;
+    db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON;
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS source_tokens(
         id TEXT PRIMARY KEY, account TEXT NOT NULL, instance TEXT NOT NULL, label TEXT NOT NULL,
@@ -33,12 +40,26 @@ export function database() {
         revision INTEGER NOT NULL, lease INTEGER NOT NULL, updated INTEGER NOT NULL, state TEXT NOT NULL,
         UNIQUE(account,request_key));
       CREATE INDEX IF NOT EXISTS import_list ON imports(account,updated);
+      CREATE INDEX IF NOT EXISTS import_active ON imports(account,updated) WHERE ${activeImportSql};
       CREATE INDEX IF NOT EXISTS import_queued ON imports(updated) WHERE json_extract(state,'$.state')='queued';
       CREATE INDEX IF NOT EXISTS import_ready ON imports(updated) WHERE json_extract(state,'$.state')='ready';
       CREATE INDEX IF NOT EXISTS import_lease ON imports(lease,updated);
       CREATE TABLE IF NOT EXISTS import_actions(
         account TEXT NOT NULL, request_key TEXT NOT NULL, job TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
-        digest TEXT NOT NULL, PRIMARY KEY(account,request_key));`);
+        digest TEXT NOT NULL, PRIMARY KEY(account,request_key));
+      CREATE TABLE IF NOT EXISTS import_notifications(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, job TEXT NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL, owner TEXT NOT NULL, name TEXT NOT NULL, state TEXT NOT NULL,
+        updated INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0, UNIQUE(job,revision));
+      CREATE INDEX IF NOT EXISTS import_inbox ON import_notifications(account,id);
+      CREATE TRIGGER IF NOT EXISTS import_completed AFTER UPDATE OF state ON imports
+        WHEN json_extract(NEW.state,'$.state') IN ${terminalStatesSql}
+         AND json_extract(OLD.state,'$.state') NOT IN ${terminalStatesSql}
+      BEGIN
+        INSERT INTO import_notifications(account,job,revision,owner,name,state,updated)
+        VALUES(NEW.account,NEW.id,NEW.revision,json_extract(NEW.state,'$.owner'),json_extract(NEW.state,'$.name'),
+          json_extract(NEW.state,'$.state'),NEW.updated);
+      END;`);
     if (!db.prepare("PRAGMA table_info(source_tokens)").all().some(column => column.name === "provider")) {
       db.exec("ALTER TABLE source_tokens ADD COLUMN provider TEXT");
     }
@@ -50,6 +71,12 @@ export function database() {
     };
     migrateOnce("provider-v1", normalizeLegacyCredentials);
     migrateOnce("import-state-v1", normalizeLegacyImports);
+    // 旧版在导入页提供重试。只为仍需本人处理的任务保留入口，不增加未读数量。
+    migrateOnce("import-inbox-v1", database => {
+      database.exec(`INSERT INTO import_notifications(account,job,revision,owner,name,state,updated,seen)
+        SELECT account,id,revision,json_extract(state,'$.owner'),json_extract(state,'$.name'),json_extract(state,'$.state'),updated,1
+        FROM imports WHERE json_extract(state,'$.state') IN ('failed','unknown') ORDER BY updated,id`);
+    });
     db.exec("COMMIT");
     store = db;
     return db;
@@ -177,8 +204,26 @@ export function removeCredential(user: string, id: string, version: number) {
   return database().prepare("DELETE FROM source_tokens WHERE id=? AND account=? AND version=?").run(id, user, version).changes === 1;
 }
 
-export function removeAccountCredentials(user: string) {
-  database().prepare("DELETE FROM source_tokens WHERE account=?").run(user);
+export function removeAccountImports(user: string) {
+  atomic(db => {
+    db.prepare("DELETE FROM source_tokens WHERE account=?").run(user);
+    db.prepare("DELETE FROM imports WHERE account=?").run(user);
+  });
+}
+
+export function importNotices(user: string, unread: boolean, before: string, limit: number): ImportNotice[] {
+  const rows = database().prepare(`SELECT 'import:' || n.id AS id,job,owner,name,state,updated,seen
+    FROM import_notifications n WHERE account=? ${unread ? "AND seen=0" : ""} ${before === "0" ? "" : "AND n.id<?"}
+    ORDER BY n.id DESC LIMIT ?`).all(user, ...(before === "0" ? [] : [before]), limit);
+  return rows.map(({ seen, ...notice }) => ({ ...notice, read: Boolean(seen) })) as ImportNotice[];
+}
+
+export function markImportRead(user: string, id: string) {
+  if (id === "0") {
+    database().prepare("UPDATE import_notifications SET seen=1 WHERE account=? AND seen=0").run(user);
+  } else if (/^import:[1-9]\d*$/.test(id)) {
+    database().prepare("UPDATE import_notifications SET seen=1 WHERE account=? AND id=?").run(user, id.slice("import:".length));
+  }
 }
 
 export function sourceToken(user: string, id: string, { instance, provider }: Instance) {

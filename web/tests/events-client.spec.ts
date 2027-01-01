@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 分块 UTF-8 SSE、公开事件、队列容量与通知分页边界。
- * [OUTPUT]: 中文跨块解析、int64 精度、队列项数/字节上限与通知游标回归。
+ * [OUTPUT]: 中文跨块解析、int64 精度、队列项数/字节上限、仓库与导入通知混合分页和目标回归。
  * [POS]: 不依赖真实实例的客户端协议测试，与真实恢复验收分别运行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, test } from "@playwright/test";
 import { EventFrameParser, publicClientEvent } from "../lib/events-client";
-import { notificationCursor, type NotificationRecord } from "../lib/notifications";
+import { inboxPage, notificationCursor, notificationFromImport, notificationPath, type NotificationRecord } from "../lib/notifications";
 import { BoundedEventQueue, MAX_QUEUE_BYTES, MAX_QUEUE_ITEMS } from "../lib/events";
 
 const event = { id: "9007199254740993", repo: "repo-id", actor: "中文用户", action: "comment", number: "1", created: "1" };
@@ -53,4 +53,35 @@ test("requires a strictly advancing notification cursor across full pages", () =
   expect(() => notificationCursor(items, "1", "50")).toThrow("did not advance");
   expect(() => notificationCursor(items, "0", "49")).toThrow("invalid continuation");
   expect(() => notificationCursor([{ ...items[0], id: "00" }], "0")).toThrow("did not advance");
+});
+
+const result = { id: "import:1", job: "a".repeat(32), state: "done", owner: "new", name: "import", read: false, updated: 1000 } as const;
+
+test("links import outcomes to the canonical repository, recovery action or new import", () => {
+  expect(notificationFromImport(result)).toMatchObject({ href: "/~new/import", text: "new/import", unread: true });
+  for (const state of ["failed", "unknown"] as const) {
+    expect(notificationFromImport({ ...result, state, read: true })).toMatchObject({ href: "/new/import?job=" + result.job, unread: false });
+  }
+  for (const state of ["cancelled", "conflict"] as const) {
+    expect(notificationFromImport({ ...result, state }).href).toBe("/new/import");
+  }
+});
+
+test("continues from import pages to repository events without duplicating or losing records", () => {
+  const imports = Array.from({ length: 51 }, (_, index) => ({ ...result, id: "import:" + (51 - index) }));
+  const notices = Array.from({ length: 55 }, (_, index) => ({ event: { ...event, id: String(index + 1) }, read: false }));
+  const notifications = notices.slice(0, 50);
+  const first = inboxPage({ imports: imports.slice(0, 50), moreImports: true, notifications }, "0", "50");
+  expect(first.nextAfter).toBe("import:2");
+  expect(notificationPath(first.nextAfter!, true)).toBe("/api/notifications?after=0&limit=50&unread=true&beforeImport=2");
+  const second = inboxPage({ imports: imports.slice(50), notifications }, first.nextAfter!, "50");
+  expect(second.nextAfter).toBe("49");
+  expect(notificationPath(second.nextAfter!, true)).toBe("/api/notifications?after=49&limit=50&unread=true");
+  const third = inboxPage({ notifications: notices.slice(49) }, second.nextAfter!, "55");
+  expect(third.nextAfter).toBeUndefined();
+  expect([...first.items, ...second.items, ...third.items].map(item => item.id))
+    .toEqual([...imports.map(item => item.id), ...notices.map(item => item.event.id)]);
+  expect(() => inboxPage({ imports: [result, result], notifications: [] }, "0")).toThrow("Invalid import");
+  expect(() => inboxPage({ imports: [result], notifications: [] }, result.id)).toThrow("Invalid import");
+  expect(() => inboxPage({ imports: [result], notifications: [] }, "42")).toThrow("Invalid import");
 });

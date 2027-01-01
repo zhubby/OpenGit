@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 固定任务操作、同源会话、请求键和预检摘要。
- * [OUTPUT]: 仅本人可见的最近 50 条导入报告、候选主体与凭证描述，按入队身份提交和取消平台任务。
+ * [OUTPUT]: 本人进行中的任务或最近 50 条导入报告、候选主体与凭证描述，按入队身份提交和取消平台任务。
  * [POS]: 导入 API 核对实时来源许可、凭证与来源实例是否匹配，按字段报告校验错误，拒绝在导入请求中夹带令牌、选项或任意 RPC。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,10 +17,10 @@ import { isCanonicalInstance, parseSource, sameInstance } from "./source";
 import { stop } from "./runner";
 import { wakeImports } from "./scheduler";
 
-export async function dashboard(access: Access) {
+export async function dashboard(access: Access, activeOnly = false) {
   const [eligible, enabled] = await Promise.all([owners(access), supported(access)]);
   const vault = credentials(access.user).filter(isCanonicalInstance);
-  return { jobs: reports(access.user), owners: eligible, credentials: vault, enabled };
+  return { jobs: reports(access.user, activeOnly), owners: eligible, credentials: vault, enabled };
 }
 
 async function enqueuePlatformImport(access: Access, job: Job, requestKey: string) {

@@ -1,8 +1,8 @@
 /**
- * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库及直接上游所有者身份和仓库、Issue 与通知分页元数据。
+ * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库及直接上游所有者身份和仓库、Issue、仓库通知与导入通知分页元数据。
  * [OUTPUT]: 受控读取错误与请求标识、演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
- * [PROTOCOL]: Update this header, then check AGENTS.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import { readFailure, type WriteFailure } from "@/lib/api/browser-write";
@@ -18,7 +18,7 @@ import { projectRepositoryCodeStats } from "@/lib/api/opengit";
 import { repos as fixtureRepos, type Issue, type Repo } from "@/lib/fixtures";
 import type { RepoTree, TreeDirectory, TreeFile, TreeNode } from "@/lib/tree";
 import { issuesForRepo as fixtureIssuesForRepo } from "@/lib/issues";
-import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
+import { inboxPage, notificationPath, type NotificationData, type NotificationRecord } from "@/lib/notifications";
 import { describeActivities, latestActivities, repositoryActivity, type ActivityItem } from "@/lib/home-activity";
 import { readHomeStats, type HomeStats } from "@/lib/home-stats";
 import { organizations as readRemoteOrganizations } from "@/lib/access/data";
@@ -261,13 +261,11 @@ export const readNotifications = cache(async (): Promise<NotificationRecord[]> =
   const notifications: NotificationRecord[] = [];
   let after = "0";
   while (true) {
-    const response = await bffJson<{ notifications: RemoteNotice[] }>(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: "true" })}`);
-    const items = response.notifications.map(notificationFromRemote);
-    notifications.push(...items);
-    // BFF 的后续游标等于最后返回的通知 ID，严格检查顺序再续读。
-    const next = notificationCursor(items, after, items.at(-1)?.id);
-    if (next === null) return notifications;
-    after = next;
+    const { data, meta } = await bffEnvelope<NotificationData>(notificationPath(after, true));
+    const page = inboxPage(data, after, meta?.nextAfter);
+    notifications.push(...page.items);
+    if (!page.nextAfter) return notifications;
+    after = page.nextAfter;
   }
 });
 async function readHomeActivity(repositories: Repo[]): Promise<ActivityItem[]> {

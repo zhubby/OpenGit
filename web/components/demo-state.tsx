@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 初始通知、仓库偏好、数据源模式和跨页面的单条操作。
- * [OUTPUT]: 演示状态或真实星标与通知写入、轮询及共享摘要，会话过期时移除受保护界面并保留错误标识。
+ * [OUTPUT]: 演示状态或真实星标、仓库与导入通知的已读和未读摘要，会话过期时移除受保护界面并保留错误标识。
  * [POS]: 按账号隔离的客户端状态层，远端星标按仓库 ID 共享已确认的变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { notifications as fixtureNotifications, type Repo } from "@/lib/fixtures";
 import { RequestFailure } from "./ui/request-failure";
 import { browserWrite, readFailure, WriteFailure } from "@/lib/api/browser-write";
-import { notificationCursor, notificationFromRemote, type RemoteNotice, type NotificationRecord } from "@/lib/notifications";
+import { inboxPage, notificationPath, type NotificationData, type NotificationRecord } from "@/lib/notifications";
 
 type DemoState = {
   remote: boolean;
@@ -36,11 +36,11 @@ export class NotificationFailure extends Error {
   constructor(readonly kind: NotificationFailureKind) { super(kind); }
 }
 
-export async function notificationPage(after = "0", unread = false, signal?: AbortSignal): Promise<{ items: NotificationRecord[]; nextAfter?: string }> {
-  const response = await fetch(`/api/notifications?${new URLSearchParams({ after, limit: "50", unread: String(unread) })}`, { cache: "no-store", signal });
+export async function notificationPage(after = "0", unread = false, signal?: AbortSignal) {
+  const response = await fetch(notificationPath(after, unread), { cache: "no-store", signal });
   if (!response.ok) throw await readFailure(response);
-  const result = await response.json() as { data: { notifications: RemoteNotice[] }; meta?: { nextAfter?: string } };
-  return { items: result.data.notifications.map(notificationFromRemote), nextAfter: result.meta?.nextAfter };
+  const result = await response.json() as { data: NotificationData; meta?: { nextAfter?: string } };
+  return inboxPage(result.data, after, result.meta?.nextAfter);
 }
 
 export function DemoProvider({ children, initialNotifications = fixtureNotifications, remote = false }: { children: ReactNode; initialNotifications?: NotificationRecord[]; remote?: boolean }) {
@@ -104,9 +104,8 @@ export function DemoProvider({ children, initialNotifications = fixtureNotificat
       });
       if (!mounted.current || ticket !== sequence.current) return;
       items.push(...page.items);
-      const next = notificationCursor(page.items, after, page.nextAfter);
-      if (next === null) break;
-      after = next;
+      if (!page.nextAfter) break;
+      after = page.nextAfter;
     }
     if (mounted.current && ticket === sequence.current) setNotifications(items);
   }, [remote]);

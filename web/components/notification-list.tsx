@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享通知摘要、数据源模式与收件箱分页和筛选。
- * [OUTPUT]: 当前语言的通知列表，按可见工作项类型跳到议题或合并请求，来源解析失败时保留未读。
+ * [OUTPUT]: 双语通知列表，导入结果打开目标仓库或恢复操作，仓库事件按可见工作项类型跳转。
  * [POS]: 首页与收件箱共用，续页成功后才替换已确认的页面，丢弃过期查询并遵守限流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,14 +8,14 @@
 
 import { repositoryHref } from "@/lib/resource-routes";
 import { useTranslations } from "next-intl";
-import { DisplayTime, useEventText } from "@/components/localized-data";
+import { DisplayTime, useNoticeText } from "@/components/localized-data";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { PixelIcon } from "./pixel-icons";
 import { ArrowRight, Check, CheckCheck } from "lucide-react";
 import { notifications as fixtureNotifications } from "@/lib/fixtures";
-import { notificationCursor, type NotificationRecord } from "@/lib/notifications";
+import type { NotificationRecord } from "@/lib/notifications";
 import { asFailure, type WriteFailure } from "@/lib/api/browser-write";
 import { RequestFailure } from "./ui/request-failure";
 import { NotificationFailure, notificationPage, useDemo } from "./demo-state";
@@ -23,13 +23,7 @@ import { Button } from "./ui/button";
 
 export function NotificationList({ compact = false, compactTitle = "unread", items = fixtureNotifications, maxItems }: { compact?: boolean; compactTitle?: "unread" | "pending"; items?: NotificationRecord[]; maxItems?: number }) {
   const t = useTranslations("notifications");
-  const eventText = useEventText();
-  function noticeText(item: NotificationRecord): string {
-    if (item.event) return `${item.event.actor} ${eventText(item.event)}`;
-    if (item.activity) return `${item.activity.actor} ${eventText(item.activity)}`;
-    if (item.text === "You were added as a reviewer on a change") return t("added_reviewer");
-    return item.text;
-  }
+  const noticeText = useNoticeText();
   const router = useRouter();
   const { remote, notifications, unread, revision, markRead, markAllRead, refreshNotifications, removeNotification } = useDemo();
   const [onlyUnread, setOnlyUnread] = useState(compact);
@@ -38,7 +32,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
   const [pageFailure, setPageFailure] = useState<WriteFailure>();
   const [loading, setLoading] = useState(false);
   const retryAt = useRef(0);
-  const [page, setPage] = useState<{ items: NotificationRecord[]; nextAfter?: string } | null>(null);
+  const [page, setPage] = useState<Awaited<ReturnType<typeof notificationPage>> | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
@@ -56,7 +50,6 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
       setLoading(true);
       try {
         const result = await notificationPage(after, onlyUnread, controller.signal);
-        notificationCursor(result.items, after, result.nextAfter);
         if (!disposed && ticket === sequence.current) {
           setPage(result);
           setPageFailure(undefined);
@@ -92,7 +85,7 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
 
   const sourceItems = remote && !compact ? page?.items : items === fixtureNotifications ? notifications : items;
   const visibleItems = sourceItems?.filter(item => !onlyUnread || (remote ? item.unread : unread.includes(item.id))) ?? [];
-  const nextAfter = page && page.items.length >= 50 ? page.nextAfter : undefined;
+  const nextAfter = page?.nextAfter;
 
   async function read(item: NotificationRecord) {
     setError("");
@@ -118,6 +111,11 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     setPending(true);
     setError("");
     try {
+      if (item.importState) {
+        if (item.unread) await markRead(item.id);
+        router.push(item.href);
+        return;
+      }
       const number = item.number && item.number !== "0" ? item.number : undefined;
       const query = number ? `?number=${encodeURIComponent(number)}` : "";
       const lookup = await fetch(`/api/repository-lookup/${encodeURIComponent(item.repositoryId ?? "")}${query}`, { cache: "no-store" });
@@ -163,15 +161,16 @@ export function NotificationList({ compact = false, compactTitle = "unread", ite
     {pageFailure && <RequestFailure failure={pageFailure} message={t("notifications_could_not_be_refreshed")}
       onRetry={loading ? undefined : () => goTo({ ...position })} />}
     {loading && !pageFailure && !compact && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{t("page_loading")}</p>}
-    {sourceItems && !error && !pageFailure && !loading && !visibleItems.length && <p role="status" className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><CheckCheck size={16} aria-hidden />{t("all_caught_up")}</p>}
+    {page?.importsUnavailable && <p role="alert" className="p-4 text-sm text-destructive">{t("imports_unavailable")}</p>}
+    {sourceItems && !error && !pageFailure && !page?.importsUnavailable && !loading && !visibleItems.length && <p role="status" className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><CheckCheck size={16} aria-hidden />{t("all_caught_up")}</p>}
     {displayItems.map(item => {
       const isUnread = remote ? item.unread : unread.includes(item.id);
       return <div key={item.id} data-notification-id={item.id} className="flex items-center gap-2 border-b border-border px-4 last:border-b-0 hover:bg-muted sm:px-5">
         <Link href={item.href} onClick={event => void open(event, item)} aria-disabled={pending || undefined} className="flex min-w-0 flex-1 gap-3 py-4 text-[13px] leading-5 hover:text-primary">
           <span className={isUnread ? "mt-1.5 size-2 shrink-0 bg-[var(--amber)]" : "mt-1.5 size-2 shrink-0 border border-border"} aria-hidden />
-          <span><span className={!isUnread ? "text-muted-foreground" : ""}>{noticeText(item)}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]"><span className={!isUnread ? "text-muted-foreground" : ""}>{noticeText(item)}</span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {item.repositoryId ? t("repository_event") : item.href.split("/").slice(1, 3).join("/").replace(/^~/, "")} · <DisplayTime value={item.time} />
+              {item.importState ? t("repository_import") : item.repositoryId ? t("repository_event") : item.href.split("/").slice(1, 3).join("/").replace(/^~/, "")} · <DisplayTime value={item.time} />
               {!compact && (isUnread ? t("unread_label") : t("read"))}
             </span>
           </span>

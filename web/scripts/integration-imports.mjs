@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS、临时 SQLite 或 PostgreSQL 平台任务库、临时账号、本地 Git、导入进程和生产 Web。
- * [OUTPUT]: 四类凭证、浏览器快照确认、执行中取消、预检过期、重试耗尽、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
+ * [OUTPUT]: 四类凭证、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
  * [POS]: 回环 HTTP 与 HTTPS 来源和协议不一致的克隆地址，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -227,6 +227,7 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
         assert(!sensitive.some(value => body.includes(value)), "Private credential returned");
         assert(!body.includes('"taskSession"'), "Private task session returned");
         assert(!body.includes('"platformId"'), "Internal platform id returned");
+        if (status === 204) return;
         const payload = await response.json();
         return response.ok() ? payload.data : payload.error;
       }
@@ -237,7 +238,7 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
       return { api, context, sessionHash: createHash("sha256").update(session.value).digest("hex") };
     };
     const { api, context } = await login(alice);
-    const other = (await login(reader)).api;
+    const { api: other, context: otherContext } = await login(reader);
     const credentials = "/api/account/credentials";
     const imports = "/api/imports";
     const page = await context.newPage();
@@ -349,6 +350,7 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     assert.equal((await api(imports)).enabled,true);
     await page.goto("/new/import");
     assert.equal(await page.locator("form select").count(), 0);
+    assert.equal(await page.getByText(/^(Recent imports|No imports yet\.)$/).count(), 0);
     const credential = combo("Choose a source credential");
     assert.equal(await credential.textContent(), "Select a saved third-party credential");
     const repositoriesResponse = page.waitForResponse(response => response.url().includes("/api/imports/repositories?credentialId=") && response.request().method() === "GET");
@@ -398,6 +400,38 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     const snap = preview.snapshot;
     assert.deepEqual([snap.branch,snap.branches,snap.tags,snap.notes,snap.lfsCount,snap.lfsBytes],["trunk",2,1,1,1,"512"]);
     const card = task => page.getByRole("article", { name: task.owner + "/" + task.name, exact: true });
+    const notices = async (client = api, unread = false) =>
+      (await client("/api/notifications?limit=200&unread=" + unread)).imports ?? [];
+    const results = async task => (await notices()).filter(item => item.job === task.id);
+    const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+    const bell = page.getByRole("banner").getByRole("button", { name: /^Notifications/ });
+    const popover = page.getByRole("dialog", { name: "Notifications", exact: true });
+    const inboxLink = page.getByRole("main").getByRole("link", { name: "View inbox", exact: true });
+    const notification = notice => inbox.locator(`[data-notification-id="${notice.id}"]`);
+    const viewResult = async (task, text) => {
+      await card(task).waitFor({ state: "detached" });
+      const matches = (await results(task)).filter(item => item.state === task.state);
+      assert.equal(matches.length, 1, "Expected exactly one notification for " + task.state);
+      const [notice] = matches;
+      assert.match(notice.id, /^import:[1-9]\d*$/);
+      assert.equal(notice.read, false);
+      assert.deepEqual(Object.keys(notice).sort(), ["id", "job", "name", "owner", "read", "state", "updated"]);
+      assert.equal(notice.owner + "/" + notice.name, task.owner + "/" + task.name);
+      await page.getByRole("banner").getByRole("button", { name: /^Notifications \(\d+\)$/ }).waitFor();
+      await bell.tap();
+      await popover.getByText(text, { exact: true }).waitFor();
+      await popover.getByText("No tasks in progress.", { exact: true }).waitFor();
+      const rect = await popover.boundingBox();
+      assert(rect && rect.x >= 0 && rect.x + rect.width <= 320, "Notification menu exceeds the viewport");
+      await bell.tap();
+      await inboxLink.tap();
+      await page.waitForURL("/notifications");
+      const row = notification(notice);
+      await row.getByText(text, { exact: true }).waitFor();
+      assert(!(await row.innerText()).includes(source));
+      assert(await noOverflow(), "Import notification exceeds 320px");
+      return row;
+    };
     const clickAction = async (task, label, action) => {
       const [response] = await Promise.all([
         page.waitForResponse(r => r.url().endsWith(imports + "/" + task.id + "/" + action) && r.request().method() === "POST"),
@@ -411,6 +445,11 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
       return key;
     };
     await card(job).getByText("Ready for confirmation", { exact: true }).waitFor();
+    assert.deepEqual(await results(job), [], "A preview must not send a completion notification");
+    assert.deepEqual((await api(imports + "/active")).jobs, [{ id: job.id, owner: "alice", name: "repo", state: "ready" }]);
+    await bell.tap();
+    await popover.locator(`a[href="/new/import?job=${job.id}"]`).getByText("Ready for confirmation", { exact: true }).waitFor();
+    await bell.tap();
     await card(job).getByText(snap.digest, { exact: false }).waitFor();
     await card(job).getByText("Git LFS · 1 object · 512 bytes", { exact: true }).waitFor();
     assert.equal(await card(job).getByRole("link").count(), 0);
@@ -421,7 +460,19 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     const partial = await until("failed");
     assert.equal(partial.error,"history");
     assert(partial.gitVerified && partial.imported === 5 && partial.excluded === 2, JSON.stringify(partial));
+    const failedRow = await viewResult(partial, "Import failed for alice/repo");
+    assert.deepEqual(await notices(other), []);
+    const privateLink = await otherContext.newPage();
+    try {
+      await privateLink.goto("/new/import?job=" + job.id);
+      await privateLink.getByText("Import task unavailable or expired.", { exact: true }).waitFor();
+      assert.equal(await privateLink.getByRole("article", { name: "alice/repo", exact: true }).count(), 0);
+    } finally { await privateLink.close(); }
+    await failedRow.getByRole("link").tap();
+    await page.waitForURL("/new/import?job=" + job.id);
     await card(job).getByText(/History is incomplete/).waitFor();
+    assert(!(await card(job).innerText()).includes(snap.digest));
+    assert.equal((await results(job))[0].read, true);
     await page.reload();
     const retryKey = await clickAction(partial, "Retry", "retry");
     // 重放同一个浏览器请求，核对幂等键只会启动一次续传。
@@ -430,11 +481,12 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     assert.equal(done.repoId, partial.repoId);
     assert.equal(done.attempts, partial.attempts + 1);
     assert.deepEqual([done.imported,done.excluded,done.mappings],[7,3,7]);
-    await card(job).getByText("Import complete", { exact: true }).waitFor();
-    await card(job).getByText(/7 mappings verified/).waitFor();
-    assert(await noOverflow(), "Import result exceeds 320px");
-    await card(job).getByRole("link", { name: "Open repository" }).tap();
+    const doneRow = await viewResult(done, "Imported alice/repo");
+    assert.deepEqual((await results(done)).map(item => [item.state, item.read]), [["done", false], ["failed", true]]);
+    await doneRow.getByRole("link").tap();
     await page.waitForURL(url => url.pathname === "/alice/repo");
+    assert.equal((await results(job))[0].read, true);
+    assert(!(await notices(api, true)).some(item => item.job === job.id));
     const detail = await api("/api/repos/alice/repo/pulls/2");
     assert(JSON.stringify(detail).includes("Historical change"));
     assert(!JSON.stringify(detail).includes("Excluded"));
@@ -508,6 +560,7 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
           WHERE id=? AND state='cancelled'`).run(Math.floor(Date.now() / 1000) + 60, randomUUID(), running.platformId).changes, 1);
         assert.equal((await cancel()).job.version, cancelled.job.version);
         assert.equal(taskState.get(running.platformId).state, "cancelled");
+        assert.deepEqual((await results(cancelling)).map(item => item.state), ["cancelled"]);
       } finally { previewGate.paused = false; }
 
       // 在一次性 Rust 平台任务库中占满两个导入槽位，让两个账号的真实预检都排队。
@@ -578,9 +631,18 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
         }
       }
       assert.equal(taskState.get(exhaustedId).state, "failed");
+      const unattended = await notices(api, true);
+      for (const id of [...outdated, periodic, expired.id, legacy.id, exhausted.id]) {
+        assert.deepEqual(unattended.filter(item => item.job === id).map(item => item.state), ["failed"]);
+      }
+      assert.deepEqual(await notices(other), []);
+      assert.deepEqual((await results(job)).map(item => item.read), [true, true]);
     } finally { platform.close(); db.close(); }
     assert((await api(imports)).credentials.some(row => row.id === httpCredential.id && row.instance === httpBase));
     await page.goto("/new/import");
+    assert.equal(await card(job).count(), 0);
+    assert.equal(await card(expired).count(), 0);
+    assert.equal(await page.getByText("Recent imports", { exact: true }).count(), 0);
     await credential.tap();
     await option("http-gitlab · Self-managed GitLab").tap();
     await page.locator("form").getByRole("status").filter({ hasText: /HTTP/ }).waitFor();
@@ -597,6 +659,18 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     const peerReady = (await other(peerUrl)).job;
     assert.equal(peerReady.state, "ready");
     await other(peerUrl + "/cancel", { version: peerReady.version }, 202);
+    const peerNotices = await notices(other, true);
+    assert.deepEqual(peerNotices.map(item => [item.job, item.state]), [[peer.id, "cancelled"]]);
+    assert.deepEqual(await results(peer), []);
+    await api("/api/notifications/read", { id: peerNotices[0].id }, 204);
+    assert.deepEqual(await notices(other, true), peerNotices);
+    // 后续仓库通知套件复用 reader。只清除此临时账号的测试任务，验证通知随任务过期。
+    const cleanup = new DatabaseSync(path.join(temporary, "session.sqlite.imports"));
+    try {
+      cleanup.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000");
+      assert.equal(cleanup.prepare("DELETE FROM imports WHERE id=?").run(peer.id).changes, 1);
+    } finally { cleanup.close(); }
+    assert.deepEqual(await notices(other), []);
     const legacyUrl = imports + "/" + legacy.id;
     const unbound = (await api(legacyUrl)).job;
     await api(legacyUrl + "/retry", { version: unbound.version }, 202);
@@ -610,9 +684,14 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     assert.equal(recovered.snapshot.digest, snap.digest);
     assert.equal(recovered.attempts, 0);
     await clickAction(recovered, "Cancel", "cancel");
-    await card(queued).getByText("Cancelled · existing data retained", { exact: true }).waitFor();
-    assert.equal(await card(queued).getByRole("button").count(), 0);
-    assert.equal((await api(queuedUrl)).job.state, "cancelled");
+    const cancelled = (await api(queuedUrl)).job;
+    assert.equal(cancelled.state, "cancelled");
+    await viewResult(cancelled, "Cancelled import of alice/restart-preview");
+    const marked = page.waitForResponse(r => r.url().endsWith("/api/notifications/read") && r.request().method() === "POST");
+    await inbox.getByRole("button", { name: "Mark all as read", exact: true }).tap();
+    assert.equal((await marked).status(), 204);
+    assert.deepEqual(await notices(api, true), []);
+    assert.equal((await results(queued))[0].read, true);
     for (const suffix of ["","-wal"]) {
       const data = await readFile(path.join(temporary,"session.sqlite.imports" + suffix)).catch(() => Buffer.alloc(0));
       assert(!sensitive.some(value => data.includes(value)), "Plaintext credential at rest");
@@ -627,7 +706,7 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     for (const c of [...saved, extra].filter(c => c.id !== enterprise.id)) await api(credentials,{id: c.id, version: c.version, remove:true},200,"PATCH");
     assert.equal((await api(credentials)).credentials.length,0);
     return { gitRefs: 4, lfsBytes: 512, historyMappings: done.mappings, excluded: done.excluded, resumed: true,
-      queuedAfterRestart: true, unattendedRecovery: true, expiredSessionRejected: true,
+      inboxResults: true, inboxReadIsolation: true, queuedAfterRestart: true, unattendedRecovery: true, expiredSessionRejected: true,
       crossAccountRecovery: true, legacyRetry: true, runningCancellation: true, cancellationReplay: true,
       exhaustedTaskRecovered: true, expiredPreviewsRecovered: 18, periodicCleanup: true,
       credentialTypes: 4, credentialValidation: true, ghesMappings: completed.mappings, customMenus: true,
