@@ -40,7 +40,7 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [仓库设置](web/README.md#仓库设置)说明常规、访问权限和 Webhooks 的分栏导航与角色边界。仓库详情通过「仓库设置 → 访问权限」查看授权和保护规则，正式地址见[路由规范](docs/web-routes.md)。[镜像和导出](docs/mirrors.md)、[Webhook 自动投递与客户端重投](docs/webhooks.md)与[保护策略](docs/policy.md)说明私有托管和集成。
 - [GitHub 和 GitLab 仓库导入计划](docs/plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录 P0 至 P2。[导入指南](docs/imports.md)说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的分类型个人凭证、自建 GitLab 的 HTTP 与 HTTPS 来源、[预检确认与任务恢复](web/components/imports/import-task.tsx)、全局排队与自动恢复、独立导入进程、Git/LFS 核验和协作历史续传。
 - [项目看板](docs/projects.md) 和[代码检索](docs/discovery.md) 说明跨仓规划、迭代、符号检索、签名游标、保存查询和持久索引管理。P0 至 P4、四仓基准与隔离集群验收见[搜索重构实施计划](docs/plans/2026-12-24-007-feat-search-refactor-plan.md)。
-- [讨论区](docs/forum.md)、[Wiki](docs/wiki.md)与[历史导入](docs/history.md)说明知识协作和数据迁入。
+- [讨论区](docs/forum.md)与 [Wiki](docs/wiki.md)共用[双语仓库界面](web/components/knowledge/)。[主题](web/components/knowledge/forum-topic-page.tsx)支持引用回复和行内编辑，[Wiki 详情](web/components/knowledge/wiki-detail-page.tsx)支持 Markdown 预览、历史查阅和恢复，见[真实读写验收](web/tests/knowledge-live.spec.ts)。数据迁入见[历史导入](docs/history.md)。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。
 - [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、邮件投递、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。[Web 导入调度器](web/lib/imports/scheduler.ts)按入队 ID 核对平台终态与取消请求，回收过期快照和本地失效租约。
 - [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试、导入心跳的独立事务和 Git 推送的路径权限检查。

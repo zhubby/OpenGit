@@ -1,13 +1,33 @@
 /**
- * [INPUT]: 仓库路径和 Wiki RPC 数据。
- * [OUTPUT]: Wiki 页面列表和编辑入口。
- * [POS]: 仓库知识协作入口。
+ * [INPUT]: 正式仓库短路径、当前账号及 Wiki 快照。
+ * [OUTPUT]: 双语标题、首批页面摘要和新建权限。
+ * [POS]: Wiki 目录路由，列表不加载整篇正文。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { notFound, redirect } from "next/navigation";
-import { currentSession } from "@/lib/auth/session";
-import { webDataMode } from "@/lib/opengit/data-source";
-import { openGitClient } from "@/lib/opengit/grpc";
+import { getTranslations } from "next-intl/server";
 import { WikiPage } from "@/components/knowledge/wiki-page";
-export const dynamic = "force-dynamic";
-export default async function RepoWikiPage({ params }: { params: Promise<{ owner: string; repo: string }> }) { const { owner, repo } = await params; const session = await currentSession(); if (webDataMode() === "remote" && !session) redirect("/login"); const pages = session && webDataMode() === "remote" ? await openGitClient().listWikiPages(session.token, { repo: `${owner}/${repo}`, query: "", after: "0", limit: "100", snapshot: "0", includeDeleted: false, includeBody: true }).then(result => Array.isArray(result.pages) ? result.pages.map(value => { const row = value as Record<string, unknown>; return { path: String(row.path ?? ""), title: String(row.title ?? ""), body: String(row.body ?? ""), version: String(row.version ?? "0"), updated: String(row.updated ?? "0") }; }) : []).catch(() => null) : []; if (pages === null) notFound(); return <WikiPage owner={owner} name={repo} initialPages={pages} />; }
+import type { WikiEntry } from "@/lib/knowledge";
+import { openGitClient } from "@/lib/opengit/grpc";
+import { knowledgeContext, knowledgeProblem, samplePage } from "@/lib/opengit/knowledge";
+import { repositoryParams } from "../route-params";
+
+type Props = { params: Promise<{ owner: string; repo: string }> };
+
+export async function generateMetadata({ params }: Props) {
+  const { owner, repo } = await repositoryParams(params);
+  const t = await getTranslations("repository");
+  return { title: `${owner}/${repo} · ${t("wiki")}` };
+}
+
+export default async function RepoWikiPage({ params }: Props) {
+  const { owner, repo: name } = await repositoryParams(params);
+  try {
+    const { repo, session, access } = await knowledgeContext(owner, name);
+    const result = session
+      ? await openGitClient().listWikiPages(session.token, { repo, limit: "50" })
+      : { pages: repo === "alice/demo" ? [samplePage] : [], next: "0", snapshot: "0" };
+    return <WikiPage key={repo} repo={repo} access={access} initial={{
+      pages: result.pages as WikiEntry[], next: String(result.next), snapshot: String(result.snapshot),
+    }} />;
+  } catch (error) { return knowledgeProblem(error); }
+}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、可选的固定候选程序目录、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、管理目录分页、组织和项目管理、用户生命周期、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、项目游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、议题富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、管理目录分页、组织和项目管理、用户生命周期、回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据。SSE 持续负载与延迟基线分开记录。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -509,7 +509,7 @@ try {
   report.expectedTests = count(results);
   report.suites = results.suites.map(suite => ({ file: path.basename(suite.file), tests: count(suite) }));
   const minimumBySuite = {
-    "security-live.spec.ts": 4,
+    "security-live.spec.ts": 4, "knowledge-live.spec.ts": 3,
     "interaction-live.spec.ts": 14, "repositories-live.spec.ts": 15, "issues-live.spec.ts": 12, "mr-live.spec.ts": 16, "access-live.spec.ts": 13, "releases-live.spec.ts": 6,
     "auth-live.spec.ts": 7, "admin-live.spec.ts": 15, "mail-live.spec.ts": 1, "integration.spec.ts": 11,
     "permissions-live.spec.ts": 7, "notifications-live.spec.ts": 7, "sse-recovery-live.spec.ts": 20,

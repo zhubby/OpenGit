@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已匹配仓库、已核验的所有者类型、当前路由、仓库订阅状态和当前账号的仓库偏好。
- * [OUTPUT]: 所有者与仓库短链接、关注和星标、分区导航和 Issue 数，统计与 Git 标签按需加载，历史与详情沿用代码分区。
+ * [OUTPUT]: 所有者与仓库短链接、关注和星标、双语讨论区、Wiki 等分区导航和 Issue 数，统计与 Git 标签按需加载，历史与详情沿用代码分区。
  * [POS]: 仓库页面的客户端导航，窄屏下 Wiki、标签与设置保持同行，访问权限由仓库设置进入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,8 +41,8 @@ export function RepoChrome({ repo, ownerKind, issueCount, children }: { repo: Re
     { label: t("issues"), href: base + "/issues", icon: "issue", count },
     { label: t("mrs"), href: base + "/pulls", icon: "merge" },
     { label: t("releases"), href: base + "/releases", icon: "release" },
-    { label: "Forum", href: base + "/forum", icon: "repo" },
-    { label: "Wiki", href: base + "/wiki", icon: "repo" },
+    { label: t("forum"), href: base + "/forum", icon: "forum", prefetch: false },
+    { label: t("wiki"), href: base + "/wiki", icon: "wiki", prefetch: false },
     { label: t("tags"), href: base + "/tags", icon: "tag", prefetch: false },
     { label: t("settings"), href: repositorySettingsHref(repo), icon: "settings", prefetch: false },
   ];

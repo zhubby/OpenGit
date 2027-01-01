@@ -1,12 +1,101 @@
 /**
- * [INPUT]: 仓库讨论分类和主题摘要。
- * [OUTPUT]: 讨论主题列表和新主题表单。
- * [POS]: 仓库 Forum 页面。
+ * [INPUT]: 当前仓库、讨论分类、首批主题及当前会话权限。
+ * [OUTPUT]: 双语讨论列表、按状态与分类检索、游标续页及按需发帖。
+ * [POS]: 仓库讨论区，搜索交给服务端匹配主题和回复。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
 "use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { MessagesSquare } from "lucide-react";
+import { Avatar } from "@/components/account/avatar";
+import { RelativeTime } from "@/components/localized-data";
+import { Button } from "@/components/ui/button";
+import { RequestFailure } from "@/components/ui/request-failure";
+import { Select } from "@/components/ui/select";
+import { readResource } from "@/lib/api/recovery";
 import { browserWrite } from "@/lib/api/browser-write";
-type Topic = { id: string; category: string; title: string; body: string; author: string; closed: boolean; version: string };
-export function ForumPage({ owner, name, initialTopics, categories }: { owner: string; name: string; initialTopics: Topic[]; categories: string[] }) { const base = `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/forum`; const [topics, setTopics] = useState(initialTopics); const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [category, setCategory] = useState(categories[0] ?? "general"); const [error, setError] = useState(""); async function submit(event: React.FormEvent) { event.preventDefault(); try { const result = await browserWrite<{ topic: Topic }>(base, "POST", { type: "topic", category, title, body }); setTopics(rows => [result.topic, ...rows]); setTitle(""); setBody(""); } catch { setError("Unable to create topic."); } } return <div className="space-y-5"><header><p className="mb-2 text-xs tracking-widest text-primary">FORUM</p><h1 className="font-pixel text-4xl font-semibold">Discussion</h1></header><section className="panel p-5"><form onSubmit={submit} className="grid gap-2"><select value={category} onChange={event => setCategory(event.target.value)} className="min-h-11 border border-border bg-background px-3 text-sm">{(categories.length ? categories : ["general"]).map(item => <option key={item}>{item}</option>)}</select><input required value={title} onChange={event => setTitle(event.target.value)} placeholder="Topic title" className="min-h-11 border border-border bg-background px-3 text-sm" /><textarea required value={body} onChange={event => setBody(event.target.value)} placeholder="Start a discussion" rows={4} className="border border-border bg-background px-3 py-2 text-sm" /><button className="w-fit min-h-10 border border-primary px-4 text-xs text-primary" type="submit">Create topic</button></form>{error && <p className="mt-2 text-sm text-destructive">{error}</p>}</section><section className="grid gap-3">{topics.map(topic => <Link key={topic.id} href={`/${owner}/${name}/forum/${topic.id}`} className="panel block p-5 hover:border-primary"><div className="flex justify-between gap-2"><h2 className="font-semibold">{topic.title}</h2><span className="text-xs text-muted-foreground">{topic.closed ? "Closed" : "Open"}</span></div><p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{topic.body}</p><p className="mt-3 text-xs text-muted-foreground">{topic.category} · {topic.author}</p></Link>)}{!topics.length && <p className="panel p-5 text-sm text-muted-foreground">No topics yet.</p>}</section></div>; }
+import { forumBatch, forumLimit, type Access, type Topic } from "@/lib/knowledge";
+import { repositoryPath } from "@/lib/resource-routes";
+import { Category, TopicEditor, TopicState } from "./forum-parts";
+import { DirectoryHeader, DirectorySearch, EmptyList, More, useDirectory, useOperation } from "./shared";
+
+export function ForumPage({ repo, initial, categories, access, sampleReplies }: {
+  repo: string; initial: Topic[]; categories: string[]; access: Access; sampleReplies?: Record<string, string[]>;
+}) {
+  const t = useTranslations("knowledge");
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+  const write = useOperation();
+  const api = "/api/repos/" + repo + "/forum";
+  const base = repositoryPath(repo) + "/forum/";
+  const list = useDirectory(forumBatch(initial), { q: "", state: "all", category: "" }, async (filters, after) => {
+    if (access.demo) return forumBatch(initial.filter(topic =>
+      (!filters.category || filters.category === topic.category)
+      && (filters.state === "all" || topic.closed === (filters.state === "closed"))
+      && [topic.title, topic.body, ...sampleReplies?.[topic.id] ?? []]
+        .some(value => value.toLowerCase().includes(filters.q.toLowerCase()))));
+    const params = new URLSearchParams({ ...filters, after, limit: String(forumLimit + 1) });
+    const result = await readResource<{ topics: Topic[] }>(api + "?" + params);
+    return forumBatch(result.topics);
+  });
+  const filtered = !!(list.filters.q || list.filters.category || list.filters.state !== "all");
+
+  return <div className="space-y-5">
+    <DirectoryHeader kind="forum" access={access} creating={creating}
+      onCreate={access.demo || access.archived ? undefined : () => setCreating(true)} />
+    {creating ? <TopicEditor operation={write} categories={categories} selected={list.filters.category}
+      onCancel={() => { setCreating(false); write.clear(); }}
+      onSubmit={draft => write.run(async () => {
+        const { topic } = await browserWrite<{ topic: Topic }>(api, "POST", { ...draft, type: "topic" });
+        router.push(base + topic.id);
+        router.refresh();
+      })} /> : <>
+      <DirectorySearch label={t("searchTopics")} query={list.query} onChange={list.setQuery}
+        onSearch={() => list.apply()} disabled={list.disabled}>
+        <div className="min-w-0 sm:w-52">
+          <Select compact label={t("category")} disabled={list.disabled} value={list.filters.category}
+            onChange={category => list.apply({ category })} options={[
+              { value: "", label: t("allCategories") },
+              ...categories.map(value => ({ value, label: value === "general" ? t("general") : value })),
+            ]} />
+        </div>
+      </DirectorySearch>
+      {list.failure && <RequestFailure failure={list.failure} />}
+      <section className="panel" aria-label={t("topics")} aria-busy={list.pending}>
+        <div className="panel-heading">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("filterState")}>
+            {["all", "open", "closed"].map(state => <Button key={state} size="sm" variant="ghost"
+              aria-pressed={list.filters.state === state} disabled={list.disabled} onClick={() => list.apply({ state })}
+              className="px-2 aria-pressed:bg-primary/10 aria-pressed:text-primary sm:px-3">{t(state)}</Button>)}
+          </div>
+          <span role="status" className="text-xs text-muted-foreground">
+            {t(list.next === "0" ? "topicCount" : "moreTopics", { count: list.rows.length })}
+          </span>
+        </div>
+        <div className="divide-y divide-border">
+          {list.rows.map(topic => <Link prefetch={false} key={topic.id} href={base + topic.id} className="group flex items-start gap-3 p-4 transition-colors hover:bg-muted sm:gap-4 sm:px-5 sm:py-5">
+            <span className="pt-1"><Avatar name={topic.author} /></span>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="min-w-0 font-semibold group-hover:text-primary">{topic.title}</h2>
+                <TopicState topic={topic} />
+              </div>
+              <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">{topic.body}</p>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                <Category name={topic.category} /><span className="font-mono">#{topic.id}</span>
+                <span>{topic.author}</span><span>·</span><RelativeTime value={topic.updated} />
+              </div>
+            </div>
+          </Link>)}
+        </div>
+        {!list.rows.length && <EmptyList icon={MessagesSquare} heading={t("noTopics")} description={t("topicsHint")}
+          filtered={filtered} reset={list.reset} />}
+        {list.next !== "0" && <More disabled={list.disabled} onClick={list.more} />}
+      </section>
+    </>}
+  </div>;
+}

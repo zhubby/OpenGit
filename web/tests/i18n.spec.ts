@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产 fixture Web、双语请求头与当前全部页面路由，包含所有者短路由、Git 标签、独立组织通知页与组织和仓库设置。
- * [OUTPUT]: 运维、只读组织详情、管理目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、访问令牌弹窗、原文和三视口布局回归。
+ * [OUTPUT]: 运维、只读组织详情、管理目录和各页面的首屏语言、metadata、主页活动动作、组织创建页标题、客户端一致性、讨论区和 Wiki 的双语标题、代码统计、提交及差异、星标空态、公开个人资料、随机头像、自定义语言下拉、自动保存与顶部通知、个人 SSH 密钥门禁、访问令牌弹窗、原文和三视口布局回归。
  * [POS]: 演示浏览器验收，覆盖管理导航和个人设置直达系统邮箱分区的链接，与真实账号偏好持久化测试独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,7 @@ const routeHeadings: Record<string, [string, string]> = {
   "/stars": ["common", "stars"], "/projects": ["directory", "projects_heading"],
   "/alice/demo/stats": ["repository", "code_statistics"],
   "/alice/demo/tags": ["repository", "tags_title"],
+  "/alice/demo/forum": ["repository", "forum"], "/alice/demo/wiki": ["repository", "wiki"],
   "/admin/organizations": ["admin", "organizationsTitle"], "/admin/projects": ["admin", "projectsTitle"],
   "/admin/users": ["admin", "usersTitle"], "/admin/operations": ["admin", "operations"],
   "/alice/demo/commits": ["history", "title"],
@@ -38,10 +39,16 @@ const routeHeadings: Record<string, [string, string]> = {
 const fixtureHeadings: Record<string, string> = {
   "/admin/organizations/infra": "infra",
   "/projects/00000000000040008000000000000001": "Roadmap",
-  "/alice/demo/forum": "Discussion", "/alice/demo/forum/1": "Discussion", "/alice/demo/wiki": "Wiki", "/alice/demo/wiki/Home": "Home",
+  "/alice/demo/forum/1": "How should we handle reconnects?", "/alice/demo/wiki/Home": "Home",
 };
 function expectedTitle(locale: string, route: string): string {
   if (route === "/alice") return `${translated(locale, "account", "publicProfile")} · alice · OpenGit`;
+  if (route === "/alice/demo/forum" || route === "/alice/demo/forum/1") {
+    return `${route.endsWith("/1") ? "#1 · " : ""}alice/demo · ${translated(locale, "repository", "forum")} · OpenGit`;
+  }
+  if (route === "/alice/demo/wiki" || route === "/alice/demo/wiki/Home") {
+    return `${route.endsWith("/Home") ? "Home · " : ""}alice/demo · ${translated(locale, "repository", "wiki")} · OpenGit`;
+  }
   if (route === "/alice/demo/tags") return `alice/demo · ${translated(locale, "repository", "tags")} · OpenGit`;
   if (route === "/alice/demo/settings?tab=access") return `alice/demo · ${translated(locale, "repository", "settings")} · OpenGit`;
   const keyByRoute: Record<string, [string, string, Record<string, string>?]> = {
@@ -72,7 +79,6 @@ function expectedTitle(locale: string, route: string): string {
     "/activate": ["auth", "activateTitle"], "/account/preferences": ["account", "profile"], "/account/interface": ["account", "interface"], "/account/notifications": ["notifications", "title"],
     "/account/security": ["auth", "loginTitle"], "/account/ssh-keys": ["auth", "loginTitle"],
     "/account/tokens": ["account", "tokensTitle"], "/projects": ["directory", "projects_heading"], "/projects/00000000000040008000000000000001": ["common", "home"],
-    "/alice/demo/forum": ["common", "home"], "/alice/demo/forum/1": ["common", "home"], "/alice/demo/wiki": ["common", "home"], "/alice/demo/wiki/Home": ["common", "home"],
     "/forgot-password": ["common", "home"], "/reset-password": ["common", "home"], "/verify-email": ["common", "home"],
   };
   const [domain, key, values] = keyByRoute[route];
@@ -125,6 +131,16 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
     else if (route === "/infra") await expect(page.locator("h1")).toHaveText("infra");
     else await expect(page.locator("h1")).toContainText("demo");
     await expect(page).toHaveTitle(expectedTitle(locale, route));
+    if (route.startsWith("/alice/demo/forum") || route.startsWith("/alice/demo/wiki")) {
+      const forum = route.startsWith("/alice/demo/forum");
+      const section = forum ? "forum" : "wiki";
+      const tab = page.locator(`nav a[href="/alice/demo/${section}"]`);
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await expect(tab).toHaveText(translated(locale, "repository", section));
+      await expect(page.getByRole("main")).toContainText(translated(locale, "knowledge", "demo"));
+      await expect(page.getByRole("main")).toContainText(translated(locale, "home", forum ? "time_min" : "time_hr", { count: forum ? "18" : "2" }));
+      if (forum) await expect(page.getByRole("main")).toContainText(translated(locale, "knowledge", "general"));
+    }
     if (route === "/account/tokens") {
       const en = locale === "en";
       const create = en ? "Create token" : "创建令牌";
@@ -195,6 +211,26 @@ for (const locale of ["en", "zh-CN"] as const) test.describe(`fixture ${locale}`
   for (const [, route] of liveOnlyRoutes) test(`protects live write route ${route} in fixture mode`, async ({ page }) => {
     expect((await page.goto(route))?.status()).toBe(404);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  });
+
+  test("searches Wiki and Forum in the selected language and resets an empty result", async ({ page }) => {
+    const label = (key: string) => translated(locale, "knowledge", key);
+    await page.goto("/alice/demo/forum");
+    await page.getByRole("searchbox", { name: label("searchTopics") }).fill("fresh snapshot");
+    await page.getByRole("button", { name: label("search"), exact: true }).click();
+    await expect(page.getByRole("link", { name: /How should we handle reconnects/ })).toBeVisible();
+    await page.getByRole("button", { name: label("closed"), exact: true }).click();
+    await expect(page.getByText(label("noResults"))).toBeVisible();
+    await page.getByRole("button", { name: label("reset") }).click();
+    await expect(page.getByRole("searchbox", { name: label("searchTopics") })).toHaveValue("");
+    await page.locator('nav a[href="/alice/demo/wiki"]').click();
+    const search = page.getByRole("searchbox", { name: label("searchPages") });
+    await search.fill("not-in-this-wiki");
+    await search.press("Enter");
+    await expect(page.getByText(label("noResults"))).toBeVisible();
+    await page.getByRole("button", { name: label("reset") }).click();
+    await page.locator('a[href="/alice/demo/wiki/Home"]').click();
+    await expect(page.locator("article pre")).toHaveText(/cargo test --workspace/);
   });
 
   test("keeps user issue bodies and source code in their original language", async ({ page }) => {

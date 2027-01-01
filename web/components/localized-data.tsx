@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 结构化事件动作、编号和服务器时间或演示相对时间。
- * [OUTPUT]: 当前语言的活动描述和 UTC 时间，用户数据与机器字段保持原文。
+ * [OUTPUT]: 当前语言的活动描述、演示相对时间和 UTC 时间，用户数据与机器字段保持原文。
  * [POS]: 页面、通知和历史记录共用的展示适配器，不改 SSE 或 BFF 协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,12 +28,12 @@ function parseDisplayDate(value: string): Date | null {
   return date && Number.isFinite(date.getTime()) ? date : null;
 }
 
-/** 代码目录使用短的相对时间，完整时间保留在 title 中供核对。 */
+/** 代码目录、Wiki 和讨论使用短的相对时间，完整时间保留在 title 中供核对。 */
 export function RelativeTime({ value }: { value: string }) {
   const t = useTranslations("home");
   const format = useFormatter();
   const date = parseDisplayDate(value);
-  if (!date) return <>{value}</>;
+  if (!date) return <DisplayTime value={value} />;
   const elapsed = Math.max(0, Date.now() - date.getTime());
   const seconds = Math.floor(elapsed / 1000);
   const message = seconds < 5

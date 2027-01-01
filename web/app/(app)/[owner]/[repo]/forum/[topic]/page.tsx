@@ -1,13 +1,41 @@
 /**
- * [INPUT]: 仓库和 Forum 主题 ID。
- * [OUTPUT]: 主题详情与回复页面。
- * [POS]: Forum 主题路由。
+ * [INPUT]: 正式仓库短路径、讨论 ID 与当前账号。
+ * [OUTPUT]: 双语详情标题、主题、首批回复与有效角色。
+ * [POS]: 讨论区主题路由。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
-import { notFound, redirect } from "next/navigation";
-import { currentSession } from "@/lib/auth/session";
-import { webDataMode } from "@/lib/opengit/data-source";
-import { openGitClient } from "@/lib/opengit/grpc";
+import { getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
 import { ForumTopicPage } from "@/components/knowledge/forum-topic-page";
-export const dynamic = "force-dynamic";
-export default async function RepoForumTopicPage({ params }: { params: Promise<{ owner: string; repo: string; topic: string }> }) { const { owner, repo, topic } = await params; const session = await currentSession(); if (webDataMode() === "remote" && !session) redirect("/login"); if (webDataMode() !== "remote" && (owner !== "alice" || repo !== "demo" || topic !== "1")) notFound(); const data = session && webDataMode() === "remote" ? await (async () => { try { const client = openGitClient(); const [topicData, replies] = await Promise.all([client.getForumTopic(session.token, { repo: `${owner}/${repo}`, id: topic }), client.listForumReplies(session.token, { repo: `${owner}/${repo}`, topic, after: "0", limit: "100" })]); const t = topicData as Record<string, unknown>; return { topic: { id: String(t.id ?? topic), category: String(t.category ?? "general"), title: String(t.title ?? ""), body: String(t.body ?? ""), author: String(t.author ?? ""), closed: t.closed === true, version: String(t.version ?? "0") }, replies: Array.isArray(replies.replies) ? replies.replies.map(value => { const row = value as Record<string, unknown>; return { id: String(row.id ?? ""), topic: String(row.topic ?? topic), body: String(row.body ?? ""), author: String(row.author ?? ""), version: String(row.version ?? "0"), replyTo: String(row.replyTo ?? row.reply_to ?? "0") }; }) : [] }; } catch { return null; } })() : { topic: { id: topic, category: "general", title: "Discussion", body: "", author: "", closed: false, version: "1" }, replies: [] }; if (!data) notFound(); return <ForumTopicPage owner={owner} name={repo} initialTopic={data.topic} initialReplies={data.replies} />; }
+import { positiveInt } from "@/lib/api/opengit";
+import { forumLimit, type Reply, type Topic } from "@/lib/knowledge";
+import { openGitClient } from "@/lib/opengit/grpc";
+import { knowledgeContext, knowledgeProblem, sampleReply, sampleTopic } from "@/lib/opengit/knowledge";
+import { repositoryParams } from "../../route-params";
+
+type Props = { params: Promise<{ owner: string; repo: string; topic: string }> };
+
+export async function generateMetadata({ params }: Props) {
+  const { owner, repo, topic } = await repositoryParams(params);
+  const t = await getTranslations("repository");
+  return { title: `#${topic} · ${owner}/${repo} · ${t("forum")}` };
+}
+
+export default async function RepoForumTopicPage({ params }: Props) {
+  const { owner, repo: name, topic } = await repositoryParams(params);
+  if (topic.startsWith("0") || !positiveInt(topic)) notFound();
+  try {
+    const { repo, session, access } = await knowledgeContext(owner, name);
+    if (!session) {
+      if (repo !== "alice/demo" || topic !== sampleTopic.id) notFound();
+      return <ForumTopicPage repo={repo} access={access} initialTopic={sampleTopic} initialReplies={[sampleReply]} />;
+    }
+    const client = openGitClient();
+    const [data, replies] = await Promise.all([
+      client.getForumTopic(session.token, { repo, id: topic }),
+      client.listForumReplies(session.token, { repo, topic, limit: String(forumLimit + 1) }),
+    ]);
+    return <ForumTopicPage key={repo + "/" + topic} repo={repo} access={access}
+      initialTopic={data as Topic} initialReplies={replies.replies as Reply[]} />;
+  } catch (error) { return knowledgeProblem(error); }
+}
