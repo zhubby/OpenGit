@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 账号邮箱、密码、SSH 密钥与实例管理 gRPC、Web BFF、初始账号和既有 Token 登录。
-[OUTPUT]: 1.18.6 站点协议接入、站点凭据期限、工号与邮箱自动映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证与补发、密码找回、TOTP 与挑战失效、系统邮箱设置弹窗与测试、通知邮箱与组织通知入口、登录用户文档、保持登录与撤销、注册、改密弹窗、个人 SSH 公钥、个人访问令牌管理、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航、运维、部署配置与系统限额、管理目录分页、跨所有者仓库管理、组织与项目管理、用户邮箱与生命周期、角色与权限保护。
+[OUTPUT]: 1.18.6 站点协议接入、站点凭据期限、工号与邮箱自动映射、令牌身份自查、实例指纹、登录、随机头像、语言菜单、账户安全、注册策略、邮箱验证与补发、密码找回、TOTP 与挑战失效、系统邮箱设置弹窗与测试、通知邮箱与组织通知入口、登录用户文档、保持登录与撤销、注册、改密弹窗、个人 SSH 公钥、个人访问令牌管理、个人第三方凭证与实例协议、一次性初始化、个人资料短地址、公开仓库展示与导航、Admin 导航、运维、对象存储、部署配置与系统限额、管理目录分页、跨所有者仓库管理、组织与项目管理、用户邮箱与生命周期、角色与权限保护。
 [POS]: 身份认证说明，不改变 Git 的 Token 与 SSH 认证方式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -218,6 +218,7 @@ og auth token create codehub --role 1 --service --scope code:read,site:manage --
 | 路径 | 行为 |
 | --- | --- |
 | `/admin/health`、`/admin/settings`、`/admin/organizations`、`/admin/repositories`、`/admin/projects`、`/admin/users`、`/admin/operations`、`/account/audit` | 匿名跳转登录，普通用户或仓库管理员返回 404 |
+| `GET/PATCH/POST /api/admin/settings/object-storage` | 完整权限的实例管理员读取脱敏的[对象存储配置](upkeep.md#对象存储)、保存更改或测试连接。保存和测试均需同源 CSRF 凭据与当前版本，版本冲突返回 409 |
 | `GET/PATCH /api/admin/settings/deployment` | 完整权限的实例管理员读写[部署配置](upkeep.md#部署配置)。写入需同源 CSRF 凭据、单组字段和所属服务的版本。过期版本返回 409，不返回密钥或文件路径 |
 | `GET/PATCH /api/admin/settings/registration` | 管理员从系统配置的注册策略分区选择开放、验证邮箱、仅限邀请或关闭注册。写入需同源 CSRF 凭据和当前正整数版本，冲突返回 409 |
 | `GET/PATCH /api/admin/settings` | 仅实例管理员可读写[系统配置](upkeep.md#系统配置与限流)。写入需同源 CSRF 凭据和完整配置，版本冲突返回 409 |

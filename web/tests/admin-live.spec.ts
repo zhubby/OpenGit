@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离 TLS OpenGit、实例管理员和带邮箱的普通身份、两个私有仓库与受限验收控制端。
- * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织、仓库和项目操作确认、回收站恢复与账号邮箱隔离、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
+ * [OUTPUT]: 登录用户文档与管理员入口、手册搜索脚本与索引延迟加载时的首次点击、管理列表翻页、组织、仓库和项目操作确认、回收站恢复与账号邮箱隔离、跨所有者权限与并发冲突、用户生命周期与操作确认、运维弹窗与服务令牌轮换、对象存储权限、脱敏、HTTPS 试连与切换、部署配置的保存与重启、健康刷新、审计导航、分页脱敏及旧会话撤权验收。
  * [POS]: 仅完整临时 runner 可启用，不操作已有集群或持久用户。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -268,18 +268,63 @@ test.describe("real Admin authorization and data", () => {
 
   test("saves deployment settings and applies pending values only after restart", async ({ page, browser }) => {
     const endpoint = "/api/admin/settings/deployment";
+    const storage = "/api/admin/settings/object-storage";
     const request = page.request;
     await failure(await request.get(endpoint), 401, "UNAUTHORIZED");
+    await failure(await request.get(storage), 401, "UNAUTHORIZED");
     await asToken(browser, tokens.READER_, async ({ request }) => {
       await failure(await request.get(endpoint), 403, "FORBIDDEN");
       await failure(await request.patch(endpoint, { headers: await proof(request), data: {} }), 403, "FORBIDDEN");
+      await failure(await request.get(storage), 403, "FORBIDDEN");
+      for (const method of ["POST", "PATCH"]) {
+        await failure(await request.fetch(storage, { method, headers: await proof(request), data: {} }), 403, "FORBIDDEN");
+      }
     });
     await login(request);
     const headers = await proof(request);
+    const response = await request.get(storage);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    const { data } = await response.json();
+    noSecrets(data);
+    expect(Object.keys(data).sort()).toEqual(["bucket", "enabled", "endpoint", "hasCredentials", "pathStyle", "prefix", "region", "remoteAttachments", "revision"]);
+    await failure(await request.get(storage + "?extra=1"), 400, "BAD_REQUEST");
+    for (const method of ["POST", "PATCH"]) {
+      await failure(await request.fetch(storage, { method, headers: { origin: headers.origin }, data: {} }), 403, "CSRF_REQUIRED");
+      await failure(await request.fetch(storage, { method, headers, data: { revision: data.revision, enabled: true, extra: 1 } }), 400, "BAD_REQUEST");
+    }
+    await failure(await request.post(storage, { headers, data: { revision: data.revision, enabled: false } }), 400, "BAD_REQUEST");
     await failure(await request.patch(endpoint, { headers: { origin: headers.origin }, data: {} }), 403, "CSRF_REQUIRED");
     await failure(await request.patch(endpoint, { headers, data: {
       section: "imports", revision: "0", restrictImports: true, importOrigins: ["https://git.example.org/private"],
     } }), 400, "BAD_REQUEST");
+    const origin = process.env.OPENGIT_TEST_WEBHOOK_ORIGIN;
+    if (!origin || !/^https:\/\/localhost:\d+$/.test(origin)) throw new Error("Disposable TLS receiver required");
+    await page.goto("/admin/settings?section=object-storage");
+    const form = page.locator("#object-storage-settings");
+    const input = (name: string) => form.locator(`[name="${name}"]`);
+    await input("enabled").check();
+    await input("endpoint").fill(origin);
+    await input("bucket").fill("opengit-test");
+    const key = crypto.randomUUID();
+    const secret = crypto.randomUUID();
+    await input("accessKeyId").fill(key);
+    await input("secretAccessKey").fill(secret);
+    async function submit(method: "POST" | "PATCH") {
+      const response = page.waitForResponse(r => r.url().endsWith(storage) && r.request().method() === method);
+      await form.locator(method === "POST" ? "#object-storage-test" : "[type=submit]").click();
+      expect((await response).status()).toBe(200);
+      await expect(input("enabled")).toBeEnabled();
+      const text = await (await request.get(storage)).text();
+      for (const value of [key, secret]) expect(text.includes(value)).toBe(false);
+      return JSON.parse(text).data;
+    }
+    expect(await submit("POST")).toEqual(data);
+    expect(await submit("PATCH")).toMatchObject({ enabled: true, hasCredentials: true, endpoint: origin });
+    await expect(input("secretAccessKey")).toHaveValue("");
+    await expect(input("accessKeyId")).toHaveValue("");
+    await input("enabled").uncheck();
+    expect(await submit("PATCH")).toMatchObject({ enabled: false, hasCredentials: true });
     await checkDeployment(page, endpoint, { control, proof, noSecrets });
   });
 

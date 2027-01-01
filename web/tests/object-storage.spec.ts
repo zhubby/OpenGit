@@ -1,0 +1,87 @@
+/**
+ * [INPUT]: S3 目标与只写凭据、Core 设置快照以及双语只读系统配置页。
+ * [OUTPUT]: 校验密钥脱敏、版本和目标边界、凭据复用、禁用语义与窄屏预览。
+ * [POS]: 纯函数检查不访问存储服务。演示页只在本地样例模式运行。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { expect, test } from "@playwright/test";
+import { localStorageDefaults, objectStoragePatch, projectObjectStorage, sameStorageTarget } from "../lib/admin/object-storage";
+
+const target = { endpoint: "https://s3.example.org", bucket: "test.bucket", region: "us-east-1", prefix: "org/files", pathStyle: true };
+const patch = { ...target, enabled: true, revision: "18446744073709551615" };
+const credentials = { accessKeyId: "example-id", secretAccessKey: "example-secret" };
+const snapshot = { ...patch, remoteAttachments: "9007199254740993", hasCredentials: true };
+
+test.describe("Object storage contract", () => {
+  test("projects only public fields and keeps exact counts after disabling uploads", () => {
+    expect(projectObjectStorage(localStorageDefaults)).toEqual(localStorageDefaults);
+    for (const enabled of [true, false]) {
+      const state = { ...snapshot, enabled };
+      expect(projectObjectStorage({ ...state, ...credentials, unknown: "private" })).toEqual(state);
+    }
+    for (const malformed of [
+      { hasCredentials: false }, { enabled: false, hasCredentials: false }, { remoteAttachments: 5 },
+      { revision: "18446744073709551616" }, { endpoint: "https://key@s3.example.org" },
+    ]) expect(() => projectObjectStorage({ ...snapshot, ...malformed })).toThrow();
+  });
+
+  test("normalizes the origin, supports credential reuse and limits disable requests to the revision and switch", () => {
+    expect(objectStoragePatch({ ...patch, ...credentials, endpoint: "HTTPS://S3.Example.org:443/" })).toEqual({ ...patch, ...credentials });
+    expect(objectStoragePatch(patch)).toEqual({ ...patch, accessKeyId: "", secretAccessKey: "" });
+    const disable = { revision: "1", enabled: false };
+    expect(objectStoragePatch(disable)).toEqual(disable);
+    expect(objectStoragePatch({ ...disable, ...credentials })).toBeNull();
+    expect(objectStoragePatch({ ...disable, ...target })).toBeNull();
+    expect(sameStorageTarget(target, snapshot)).toBe(true);
+    for (const change of [{ endpoint: "https://other.example.org" }, { region: "other" }, { bucket: "other" }, { prefix: "" }, { pathStyle: false }]) {
+      expect(sameStorageTarget(target, { ...target, ...change })).toBe(false);
+    }
+  });
+
+  test("rejects malformed destinations, unpaired credentials and invalid revisions", () => {
+    for (const endpoint of [
+      "file:///tmp", "https://key:pass@example.org", "https://example.org?x", "https://example.org#x",
+      "https://example.org/dir", "https://example.org:0", "https://example..org", "https://-example.org",
+    ]) expect(objectStoragePatch({ ...patch, endpoint })).toBeNull();
+    expect(objectStoragePatch({ ...patch, endpoint: "http://[::1]:9000" })).toBeTruthy();
+    for (const invalid of [
+      { revision: 1 }, { revision: "01" }, { revision: "18446744073709551616" }, { enabled: "true" },
+      { region: "" }, { bucket: "Test" }, { bucket: "127.0.0.1" }, { bucket: "a..b" },
+      { pathStyle: false, endpoint: "https://127.0.0.1" }, { prefix: "org//files" }, { prefix: "../files" },
+      { accessKeyId: "" }, { secretAccessKey: "" }, { accessKeyId: "a/b" }, { secretAccessKey: "a b" },
+      { accessKeyId: "a".repeat(257) }, { secretAccessKey: "s".repeat(1025) },
+    ]) expect(objectStoragePatch({ ...patch, ...credentials, ...invalid })).toBeNull();
+  });
+});
+
+for (const locale of ["en", "zh-CN"] as const) test.describe("Object storage preview " + locale, () => {
+  test.use({ locale });
+  test.skip(!!process.env.OPENGIT_TEST_URL, "Requires fixture mode.");
+
+  test("opens the read-only settings without requesting secrets or enabling writes", async ({ page }) => {
+    const text = (en: string, zh: string) => locale === "en" ? en : zh;
+    const requests: string[] = [];
+    const errors: string[] = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/admin/settings/object-storage") requests.push(request.method());
+    });
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (/MISSING_MESSAGE|INVALID_MESSAGE|hydration/i.test(message.text())) errors.push(message.text()); });
+    await page.goto("/admin/settings");
+    await page.getByRole("link", { name: text("Object storage", "对象存储"), exact: true }).click();
+    await expect(page).toHaveURL("/admin/settings?section=object-storage");
+    const form = page.getByRole("form", { name: text("Issue and comment attachments", "议题与评论附件") });
+    await expect(form.getByText(text("Using local disk", "当前使用本地磁盘"))).toBeVisible();
+    await expect(form.getByText(text("Default settings are read-only.", "仅可查看默认配置。"))).toBeVisible();
+    await expect(form.locator('[name="enabled"]')).not.toBeChecked();
+    await expect(form.locator('[name="pathStyle"]')).toBeChecked();
+    await expect(form.locator('[name="region"]')).toHaveValue("us-east-1");
+    await expect(form.locator('input[type="password"]')).toHaveCount(2);
+    for (const key of ["accessKeyId", "secretAccessKey"]) await expect(form.locator('[name="' + key + '"]')).toHaveValue("");
+    await expect(form.getByRole("button", { name: text("Test connection", "测试连接") })).toBeDisabled();
+    await expect(form.locator("input:enabled, button:enabled")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(requests).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

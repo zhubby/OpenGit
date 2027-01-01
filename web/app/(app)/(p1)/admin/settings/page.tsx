@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 实时管理员身份、当前配置分区和该分区的实例设置。
- * [OUTPUT]: 可保存的运行参数、注册策略和系统邮箱，以及部署策略、重启设置和当前状态。
+ * [OUTPUT]: 可保存的运行参数、注册策略、系统邮箱和附件对象存储，以及部署策略、重启设置和当前状态。
  * [POS]: Admin 系统配置页，按分区加载并逐次核验权限，演示模式只读。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,16 +10,18 @@ import { AdminNavigation } from "@/components/admin/navigation";
 import { MailSettingsForm } from "@/components/admin/mail-settings-form";
 import { RegistrationSettingsForm } from "@/components/admin/registration-settings-form";
 import { SystemSettingsForm } from "@/components/admin/system-settings-form";
+import { ObjectStorageForm } from "@/components/admin/object-storage-form";
+import { localStorageDefaults } from "@/lib/admin/object-storage";
 import { DeploymentSettingsForm } from "@/components/admin/deployment-settings-form";
 import { deploymentPreview } from "@/lib/admin/deployment";
-import { readAdminDeploymentPage, readAdminMailPage, readAdminSettingsPage, requireAdminSettingsPage } from "@/lib/admin/server";
+import { readAdminDeploymentPage, readAdminMailPage, readAdminObjectStoragePage, readAdminSettingsPage, requireAdminSettingsPage } from "@/lib/admin/server";
 import { defaultSystemSettings } from "@/lib/admin/settings";
 import { webDataMode } from "@/lib/opengit/data-source";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata() { return { title: (await getTranslations("admin"))("settingsTitle") }; }
 
-const sections = ["runtime", "registration", "mail", "deployment"] as const;
+const sections = ["runtime", "registration", "mail", "object-storage", "deployment"] as const;
 export default async function AdminSettingsPage({ searchParams }: {
   searchParams: Promise<{ section?: string | string[] }>;
 }) {
@@ -52,6 +54,8 @@ export default async function AdminSettingsPage({ searchParams }: {
         enabled: false, host: "", port: 465, security: "tls", username: "", sender: "", hasPassword: false,
       }} demo={!remote} />
     </>}
+    {selected === "object-storage" && <ObjectStorageForm
+      initial={remote ? await readAdminObjectStoragePage() : localStorageDefaults} demo={!remote} />}
     {selected === "deployment" && <DeploymentSettingsForm
       initial={remote ? await readAdminDeploymentPage() : deploymentPreview()} demo={!remote} />}
   </>;

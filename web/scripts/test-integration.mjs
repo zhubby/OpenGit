@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 Rust/Node 工具链、可选的固定候选程序目录、可选隔离 PostgreSQL、OpenSSL、OpenSSH、mdBook 产物、Playwright Chromium、支持注入会话过期的临时 Web 和多用户验收套件。
- * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、个人和组织项目范围、真实看板和游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、国际化专项、议题回复、依赖选项、富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、部署配置与重启、管理目录分页、组织、仓库和项目管理、账号邮箱与用户生命周期、SMTP 弹窗和回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
+ * [OUTPUT]: Core 摘要、Web 构建标识、可选的 Web 性能与事件恢复基线、个人和组织项目范围、真实看板和游标续页、建仓幂等与请求标识、评审通知、撤回展示、第三方凭证配置、自建 GitLab HTTP 直接导入、Git/LFS/历史迁入、提交历史与差异、多仓保存与符号检索、签名 Webhook、Wiki 历史恢复与讨论区读写、国际化专项、议题回复、依赖选项、富文本、标签弹窗与指派下拉、README 渲染、源码高亮、HTTPS 与 SSH 克隆、账号邮箱和密码、个人访问令牌、注册策略、邮箱验证、密码找回、TOTP、匿名 Git、探针、Admin 实例授权、运维弹窗与独立备份目录、系统配置热更新、隔离 HTTPS 对象存储试连、部署配置与重启、管理目录分页、组织、仓库和项目管理、账号邮箱与用户生命周期、SMTP 弹窗和回环邮件投递、组织通知设置、仓库权限、个人星标、通知、个人设置、SSH 密钥及 SSE 共享、限流与故障的脱敏结果与清理。
  * [POS]: 临时实例验收入口，仅创建回环服务和一次性数据。SSE 持续负载与延迟基线分开记录。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -184,11 +184,28 @@ try {
   secrets.add(bootstrap);
   const webhookSecret = randomBytes(32).toString("hex");
   secrets.add(webhookSecret);
+  // 只接收试连生成的随机 32 字节对象，独立于真实存储。未清理的对象会使验收失败。
+  const probes = new Map();
   receiver = https.createServer({ cert: await readFile(path.join(tls, "tls.crt")), key: await readFile(path.join(tls, "tls.key")) }, async (request, response) => {
     try {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const body = Buffer.concat(chunks);
+      const url = new URL(request.url, "https://localhost");
+      if (/^\/opengit-test\/issue-attachments\/[a-f0-9]{32}$/.test(url.pathname)) {
+        if (!url.searchParams.get("X-Amz-Signature")) return response.writeHead(403).end();
+        if (request.method === "PUT" && body.length === 32 && probes.size === 0) {
+          probes.set(url.pathname, body);
+          return response.writeHead(200).end();
+        }
+        if (!probes.has(url.pathname)) return response.writeHead(404).end();
+        if (request.method === "GET") return response.writeHead(200).end(probes.get(url.pathname));
+        if (request.method === "DELETE") {
+          probes.delete(url.pathname);
+          return response.writeHead(204).end();
+        }
+        return response.writeHead(400).end();
+      }
       const expected = Buffer.from("sha256=" + createHmac("sha256", webhookSecret).update(body).digest("hex"));
       const actual = Buffer.from(request.headers["x-hub-signature-256"] ?? "");
       const event = JSON.parse(body.toString(), (key, value, context) => key === "id" ? context.source : value);
@@ -211,6 +228,7 @@ try {
     OPENGIT_LISTEN: `127.0.0.1:${await port()}`, OPENGIT_CERT: path.join(tls, "tls.crt"), OPENGIT_KEY: path.join(tls, "tls.key"),
     OPENGIT_GIT_HTTP_LISTEN: `127.0.0.1:${await port()}`,
     OPENGIT_GIT_SSH_LISTEN: `127.0.0.1:${await port()}`,
+    OPENGIT_S3_ALLOWED_ORIGINS: webhookOrigin, OPENGIT_S3_CA_FILE: path.join(tls, "ca.crt"),
     OPENGIT_WEBHOOK_ALLOWED_ORIGINS: webhookOrigin, OPENGIT_WEBHOOK_CA_FILE: path.join(tls, "ca.crt"),
     OPENGIT_BOOTSTRAP_FILE: path.join(tls, "bootstrap"),
     ...(process.argv.includes("--slow-consumer") ? { OPENGIT_RATE_PER_MINUTE: "0" } : {}),
@@ -512,6 +530,7 @@ try {
     },
   });
   console.log(redact(result.output));
+  if (probes.size) throw new Error("Unremoved object storage probe.");
   const artifacts = path.join(temporary, "test-results");
   for (const entry of await readdir(artifacts, { recursive: true }).catch(() => [])) {
     if (!entry.endsWith("error-context.md")) continue;

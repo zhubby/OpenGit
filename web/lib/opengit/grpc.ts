@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 私有 OpenGit gRPC 配置、部署配置、系统运行参数与注册策略、账号邮箱、测试邮件收件地址、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
+ * [INPUT]: 私有 OpenGit gRPC 配置、附件对象存储、部署配置、系统运行参数与注册策略、账号邮箱、测试邮件收件地址、用户名和密码或可选 Bearer Token，按登录名只读查询仓库所有者身份。
  * [OUTPUT]: 服务端限定 RPC 客户端，包含代码、资源与符号搜索、主页聚合统计、随机头像、邮件通知与系统邮箱、个人 SSH 密钥管理、议题标签管理和指派候选、仓库 Webhook、导入授权、历史迁移、管理员账号邮箱、仓库、组织与项目管理及统计审计、仓库、组织通知设置、成员候选用户名检索、组织权限及真实评审读写。
  * [POS]: Node BFF 的显式动态 gRPC 边界，保留请求 ID、错误元数据与创建操作回执所需的原协议解码器。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -130,8 +130,8 @@ function unary(client: DynamicClient, method: string, request: Message, token?: 
   const call = client[rpcName];
   if (!call) throw new OpenGitConfigError(`OpenGit method ${rpcName} is unavailable.`);
   return new Promise((resolveResponse, reject) => {
-    // 测试邮件等待 Core 的单次 SMTP 发送结果，预留 20 秒投递和事务、网络耗时。
-    const timeout = method === "sendTestEmail" ? 30_000 : 5_000;
+    // 测试邮件与 S3 测试、启用操作需要等待 Core 完成外部请求。
+    const timeout = ["sendTestEmail", "testObjectStorage", "updateObjectStorageSettings"].includes(method) ? 30_000 : 5_000;
     call.call(client, request, metadata(token, requestId, idempotencyKey), { deadline: new Date(Date.now() + timeout) }, (error, response) => {
       if (error) {
         reject(new OpenGitGrpcError(error.code, "OpenGit request failed.", error.metadata));
@@ -269,6 +269,9 @@ export type ReadonlyOpenGitClient = {
   randomizeAvatar(token: string, requestId?: string): Promise<Message>;
   getAvatars(token: string, input: Message, requestId?: string): Promise<Message>;
   getSystemSettings(token: string, requestId?: string): Promise<Message>;
+  getObjectStorageSettings(token: string, requestId?: string): Promise<Message>;
+  updateObjectStorageSettings(token: string, input: Message, requestId?: string): Promise<Message>;
+  testObjectStorage(token: string, input: Message, requestId?: string): Promise<Message>;
   getDeploymentSettings(token: string, requestId?: string): Promise<Message>;
   getRegistrationPolicy(token: string, requestId?: string): Promise<Message>;
   updateSystemSettings(token: string, input: Message, requestId?: string): Promise<Message>;
@@ -525,6 +528,9 @@ export function openGitClient(): ReadonlyOpenGitClient {
     randomizeAvatar: (token, requestId) => unary(client, "randomizeAvatar", {}, token, requestId),
     getAvatars: (token, input, requestId) => unary(client, "getAvatars", input, token, requestId),
     getSystemSettings: (token, requestId) => unary(client, "getSystemSettings", {}, token, requestId),
+    getObjectStorageSettings: (token, requestId) => unary(client, "getObjectStorageSettings", {}, token, requestId),
+    updateObjectStorageSettings: (token, input, requestId) => unary(client, "updateObjectStorageSettings", input, token, requestId),
+    testObjectStorage: (token, input, requestId) => unary(client, "testObjectStorage", input, token, requestId),
     getDeploymentSettings: (token, requestId) => unary(client, "getDeploymentSettings", {}, token, requestId),
     getRegistrationPolicy: (token, requestId) => unary(client, "getRegistrationPolicy", {}, token, requestId),
     updateSystemSettings: (token, input, requestId) => unary(client, "updateSystemSettings", input, token, requestId),
