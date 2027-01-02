@@ -1,6 +1,6 @@
 // [INPUT]: 本机套接字、来源凭证的平台和实例根地址（自建 GitLab 支持 HTTP 和 HTTPS）、临时 Git 授权和来源令牌
 // [OUTPUT]: 仅本机调度器可见的占用任务 ID、预检清单和核验结果，错误响应仅包含固定原因
-// [POS]: 独立导入进程，在本地套接字接收前等待连接名额。任务和凭证管理归 Web，临时目录只存放仓库快照
+// [POS]: 独立导入进程，在本地套接字接收前等待连接名额。任务和凭证管理归 Web，管理临时快照与同任务短期重试对象
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::import_git::{self, Provider, Snapshot, Source, Target};
@@ -22,6 +22,9 @@ use tokio::{
     sync::{Mutex, Semaphore, oneshot},
     time::timeout,
 };
+
+#[path = "import_retry.rs"]
+pub(crate) mod retry;
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -214,30 +217,44 @@ fn inspect(snapshot: &Snapshot) -> Value {
         .collect::<Vec<_>>();
     json!({"branch":snapshot.branch,"branches":count("refs/heads/"),"tags":count("refs/tags/"),"notes":count("refs/notes/"),"objects":snapshot.objects,"bytes":snapshot.bytes.to_string(),"submodules":snapshot.submodules,"digest":snapshot.digest,"lfs":lfs})
 }
-async fn execute(req: &Request, root: &Path) -> Result<Value> {
+async fn execute(req: &Request, root: &Path, retry: &mut Option<retry::Seed>) -> Result<Value> {
     let dir = root.join(&req.id);
     let bare = dir.join("repo.git");
     let file = dir.join("snapshot.json");
     match req.action.as_str() {
         "preview" => {
+            let previous = retry.take();
             let upstream = source(req).await?;
             let tmp = tempfile::Builder::new()
                 .prefix("incoming-")
                 .tempdir_in(root)?;
             let git = tmp.path().join("repo.git");
             fs::create_dir(&git)?;
-            let snapshot = import_git::preview(
+            let (snapshot, changed) = import_git::preview_retry(
                 &git,
                 &upstream,
                 (!req.branch.is_empty()).then_some(req.branch.as_str()),
+                previous,
             )
             .await?;
+            if changed {
+                *retry = retry::Seed::save(req, tmp, snapshot.refs).await.ok();
+                bail!("SNAPSHOT_CHANGED");
+            }
             if !snapshot.lfs.is_empty() {
                 ensure!(
                     env::var("WEB_IMPORT_LFS_ORIGIN").is_ok_and(|s| s.starts_with("https://")),
                     "LFS_UNAVAILABLE"
                 );
-                import_git::download_lfs(&git, &upstream, &snapshot).await?;
+                if let Err(error) = import_git::download_lfs(&git, &upstream, &snapshot).await {
+                    if matches!(
+                        error.to_string().as_str(),
+                        "LFS_BATCH" | "LFS_DOWNLOAD" | "LFS_MISSING"
+                    ) {
+                        *retry = retry::Seed::save(req, tmp, snapshot.refs).await.ok();
+                    }
+                    return Err(error);
+                }
             }
             fs::write(
                 tmp.path().join("snapshot.json"),
@@ -279,34 +296,54 @@ async fn execute(req: &Request, root: &Path) -> Result<Value> {
         _ => bail!("INVALID_ACTION"),
     }
 }
-type Jobs = Arc<Mutex<HashMap<String, Option<oneshot::Sender<()>>>>>;
+#[derive(Default)]
+struct State {
+    active: HashMap<String, Option<oneshot::Sender<()>>>,
+    retries: retry::Cache,
+}
+type Jobs = Arc<Mutex<State>>;
 async fn dispatch(req: Request, root: &Path, jobs: &Jobs) -> Result<Value> {
     if req.action == "health" {
         // Web 重启后，仍占用导入进程的旧任务可能已失去数据库租约。
-        let active = jobs.lock().await;
-        return Ok(json!({"ready":true,"active":active.keys().collect::<Vec<_>>()}));
+        let state = jobs.lock().await;
+        return Ok(json!({"ready":true,"active":state.active.keys().collect::<Vec<_>>()}));
     }
     ensure!(valid_id(&req.id), "INVALID_JOB");
     let (sender, receiver) = oneshot::channel();
-    {
-        let mut active = jobs.lock().await;
+    let mut retry = {
+        let mut state = jobs.lock().await;
         if req.action == "cancel" {
-            if let Some(Some(tx)) = active.get_mut(&req.id).map(Option::take) {
+            state.retries.remove(&req.id);
+            if let Some(Some(tx)) = state.active.get_mut(&req.id).map(Option::take) {
                 let _ = tx.send(());
             }
             return Ok(json!({}));
         }
         ensure!(
-            !active.contains_key(&req.id) && (active.len() < 2 || req.action == "cleanup"),
+            !state.active.contains_key(&req.id)
+                && (state.active.len() < 2 || req.action == "cleanup"),
             "BUSY"
         );
-        active.insert(req.id.clone(), Some(sender));
-    }
+        state.active.insert(req.id.clone(), Some(sender));
+        if req.action == "cleanup" {
+            state.retries.remove(&req.id);
+        }
+        if req.action == "preview" {
+            state.retries.take(&req)
+        } else {
+            None
+        }
+    };
     let outcome = tokio::select! {
         _=receiver=>Err(anyhow::anyhow!("CANCELLED")),
-        result=timeout(Duration::from_secs(1800),execute(&req,root))=>result.unwrap_or_else(|_|Err(anyhow::anyhow!("TIMEOUT")))
+        result=timeout(Duration::from_secs(1800),execute(&req,root,&mut retry))=>result.unwrap_or_else(|_|Err(anyhow::anyhow!("TIMEOUT")))
     };
-    jobs.lock().await.remove(&req.id);
+    let mut state = jobs.lock().await;
+    if let Some(Some(_)) = state.active.remove(&req.id)
+        && let Some(seed) = retry
+    {
+        state.retries.insert(req.id, seed);
+    }
     outcome
 }
 async fn handle(stream: &mut UnixStream, root: &Path, jobs: &Jobs) -> Result<Value> {
@@ -336,6 +373,14 @@ pub async fn run() -> Result<()> {
     fs::set_permissions(&*root, fs::Permissions::from_mode(0o700))?;
     let lock = fs::File::create(root.join(".worker.lock"))?;
     lock.try_lock()?;
+    // 进程重启后没有对应的授权范围和文件摘要，残留的重试对象不能再用。
+    for entry in fs::read_dir(&*root)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with("retry-") && entry.file_type()?.is_dir()
+        {
+            fs::remove_dir_all(entry.path())?;
+        }
+    }
     if let Ok(info) = fs::symlink_metadata(&socket) {
         ensure!(info.file_type().is_socket(), "invalid socket path");
         fs::remove_file(&socket)?;
@@ -348,7 +393,9 @@ pub async fn run() -> Result<()> {
     loop {
         tokio::select! {
             _=interval.tick()=>{
-                let active=jobs.lock().await;
+                let mut state=jobs.lock().await;
+                state.retries.expire();
+                let active=&state.active;
                 for entry in fs::read_dir(&*root)?.flatten(){
                     let name=entry.file_name();
                     let name=name.to_string_lossy();
@@ -393,7 +440,7 @@ mod tests {
         };
         let root = Path::new(".");
         let (tx, _rx) = oneshot::channel();
-        jobs.lock().await.insert(id.clone(), Some(tx));
+        jobs.lock().await.active.insert(id.clone(), Some(tx));
         let cancel = Request {
             action: "cancel".to_owned(),
             id: id.clone(),
@@ -404,7 +451,7 @@ mod tests {
             dispatch(health(), root, &jobs).await.unwrap(),
             json!({"ready":true,"active":[id]})
         );
-        jobs.lock().await.remove(&id);
+        jobs.lock().await.active.remove(&id);
         assert_eq!(
             dispatch(health(), root, &jobs).await.unwrap(),
             json!({"ready":true,"active":[]})

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS、临时 SQLite 或 PostgreSQL 平台任务库、临时账号、本地 Git、导入进程和生产 Web。
- * [OUTPUT]: 可选大仓并发压力样本、四类凭证、列仓拒绝与限流、失败后重试、Git HEAD 检测、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和 GitLab 历史短页续读与恢复断言，不回显凭证。
+ * [OUTPUT]: 可选大仓并发压力样本、四类凭证、列仓拒绝与限流、失败后重试、Git HEAD 检测、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS、预检重试增量抓取和 GitLab 历史短页续读与恢复断言，不回显凭证。
  * [POS]: 回环 HTTP 与 HTTPS 来源和协议不一致的克隆地址，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -87,7 +87,7 @@ export async function importFixture({ importPerformance, tls, temporary, coreDat
     await createLargeRepository(source, isolated);
   } else run("clone","-q","--mirror",".",source);
   const seen = [];
-  const previewGate = { paused: false, reached: false };
+  const previewGate = { paused: false, reached: false, failBatch: false, packs: 0 };
   let rejected = false;
   const listingFailures = [403, 429, 503];
   const tlsConfig = { key: await readFile(path.join(tls,"tls.key")), cert: await readFile(path.join(tls,"tls.crt")) };
@@ -175,6 +175,7 @@ export async function importFixture({ importPerformance, tls, temporary, coreDat
       const input = Buffer.concat(chunks);
       const prefix = "/info/lfs/objects/";
       if (suffix === prefix + "batch" && req.method === "POST" && JSON.parse(input).operation === "download") {
+        if (plain && previewGate.failBatch) return fail(503);
         return json({ objects: [{ oid, size: bytes.length, actions: { download: { href: url.origin + repo + prefix + oid } } }] });
       }
       if (suffix === prefix + oid && req.method === "GET") return res.end(bytes);
@@ -193,6 +194,7 @@ export async function importFixture({ importPerformance, tls, temporary, coreDat
         const split = header.indexOf(":");
         res.setHeader(header.slice(0,split), header.slice(split + 1).trim());
       }
+      if (plain && suffix === "/git-upload-pack" && output.subarray(start + 4).includes("PACK")) previewGate.packs++;
       res.end(output.subarray(start + 4));
     } catch { fail(500); }
   }
@@ -569,9 +571,25 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
       [{ name: "" }, "IMPORT_NAME_INVALID"],
       [{ branch: "/bad" }, "IMPORT_BRANCH_INVALID"],
     ]) assert.equal((await api(imports, { ...httpOptions, ...changes }, 400)).code, code);
+    // Git 成功后注入一次 LFS 503。重试必须重新核权、下载 LFS，且不能再次传输整个包。
+    previewGate.failBatch = true;
     const httpJob = (await api(imports, httpOptions, 202)).job;
     const httpUrl = imports + "/" + httpJob.id;
+    const lfsFailure = await until("failed", httpUrl);
+    assert.equal(lfsFailure.error, "lfs");
+    assert(!lfsFailure.snapshot && !lfsFailure.repoId);
+    assert.equal(previewGate.packs, 1);
+    await other(httpUrl, undefined, 404);
+    previewGate.failBatch = false;
+    const startRetry = seen.length;
+    await page.goto("/new/import?job=" + httpJob.id);
+    await clickAction(lfsFailure, "Retry", "retry");
     const httpReady = await until("ready", httpUrl);
+    assert.equal(httpReady.attempts, lfsFailure.attempts + 1);
+    assert.equal(previewGate.packs, 1);
+    for (const step of ["http/info/refs", "http/git-upload-pack", "http/info/lfs/objects/batch", "http/info/lfs/objects/" + oid]) {
+      assert(seen.slice(startRetry).includes(step), "Missing request on retry " + step);
+    }
     assert.deepEqual([httpReady.snapshot.branch, httpReady.snapshot.lfsCount, httpReady.snapshot.lfsBytes], ["trunk", 1, "512"]);
     await api(httpUrl + "/confirm", { version: httpReady.version, digest: httpReady.snapshot.digest }, 202);
     const httpDone = await until("done", httpUrl);
@@ -762,6 +780,6 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
       crossAccountRecovery: true, legacyRetry: true, runningCancellation: true, cancellationReplay: true,
       exhaustedTaskRecovered: true, expiredPreviewsRecovered: 18, periodicCleanup: true,
       credentialTypes: 4, credentialValidation: true, ghesMappings: completed.mappings, customMenus: true,
-      gitlabProxyAndPagination: true, httpGitlabMappings: httpDone.mappings, httpGitlabLfsBytes: Number(httpReady.snapshot.lfsBytes), httpGitlabAfterRestart: true };
+      gitlabProxyAndPagination: true, incrementalPreviewRetry: true, httpGitlabMappings: httpDone.mappings, httpGitlabLfsBytes: Number(httpReady.snapshot.lfsBytes), httpGitlabAfterRestart: true };
   } finally { await browser.close(); }
 }

@@ -1,5 +1,5 @@
 // [INPUT]: 回环 TLS 服务、独立导入进程、测试账号邮箱、临时 CA 和仅当前用例有效的凭据
-// [OUTPUT]: HTTPS 预检、历史 LFS 下载和补传、受限原子发布、独立克隆、冲突和清理验收
+// [OUTPUT]: HTTPS 预检、历史 LFS 缺失后的同任务重试和撤权、下载和补传、受限原子发布、独立克隆、冲突和清理验收
 // [POS]: 以本机 OpenGit 模拟登记的私有 GitLab Git 与 LFS 端点，不连接公网或使用用户凭据
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -218,9 +218,37 @@ async fn tls_worker_git_and_lfs() {
     ]);
     let preview = json!({"action":"preview","id":ID,"source":source,"instance":origin,"provider":"gitlab-self-managed","token":reader.token});
     assert_eq!(execute(root, &preview)["error"], "LFS_MISSING");
+    let cached = || {
+        fs::read_dir(root.join("jobs"))
+            .unwrap()
+            .flatten()
+            .filter(|f| f.file_name().to_string_lossy().starts_with("retry-"))
+            .count()
+    };
+    assert_eq!(cached(), 1);
+    assert!(!root.join("jobs").join(ID).exists());
+    // 同一个令牌在来源撤权后，不能用缓存越过新的权限检查。
+    call!(c, &actor, revoke_token, Key { id: reader.id });
+    assert_eq!(execute(root, &preview)["error"], "SOURCE_UNAVAILABLE");
+    assert_eq!(cached(), 0);
+    let reader = call!(
+        c,
+        &actor,
+        mint_token,
+        TokenSpec {
+            repo: src.id.clone(),
+            role: 1,
+            ..Default::default()
+        }
+    );
+    let mut preview = preview;
+    preview["token"] = json!(reader.token);
+    assert_eq!(execute(root, &preview)["error"], "LFS_MISSING");
+    assert_eq!(cached(), 1);
     lfs_request(root, &actor, &source, true);
     let checked = execute(root, &preview);
     assert_eq!(checked["ok"], true, "{checked}");
+    assert_eq!(cached(), 0);
     let value = &checked["data"];
     assert_eq!(value["branch"], "trunk");
     assert_eq!(value["branches"], 2);

@@ -1,8 +1,9 @@
-// [INPUT]: 受信客户端的 Git 来源、导入进程核准的 HTTPS 或自建 GitLab HTTP 来源、隔离空目录和临时目标授权
-// [OUTPUT]: 完整引用与 LFS 清单、按批核对历史目录树的预检统计、受保护的原子推送和按引用核验
+// [INPUT]: 受信客户端的 Git 来源、导入进程核准的 HTTPS 或自建 GitLab HTTP 来源、隔离空目录、原任务的候选对象和临时目标授权
+// [OUTPUT]: 完整引用与 LFS 清单、重试时仅保留可达对象的预检统计、受保护的原子推送和按引用核验
 // [POS]: 导入进程与 og 共用，不检出仓库、不执行钩子、不递归访问子模块
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
+use crate::import_worker::retry::Seed;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use git2::{ObjectType as Kind, Oid, Repository};
@@ -191,7 +192,12 @@ impl Pending {
     }
 }
 
+#[cfg(test)]
 async fn scan(dir: &Path, branch: &str, refs: Refs) -> Result<Snapshot> {
+    scan_objects(dir, branch, refs, false).await
+}
+
+async fn scan_objects(dir: &Path, branch: &str, refs: Refs, reused: bool) -> Result<Snapshot> {
     let repo = Repository::open_bare(dir)?;
     ensure!(!repo.is_shallow(), "SHALLOW_SOURCE");
     let odb = repo.odb()?;
@@ -289,6 +295,15 @@ async fn scan(dir: &Path, branch: &str, refs: Refs) -> Result<Snapshot> {
             .is_some(),
         "LFS_LIMIT"
     );
+    // 删除分支、改写历史后，旧包可能含新清单不可达的对象。检查全库，不仅比较 tip。
+    if reused {
+        let mut extra = false;
+        odb.foreach(|oid| {
+            extra |= !pending.seen.contains(oid);
+            true
+        })?;
+        ensure!(!extra, "INVALID_REFS");
+    }
     Ok(Snapshot {
         branch: branch.to_owned(),
         digest: digest(&refs),
@@ -413,6 +428,18 @@ pub(crate) async fn capture(
     branch: Option<&str>,
     source: impl Fn() -> Result<Command>,
 ) -> Result<Snapshot> {
+    Ok(capture_refs(dir, url, branch, source, Capture::CommandLine)
+        .await?
+        .0)
+}
+
+async fn capture_refs(
+    dir: &Path,
+    url: &str,
+    branch: Option<&str>,
+    source: impl Fn() -> Result<Command>,
+    mode: Capture,
+) -> Result<(Snapshot, bool)> {
     let listing = run(
         dir,
         source()?.args([
@@ -448,37 +475,62 @@ pub(crate) async fn capture(
         "GIT_INIT",
     )
     .await?;
+    let allow_changed = matches!(mode, Capture::Worker(_));
+    let reused = match mode {
+        Capture::Worker(Some(seed)) => seed.install(dir, &refs).await?,
+        _ => false,
+    };
+    let mut fetch = source()?;
+    fetch.arg("fetch");
+    if reused {
+        fetch.args(["--atomic", "--prune", "--force"]);
+    }
     run(
         dir,
-        source()?
-            .args([
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                "--no-recurse-submodules",
-                "--",
-                url,
-            ])
+        fetch
+            .args(["--quiet", "--no-tags", "--no-recurse-submodules", "--", url])
             .args(crate::mirror::REFS),
         "SOURCE_UNAVAILABLE",
     )
     .await?;
     let local = run(dir, isolated("file")?.args(["show-ref"]), "INVALID_REFS").await?;
     let actual = advertised(&local.replace(' ', "\t"))?.1;
-    ensure!(refs == actual, "SNAPSHOT_CHANGED");
-    let dir = dir.to_path_buf();
+    let changed = actual != refs;
+    ensure!(
+        !changed || (allow_changed && actual.contains_key(&format!("refs/heads/{branch}"))),
+        "SNAPSHOT_CHANGED"
+    );
+    let scan_dir = dir.to_path_buf();
     let branch = branch.to_string();
     // libgit2 的同步遍历留在阻塞线程。外层被取消时也要中断管道读取并回收 Git 进程组。
     let (_guard, cancelled) = tokio::sync::oneshot::channel::<()>();
-    tokio::task::spawn_blocking(move || {
+    let snapshot = tokio::task::spawn_blocking(move || {
         tokio::runtime::Handle::current().block_on(async {
             tokio::select! {
                 _ = cancelled => bail!("CANCELLED"),
-                result = scan(&dir, &branch, refs) => result,
+                result = scan_objects(&scan_dir, &branch, actual, reused) => result,
             }
         })
     })
-    .await?
+    .await??;
+    Ok((snapshot, changed))
+}
+
+pub(crate) async fn prune_retry(dir: &Path) -> Result<()> {
+    // 在隔离裸仓中重新打包并清理松散对象。此时尚未抓取，也没有并发写入。
+    run(
+        dir,
+        isolated("file")?.args(["repack", "-adq", "--no-write-bitmap-index"]),
+        "GIT_REPACK",
+    )
+    .await?;
+    run(
+        dir,
+        isolated("file")?.args(["prune", "--expire=now"]),
+        "GIT_PRUNE",
+    )
+    .await?;
+    Ok(())
 }
 
 pub(super) const DEFAULT_QUOTA: u64 = 10 * 1024 * 1024 * 1024;
@@ -508,19 +560,41 @@ fn check_pack(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+enum Capture {
+    CommandLine,
+    Worker(Option<Box<Seed>>),
+}
+
 pub async fn preview(dir: &Path, source: &Source, branch: Option<&str>) -> Result<Snapshot> {
+    let (snapshot, changed) = preview_retry(dir, source, branch, None).await?;
+    ensure!(!changed, "SNAPSHOT_CHANGED");
+    Ok(snapshot)
+}
+
+pub(crate) async fn preview_retry(
+    dir: &Path,
+    source: &Source,
+    branch: Option<&str>,
+    retry: Option<Seed>,
+) -> Result<(Snapshot, bool)> {
     // 导入进程与默认新仓配额一致。下载中的包也受限制，取消时结束整个 Git 进程组。
     check_space(dir, 0)?;
-    let capture = capture(dir, &source.url, branch, || upstream(source));
+    let capture = capture_refs(
+        dir,
+        &source.url,
+        branch,
+        || upstream(source),
+        Capture::Worker(retry.map(Box::new)),
+    );
     tokio::pin!(capture);
     let mut timer = tokio::time::interval(Duration::from_millis(500));
     loop {
         tokio::select! {
             result = &mut capture => {
-                let snapshot = result?;
+                let (snapshot, changed) = result?;
                 check_pack(dir)?;
                 ensure!(snapshot.bytes <= 16 * DEFAULT_QUOTA, "OBJECT_LIMIT");
-                return Ok(snapshot);
+                return Ok((snapshot, changed));
             }
             _ = timer.tick() => check_pack(dir)?,
         }
