@@ -1,5 +1,5 @@
 // [INPUT]: 仓库角色、git2 对象库、导入授权、空仓版本和写入意图与在线磁盘预留
-// [OUTPUT]: 引用读取、站点身份快进校验、发布标签锁定、按批复用写入规则、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
+// [OUTPUT]: 引用读取、站点身份快进校验、发布标签锁定、按批复用写入规则和已核验的提交差异、按仓提交隔离包、提交后唤醒 Webhook 和邮件投递、单仓恢复和引用更新中断核对
 // [POS]: 协议推送与业务写入共享路径检查，取得审计顺序锁后复核传输取消信号，业务写入与在线备份协调日志清理
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -186,6 +186,7 @@ fn commit(
     let objects = staged.map_or(&repo, |(_, objects)| objects);
     // 仓库写事务阻止权限变更。只在本次事务内复用当前账号的适用规则。
     let rules = crate::path_rules::all_applicable(c, r, "write")?;
+    let mut revisions = crate::path_rules::RevisionChecks::new(&rules, objects, changes.len() > 1);
     for v in &changes {
         if (v.key.starts_with("refs/heads/") || v.key.starts_with("refs/notes/")) && v.new != ZERO {
             objects.find_commit(Oid::from_str(&v.new)?)?;
@@ -193,7 +194,7 @@ fn commit(
         if merge == 0 {
             policy(c, r, v, objects)?;
         }
-        crate::path_rules::check_revision_with_rules(&rules, objects, &v.old, &v.new)?;
+        revisions.check(&v.old, &v.new)?;
     }
     if staged.is_some() {
         // 隔离目录在仓库内，usage 已计入收到的 pack 与索引。

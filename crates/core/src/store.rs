@@ -1,10 +1,10 @@
 // [INPUT]: schema.sql、可选激活密钥、账号密码、令牌摘要与站点映射、SSH 登记 ID 和数据根目录
-// [OUTPUT]: 实际监听快照、实例与格式检查、连接复用、提交成功后热更新传输、订阅、通用请求限额与维护和存储配置、SQLite 写入排队、管理目录只读查询、按仓和全局事务、附件校验后复核、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
-// [POS]: 订阅查询先排队再占用事务名额，内部轮询复核身份但不重复计入请求限额，搜索和任务心跳使用独立事务
+// [OUTPUT]: 实际监听快照、实例与格式检查、连接复用、提交成功后热更新传输、订阅、通用请求限额与维护和存储配置、SQLite 写入排队、资料只读鉴权、管理目录只读查询、按仓和全局事务、附件校验后复核、平台任务与派生索引事务、审计顺序、Webhook 与邮件同事务入队、快照清理、导入授权、退避状态和幂等写入
+// [POS]: 元数据和订阅查询先排队再占用事务名额，内部轮询复核身份但不重复计入请求限额，搜索和任务心跳使用独立事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-use crate::database::Mode;
 pub(crate) use crate::database::{Bind, Connection, OptionalExtension, Row, connect, params};
+use crate::{database::Mode, rpc::Scope};
 pub use anyhow::{Result as R, ensure};
 pub use opengit_proto::api::*;
 use prost::Message;
@@ -147,6 +147,7 @@ pub fn lock(path: &Path) -> R<File> {
 }
 pub(crate) enum TransactionOrigin {
     Request(String),
+    MetadataRead(String),
     SystemSettingsUpdate(String),
     SubscriptionOpen(String),
     SubscriptionPoll(String),
@@ -165,6 +166,7 @@ pub struct App {
     _lock: Arc<File>,
     connections: Arc<crate::database::Connections>,
     slots: Arc<Semaphore>,
+    metadata_reads: Arc<crate::rpc::MetadataReads>,
     pub(crate) stream_limits: Arc<crate::stream_limits::StreamLimits>,
     pub(crate) rotation_key: Arc<ring::hmac::Key>,
     pub(crate) imports: Arc<crate::import_grants::Registry>,
@@ -438,6 +440,7 @@ impl App {
             _lock: Arc::new(guard),
             connections: Arc::default(),
             slots: Arc::new(Semaphore::new(32)),
+            metadata_reads: Arc::default(),
             stream_limits,
             rotation_key: Arc::new(
                 ring::hmac::Key::generate(
@@ -521,7 +524,12 @@ impl App {
     ) -> Result<T, Status> {
         let start = std::time::Instant::now();
         let app = self.clone();
-        // 连接空闲或等待发送时不占事务名额。取消后，已经开始的阻塞查询仍持有两个许可。
+        // 先等分类名额，再取得事务名额。请求取消后已开始的阻塞查询仍持有两个许可。
+        let metadata = if matches!(origin, TransactionOrigin::MetadataRead(_)) {
+            Some(self.metadata_reads.acquire().await?)
+        } else {
+            None
+        };
         let query = match origin {
             TransactionOrigin::SubscriptionOpen(_) | TransactionOrigin::SubscriptionPoll(_) => {
                 Some(self.stream_limits.subscription_query().await?)
@@ -544,6 +552,7 @@ impl App {
             None
         };
         let result = tokio::task::spawn_blocking(move || {
+            let _metadata = metadata;
             let _query = query;
             let _permit = permit;
             let _writer = writer;
@@ -552,6 +561,7 @@ impl App {
             let updating = matches!(origin, TransactionOrigin::SystemSettingsUpdate(_));
             let (digest, count_request) = match origin {
                 TransactionOrigin::Request(digest)
+                | TransactionOrigin::MetadataRead(digest)
                 | TransactionOrigin::SystemSettingsUpdate(digest)
                 | TransactionOrigin::SubscriptionOpen(digest) => (digest, true),
                 TransactionOrigin::SubscriptionPoll(digest) => (digest, false),
@@ -642,7 +652,7 @@ impl App {
         req: Request<I>,
         method: &'static str,
         f: impl FnOnce(&Ctx, I) -> R<O> + Send + 'static,
-        repository: Option<String>,
+        scope: Option<Scope>,
     ) -> Result<Response<O>, Status> {
         self.peer(&req)?;
         if matches!(
@@ -681,29 +691,8 @@ impl App {
             .and_then(|h| h.to_str().ok())
             .unwrap_or("")
             .to_string();
-        let read_only = method.starts_with("list_")
-            || method.starts_with("admin_list_")
-            || method.starts_with("get_")
-            || matches!(
-                method,
-                "stats"
-                    | "health"
-                    | "audit"
-                    | "read_code"
-                    | "get_repository_code_stats"
-                    | "search_code"
-                    | "search_symbols"
-                    | "search_resources"
-                    | "run_saved_search"
-                    | "run_saved_resources_search"
-                    | "compare_versions"
-                    | "generate_release_notes"
-                    | "get_release_provenance"
-                    | "timeline"
-                    | "merge_status"
-                    | "verify_signature"
-                    | "admin_get_organization"
-            );
+        let read_only = crate::rpc::read_only(method)
+            || (key.is_empty() && matches!(scope, Some(Scope::ProfileRead)));
         let digest = if matches!(
             method,
             "health"
@@ -732,7 +721,10 @@ impl App {
         };
         let input = req.into_inner();
         // 请求键按调用身份和方法全局唯一。同键可指向不同仓库，继续使用独占写事务。
-        let repository = repository.filter(|_| key.is_empty() && !read_only);
+        let repository = match scope {
+            Some(Scope::Repository(repo)) if key.is_empty() && !read_only => Some(repo),
+            _ => None,
+        };
         // Git 发布持有共享写屏障。心跳只检查取消或按租约令牌续期，不能等发布结束。
         let heartbeat = key.is_empty()
             && matches!(method, "is_platform_task_cancelled" | "renew_platform_task");
@@ -783,6 +775,14 @@ impl App {
             self.execute_mode(
                 TransactionOrigin::SystemSettingsUpdate(digest),
                 Mode::Write,
+                None,
+                run,
+            )
+            .await
+        } else if read_only && crate::rpc::metadata_read(method) {
+            self.execute_mode(
+                TransactionOrigin::MetadataRead(digest),
+                Mode::Read,
                 None,
                 run,
             )

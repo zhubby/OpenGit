@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 一次性 TLS、临时 SQLite 或 PostgreSQL 平台任务库、临时账号、本地 Git、导入进程和生产 Web。
- * [OUTPUT]: 四类凭证、列仓拒绝与限流、失败后重试、Git HEAD 检测、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和 GitLab 历史短页续读与恢复断言，不回显凭证。
+ * [OUTPUT]: 可选大仓并发压力样本、四类凭证、列仓拒绝与限流、失败后重试、Git HEAD 检测、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和 GitLab 历史短页续读与恢复断言，不回显凭证。
  * [POS]: 回环 HTTP 与 HTTPS 来源和协议不一致的克隆地址，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
@@ -13,6 +13,7 @@ import https from "node:https";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { chromium } from "@playwright/test";
 
 export async function checkCustomCredentialDialog(origin, token) {
@@ -58,7 +59,7 @@ export async function checkCustomCredentialDialog(origin, token) {
   } finally { await browser.close(); }
 }
 
-export async function importFixture({ tls, temporary, coreDatabase, daemon, binary, ready, env, host, git, secrets }) {
+export async function importFixture({ importPerformance, tls, temporary, coreDatabase, daemon, binary, ready, env, host, git, secrets }) {
   const token = randomBytes(32).toString("hex");
   const httpToken = randomBytes(32).toString("hex");
   const ghesToken = randomBytes(32).toString("hex");
@@ -80,7 +81,11 @@ export async function importFixture({ tls, temporary, coreDatabase, daemon, bina
   run("tag","-a","v1","-m","test");
   run("branch","topic");
   run("notes","add","-m","note");
-  run("clone","-q","--mirror",".",path.join(temporary, "repo.git"));
+  const source = path.join(temporary, "repo.git");
+  if (importPerformance) {
+    const { createLargeRepository } = await import("./integration-import-performance.mjs");
+    await createLargeRepository(source, isolated);
+  } else run("clone","-q","--mirror",".",source);
   const seen = [];
   const previewGate = { paused: false, reached: false };
   let rejected = false;
@@ -174,10 +179,14 @@ export async function importFixture({ tls, temporary, coreDatabase, daemon, bina
       }
       if (suffix === prefix + oid && req.method === "GET") return res.end(bytes);
       if (!(suffix === "/info/refs" && url.search === "?service=git-upload-pack" || suffix === "/git-upload-pack")) return fail(403);
-      const output = execFileSync("git", ["http-backend"], { input, env: { ...isolated,
+      const backend = promisify(execFile)("git", ["http-backend"], {
+        encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 120_000, env: { ...isolated,
         GIT_PROJECT_ROOT: temporary, PATH_INFO: "/repo.git" + suffix, GIT_HTTP_EXPORT_ALL: "1",
         QUERY_STRING: url.search.slice(1), REQUEST_METHOD: req.method, CONTENT_TYPE: req.headers["content-type"] || "",
+        HTTP_CONTENT_ENCODING: req.headers["content-encoding"] || "",
         HTTP_GIT_PROTOCOL: req.headers["git-protocol"] || "", CONTENT_LENGTH: String(input.length) } });
+      backend.child.stdin.end(input);
+      const { stdout: output } = await backend;
       const start = output.indexOf("\r\n\r\n");
       if (start < 0) return fail(502);
       for (const header of output.subarray(0,start).toString().split("\r\n")) {
@@ -203,6 +212,10 @@ export async function importFixture({ tls, temporary, coreDatabase, daemon, bina
     WEB_IMPORT_LFS_ORIGIN: "https://" + git, WEB_IMPORT_DIR: path.join(temporary,"worker") });
   return {
     worker, config, ready: () => ready(async () => (await stat(config.WEB_IMPORT_SOCKET)).isSocket(), worker,"Import worker"),
+    performance: async args => {
+      const { measureImportPerformance } = await import("./integration-import-performance.mjs");
+      await measureImportPerformance({ ...args, base, token, source, env: isolated, temporary, coreDatabase, tls });
+    },
     test: async args => {
       try { return await test({ ...args, token, base, httpBase, httpToken, ghes, ghesToken, seen, oid, temporary, coreDatabase, previewGate }); }
       catch (e) { console.error("Import fixture requests", seen); throw e; }

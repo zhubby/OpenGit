@@ -31,12 +31,12 @@
 - [Web 前端计划](plans/2026-12-18-002-feat-opengit-web-frontend-plan.md)和[审查报告](plans/2026-12-18-002-feat-opengit-web-frontend-review.md)记录前端分期、接口契约、P0/P1 修订，以及权限矩阵、通知和仓库 SSE 恢复的实现进度与验收缺口。
 - [plans/](plans/AGENTS.md) 把需求映射到交付依赖和验收场景，包含[真实协作工作流交付计划](plans/2026-12-20-004-feat-web-collaboration-workflows-plan.md)和[Web 双语与点阵字体实施计划](plans/2026-12-20-003-feat-web-i18n-pixel-fonts-plan.md)。
 - [database.md](database.md) 说明两种存储模式、PostgreSQL 迁移时限、格式 21 至 36 升级、旧账号占位邮箱回填、通知邮箱重置、组织通知、个人主页资料、搜索索引、已下线片段清理、资源文件位置和卷密钥、备份和切换。
-- [discovery.md](discovery.md) 说明跨仓搜索、按仓回退、签名游标、轻量符号搜索、保存查询、版本比较、发布说明与来源证明。
+- [discovery.md](discovery.md) 说明跨仓搜索、SQLite 索引分批构建、按仓回退、签名游标、轻量符号搜索、保存查询、版本比较、发布说明与来源证明。
 - [forum.md](forum.md) 说明 Web 讨论区的分类筛选、主题、引用回复和命令行采纳与关闭。
 - [wiki.md](wiki.md) 说明 Web 目录和历史预览、修订、删除和恢复、检索与 Markdown 导出。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明历史子模块指针的核验规则、 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、[仓库列表重试与默认分支检测](imports.md#选择来源仓库)、迁入步骤、[GitLab 协作历史分页](imports.md#协作历史与编号)、[收件箱结果与重试](imports.md#查看导入结果)、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
+- [imports.md](imports.md) 说明进度读取和本地连接排队、历史子模块指针的核验规则、GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、[仓库列表重试与默认分支检测](imports.md#选择来源仓库)、迁入步骤、[GitLab 协作历史分页](imports.md#协作历史与编号)、[收件箱结果与重试](imports.md#查看导入结果)、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、实时出站例外、恢复及独立客户端重投。
@@ -47,9 +47,9 @@
 - [restore-repo.md](restore-repo.md) 说明单仓恢复限制、预演、附件与 LFS 恢复、自定义目录和 S3 副本回收和中断重试。
 
 - [queue.md](queue.md) 说明合并队列查询、退避与人工重试。
-- [concurrency.md](concurrency.md) 列出连接复用边界、PostgreSQL 按仓事务、导入心跳、权限复核与锁等待排障步骤。
+- [concurrency.md](concurrency.md) 列出连接复用边界、PostgreSQL 按仓事务、导入进度鉴权与短查询排队、导入心跳、权限复核与锁等待排障步骤。
 - [archive.md](archive.md) 说明定时加密归档、凭据范围、保留和恢复验证。
 - [metrics.md](metrics.md) 说明 Prometheus 文本、OTLP 指标导出和 Core 订阅与传输合计占用及上限。
-- [load.md](load.md) 记录 1.18.5 双库与浏览器长测、四份报告的离线校验、Linux 预算及 1.18.3 双数据库与 Web 性能基线、发布前检查、四仓检索和元数据负载基准、重启核对、未确认写入追查与大仓库传输。
+- [load.md](load.md) 记录 1.18.5 双库与浏览器长测、四份报告的离线校验、Linux 预算及 1.18.3 双数据库与 Web 性能基线、发布前检查、四仓检索和元数据负载基准、重启核对、未确认写入追查、大仓导入的 Git 发布耗时与对象完整性、并发读取、Web 万行会话对照与大仓库传输。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

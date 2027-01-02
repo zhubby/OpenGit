@@ -1,10 +1,10 @@
 // [INPUT]: 可见仓库、目标提交和现有协作元数据
 // [OUTPUT]: 按仓库与提交持久化的搜索文档、路径覆盖缺口、匹配总数和可查询的索引状态，含 Wiki 与代码符号
-// [POS]: 按批写入代码，按变更刷新元数据。所有写入在平台任务事务内完成，查询仍复核权限
+// [POS]: 按批写入代码，按变更刷新元数据。SQLite 按目录游标拆分写事务，全部完成后才标为可用，查询仍复核权限
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{git, store::*};
-use git2::{ObjectType, Repository as Bare, Tree};
+use git2::{ObjectType, Oid, Repository as Bare};
 
 const MAX_BLOB: usize = 2 * 1024 * 1024;
 const MAX_FILES: usize = 1_000_000;
@@ -39,7 +39,10 @@ fn insert_document(c: &Ctx<'_>, repo: &Repository, revision: &str, doc: Document
 }
 
 #[derive(Default)]
-struct Coverage {
+pub(crate) struct BuildCursor {
+    // 只保存树的不可变对象 ID、下一个目录项下标和目录前缀长度。
+    stack: Vec<(Oid, usize, usize)>,
+    prefix: String,
     files: usize,
     symbols_partial: bool,
 }
@@ -69,66 +72,78 @@ struct TreeIndex<'a> {
 fn visit_tree(
     c: &Ctx<'_>,
     index: &TreeIndex<'_>,
-    tree: &Tree<'_>,
-    prefix: &str,
-    coverage: &mut Coverage,
-) -> R<()> {
+    cursor: &mut BuildCursor,
+    batch_size: usize,
+) -> R<bool> {
     let TreeIndex {
         repo,
         bare,
         revision,
         previous_revision,
     } = *index;
-    for entry in tree.iter() {
-        if coverage.files >= MAX_FILES {
-            return Err(full().into());
-        }
-        let Ok(name) = entry.name() else {
-            coverage.symbols_partial = true;
-            record_gap(c, repo, revision, "")?;
-            continue;
-        };
-        let path = format!("{prefix}{name}");
-        match entry.kind() {
-            Some(ObjectType::Tree) => {
-                visit_tree(
-                    c,
-                    index,
-                    &bare.find_tree(entry.id())?,
-                    &format!("{path}/"),
-                    coverage,
-                )?;
+    let start = std::time::Instant::now();
+    let mut entries = 0;
+    while let Some((tree_id, next, prefix_len)) = cursor.stack.pop() {
+        cursor.prefix.truncate(prefix_len);
+        let tree = bare.find_tree(tree_id)?;
+        for i in next..tree.len() {
+            // 在文件之间让出 SQLite 写锁，保留文件内的符号和行号一致性。
+            if entries == batch_size
+                || (entries > 0
+                    && !c.db.postgres()
+                    && start.elapsed() >= Duration::from_millis(200))
+            {
+                cursor.stack.push((tree_id, i, prefix_len));
+                return Ok(false);
             }
-            Some(ObjectType::Blob) => {
-                coverage.files += 1;
-                let supported = crate::search_symbols::language_for_path(&path).is_some();
-                if bare.odb()?.read_header(entry.id())?.0 > MAX_BLOB {
-                    record_gap(c, repo, revision, &path)?;
-                    coverage.symbols_partial |= supported;
-                    continue;
+            entries += 1;
+            let entry = tree.get(i).ok_or_else(stale)?;
+            if cursor.files >= MAX_FILES {
+                return Err(full().into());
+            }
+            let Ok(name) = entry.name() else {
+                cursor.symbols_partial = true;
+                record_gap(c, repo, revision, "")?;
+                continue;
+            };
+            let path = format!("{}{name}", cursor.prefix);
+            match entry.kind() {
+                Some(ObjectType::Tree) => {
+                    cursor.stack.push((tree_id, i + 1, prefix_len));
+                    cursor.prefix = format!("{path}/");
+                    cursor.stack.push((entry.id(), 0, cursor.prefix.len()));
+                    break;
                 }
-                let blob = bare.find_blob(entry.id())?;
-                if blob.is_binary() || blob.content().contains(&0) {
-                    coverage.symbols_partial |= supported;
-                    continue;
-                }
-                let Ok(text) = std::str::from_utf8(blob.content()) else {
-                    record_gap(c, repo, revision, &path)?;
-                    coverage.symbols_partial |= supported;
-                    continue;
-                };
-                let oid = entry.id().to_string();
-                crate::search_symbols::index_blob(
-                    c,
-                    repo,
-                    revision,
-                    previous_revision,
-                    &path,
-                    &oid,
-                    text,
-                )?;
-                // 只取同一 blob 的一个源路径，重命名时同步文档标题。
-                if let Some(previous) = previous_revision
+                Some(ObjectType::Blob) => {
+                    cursor.files += 1;
+                    let supported = crate::search_symbols::language_for_path(&path).is_some();
+                    if bare.odb()?.read_header(entry.id())?.0 > MAX_BLOB {
+                        record_gap(c, repo, revision, &path)?;
+                        cursor.symbols_partial |= supported;
+                        continue;
+                    }
+                    let blob = bare.find_blob(entry.id())?;
+                    if blob.is_binary() || blob.content().contains(&0) {
+                        cursor.symbols_partial |= supported;
+                        continue;
+                    }
+                    let Ok(text) = std::str::from_utf8(blob.content()) else {
+                        record_gap(c, repo, revision, &path)?;
+                        cursor.symbols_partial |= supported;
+                        continue;
+                    };
+                    let oid = entry.id().to_string();
+                    crate::search_symbols::index_blob(
+                        c,
+                        repo,
+                        revision,
+                        previous_revision,
+                        &path,
+                        &oid,
+                        text,
+                    )?;
+                    // 只取同一 blob 的一个源路径，重命名时同步文档标题。
+                    if let Some(previous) = previous_revision
                     && c.db.execute(
                         "INSERT INTO search_documents
                          (repo,revision,kind,path,number,oid,title,summary,content,updated)
@@ -140,34 +155,35 @@ fn visit_tree(
                     )? > 0 {
                     continue;
                 }
-                // 逐批展开 JSON 数组以保留原始行号和换行语义，避免 PostgreSQL 每行一次往返。
-                let rows = c.db.dialect(
+                    // 逐批展开 JSON 数组以保留原始行号和换行语义，避免 PostgreSQL 每行一次往返。
+                    let rows = c.db.dialect(
                     "SELECT key + 1 AS n, value AS line FROM json_each(?6)",
                     "SELECT n, line FROM jsonb_array_elements_text(?6::jsonb) WITH ORDINALITY AS t(line,n)",
                 );
-                let sql = format!(
+                    let sql = format!(
                     "INSERT INTO search_documents
                      (repo,revision,kind,path,number,oid,title,summary,content,updated)
                      SELECT ?1,?2,'code',?3,?4+n,?5,?3,'line ' || (?4+n),line,?7 FROM ({rows}) AS batch"
                 );
-                let mut lines = text.lines();
-                let mut offset = 0_i64;
-                loop {
-                    let batch = lines.by_ref().take(LINE_BATCH).collect::<Vec<_>>();
-                    if batch.is_empty() {
-                        break;
+                    let mut lines = text.lines();
+                    let mut offset = 0_i64;
+                    loop {
+                        let batch = lines.by_ref().take(LINE_BATCH).collect::<Vec<_>>();
+                        if batch.is_empty() {
+                            break;
+                        }
+                        c.db.execute(
+                            &sql,
+                            params![repo.id, revision, path, offset, oid, encode(&batch)?, now()],
+                        )?;
+                        offset += batch.len() as i64;
                     }
-                    c.db.execute(
-                        &sql,
-                        params![repo.id, revision, path, offset, oid, encode(&batch)?, now()],
-                    )?;
-                    offset += batch.len() as i64;
                 }
+                _ => {}
             }
-            _ => {}
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 fn index_metadata(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<()> {
@@ -342,57 +358,72 @@ pub(crate) fn begin(
     }))
 }
 
+#[cfg(test)]
 pub(crate) fn build(
     c: &Ctx<'_>,
     repo: &Repository,
     revision: &str,
-    previous_revision: Option<&str>,
+    previous: Option<&str>,
 ) -> R<()> {
-    ensure!(
-        !revision.is_empty() && git::oid(revision),
-        bad("index revision")
-    );
-    let dir = git::path(c, repo);
-    let bare = Bare::open_bare(&dir)?;
-    let commit = bare.find_commit(revision.parse()?)?;
-    index_metadata(c, repo, revision)?;
-    let mut coverage = Coverage::default();
-    visit_tree(
-        c,
-        &TreeIndex {
+    let mut cursor = BuildCursor::default();
+    while !cursor.advance(c, repo, revision, previous, usize::MAX)? {}
+    Ok(())
+}
+
+impl BuildCursor {
+    pub(crate) fn advance(
+        &mut self,
+        c: &Ctx<'_>,
+        repo: &Repository,
+        revision: &str,
+        previous_revision: Option<&str>,
+        batch_size: usize,
+    ) -> R<bool> {
+        ensure!(
+            !revision.is_empty() && git::oid(revision),
+            bad("index revision")
+        );
+        let bare = Bare::open_bare(git::path(c, repo))?;
+        if self.stack.is_empty() {
+            let commit = bare.find_commit(revision.parse()?)?;
+            self.stack.push((commit.tree_id(), 0, 0));
+        }
+        let index = TreeIndex {
             repo,
             bare: &bare,
             revision,
             previous_revision,
-        },
-        &commit.tree()?,
-        "",
-        &mut coverage,
-    )?;
-    let current: bool = c.db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM search_index_revisions
+        };
+        if !visit_tree(c, &index, self, batch_size)? {
+            return Ok(false);
+        }
+        // 只在最后一批读取协作元数据，避免发布批次之间已经过时的内容。
+        index_metadata(c, repo, revision)?;
+        let current: bool = c.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM search_index_revisions
          WHERE repo=? AND revision=? AND state='building')",
-        params![repo.id, revision],
-        |row| row.get(0),
-    )?;
-    ensure!(current, stale());
-    c.db.execute(
-        "DELETE FROM search_documents WHERE repo=? AND revision<>?",
-        params![repo.id, revision],
-    )?;
-    c.db.execute(
-        "DELETE FROM search_symbols WHERE repo=? AND revision<>?",
-        params![repo.id, revision],
-    )?;
-    ensure!(
+            params![repo.id, revision],
+            |row| row.get(0),
+        )?;
+        ensure!(current, stale());
         c.db.execute(
-            "UPDATE search_index_revisions SET state='ready',indexed_at=?,updated=?,error='',
+            "DELETE FROM search_documents WHERE repo=? AND revision<>?",
+            params![repo.id, revision],
+        )?;
+        c.db.execute(
+            "DELETE FROM search_symbols WHERE repo=? AND revision<>?",
+            params![repo.id, revision],
+        )?;
+        ensure!(
+            c.db.execute(
+                "UPDATE search_index_revisions SET state='ready',indexed_at=?,updated=?,error='',
          symbols_ready=TRUE,symbols_partial=? WHERE repo=? AND revision=? AND state='building'",
-            params![now(), now(), coverage.symbols_partial, repo.id, revision],
-        )? == 1,
-        stale()
-    );
-    Ok(())
+                params![now(), now(), self.symbols_partial, repo.id, revision],
+            )? == 1,
+            stale()
+        );
+        Ok(true)
+    }
 }
 
 pub(crate) fn ready(c: &Ctx<'_>, repo: &Repository, revision: &str) -> R<bool> {
@@ -630,6 +661,54 @@ mod tests {
         assert_eq!(rows[0].1, "guide/start");
         assert_eq!(rows[0].2, 1);
         assert!(rows[0].4.contains("Getting started"));
+        Ok(())
+    }
+
+    #[test]
+    fn sqlite_batches_resume_nested_trees_and_hide_partial_results() -> R<()> {
+        let (root, db, repo) = fixture()?;
+        let c = context(&db, root.path());
+        let bare = Bare::init_bare(git::path(&c, &repo))?;
+        let sig = git2::Signature::now("Test", "test@example.invalid")?;
+        let blob = bare.blob(b"fn needle() {}\n")?;
+        let mut sub = bare.treebuilder(None)?;
+        sub.insert("nested.rs", blob, 0o100644)?;
+        let mut tree = bare.treebuilder(None)?;
+        tree.insert("a.rs", blob, 0o100644)?;
+        tree.insert("b", sub.write()?, 0o040000)?;
+        tree.insert("c", sub.write()?, 0o040000)?;
+        tree.insert("z.rs", blob, 0o100644)?;
+        let revision = bare
+            .commit(
+                Some("refs/heads/main"),
+                &sig,
+                &sig,
+                "test",
+                &bare.find_tree(tree.write()?)?,
+                &[],
+            )?
+            .to_string();
+        let search = || search_code_counted(&c, &repo, &revision, "needle", "", 0, 10);
+        assert!(begin(&c, &repo, &revision, false)?.is_some());
+        let mut interrupted = BuildCursor::default();
+        assert!(!interrupted.advance(&c, &repo, &revision, None, 1)?);
+        assert_eq!(interrupted.files, 1);
+        assert!(search()?.is_none());
+        // 新领取从头重建同一版本，清理上批已经提交的部分文档。
+        assert!(begin(&c, &repo, &revision, false)?.is_some());
+        let mut cursor = BuildCursor::default();
+        while !cursor.advance(&c, &repo, &revision, None, 1)? {
+            assert!(search()?.is_none());
+        }
+        assert_eq!(cursor.files, 4);
+        let page = search()?.expect("finished revision");
+        assert_eq!(
+            page.hits
+                .iter()
+                .map(|hit| hit.path.as_str())
+                .collect::<Vec<_>>(),
+            ["a.rs", "b/nested.rs", "c/nested.rs", "z.rs"]
+        );
         Ok(())
     }
 

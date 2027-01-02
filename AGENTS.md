@@ -47,8 +47,8 @@ rusqlite 0.41.1 内置 SQLite 3.54.1。
 - [讨论区](docs/forum.md)与 [Wiki](docs/wiki.md)共用[双语仓库界面](web/components/knowledge/)。[主题](web/components/knowledge/forum-topic-page.tsx)支持引用回复和行内编辑，[Wiki 详情](web/components/knowledge/wiki-detail-page.tsx)支持 Markdown 预览、历史查阅和恢复，见[真实读写验收](web/tests/knowledge-live.spec.ts)。数据迁入见[历史导入](docs/history.md)。
 - [在线备份](docs/operations.md)、[单仓恢复](docs/restore-repo.md)与[巡检和监控](docs/upkeep.md)说明运行维护和恢复边界。
 - [平台后台任务](docs/architecture.md#平台后台任务)统一以 Rust 核心的 Apalis 调度器为执行入口，覆盖合并、Webhook、邮件投递、定时维护和仓库导入。Web 负责权限校验、任务视图、提交请求和受控第三方导入适配，Rust 任务表统一负责全局 claim、租约、恢复、退避和 fencing。[Web 导入调度器](web/lib/imports/scheduler.ts)按入队 ID 核对平台终态与取消请求，回收过期快照和本地失效租约。
-- [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试、导入心跳的独立事务和 Git 推送的路径权限检查。
-- [加密归档](docs/archive.md)、[指标导出](docs/metrics.md)和[负载测试](docs/load.md)说明可选运维工具与验证流程。[双数据库基线](tests/performance.py)和 [Web 基线](web/scripts/integration-performance.mjs)记录分位数与回收结果，CI 另检查元数据短压和重启完整性。
+- [合并队列](docs/queue.md)和[按仓写入](docs/concurrency.md)说明调度、重试、导入进度的只读鉴权、短查询排队、心跳的独立事务和 Git 推送的路径权限检查。
+- [加密归档](docs/archive.md)、[指标导出](docs/metrics.md)和[负载测试](docs/load.md)说明可选运维工具与验证流程。[双数据库基线](tests/performance.py)和 [Web 基线](web/scripts/integration-performance.mjs)记录分位数与回收结果，[大仓导入压测](web/scripts/integration-import-performance.mjs)记录 [Git 发布耗时](docs/load.md#git-发布耗时)，核对并发进度读取、分支与对象完整性，可用万行会话表对照[会话清理开销](docs/load.md#对照-web-会话表规模)。CI 另检查元数据短压和重启完整性。
 - [发布审查](docs/review.md) 记录版本风险、修复位置与回归测试。
 - [Cargo.toml](Cargo.toml) 定义构建依赖。Cargo.lock 固定解析结果。
 - [1.18.1 Protocol 契约与兼容矩阵](docs/protocol-matrix.md)说明请求标识、错误、能力、分页、幂等和 SSE 续读。[描述符检查](crates/proto/src/compatibility.rs)核对 1.17 基线，[双版本脚本](tests/protocol-compat.sh)验证两代客户端与服务互通。[操作回执](crates/core/src/receipts.rs)统一重放和查询的权限复核。

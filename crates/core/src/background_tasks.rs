@@ -1,6 +1,6 @@
 // [INPUT]: 实例配置、服务进程的 Tokio 任务集和各领域的常驻循环
 // [OUTPUT]: 合并、Webhook、邮件、增量和全量搜索索引与可在线启停的定时维护的统一启动、故障隔离与退避重启
-// [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试，搜索构建使用派生数据事务
+// [POS]: 服务进程负责生命周期，各领域负责持久化、鉴权、并发限制和业务重试，搜索构建使用派生数据事务，SQLite 分批续租并释放写锁
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::App;
@@ -289,20 +289,40 @@ impl App {
                         .await
                         .map_err(|status| anyhow::anyhow!(status.to_string()))?;
                     if let Some(start) = start {
-                        let repo = payload.repo;
-                        let revision = payload.revision;
-                        self.execute_search(move |c| {
-                            let repo = c.lookup(&repo)?;
-                            c.protect(&repo.id)?;
-                            crate::search_index::build(
-                                c,
-                                &repo,
-                                &revision,
-                                start.previous_revision.as_deref(),
-                            )
-                        })
-                        .await
-                        .map_err(|status| anyhow::anyhow!(status.to_string()))?;
+                        let mut cursor = crate::search_index::BuildCursor::default();
+                        loop {
+                            let repo = payload.repo.clone();
+                            let revision = payload.revision.clone();
+                            let previous = start.previous_revision.clone();
+                            let lease = task.clone();
+                            let next = self
+                                .execute_search(move |c| {
+                                    let repo = c.lookup(&repo)?;
+                                    c.protect(&repo.id)?;
+                                    let batch = if c.db.postgres() {
+                                        usize::MAX
+                                    } else {
+                                        // 按令牌和有效期复核同一次领取，过期任务不能继续写下一批。
+                                        anyhow::ensure!(
+                                            platform_tasks::renew(c, &lease)?,
+                                            "index lease lost"
+                                        );
+                                        128
+                                    };
+                                    let done = cursor.advance(
+                                        c,
+                                        &repo,
+                                        &revision,
+                                        previous.as_deref(),
+                                        batch,
+                                    )?;
+                                    Ok((!done).then_some(cursor))
+                                })
+                                .await
+                                .map_err(|status| anyhow::anyhow!(status.to_string()))?;
+                            let Some(next) = next else { break };
+                            cursor = next;
+                        }
                     }
                 }
                 Ok(())

@@ -1,5 +1,5 @@
 // [INPUT]: 当前仓库、路径规则、用户和团队继承关系
-// [OUTPUT]: 路径级读写授权、规则管理、目录、搜索和差异按请求共用适用规则的逐路径复核
+// [OUTPUT]: 路径级读写授权、规则管理、目录、搜索和差异按请求共用适用规则的逐路径复核，同批引用复用已检查的提交差异
 // [POS]: 代码 API、Git 传输和合并流程共享的细粒度权限边界
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -250,47 +250,71 @@ pub(crate) fn check_revision(
     new: &str,
     action: &str,
 ) -> R<()> {
-    check_revision_with_rules(&all_applicable(c, repo, action)?, bare, old, new)
+    RevisionChecks::new(&all_applicable(c, repo, action)?, bare, false).check(old, new)
 }
 
-pub(crate) fn check_revision_with_rules(
-    rules: &[PathRule],
-    bare: &Bare,
-    old: &str,
-    new: &str,
-) -> R<()> {
-    let old_id = Oid::from_str(old)?;
-    let new_id = Oid::from_str(new)?;
-    let commit_id = |id: Oid| -> R<Oid> { Ok(bare.find_object(id, None)?.peel_to_commit()?.id()) };
-    if new_id.is_zero() {
-        if old_id.is_zero() {
+// 仅在同一对象库、同一次授权的引用批次内复用检查。缓存满后继续正常校验。
+pub(crate) struct RevisionChecks<'a> {
+    rules: &'a [PathRule],
+    bare: &'a Bare,
+    checked: Option<std::collections::HashSet<Oid>>,
+}
+
+impl<'a> RevisionChecks<'a> {
+    pub(crate) fn new(rules: &'a [PathRule], bare: &'a Bare, multiple_refs: bool) -> Self {
+        Self {
+            rules,
+            bare,
+            checked: multiple_refs.then(Default::default),
+        }
+    }
+
+    pub(crate) fn check(&mut self, old: &str, new: &str) -> R<()> {
+        let (rules, bare) = (self.rules, self.bare);
+        let old_id = Oid::from_str(old)?;
+        let new_id = Oid::from_str(new)?;
+        let commit_id =
+            |id: Oid| -> R<Oid> { Ok(bare.find_object(id, None)?.peel_to_commit()?.id()) };
+        if new_id.is_zero() {
+            if old_id.is_zero() {
+                return Ok(());
+            }
+            let old_tree = bare.find_commit(commit_id(old_id)?)?.tree()?;
+            check_tree_diff(rules, bare, Some(&old_tree), None)?;
             return Ok(());
         }
-        let old_tree = bare.find_commit(commit_id(old_id)?)?.tree()?;
-        check_tree_diff(rules, bare, Some(&old_tree), None)?;
-        return Ok(());
-    }
-    let new_id = commit_id(new_id)?;
-    let old_id = (!old_id.is_zero()).then(|| commit_id(old_id)).transpose()?;
-    let mut walk = bare.revwalk()?;
-    walk.push(new_id)?;
-    if let Some(old_id) = old_id {
-        walk.hide(old_id)?;
-    }
-    let mut commits = 0usize;
-    for id in walk {
-        commits += 1;
-        ensure!(commits <= 100_000, full());
-        let commit = bare.find_commit(id?)?;
-        if commit.parent_count() == 0 {
-            check_tree_diff(rules, bare, None, Some(&commit.tree()?))?;
-        } else {
-            for parent in commit.parents() {
-                check_tree_diff(rules, bare, Some(&parent.tree()?), Some(&commit.tree()?))?;
+        let new_id = commit_id(new_id)?;
+        let old_id = (!old_id.is_zero()).then(|| commit_id(old_id)).transpose()?;
+        let mut walk = bare.revwalk()?;
+        walk.push(new_id)?;
+        if let Some(old_id) = old_id {
+            walk.hide(old_id)?;
+        }
+        let mut commits = 0usize;
+        for id in walk {
+            commits += 1;
+            ensure!(commits <= 100_000, full());
+            // 每个引用仍独立遍历并计数。命中只免去当前提交的所有父差异检查。
+            let id = id?;
+            if self.checked.as_ref().is_some_and(|seen| seen.contains(&id)) {
+                continue;
+            }
+            let commit = bare.find_commit(id)?;
+            if commit.parent_count() == 0 {
+                check_tree_diff(rules, bare, None, Some(&commit.tree()?))?;
+            } else {
+                for parent in commit.parents() {
+                    check_tree_diff(rules, bare, Some(&parent.tree()?), Some(&commit.tree()?))?;
+                }
+            }
+            if let Some(seen) = &mut self.checked
+                && seen.len() < 100_000
+            {
+                seen.insert(id);
             }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 fn check_tree_diff(
@@ -397,7 +421,7 @@ pub(crate) fn filter_code_output(rules: &[PathRule], action: &str, data: Vec<u8>
 
 #[cfg(test)]
 mod tests {
-    use super::{PathRule, can_consume_prefix, check_revision_with_rules, matches, path_matches};
+    use super::{PathRule, RevisionChecks, can_consume_prefix, matches, path_matches};
     use crate::git::ZERO;
 
     #[test]
@@ -432,11 +456,27 @@ mod tests {
         }];
         let first = first.to_string();
         let tip = tip.to_string();
-        check_revision_with_rules(&[], &repo, ZERO, &tip)?;
-        assert!(check_revision_with_rules(&rules, &repo, ZERO, &tip).is_err());
-        assert!(check_revision_with_rules(&rules, &repo, &first, &tip).is_err());
-        assert!(check_revision_with_rules(&rules, &repo, &first, ZERO).is_err());
-        check_revision_with_rules(&rules, &repo, &tip, ZERO)?;
+        let mut batch = RevisionChecks::new(&[], &repo, true);
+        batch.check(ZERO, &first)?;
+        batch.check(ZERO, &tip)?;
+        assert_eq!(batch.checked.as_ref().unwrap().len(), 2);
+        // 规则变更不能沿用上批授权。复核失败不得留下成功标记。
+        let mut restricted = RevisionChecks::new(&rules, &repo, true);
+        assert!(restricted.check(ZERO, &tip).is_err());
+        assert!(restricted.check(&first, &tip).is_err());
+        assert!(restricted.checked.as_ref().unwrap().is_empty());
+        assert!(restricted.check(&first, ZERO).is_err());
+        restricted.check(&tip, ZERO)?;
+        // 共享历史检查通过，也不能漏掉新分支上的受限路径。
+        let deny_public = [PathRule {
+            pattern: "public".into(),
+            effect: "deny".into(),
+            ..Default::default()
+        }];
+        let mut shared = RevisionChecks::new(&deny_public, &repo, true);
+        shared.check(ZERO, &first)?;
+        assert!(shared.check(ZERO, &tip).is_err());
+        assert_eq!(shared.checked.as_ref().unwrap().len(), 1);
         Ok(())
     }
 

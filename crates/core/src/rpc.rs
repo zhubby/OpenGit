@@ -1,6 +1,6 @@
 // [INPUT]: Protobuf 服务 trait、系统、资源文件存储与部署配置、实例用户、仓库、组织和项目管理、本人令牌身份、站点身份与成员、头像、组织通知、账号邮箱与发信设置、偏好、账号密码、议题指派候选查询与各领域方法
 // [OUTPUT]: OpenGit 服务实现及幂等回执响应类型，包含仓库 Webhook、跨仓快照更新、评审历史、评论与评审分页、导入授权、合并队列、密钥与服务令牌轮换、策略查询、跨仓项目、符号检索、个人查询、讨论、Wiki、在线备份、运维监控与历史导入
-// [POS]: 单仓和全局调用进入事务执行器，资源文件存储探测、快照、维护与测试邮件分阶段执行，流式调用保留背压并统一标注开流和终态错误
+// [POS]: 按请求区分资料读写，短元数据查询有界排队，单仓和全局调用进入事务执行器，资源文件存储探测、快照、维护与测试邮件分阶段执行，流式调用保留背压并统一标注开流和终态错误
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::{
@@ -8,18 +8,100 @@ use crate::{
     store::*,
 };
 use opengit_proto::api::open_git_server::OpenGit;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+pub(crate) enum Scope {
+    Repository(String),
+    ProfileRead,
+}
+
+pub(crate) fn read_only(method: &str) -> bool {
+    method.starts_with("list_")
+        || method.starts_with("admin_list_")
+        || method.starts_with("get_")
+        || matches!(
+            method,
+            "stats"
+                | "health"
+                | "audit"
+                | "read_code"
+                | "get_repository_code_stats"
+                | "search_code"
+                | "search_symbols"
+                | "search_resources"
+                | "run_saved_search"
+                | "run_saved_resources_search"
+                | "compare_versions"
+                | "generate_release_notes"
+                | "get_release_provenance"
+                | "timeline"
+                | "merge_status"
+                | "verify_signature"
+                | "admin_get_organization"
+        )
+}
+
+// 进度、仓库摘要等一次 Web 读取会并行发出多个短查询。避免突发轮询耗尽全部
+// 32 个事务名额，给导入、心跳和写入留出空间。耗时的代码和搜索查询不进此队列。
+pub(crate) fn metadata_read(method: &str) -> bool {
+    matches!(
+        method,
+        "profile"
+            | "get_user_preferences"
+            | "get_repository"
+            | "get_preference"
+            | "list_organizations"
+            | "list_members"
+            | "health"
+    )
+}
+
+pub(crate) struct MetadataReads {
+    active: Arc<Semaphore>,
+    waiting: Semaphore,
+}
+
+impl Default for MetadataReads {
+    fn default() -> Self {
+        Self {
+            active: Arc::new(Semaphore::new(16)),
+            waiting: Semaphore::new(128),
+        }
+    }
+}
+
+impl MetadataReads {
+    pub(crate) async fn acquire(&self) -> Result<OwnedSemaphorePermit, Status> {
+        if let Ok(permit) = self.active.clone().try_acquire_owned() {
+            return Ok(permit);
+        }
+        let _waiting = self.waiting.try_acquire().map_err(|_| full())?;
+        tokio::time::timeout(Duration::from_secs(1), self.active.clone().acquire_owned())
+            .await
+            .map_err(|_| full())?
+            .map_err(|_| full())
+    }
+}
 
 // 仅显式标注、且业务操作无法跨仓写入的路由允许按仓并行。
 macro_rules! target {
     ($request:ident, repo) => {
-        Some($request.get_ref().repo.clone())
+        Some(Scope::Repository($request.get_ref().repo.clone()))
     };
     ($request:ident, files) => {
         $request
             .get_ref()
             .files
             .first()
-            .map(|file| file.repo.clone())
+            .map(|file| Scope::Repository(file.repo.clone()))
+    };
+    // Profile 同时负责读资料和改名。带键请求仍由原写入路径检查是否支持幂等。
+    ($request:ident, profile) => {
+        $request
+            .get_ref()
+            .display
+            .is_empty()
+            .then_some(Scope::ProfileRead)
     };
     ($request:ident) => {
         None
@@ -54,9 +136,9 @@ macro_rules! routes {
         impl OpenGit for App {
             $(
                 async fn $method(&self, request: Request<$input>) -> Result<Response<$reply>, Status> {
-                    let repository = target!(request $(, $scope)?);
+                    let scope = target!(request $(, $scope)?);
                     let id = protocol::request_id(&request);
-                    let result = self.monitor.measure(self.rpc_scoped(request, stringify!($method), crate::$module::$method, repository)).await;
+                    let result = self.monitor.measure(self.rpc_scoped(request, stringify!($method), crate::$module::$method, scope)).await;
                     protocol::finish(result, &id)
                 }
             )*
@@ -212,7 +294,7 @@ receipts::get_operation_receipt(OperationReceiptQuery) -> OperationReceipt;
 identity::activate(Signup) -> Credential;
 identity::invite(Login) -> Credential;
 identity::accept_invite(Signup) -> Credential;
-identity::profile(User) -> User;
+identity::profile(User) -> User [profile];
 personal_profile::get_public_profile(ProfileQuery) -> PublicProfile;
 personal_profile::update_public_profile(ProfilePatch) -> PublicProfile;
 personal_profile::get_pinned_repositories(Empty) -> PinnedRepositories;
@@ -386,4 +468,41 @@ platform_tasks::release_platform_task(PlatformTaskLease) -> PlatformTaskMutation
 platform_tasks::complete_platform_task(PlatformTaskLease) -> PlatformTaskMutation;
 platform_tasks::fail_platform_task(PlatformTaskFailure) -> PlatformTaskMutation;
 platform_tasks::is_platform_task_cancelled(PlatformTaskLease) -> PlatformTaskMutation;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn metadata_queue_is_bounded_and_releases_cancelled_waiters() {
+        let reads = MetadataReads {
+            active: Arc::new(Semaphore::new(1)),
+            waiting: Semaphore::new(1),
+        };
+        let active = reads.acquire().await.unwrap();
+        {
+            let next = reads.acquire();
+            tokio::pin!(next);
+            tokio::select! {
+                biased;
+                _ = &mut next => panic!("no active slot"),
+                _ = tokio::task::yield_now() => {}
+            }
+            assert_eq!(reads.waiting.available_permits(), 0);
+            assert_eq!(
+                reads.acquire().await.unwrap_err().code(),
+                tonic::Code::ResourceExhausted
+            );
+        }
+        assert_eq!(reads.waiting.available_permits(), 1);
+        assert_eq!(
+            reads.acquire().await.unwrap_err().code(),
+            tonic::Code::ResourceExhausted
+        );
+        assert_eq!(reads.waiting.available_permits(), 1);
+        let (admitted, ()) = tokio::join!(reads.acquire(), async { drop(active) });
+        drop(admitted.unwrap());
+        assert_eq!(reads.active.available_permits(), 1);
+    }
 }

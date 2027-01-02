@@ -1,6 +1,6 @@
 // [INPUT]: 本机套接字、来源凭证的平台和实例根地址（自建 GitLab 支持 HTTP 和 HTTPS）、临时 Git 授权和来源令牌
 // [OUTPUT]: 仅本机调度器可见的占用任务 ID、预检清单和核验结果，错误响应仅包含固定原因
-// [POS]: 独立导入进程。任务和凭证管理归 Web，临时目录只存放仓库快照
+// [POS]: 独立导入进程，在本地套接字接收前等待连接名额。任务和凭证管理归 Web，临时目录只存放仓库快照
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::import_git::{self, Provider, Snapshot, Source, Target};
@@ -358,9 +358,13 @@ pub async fn run() -> Result<()> {
                     }
                 }
             }
-            result=listener.accept()=>{
-                let (mut stream,_)=result?;
-                let Ok(permit)=slots.clone().try_acquire_owned() else{continue};
+            // 满载时让突发健康检查留在系统的有界监听队列，避免接收后直接断开。
+            result=async {
+                let permit = slots.clone().acquire_owned().await?;
+                let (stream, _) = listener.accept().await?;
+                anyhow::Ok((stream, permit))
+            }=>{
+                let (mut stream, permit)=result?;
                 let jobs=jobs.clone();
                 let root=root.clone();
                 tokio::spawn(async move{

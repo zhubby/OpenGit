@@ -2,7 +2,7 @@
 > L2 | Parent: [../AGENTS.md](../AGENTS.md)
 
 - lib.rs 导出服务配置、应用和三种协议共用的受限 Git 入口。
-- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook、邮件投递和可在线启停的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。内置平台任务控制与索引重建使用独立事务，读取 Git 时持有仓库访问租约。每个 worker 独立退避重启，随服务任务集关闭。
+- background_tasks.rs 通过 Apalis 统一注册实例级的合并队列、Webhook、邮件投递和可在线启停的定时维护。Apalis 负责 worker 生命周期，领域模块保留事务、租约和业务重试。内置平台任务控制与索引重建使用独立事务，SQLite 按批次续租并让出写锁，读取 Git 时持有仓库访问租约。每个 worker 独立退避重启，随服务任务集关闭。
 - scheduler.rs 提供 Apalis worker 入口和统一停止包装。Apalis 的内存 backend 只承载 worker 生命周期，持久任务状态仍在领域表中。
 - platform_task_policy.rs 集中注册任务类型的并发、租约、重试退避和提交权限策略。platform_tasks.sql、platform_tasks_lease.sql、platform_tasks.rs 追加平台任务控制面，platform_tasks_tests.rs 覆盖策略和租约回归。控制面提供账号隔离、幂等、领取、租约 fencing、续租、完成、失败、取消和重试。实际任务 handler 逐类迁入 Rust。
 - schema.sql、postgres.sql 分别保存 SQLite 和 PostgreSQL 基线。account_security.sql 追加格式 32 的账号邮箱验证、密码找回动作和独立投递队列，issue_attachments.sql 追加格式 33 的 Issue 与评论附件登记。issue_attachments.rs 与 maintenance.rs 统一上传配额、文件校验和回收范围。Issue 附件上传下载占用普通文件和传输总名额，评论附件按页批量读取。
@@ -12,7 +12,7 @@
 - migrations.rs、002.sql 顺序升级、回填和检查历史摘要。PostgreSQL 有待执行迁移时，在当前事务内将单条语句时限调至 15 分钟，锁等待仍为 5 秒。
 - snapshot.rs 在两种数据库之间传输便携快照，整库恢复保留站点身份、授权、账号邮箱、个人资料、置顶仓库和主页布局，并补齐旧快照中的缺失邮箱记录。单仓恢复仅复制协作记录和附件元数据。格式 35 起不再传输已下线的片段表。
 - collaboration.sql、collaboration.rs 实现派生、同步、跨仓快照发布与引用回收。
-- store.rs 读取环境或文件激活密钥，校验数据库格式，在事务成功提交后应用实例限额，磁盘预留过高时保留管理员登录和配置恢复能力，管理员目录查询走只读事务，区分外部请求和订阅内部轮询，执行 SQLite 写入排队、按仓和全局事务、外部任务独立心跳及令牌撤销协调、幂等请求摘要与响应保存、审计排序。引用事务先提交并清理日志，再归还连接和唤醒投递。
+- store.rs 读取环境或文件激活密钥，校验数据库格式，在事务成功提交后应用实例限额，磁盘预留过高时保留管理员登录和配置恢复能力，管理员目录和不带键的资料读取走只读事务，短查询先排队再占用事务名额，区分外部请求和订阅内部轮询，执行 SQLite 写入排队、按仓和全局事务、外部任务独立心跳及令牌撤销协调、幂等请求摘要与响应保存、审计排序。引用事务先提交并清理日志，再归还连接和唤醒投递。
 - [deployment.rs](deployment.rs) 为完整权限的实例管理员提供脱敏配置、版本检查、审计和 Webhook 实时例外。[deployment_network.rs](deployment_network.rs) 校验已启用的监听器和受管证书组，支持救援启动。整库恢复清除原部署覆盖。
 - [system_settings.rs](system_settings.rs) 读取环境默认值与实例配置，按版本保存十六项限额、定时维护、引用保留和磁盘预留参数并记录访问审计。管理员读写完整配置，具备事件读取权限的登录用户只需取得 Web 开流参数。
 - [stream_limits.rs](stream_limits.rs) 原子核对 Git、LFS、普通文件与归档的分类和总并发限制，管理有界等待队列、独立的订阅及查询名额，并向维护任务通知配置变更。调低限额时保留在途操作，释放或升额时唤醒符合条件的等待请求。
@@ -34,7 +34,7 @@
 - teams.rs 管理原生协作者、组织默认角色与团队继承，站点角色仅在 repos.rs 校验换发凭据后生效，按仓库及上游权限筛选指派候选，供仓库、引用和代码所有者授权共用。
 - repos.rs 分别按仓库 ID 或所有者与名称走索引，管理仓库授权、规则与生命周期，转移目标排除已删除账号。
 - repository_summary.rs 按当前可见仓库补充星标、更新时间、主要语言、LFS 用量及 Fork 直接上游 ID。repository_summary_tests.rs 验证分页、旧数据兼容和单仓令牌隔离。
-- git.rs 根据隔离区提交图拒绝映射用户非快进更新与标签改写，执行引用策略、导入空仓校验和事务内写入规则复用，发布前取事件锁并复核取消状态，负责隔离包提升与未决写入核对。RefJournals 协调业务写入与备份，单测覆盖提交后清理窗口、提交失败和删除失败。
+- git.rs 根据隔离区提交图拒绝映射用户非快进更新与标签改写，执行引用策略、导入空仓校验和同批引用的规则与提交差异检查复用，发布前取事件锁并复核取消状态，负责隔离包提升与未决写入核对。RefJournals 协调业务写入与备份，单测覆盖提交后清理窗口、提交失败和删除失败。
 - transport.rs 按 gRPC 首帧识别双向会话、无状态 Git 请求和引用发现，为三个入口共用嵌入式 Git 会话、流量控制和传输期间的只读撤权复核。
 - import_grants.rs 在进程内维护导入专用授权、撤销、父凭证和组织策略复核，限制一次空仓写入、只读引用核验及指定 LFS 对象传输。
 - code.rs 和 path_rules.rs 在请求内复用路径规则，提供可达提交解析、代码读取、流式 Raw 文件与 tar/zip 归档。提交历史与详情按 Git 作者邮箱返回活跃账号名，详情和直接父提交补丁使用完整可达提交 ID，并受读取路径规则约束。文件提交先检查分支保护。
@@ -43,7 +43,7 @@
 - resource_search.rs 实现统一资源查询的索引读取、metadata 新鲜度核对、跨仓代码分页和实时回退，统一输出仓库短链接，按 Web 路径清单转义冲突名称和与新建页同名的发布。仓库 `admin/mail` 使用普通短地址，`admin/settings` 仍需转义。代码与符号查询共享绑定提交和行号的地址。resource_search_knowledge.rs 适配 Wiki 当前页的索引读取、实时校验与回退。resource_search_tests.rs 保存统一资源搜索回归 fixture。
 - discovery_versions.rs 实现版本比较、发布说明和发布来源证明，复用代码查询的作者邮箱匹配和 discovery 的权限与路径校验。
 - search_index.sql 追加格式 24，保存按仓库和 revision 划分的持久化搜索文档及增量构建状态。search_index_knowledge.sql 追加格式 25，暂时保留 Wiki 与历史片段文档类型以完成旧库升级。search_index_symbols.sql 追加格式 26，保存常见语言的轻量声明符号。snippets_cleanup.sql 追加格式 35，删除已下线的片段表并移除片段搜索类型。visibility.sql 追加格式 27，将仓库可见性 bool 字段重定义为 `public`。查询仍需实时复核可见性和路径权限。
-- search_index.rs 在 search.index 任务中构建文档和符号，按 blob 与语言复用声明，分批写入完整代码行并按路径记录未覆盖的文件，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
+- search_index.rs 在 search.index 任务中构建文档和符号，SQLite 以目录游标分批构建并在完成前隐藏部分结果，按 blob 与语言复用声明，分批写入完整代码行并按路径记录未覆盖的文件，已就绪的同一提交可单独更新元数据。search_symbols.rs 识别语言并提取行首声明。symbol_search.rs 处理授权过滤、版本绑定、签名游标、已读声明顺序校验和 Git 回退。
 - search_index_api.rs 提供管理员文档与符号索引状态查询和全量重建任务入口，复用 search.index 调度器。
 - issues.rs 管理工作项、标签写入前置条件、指派候选分页、多人指派、评论和检索。
 - discussion_pages.rs 在每页重新授权后按评论 ID、数量及 3 MiB 编码预算分页，保留旧 ListComments 接口。
@@ -63,7 +63,7 @@
 - restore_repo.rs 按当前权限和实例代次验证、切换及回滚单仓数据。Release 和 Issue/评论附件共享文件清单与归属检查。
 - monitor.rs 提供采样与启动时间，统计请求耗时、吞吐、磁盘和最近维护结果，和 Stats 共用传输与订阅的合计占用数。
 - upkeep.rs 在访问互斥保护下手动或定期巡检并回收独立仓库。
-- rpc.rs 绑定 gRPC 接口与领域方法，组织、仓库和项目管理变更使用全局写事务，单独处理异步 SendTestEmail，并根据方法签名生成幂等回执响应类型。
+- rpc.rs 绑定 gRPC 接口与领域方法，区分资料读取与改名，为进度和仓库元数据查询提供有界队列，组织、仓库和项目管理变更使用全局写事务，单独处理异步 SendTestEmail，并根据方法签名生成幂等回执响应类型。
 - protocol.rs 统一一元 RPC、开流响应和流错误 trailers 的请求标识、服务版本与错误元数据，定义可重试状态，不改变领域状态码。
 - keys.rs 管理用户和部署 SSH 公钥、使用记录、有效期、部署密钥轮换与撤销。
 - policy.sql 新建引用规则与 SSH 访问策略，保留已有用户公钥。

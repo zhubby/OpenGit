@@ -11,7 +11,7 @@
 - import_git.rs 按 GitHub 或 GitLab 类型选取认证方式，限制 Git 子进程仅使用所核准的来源协议，在临时裸仓核对来源引用、默认分支和历史对象，检查子模块及 LFS 指针，原子推送并回读。
 - import_state.rs 管理 og 单仓预检、独占状态文件、幂等建仓及按仓库 ID 恢复。
 - import_lfs.rs 通过 Batch 下载和校验 LFS 对象，自建来源限同源下载，目标补传、回读和外部存储始终使用 HTTPS，隔离平台和存储凭证。
-- import_worker.rs 通过本地受限套接字处理 Web 导入任务，核对 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的实例与凭证类型。只有自建 GitLab 可直接使用 HTTP，来源协议、主机、端口与路径前缀须和凭证实例一致。管理临时快照与取消，向本机调度器报告仍在占用执行槽的任务。
+- import_worker.rs 通过本地受限套接字处理 Web 导入任务，核对 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的实例与凭证类型。只有自建 GitLab 可直接使用 HTTP，来源协议、主机、端口与路径前缀须和凭证实例一致。等待连接名额后接收本地请求，管理临时快照与取消，向本机调度器报告仍在占用执行槽的任务。
 - project.rs 管理跨仓 Projects、看板列、迭代和 Issue/MR 卡片。
 - code.rs 查询代码，维护分支、保护规则和提交，下载归档。提交列表与详情的 JSON 用 `author_logins` 提供完整提交 ID 对应的平台账号。
 - search.rs 跨仓搜索代码和轻量符号，保存、查看和重跑个人查询，报告分页与扫描状态，并管理管理员持久索引状态和全量重建任务。

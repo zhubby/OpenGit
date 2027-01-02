@@ -1,5 +1,5 @@
 // [INPUT]: git2 对象库和不可变引用快照
-// [OUTPUT]: 可达对象遍历、离线完整性检查和回收
+// [OUTPUT]: 单次遍历内复用对象类型并逐条核对引用、离线完整性检查和回收
 // [POS]: 协议层和维护命令共用对象图，不执行外部钩子
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -9,7 +9,7 @@ use anyhow::{Result, bail, ensure};
 use git2::{ObjectType as Kind, Oid, Repository};
 pub use incoming::{Quarantine, cleanup};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::Path,
 };
@@ -39,6 +39,8 @@ pub fn refs(repo: &Repository, internal: bool) -> Result<BTreeMap<String, Oid>> 
     Ok(out)
 }
 
+const TYPE_CACHE_LIMIT: usize = 65_536;
+
 // 跳过子模块指针，子模块的提交属于另一个对象库。
 pub fn reachable(
     repo: &Repository,
@@ -48,8 +50,21 @@ pub fn reachable(
     let odb = repo.odb()?;
     let mut todo: Vec<_> = roots.into_iter().map(|id| (id, None)).collect();
     let mut seen = HashSet::new();
+    // 历史树会反复引用同一对象。只在本次遍历缓存实际类型，限制大仓的额外内存。
+    let mut kinds = HashMap::new();
     while let Some((id, expected)) = todo.pop() {
-        let (_, kind) = odb.read_header(id)?;
+        let kind = match kinds.get(&id) {
+            Some(&kind) => kind,
+            None => {
+                let (_, kind) = odb.read_header(id)?;
+                if kinds.len() == TYPE_CACHE_LIMIT {
+                    kinds.clear();
+                }
+                kinds.insert(id, kind);
+                kind
+            }
+        };
+        // 同一对象可能被另一条边当作不同类型使用，类型检查必须先于去重。
         ensure!(
             expected.is_none_or(|k| k == kind),
             "object type mismatch {id}"
@@ -222,4 +237,56 @@ pub fn gc(dir: &Path) -> Result<()> {
         fs::remove_file(file)?;
     }
     verify(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_blob_must_match_every_tree_entry() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let blob = repo.blob(b"shared")?;
+        let mut tree = repo.treebuilder(None)?;
+        tree.insert("a", blob, 0o100644)?;
+        tree.insert("b", blob, 0o100755)?;
+        let valid = tree.write()?;
+        assert_eq!(
+            reachable(&repo, [valid, valid], &HashSet::new())?,
+            HashSet::from([valid, blob])
+        );
+
+        // 后进先出，先按普通文件读到 blob，随后再遇到错把它当作目录的引用。
+        let invalid = repo.odb()?.write(
+            Kind::Tree,
+            &[b"40000 dir\0".as_slice(), blob.as_bytes()].concat(),
+        )?;
+        let error = reachable(&repo, [invalid, valid], &HashSet::new()).unwrap_err();
+        assert_eq!(error.to_string(), format!("object type mismatch {blob}"));
+        Ok(())
+    }
+
+    #[test]
+    fn eviction_preserves_reachability_and_type_checks() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let repo = Repository::init_bare(dir.path())?;
+        let odb = repo.odb()?;
+        let _memory = odb.add_new_mempack_backend(1000)?;
+        let mut roots = (0..=TYPE_CACHE_LIMIT)
+            .map(|i| repo.blob(&i.to_le_bytes()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let first = *roots.last().unwrap();
+        let seen = reachable(&repo, roots.iter().copied(), &HashSet::new())?;
+        assert_eq!(seen, roots.iter().copied().collect());
+        // 首个对象已从类型缓存中淘汰，再次遇到时仍须检查目录类型。
+        let invalid = odb.write(
+            Kind::Tree,
+            &[b"40000 dir\0".as_slice(), first.as_bytes()].concat(),
+        )?;
+        roots.insert(0, invalid);
+        let error = reachable(&repo, roots, &HashSet::new()).unwrap_err();
+        assert_eq!(error.to_string(), format!("object type mismatch {first}"));
+        Ok(())
+    }
 }

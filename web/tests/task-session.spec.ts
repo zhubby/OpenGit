@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 独立 SQLite 会话库、随机密钥和绑定任务版本的会话引用。
- * [OUTPUT]: 浏览器续期与重启、单会话和全账号撤销、后台只读恢复及过期边界回归。
+ * [OUTPUT]: 浏览器续期与重启、单会话和全账号撤销、后台只读恢复、即时过期、间隔清理和清理失败重试回归。
  * [POS]: Web 与后台任务的会话授权边界，不访问已有会话库和上游服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -157,4 +157,76 @@ test("rejects changes to the original login or authenticated session payload", (
   db.prepare("UPDATE web_sessions SET login='alice', payload=(SELECT payload FROM web_sessions WHERE id_hash=?) WHERE id_hash=?")
     .run(other.hash, hash);
   expect(auth.restoreTaskSession(sealed, binding)).toBeNull();
+});
+
+test("coalesces sweeps without extending expired sessions or cleaning during task reads", () => {
+  const originalNow = Date.now;
+  const start = originalNow();
+  let now = start;
+  Date.now = () => now;
+  try {
+    const live = issue();
+    const idle = issue();
+    const absolute = issue();
+    const untouched = issue();
+    const exists = db.prepare("SELECT 1 FROM web_sessions WHERE id_hash=?");
+    db.prepare("UPDATE web_sessions SET idle_expires_at=? WHERE id_hash IN (?,?)")
+      .run(start + 1, idle.hash, untouched.hash);
+    db.prepare("UPDATE web_sessions SET expires_at=? WHERE id_hash=?").run(start + 1, absolute.hash);
+
+    auth.closeSessionStoreForTests();
+    expect(auth.sessionFromCookie(live.session.id)).toEqual(live.session);
+    now += 1;
+    for (const expired of [idle, absolute]) {
+      expect(auth.restoreTaskSession(expired.sealed, binding)).toBeNull();
+      expect(exists.get(expired.hash)).toBeDefined();
+      expect(auth.sessionFromCookie(expired.session.id)).toBeNull();
+      expect(exists.get(expired.hash)).toBeUndefined();
+    }
+    now = start + 999;
+    expect(auth.sessionFromCookie(live.session.id)).toEqual(live.session);
+    expect(exists.get(untouched.hash)).toBeDefined();
+    now = start + 1_000;
+    expect(auth.restoreTaskSession(untouched.sealed, binding)).toBeNull();
+    expect(exists.get(untouched.hash)).toBeDefined();
+    expect(auth.sessionFromCookie(live.session.id)).toEqual(live.session);
+    expect(exists.get(untouched.hash)).toBeUndefined();
+  } finally { Date.now = originalNow; }
+});
+
+test("retries failed sweeps and handles a backwards clock or a reopened store", () => {
+  const originalNow = Date.now;
+  let now = originalNow();
+  Date.now = () => now;
+  try {
+    const live = issue();
+    auth.closeSessionStoreForTests();
+    const read = () => auth.sessionFromCookie(live.session.id);
+    expect(read()).toEqual(live.session);
+    const expire = () => {
+      const { hash } = issue();
+      db.prepare("UPDATE web_sessions SET idle_expires_at=0 WHERE id_hash=?").run(hash);
+      return () => db.prepare("SELECT 1 FROM web_sessions WHERE id_hash=?").get(hash);
+    };
+    const stale = expire();
+    now += 1_000;
+    const store = auth.sessionDatabase();
+    store.exec("CREATE TEMP TRIGGER fail_sweep BEFORE DELETE ON web_sessions BEGIN SELECT RAISE(ABORT, 'sweep failed'); END");
+    try {
+      expect(read).toThrow(/sweep failed/);
+      expect(stale()).toBeDefined();
+    } finally { store.exec("DROP TRIGGER fail_sweep"); }
+    expect(read()).toEqual(live.session);
+    expect(stale()).toBeUndefined();
+
+    const afterRollback = expire();
+    now -= 1;
+    expect(read()).toEqual(live.session);
+    expect(afterRollback()).toBeUndefined();
+
+    const afterRestart = expire();
+    auth.closeSessionStoreForTests();
+    expect(read()).toEqual(live.session);
+    expect(afterRestart()).toBeUndefined();
+  } finally { Date.now = originalNow; }
 });

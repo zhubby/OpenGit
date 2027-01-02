@@ -1,5 +1,5 @@
 // [INPUT]: 受限 Pack 字节流、仓库配额与已有对象
-// [OUTPUT]: 独立索引、区分子模块和本仓依赖的可达性校验与对象提升
+// [OUTPUT]: 分批写入的隔离包索引、区分子模块和本仓依赖的可达性校验与对象提升
 // [POS]: 只在业务层完成授权和策略检查后安装包
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -9,7 +9,7 @@ use git2::{Indexer, Oid, Repository};
 use std::collections::HashSet;
 use std::{
     fs,
-    io::{BufRead, Read, Write},
+    io::{BufRead, BufWriter, Read, Write},
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
@@ -66,7 +66,12 @@ impl Quarantine {
         // 发布前由 validate 从所有目标引用遍历对象图，仅跳过模式 160000。
         let mut index = Indexer::new(Some(&odb), &tmp.pack_dir(), 0, false)?;
         let mut bounded = input.take(limit);
-        copy_pack(&mut bounded, &mut index, limit, &mut tmp.bases)?;
+        // 解析包头和差量偏移时经常只写一个字节。合并这些写入，提交前检查尾块写入结果。
+        {
+            let mut writer = BufWriter::with_capacity(64 * 1024, &mut index);
+            copy_pack(&mut bounded, &mut writer, limit, &mut tmp.bases)?;
+            writer.flush()?;
+        }
         index.commit()?;
         Ok(tmp)
     }
@@ -233,6 +238,36 @@ fn delta_length(bytes: &mut impl Iterator<Item = u8>) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fragmented_pack_stops_at_trailer_and_checks_last_block() -> Result<()> {
+        let source = tempfile::tempdir()?;
+        let target = tempfile::tempdir()?;
+        let repo = Repository::init_bare(source.path())?;
+        let dest = Repository::init_bare(target.path())?;
+        let data: Vec<_> = (0..65_536u32).flat_map(u32::to_le_bytes).collect();
+        let id = repo.blob(&data)?;
+        let mut pack = repo.packbuilder()?;
+        pack.insert_object(id, None)?;
+        let mut bytes = git2::Buf::new();
+        pack.write_buf(&mut bytes)?;
+        assert!(bytes.len() > 64 * 1024);
+        let limit = bytes.len() as u64;
+        let stream = [&bytes[..], b"next"].concat();
+        let mut input = std::io::BufReader::with_capacity(97, stream.as_slice());
+        let stage = Quarantine::receive(&dest, &mut input, limit + 4)?;
+        let mut rest = Vec::new();
+        input.read_to_end(&mut rest)?;
+        assert_eq!(rest, b"next");
+        let isolated = stage.validate(&dest, &[id])?;
+        assert_eq!(isolated.find_blob(id)?.content(), data);
+        assert!(Quarantine::receive(&dest, &mut &bytes[..], limit - 1).is_err());
+        let mut corrupt = bytes.to_vec();
+        *corrupt.last_mut().unwrap() ^= 1;
+        assert!(Quarantine::receive(&dest, &mut corrupt.as_slice(), limit).is_err());
+        assert!(!dest.odb()?.exists(id));
+        Ok(())
+    }
 
     // 只传树对象。子模块的提交属于外部仓库，普通文件的内容必须随包到达。
     #[test]

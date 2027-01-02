@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 不透明会话 Cookie、任务绑定信息、服务端会话记录和私有存储配置。
- * [OUTPUT]: Web 本机共享的 SQLite 连接、加密会话、可选持久 Cookie、闲置续期、单设备和全账号撤销、任务只读恢复与就绪检查。
+ * [OUTPUT]: Web 本机共享的 SQLite 连接、加密会话、可选持久 Cookie、闲置续期、逐次过期检查与间隔清理、单设备和全账号撤销、任务只读恢复与就绪检查。
  * [POS]: Web BFF 认证与就绪边界，浏览器不接收上游令牌。
  * [PROTOCOL]: Update this header, then check AGENTS.md
  */
@@ -21,12 +21,14 @@ const SESSION_COOKIE = secureCookies() ? "__Host-opengit_session" : "opengit_ses
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_TTL_MS = 30 * DAY_MS;
 const SESSION_IDLE_TTL_MS = 7 * DAY_MS;
+const SESSION_CLEANUP_INTERVAL_MS = 1_000;
 const SESSION_KEY_CONTEXT = "opengit-web-session-v1";
 
 export type Session = { id: string; login: string; display: string; admin: boolean; token: string; expiresAt: number };
 type SessionPayload = Pick<Session, "login" | "display" | "admin" | "token">;
 type SessionRow = { id_hash: string; login: string; payload: Uint8Array; expires_at: number; idle_expires_at: number };
 let database: DatabaseSync | undefined;
+let lastCleanupAt: number | undefined;
 let developmentKey: Buffer | undefined;
 
 export function sessionDatabase(busyTimeout = 5000): DatabaseSync {
@@ -66,6 +68,7 @@ export function sessionDatabase(busyTimeout = 5000): DatabaseSync {
 export function closeSessionStoreForTests(): void {
   database?.close();
   database = undefined;
+  lastCleanupAt = undefined;
 }
 
 function configuredKey(): Buffer {
@@ -122,7 +125,10 @@ function decrypt(id: string, login: string, value: Uint8Array): SessionPayload |
 }
 
 function removeExpired(now: number): void {
+  // 仅合并同一连接上的全表清理。时钟回拨或上次清理失败时立即重试。
+  if (lastCleanupAt !== undefined && now >= lastCleanupAt && now - lastCleanupAt < SESSION_CLEANUP_INTERVAL_MS) return;
   sessionDatabase().prepare("DELETE FROM web_sessions WHERE expires_at <= ? OR idle_expires_at <= ?").run(now, now);
+  lastCleanupAt = now;
 }
 
 export function checkSessionStore(): boolean {
@@ -156,7 +162,12 @@ function readSession(id: string, interactive: boolean): Session | null {
   if (interactive) removeExpired(now);
   const hash = sessionHash(id);
   const row = sessionDatabase().prepare("SELECT id_hash, login, payload, expires_at, idle_expires_at FROM web_sessions WHERE id_hash = ?").get(hash) as SessionRow | undefined;
-  if (!row || row.expires_at <= now || row.idle_expires_at <= now) return null;
+  if (!row) return null;
+  if (row.expires_at <= now || row.idle_expires_at <= now) {
+    // 清理间隔内仍即时拒绝过期会话。删除前复核期限，避免误删刚被其他连接续期的记录。
+    if (interactive) sessionDatabase().prepare("DELETE FROM web_sessions WHERE id_hash = ? AND (expires_at <= ? OR idle_expires_at <= ?)").run(hash, now, now);
+    return null;
+  }
   const payload = decrypt(id, row.login, row.payload);
   if (!payload) {
     if (interactive) sessionDatabase().prepare("DELETE FROM web_sessions WHERE id_hash = ?").run(hash);

@@ -1,5 +1,5 @@
 // [INPUT]: 独立实例、同一令牌的并发仓库写、SQLite 和 PostgreSQL 的真实锁等待
-// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、导入心跳、最新事件快照与续读、编号、审计、锁超时下的引用一致性、幂等键与操作回执
+// [OUTPUT]: SQLite WAL 和重启回读、跨仓进度、后台任务领取与索引写入、导入心跳和进度鉴权、最新事件快照与续读、编号、审计、锁超时下的引用一致性、幂等键与操作回执
 // [POS]: 两种数据库共用写入测试，仅在临时实例内主动阻塞写事务
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -252,6 +252,10 @@ async fn sqlite_writer_wait_and_restart() {
     };
     let read = timeout(Duration::from_secs(2), c.get_item(req(&a, key(1)))).await;
     assert_eq!(read.unwrap().unwrap().into_inner(), seed);
+    let identity = timeout(Duration::from_secs(2), c.profile(req(&a, User::default())))
+        .await
+        .expect("profile reads must bypass the SQLite writer");
+    assert_eq!(identity.unwrap().into_inner().login, "alice");
     lock.execute_batch("ROLLBACK").unwrap();
     drop(lock);
     let mut saved = Vec::new();
@@ -348,6 +352,83 @@ async fn check_index_worker(db: &tokio_postgres::Client, repo: &str, head: &str)
     db.batch_execute("ROLLBACK").await.unwrap();
 }
 
+// 进度轮询读取资料和偏好。修改显示名称和带幂等键的请求仍走原写入路径。
+async fn check_progress_auth(c: &mut Client, db: &tokio_postgres::Client, a: &str) {
+    let before = call!(c, a, profile, User::default());
+    let keyed = || {
+        let mut request = req(a, User::default());
+        request
+            .metadata_mut()
+            .insert("idempotency-key", "profile-read".parse().unwrap());
+        request
+    };
+    db.batch_execute("BEGIN; SELECT pg_advisory_xact_lock_shared(1330071892)")
+        .await
+        .unwrap();
+    let mut editor = c.clone();
+    let edit = req(
+        a,
+        User {
+            display: "Edited".into(),
+            ..Default::default()
+        },
+    );
+    let update = tokio::spawn(async move { editor.profile(edit).await });
+    let mut recorder = c.clone();
+    let record = keyed();
+    let receipt = tokio::spawn(async move { recorder.profile(record).await });
+    timeout(Duration::from_secs(2), async {
+        loop {
+            let waiting: i64 = db.query_one(
+                "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND objid=1330071892
+                 AND mode='ExclusiveLock' AND NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))",
+                &[],
+            ).await.unwrap().get(0);
+            if waiting >= 2 { break; }
+            sleep(Duration::from_millis(15)).await;
+        }
+    }).await.expect("both the edit and the receipt must wait for publication");
+    timeout(Duration::from_secs(2), async {
+        let mut preferences = c.clone();
+        let (profile, prefs) = tokio::join!(
+            c.profile(req(a, User::default())),
+            preferences.get_user_preferences(req(a, Empty {}))
+        );
+        assert_eq!(profile.unwrap().into_inner(), before);
+        prefs.unwrap();
+        assert_eq!(
+            call!(
+                c,
+                a,
+                profile,
+                User {
+                    login: before.login.clone(),
+                    ..Default::default()
+                }
+            ),
+            before
+        );
+        assert_eq!(
+            c.profile(User::default()).await.unwrap_err().code(),
+            tonic::Code::Unauthenticated
+        );
+    })
+    .await
+    .expect("progress authorization must not wait for Git publication");
+    assert!(!update.is_finished() && !receipt.is_finished());
+    db.batch_execute("ROLLBACK").await.unwrap();
+    assert_eq!(
+        update.await.unwrap().unwrap().into_inner().display,
+        "Edited"
+    );
+    // Profile 不在可重放方法名单内，不能因读取优化接受此键。
+    assert_eq!(
+        receipt.await.unwrap().unwrap_err().code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(call!(c, a, profile, User::default()).display, "Edited");
+}
+
 // 模拟 Git 发布期间的共享写屏障。外部导入进程的两次心跳 RPC 都应在释放锁前完成。
 async fn check_import_heartbeat(c: &mut Client, db: &tokio_postgres::Client, a: &str) {
     let worker = call!(
@@ -427,6 +508,7 @@ async fn postgres_write_barriers() {
     tokio::spawn(async move { conn.await.unwrap() });
     check_index_worker(&db, &left, &change(&mut c, &a, &left).await.expected).await;
     check_import_heartbeat(&mut c, &db, &a).await;
+    check_progress_auth(&mut c, &db, &a).await;
     db.batch_execute("BEGIN").await.unwrap();
     db.query_one(
         "SELECT number FROM items WHERE repo=$1 AND number=1 FOR UPDATE",
