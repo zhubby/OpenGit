@@ -1,10 +1,10 @@
-# [INPUT]: 主线 a5402eb 的 GitLab 分页、导入通知、仓库统计与文件预览保护，独立导入进程沿用 v1.18.6 a46819b，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
+# [INPUT]: 主线 a8610d2 的 Web 会话清理优化与独立导入进程并发控制，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
 image:
   repository: 10.169.1.237:32345/opengit/opengit-web
-  tag: "gitlab-a5402eb0139f@sha256:15b6a552beb05b5a760ce3201e9b908072fe7e8028f105c8b2347e5fe3ddffb1"
+  tag: "import-a8610d2c0af6@sha256:62bd4284ccccfc0dc6db21642a1e01c3752736ff0b599dbdbfea566df5bfab03"
 service:
   type: NodePort
   nodePort: 30821
@@ -25,6 +25,6 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:1.18.6-a46819b@sha256:df40de8f8676556651860900c9577110f3dc9380efe547b35d716087642079c6"
+  image: "10.169.1.237:32345/opengit/opengit-import:import-a8610d2c0af6@sha256:191e6bb3dac9a60d624f31e008bf03dabfab4c4d1575ee2afbfb66373f0f6b38"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"
   platformTaskTokenSecret: opengit-web-import-worker
