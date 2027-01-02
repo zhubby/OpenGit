@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # [INPUT]: 本地 release 导入进程、Web 大仓样本生成器和可选的基准报告
-# [OUTPUT]: 首次预检与失败重试的耗时、Git 响应字节、引用及完整性对照
-# [POS]: 仅使用回环 Git HTTP 和临时裸仓，分别注入 LFS 503 与抓取期间的引用变化
+# [OUTPUT]: 首次预检与失败重试的耗时、Git 响应字节、LFS 并发峰值、引用及完整性对照
+# [POS]: 仅使用回环 Git HTTP 和临时裸仓，验证 LFS 下载、失败清理、取消与抓取期间的引用变化
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
+import base64
 import gzip
 import hashlib
 import http.server
@@ -16,6 +17,7 @@ import tempfile
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -28,10 +30,18 @@ parser.add_argument(
 parser.add_argument("-n", type=int, default=3)
 cases = ["unchanged", "advance", "delete", "race"]
 parser.add_argument("--baseline", type=Path)
+parser.add_argument(
+    "--first-lfs", action="store_true", help="测试首次预检的多批 LFS 下载"
+)
+parser.add_argument("--expect-peak", type=int, help="要求首次预检的下载峰值等于给定值")
 args = parser.parse_args()
 binary = args.binary.resolve()
 if not __debug__ or not binary.is_file() or args.n < 1:
     parser.error("需要有效的导入进程、正数轮次及开启断言的 Python")
+if args.first_lfs and args.expect_incremental:
+    parser.error("首次预检不使用重试增量断言")
+if args.expect_peak is not None and (not args.first_lfs or args.expect_peak < 1):
+    parser.error("--expect-peak 需要 --first-lfs 及正整数")
 
 env = dict(
     PATH=os.environ["PATH"],
@@ -68,6 +78,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         data = self.rfile.read(int(self.headers.get("content-length", "0")))
         if self.headers.get("Content-Encoding") == "gzip":
             data = gzip.decompress(data)
+        if args.first_lfs and path.startswith((lfs_path, "/signed/")):
+            current = trial
+            try:
+                return current.serve(self, path, data)
+            except Exception as exc:
+                # 下载故障本身也会返回 LFS_DOWNLOAD，必须单独收集服务端断言失败。
+                current.error = exc
+                raise
         if path == lfs_path + "batch":
             req = json.loads(data)
             assert req["operation"] == "download" and req["objects"] == [lfs]
@@ -143,6 +161,32 @@ def commit(base, name, blob):
     return git("commit-tree", tree, "-p", base, "-m", name).decode().strip()
 
 
+def prepare_lfs():
+    global payloads, lengths
+    payloads = {}
+    tree = git("ls-tree", "HEAD")
+    entries = []
+    for i in range(40):
+        data = f"local-{i:02d}\n".encode() * 8192
+        key = hashlib.sha256(data).hexdigest()
+        payloads[key] = data
+        pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{key}\nsize {len(data)}\n".encode()
+        blob = git("hash-object", "-w", "--stdin", inp=pointer).strip()
+        entries.append(b"100644 blob " + blob + f"\tfile-{i:02d}\n".encode())
+    lengths = {k: len(v) for k, v in payloads.items()}
+    # 首个指针只存在于父提交，最后一个指针重复引用，清单应包含 40 个唯一对象。
+    initial = git("mktree", inp=tree + b"".join(entries)).strip()
+    parent = git("commit-tree", initial, "-p", "HEAD", "-m", "pointers").strip()
+    entries[0] = entries[-1].replace(b"file-39", b"duplicate")
+    tip = git("mktree", inp=tree + b"".join(entries)).strip()
+    git(
+        "update-ref",
+        "refs/heads/trunk",
+        git("commit-tree", tip, "-p", parent, "-m", "history").strip(),
+    )
+    git("repack", "-adq")
+
+
 def prepare():
     # 使用与并发验收相同的固定历史，保留一份没有 LFS 指针的分支变化样本。
     raw = src.parent / "fixture"
@@ -167,6 +211,8 @@ def prepare():
     )
 
     assert git("symbolic-ref", "HEAD").strip() == b"refs/heads/trunk"
+    if args.first_lfs:
+        return prepare_lfs()
     global original, advancing, side, initial, raced
     initial = git("rev-parse", "HEAD").decode().strip()
     raced = commit(initial, "during-fetch", b"new revision")
@@ -219,7 +265,7 @@ def expected(case):
         objects=len(sizes),
         bytes=sum(sizes),
         submodules=0,
-        lfs={} if case == "race" else {oid: len(content)},
+        lfs={key: len(data) for key, data in expected_files(case).items()},
     )
 
 
@@ -231,6 +277,17 @@ def call(action, job, **extra):
         return json.loads(sock.makefile().readline())
 
 
+def preview(job):
+    return call(
+        "preview",
+        job,
+        source=base + project,
+        instance=base,
+        provider="gitlab-self-managed",
+        token="local-test-code",
+    )
+
+
 def attempt(job, fail, case):
     global failing, events, change_during_fetch
     change_during_fetch = case == "race" and fail
@@ -239,14 +296,7 @@ def attempt(job, fail, case):
         git_bytes=0, git_requests=0, pack_response_bytes=0, batch=0, download=0
     )
     start = time.perf_counter_ns()
-    result = call(
-        "preview",
-        job,
-        source=base + project,
-        instance=base,
-        provider="gitlab-self-managed",
-        token="local-test-code",
-    )
+    result = preview(job)
     events["ms"] = round((time.perf_counter_ns() - start) / 1e6, 2)
     assert events["git_requests"] > 0 and events["batch"] == int(case != "race"), (
         result,
@@ -269,12 +319,13 @@ def attempt(job, fail, case):
     return events, result
 
 
-def cycle(case, iteration):
-    job = uuid.uuid4().hex
-    reset(case, first=True)
-    cold, _ = attempt(job, True, case)
-    reset(case)
-    retry, result = attempt(job, False, case)
+def expected_files(case):
+    if case == "first-lfs":
+        return payloads
+    return {} if case == "race" else {oid: content}
+
+
+def verify_snapshot(case, job, result):
     snapshot_dir = storage / job
     bare = snapshot_dir / "repo.git"
     source, snapshot = json.loads((snapshot_dir / "snapshot.json").read_text())
@@ -286,14 +337,18 @@ def cycle(case, iteration):
         refs(bare) == snapshot["refs"]
         and git("symbolic-ref", "HEAD", d=bare).strip() == b"refs/heads/trunk"
     )
-    if case != "race":
-        assert (bare / "import-lfs" / oid).read_bytes() == content
+    cache = bare / "import-lfs"
+    files = expected_files(case)
+    if files:
+        assert set(cache.iterdir()) == {cache / key for key in files}
+        for key, value in files.items():
+            assert (cache / key).read_bytes() == value
     for k in ("digest", "branch", "objects", "submodules"):
         assert result["data"][k] == snapshot[k]
     assert int(result["data"]["bytes"]) == snapshot["bytes"]
-    assert result["data"]["lfs"] == (
-        [] if case == "race" else [dict(oid=oid, size=str(len(content)))]
-    )
+    assert result["data"]["lfs"] == [
+        dict(oid=key, size=str(len(value))) for key, value in sorted(files.items())
+    ]
     fsck = git(
         "fsck",
         "--strict",
@@ -305,25 +360,187 @@ def cycle(case, iteration):
     )
     counts = len(fsck.splitlines())
     assert counts == 0, (case, counts)
-    if args.expect_incremental:
-        assert retry["git_bytes"] < cold["git_bytes"] / 10, (case, retry)
-        if case != "advance":
-            assert retry["pack_response_bytes"] == 0, (case, retry)
     manifest = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
     if reference:
         assert reference[case]["manifest"] == manifest
     assert call("cleanup", job)["ok"] and not snapshot_dir.exists()
     assert not list(storage.glob("retry-*"))
+    return manifest, counts
+
+
+def cycle(case, iteration):
+    job = uuid.uuid4().hex
+    reset(case, first=True)
+    cold, _ = attempt(job, True, case)
+    reset(case)
+    retry, result = attempt(job, False, case)
+    manifest, counts = verify_snapshot(case, job, result)
+    if args.expect_incremental:
+        assert retry["git_bytes"] < cold["git_bytes"] / 10, (case, retry)
+        if case != "advance":
+            assert retry["pack_response_bytes"] == 0, (case, retry)
     return dict(
         case=case,
         iteration=iteration,
         cold=cold,
         retry=retry,
         manifest=manifest,
-        objects=snapshot["objects"],
+        objects=expected_by_case[case]["objects"],
         branch_count=result["data"]["branches"],
         unreachable=counts,
     )
+
+
+class LfsTrial:
+    delay_ms = 40
+
+    def __init__(self, fault):
+        self.fault = fault
+        self.error = None
+        self.start = None
+        self.active = self.peak = 0
+        self.downloads = set()
+        self.batches = []
+        self.lock = threading.Lock()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.auth = "Basic " + base64.b64encode(b"oauth2:local-test-code").decode()
+        self.keys = sorted(payloads)
+
+    def serve(self, request, path, data):
+        auth = request.headers.get_all("Authorization", [])
+        if path == lfs_path + "batch":
+            if self.start is None:
+                self.start = time.perf_counter_ns()
+            req = json.loads(data)
+            assert request.command == "POST" and auth == [self.auth]
+            offset = sum(self.batches)
+            keys = self.keys[offset : offset + 32]
+            assert keys and req["operation"] == "download"
+            assert req["objects"] == [dict(oid=k, size=lengths[k]) for k in keys]
+            self.batches.append(len(keys))
+            objects = []
+            for key in reversed(keys):
+                # 同源的非项目下载路径不应自动带上 Git 凭证。
+                prefix = "/signed/" if key == self.keys[0] else lfs_path
+                action = {"href": base + prefix + key}
+                if key == self.keys[1]:
+                    action["header"] = {"Authorization": "Bearer local-action"}
+                objects.append(
+                    dict(oid=key, size=lengths[key], actions={"download": action})
+                )
+            return request.reply(
+                200,
+                json.dumps({"objects": objects}).encode(),
+                [("Content-Type", "application/vnd.git-lfs+json")],
+            )
+        key = path.rsplit("/", 1)[1]
+        assert request.command == "GET" and key in payloads
+        if key == self.keys[0]:
+            assert path == "/signed/" + key and not auth
+        elif key == self.keys[1]:
+            assert auth == ["Bearer local-action"]
+        else:
+            assert auth == [self.auth]
+        with self.lock:
+            assert key not in self.downloads
+            self.downloads.add(key)
+            self.active += 1
+            self.peak = max(self.active, self.peak)
+            if self.active >= (args.expect_peak or 1):
+                self.entered.set()
+        try:
+            if self.fault == "cancel":
+                assert self.release.wait(timeout=15)
+            else:
+                time.sleep(self.delay_ms / 1000)
+            data = payloads[key]
+            if key == self.keys[4]:
+                if self.fault == "503":
+                    return request.reply(503, b"", [])
+                if self.fault == "corrupt":
+                    data = b"X" + data[1:]
+            request.reply(200, data, [("Content-Type", "application/octet-stream")])
+        except (BrokenPipeError, ConnectionResetError):
+            if not self.fault:
+                raise
+        finally:
+            with self.lock:
+                self.active -= 1
+
+
+def first_lfs(iteration, fault=None):
+    global trial, events, change_during_fetch
+    trial = LfsTrial(fault)
+    change_during_fetch = False
+    events = dict(git_bytes=0, git_requests=0, pack_response_bytes=0)
+    job = uuid.uuid4().hex
+    start = time.perf_counter_ns()
+    if fault == "cancel":
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(preview, job)
+            try:
+                assert trial.entered.wait(timeout=30)
+                assert call("cancel", job)["ok"]
+                result = pending.result(timeout=10)
+            finally:
+                trial.release.set()
+    else:
+        result = preview(job)
+    end = time.perf_counter_ns()
+    if trial.error is not None:
+        raise trial.error
+    assert trial.start and events["pack_response_bytes"] > 0, (result, events)
+    if fault:
+        error = {
+            "503": "LFS_DOWNLOAD",
+            "corrupt": "LFS_INTEGRITY",
+            "cancel": "CANCELLED",
+        }[fault]
+        assert result == {"ok": False, "error": error}, result
+        assert not (storage / job).exists() and not list(storage.glob("incoming-*"))
+        assert not list(storage.rglob("import-lfs"))
+        assert call("cleanup", job)["ok"] and not list(storage.glob("retry-*"))
+        assert call("health", job)["data"]["active"] == []
+        return error
+    assert (
+        result["ok"] and trial.batches == [32, 8] and trial.downloads == set(payloads)
+    ), result
+    if args.expect_peak is not None:
+        assert trial.peak == args.expect_peak, trial.peak
+    manifest, unreachable = verify_snapshot("first-lfs", job, result)
+    return dict(
+        case="first-lfs",
+        iteration=iteration,
+        manifest=manifest,
+        objects=result["data"]["objects"],
+        branch_count=result["data"]["branches"],
+        batches=trial.batches,
+        downloads=len(trial.downloads),
+        peak=trial.peak,
+        unreachable=unreachable,
+        ms=round((end - start) / 1e6, 2),
+        lfs_ms=round((end - trial.start) / 1e6, 2),
+        **events,
+    )
+
+
+def summarize_lfs(rows):
+    assert len({r["manifest"] for r in rows}) == 1
+    result = {
+        k: rows[0][k]
+        for k in ("manifest", "objects", "branch_count", "downloads", "batches")
+    }
+    for k in ("ms", "lfs_ms", "git_bytes"):
+        result[k] = statistics.median(r[k] for r in rows)
+    result["peak"] = max(r["peak"] for r in rows)
+    result["delay_ms"] = LfsTrial.delay_ms
+    result["lfs_bytes"] = sum(lengths.values())
+    result["max_unreachable"] = max(r["unreachable"] for r in rows)
+    if reference:
+        assert reference["first-lfs"]["delay_ms"] == result["delay_ms"]
+    result["faults"] = [first_lfs(0, fault) for fault in ("503", "corrupt", "cancel")]
+    return {"first-lfs": result}
 
 
 def summarize(rows):
@@ -350,8 +567,11 @@ with tempfile.TemporaryDirectory() as repo_root, tempfile.TemporaryDirectory(
     src = Path(repo_root) / "large.git"
     prepare()
     expected_by_case = {}
+    if args.first_lfs:
+        cases = ["first-lfs"]
     for case in cases:
-        reset(case)
+        if not args.first_lfs:
+            reset(case)
         expected_by_case[case] = expected(case)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     base = "http://127.0.0.1:" + str(server.server_port)
@@ -376,10 +596,10 @@ with tempfile.TemporaryDirectory() as repo_root, tempfile.TemporaryDirectory(
         rows = []
         for i in range(args.n):
             for case in cases:
-                row = cycle(case, i + 1)
+                row = first_lfs(i + 1) if args.first_lfs else cycle(case, i + 1)
                 print(json.dumps(row), flush=True)
                 rows.append(row)
-        summary = summarize(rows)
+        summary = summarize_lfs(rows) if args.first_lfs else summarize(rows)
         report = dict(
             binary=str(binary),
             sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),

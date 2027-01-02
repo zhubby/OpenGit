@@ -36,7 +36,7 @@
 - [wiki.md](wiki.md) 说明 Web 目录和历史预览、修订、删除和恢复、检索与 Markdown 导出。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明进度读取和本地连接排队、历史子模块指针的核验规则、GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、[仓库列表重试与默认分支检测](imports.md#选择来源仓库)、迁入步骤、[GitLab 协作历史分页](imports.md#协作历史与编号)、[收件箱结果与重试](imports.md#查看导入结果)、平台导入队列、心跳与租约、预检目录树批量读取、[失败重试与增量抓取](imports.md#预检失败后重试)和名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
+- [imports.md](imports.md) 说明进度读取和本地连接排队、历史子模块指针的核验规则、GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、[仓库列表重试与默认分支检测](imports.md#选择来源仓库)、迁入步骤、[GitLab 协作历史分页](imports.md#协作历史与编号)、[收件箱结果与重试](imports.md#查看导入结果)、平台导入队列、心跳与租约、预检目录树批量读取和[来源 LFS 并发下载](imports.md#引用与大文件范围)、[失败重试与增量抓取](imports.md#预检失败后重试)和名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、实时出站例外、恢复及独立客户端重投。
@@ -50,6 +50,6 @@
 - [concurrency.md](concurrency.md) 列出连接复用边界、PostgreSQL 按仓事务、导入进度鉴权与短查询排队、导入心跳、权限复核与锁等待排障步骤。
 - [archive.md](archive.md) 说明定时加密归档、凭据范围、保留和恢复验证。
 - [metrics.md](metrics.md) 说明 Prometheus 文本、OTLP 指标导出和 Core 订阅与传输合计占用及上限。
-- [load.md](load.md) 记录 1.18.5 双库与浏览器长测、四份报告的离线校验、Linux 预算及 1.18.3 双数据库与 Web 性能基线、发布前检查、四仓检索和元数据负载基准、重启核对、未确认写入追查、大仓导入的[预检耗时](load.md#大仓预检耗时)、[预检重试](load.md#大仓预检重试)、Git 发布耗时与对象完整性、并发读取、Web 万行会话对照与大仓库传输。
+- [load.md](load.md) 记录 1.18.5 双库与浏览器长测、四份报告的离线校验、Linux 预算及 1.18.3 双数据库与 Web 性能基线、发布前检查、四仓检索和元数据负载基准、重启核对、未确认写入追查、大仓导入的[预检耗时](load.md#大仓预检耗时)、[首次导入对照](load.md#大仓首次导入)、[预检重试](load.md#大仓预检重试)、Git 发布耗时与对象完整性、并发读取、Web 万行会话对照与大仓库传输。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

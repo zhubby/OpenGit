@@ -1,10 +1,11 @@
 // [INPUT]: 已核准的 HTTPS 或自建 GitLab HTTP 来源、用户凭证、LFS 指针清单与限时 HTTPS 目标授权
-// [OUTPUT]: 逐对象校验的下载缓存、补传和远程回读
+// [OUTPUT]: 按批检查磁盘空间、限并发下载并逐对象校验的缓存、补传和远程回读
 // [POS]: Git 引用发布前完成 LFS Basic 传输。忽略仓库提供的替代服务器，不转发跨站凭证
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::import_git::{DEFAULT_QUOTA, Provider, Snapshot, Source, Target, check_space};
 use anyhow::{Context, Result, ensure};
+use futures_util::stream::{self, StreamExt, TryStreamExt};
 use reqwest::{
     Client, Url,
     header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE},
@@ -24,6 +25,7 @@ use tokio::{
 };
 
 const MIME: &str = "application/vnd.git-lfs+json";
+const DOWNLOAD_CONCURRENCY: usize = 4;
 
 struct Endpoint<'a> {
     client: Client,
@@ -321,6 +323,17 @@ fn manifest(snapshot: &Snapshot) -> Result<Vec<(&String, &i64)>> {
     );
     Ok(snapshot.lfs.iter().collect())
 }
+
+async fn download_object(endpoint: &Endpoint<'_>, cache: &Path, obj: Record) -> Result<()> {
+    let (file, tmp) = tempfile::NamedTempFile::new_in(cache)?.into_parts();
+    let mut file = File::from_std(file);
+    endpoint.read(&obj, Some(&mut file)).await?;
+    file.flush().await?;
+    file.sync_all().await?;
+    tmp.persist(cache.join(&obj.oid))?;
+    Ok(())
+}
+
 pub async fn download_lfs(dir: &Path, source: &Source, snapshot: &Snapshot) -> Result<()> {
     if snapshot.lfs.is_empty() {
         return Ok(());
@@ -329,19 +342,23 @@ pub async fn download_lfs(dir: &Path, source: &Source, snapshot: &Snapshot) -> R
     let cache = dir.join("import-lfs");
     tokio::fs::create_dir_all(&cache).await?;
     for chunk in manifest(snapshot)?.chunks(32) {
+        let mut missing = Vec::new();
         for obj in endpoint.batch("download", chunk).await? {
-            let path = cache.join(&obj.oid);
-            if cached(&path, &obj).await? {
-                continue;
+            if !cached(&cache.join(&obj.oid), &obj).await? {
+                missing.push(obj);
             }
-            check_space(dir, obj.size as u64)?;
-            let (file, tmp) = tempfile::NamedTempFile::new_in(&cache)?.into_parts();
-            let mut file = File::from_std(file);
-            endpoint.read(&obj, Some(&mut file)).await?;
-            file.flush().await?;
-            file.sync_all().await?;
-            tmp.persist(&path)?;
         }
+        if missing.is_empty() {
+            continue;
+        }
+        // 清单已校验非负大小和总配额。按整批未命中字节检查，避免并发下载重复计算可用空间。
+        check_space(dir, missing.iter().map(|obj| obj.size as u64).sum())?;
+        // 不派生后台任务。首个失败或上层取消会一并释放在途请求及未落盘的临时文件。
+        stream::iter(missing)
+            .map(|obj| download_object(&endpoint, &cache, obj))
+            .buffer_unordered(DOWNLOAD_CONCURRENCY)
+            .try_collect::<()>()
+            .await?;
     }
     Ok(())
 }
