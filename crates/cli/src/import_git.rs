@@ -1,4 +1,4 @@
-// [INPUT]: 受信客户端的 Git 来源、导入进程核准的 HTTPS 或自建 GitLab HTTP 来源、隔离空目录、原任务的候选对象和临时目标授权
+// [INPUT]: 受信客户端的 Git 来源、导入进程核准的 HTTPS 或自建 GitLab HTTP 来源、隔离临时裸仓、按协议查询的来源公告、原任务的候选对象和临时目标授权
 // [OUTPUT]: 完整引用与 LFS 清单、重试时仅保留可达对象的预检统计、受保护的原子推送和按引用核验
 // [POS]: 导入进程与 og 共用，不检出仓库、不执行钩子、不递归访问子模块
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -21,6 +21,8 @@ use tokio::{io::AsyncReadExt, process::Command};
 
 pub use crate::import_lfs::download_lfs;
 
+#[path = "import_refs.rs"]
+mod import_refs;
 #[path = "import_tree.rs"]
 mod import_tree;
 #[cfg(test)]
@@ -99,10 +101,10 @@ pub struct Snapshot {
     pub lfs: BTreeMap<String, i64>,
 }
 
-fn scoped(name: &str) -> bool {
+fn scoped(name: &[u8]) -> bool {
     ["refs/heads/", "refs/tags/", "refs/notes/"]
         .iter()
-        .any(|p| name.starts_with(p))
+        .any(|p| name.starts_with(p.as_bytes()))
 }
 
 pub(crate) fn digest(refs: &Refs) -> String {
@@ -124,7 +126,7 @@ fn advertised(output: &str) -> Result<(Option<String>, Refs)> {
             }
             continue;
         }
-        if !scoped(key) || key.ends_with("^{}") {
+        if !scoped(key.as_bytes()) || key.ends_with("^{}") {
             continue;
         }
         ensure!(
@@ -440,21 +442,25 @@ async fn capture_refs(
     source: impl Fn() -> Result<Command>,
     mode: Capture,
 ) -> Result<(Snapshot, bool)> {
-    let listing = run(
-        dir,
-        source()?.args([
-            "ls-remote",
-            "--symref",
-            "--",
-            url,
-            "HEAD",
-            "refs/heads/*",
-            "refs/tags/*",
-            "refs/notes/*",
-        ]),
-        "SOURCE_UNAVAILABLE",
-    )
-    .await?;
+    let listing = if matches!(mode, Capture::Worker(_)) {
+        import_refs::list(dir, source()?, url).await?
+    } else {
+        run(
+            dir,
+            source()?.args([
+                "ls-remote",
+                "--symref",
+                "--",
+                url,
+                "HEAD",
+                "refs/heads/*",
+                "refs/tags/*",
+                "refs/notes/*",
+            ]),
+            "SOURCE_UNAVAILABLE",
+        )
+        .await?
+    };
     let (head, refs) = advertised(&listing)?;
     ensure!(!refs.is_empty(), "EMPTY_SOURCE");
     let branch = branch.or(head.as_deref()).context("BRANCH_REQUIRED")?;
@@ -481,7 +487,8 @@ async fn capture_refs(
         _ => false,
     };
     let mut fetch = source()?;
-    fetch.arg("fetch");
+    // 临时裸仓只用于扫描和发布。避免自动维护再次锁定、打包并删除大量松散引用。
+    fetch.args(["fetch", "--no-auto-maintenance", "--no-write-commit-graph"]);
     if reused {
         fetch.args(["--atomic", "--prune", "--force"]);
     }

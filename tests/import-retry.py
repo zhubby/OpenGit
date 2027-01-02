@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-# [INPUT]: 本地 release 导入进程、Web 大仓样本生成器和可选的基准报告
+# [INPUT]: 本地 release 导入进程、共用回环环境与 Web 大仓样本、可选的基准报告
 # [OUTPUT]: 首次预检与失败重试的耗时、Git 响应字节、LFS 并发峰值、引用及完整性对照
 # [POS]: 仅使用回环 Git HTTP 和临时裸仓，验证 LFS 下载、失败清理、取消与抓取期间的引用变化
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import argparse
 import base64
-import gzip
 import hashlib
 import http.server
 import json
-import os
-import socket
 import statistics
-import subprocess as sp
 import tempfile
 import threading
 import time
@@ -20,7 +16,16 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[1]
+from import_support import (
+    GitHandler,
+    create_large,
+    env,
+    expected_snapshot,
+    refs,
+    worker,
+)
+from import_support import call as request, git as run_git
+
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path)
 parser.add_argument("output", type=Path)
@@ -43,16 +48,6 @@ if args.first_lfs and args.expect_incremental:
 if args.expect_peak is not None and (not args.first_lfs or args.expect_peak < 1):
     parser.error("--expect-peak 需要 --first-lfs 及正整数")
 
-env = dict(
-    PATH=os.environ["PATH"],
-    GIT_CONFIG_NOSYSTEM="1",
-    GIT_CONFIG_GLOBAL="/dev/null",
-    GIT_HTTP_EXPORT_ALL="1",
-)
-for who in ("AUTHOR", "COMMITTER"):
-    env["GIT_" + who + "_NAME"] = "Local import tester"
-    env["GIT_" + who + "_EMAIL"] = "test@example.invalid"
-    env["GIT_" + who + "_DATE"] = "2026-01-01T00:00:00Z"
 content = b"OpenGit retry test LFS object\n" * 256
 oid = hashlib.sha256(content).hexdigest()
 lfs = {"oid": oid, "size": len(content)}
@@ -61,23 +56,10 @@ project = "/group/large.git"
 lfs_path = project + "/info/lfs/objects/"
 
 
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def reply(self, status, data, headers):
-        self.send_response(status)
-        for k, v in headers:
-            self.send_header(k, v)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
+class Handler(GitHandler):
     def do_GET(self):
-        path, _, query = self.path.partition("?")
-        data = self.rfile.read(int(self.headers.get("content-length", "0")))
-        if self.headers.get("Content-Encoding") == "gzip":
-            data = gzip.decompress(data)
+        path = self.path.partition("?")[0]
+        data = self.request_body()
         if args.first_lfs and path.startswith((lfs_path, "/signed/")):
             current = trial
             try:
@@ -109,21 +91,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 200, content, [("Content-Type", "application/octet-stream")]
             )
         assert path in (project + "/info/refs", project + "/git-upload-pack")
-        out = sp.check_output(
-            ["git", "http-backend"],
-            input=data,
-            timeout=120,
-            env={
-                **env,
-                "REQUEST_METHOD": self.command,
-                "QUERY_STRING": query,
-                "CONTENT_LENGTH": str(len(data)),
-                "CONTENT_TYPE": self.headers.get("content-type", ""),
-                "HTTP_GIT_PROTOCOL": self.headers.get("git-protocol", ""),
-                "PATH_INFO": path[len("/group") :],
-            },
-        )
-        hdr, body = out.split(b"\r\n\r\n", 1)
+        headers, body = self.upload_pack(data)
         events["git_bytes"] += len(body)
         events["git_requests"] += 1
         # 第一次公告已生成，先推进来源 HEAD，确保下一次 fetch 读到不同的引用。
@@ -137,17 +105,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             reset("race")
         if b"command=fetch" in data or b"want " in data:
             events["pack_response_bytes"] += len(body)
-        self.reply(
-            200, body, [line.split(": ", 1) for line in hdr.decode().splitlines()]
-        )
+        self.reply(200, body, headers)
 
     do_POST = do_GET
 
 
 def git(*args, inp=None, d=None):
-    return sp.check_output(
-        ["git", "-C", d or src, *args], input=inp, env=env, timeout=120
-    )
+    return run_git(d or src, *args, inp=inp)
 
 
 def commit(base, name, blob):
@@ -189,28 +153,7 @@ def prepare_lfs():
 
 def prepare():
     # 使用与并发验收相同的固定历史，保留一份没有 LFS 指针的分支变化样本。
-    raw = src.parent / "fixture"
-    sp.run(
-        [
-            "node",
-            "--input-type=module",
-            "-e",
-            'import {createLargeRepository} from "./web/scripts/integration-import-performance.mjs"; await createLargeRepository(process.argv[1], process.env);',
-            str(raw),
-        ],
-        env=env,
-        cwd=root,
-        check=True,
-        timeout=150,
-    )
-    sp.run(
-        ["git", "clone", "--bare", "--quiet", "--no-local", str(raw), src],
-        env=env,
-        check=True,
-        timeout=120,
-    )
-
-    assert git("symbolic-ref", "HEAD").strip() == b"refs/heads/trunk"
+    create_large(src)
     if args.first_lfs:
         return prepare_lfs()
     global original, advancing, side, initial, raced
@@ -240,41 +183,14 @@ def reset(case, first=False):
         git("update-ref", "refs/heads/retired", side)
 
 
-def refs(d):
-    return dict(
-        line.split()
-        for line in git("for-each-ref", "--format=%(refname) %(objectname)", d=d)
-        .decode()
-        .splitlines()
-    )
-
-
 def expected(case):
-    current = refs(src)
-    ids = git("rev-list", "--objects", "--all", "--no-object-names")
-    sizes = list(
-        map(int, git("cat-file", "--batch-check=%(objectsize)", inp=ids).splitlines())
-    )
-    digest = hashlib.sha256(
-        "".join(f"{k}\t{v}\n" for k, v in sorted(current.items())).encode()
-    ).hexdigest()
-    return dict(
-        branch="trunk",
-        refs=current,
-        digest=digest,
-        objects=len(sizes),
-        bytes=sum(sizes),
-        submodules=0,
-        lfs={key: len(data) for key, data in expected_files(case).items()},
+    return expected_snapshot(
+        src, {key: len(data) for key, data in expected_files(case).items()}
     )
 
 
 def call(action, job, **extra):
-    with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(180)
-        sock.connect(uds)
-        sock.sendall(json.dumps(dict(action=action, id=job, **extra)).encode() + b"\n")
-        return json.loads(sock.makefile().readline())
+    return request(uds, action, job, **extra)
 
 
 def preview(job):
@@ -578,41 +494,26 @@ with tempfile.TemporaryDirectory() as repo_root, tempfile.TemporaryDirectory(
     threading.Thread(target=server.serve_forever, daemon=True).start()
     uds = work + "/w.sock"
     storage = Path(work) / "storage"
-    worker = sp.Popen(
-        [binary],
-        env=dict(
-            PATH=env["PATH"],
-            WEB_IMPORT_SOCKET=uds,
-            WEB_IMPORT_DIR=str(storage),
-            WEB_IMPORT_LFS_ORIGIN="https://local.invalid",
-        ),
-    )
     try:
-        for _ in range(1000):
-            if Path(uds).exists():
-                break
-            assert worker.poll() is None
-            time.sleep(0.01)
-        rows = []
-        for i in range(args.n):
-            for case in cases:
-                row = first_lfs(i + 1) if args.first_lfs else cycle(case, i + 1)
-                print(json.dumps(row), flush=True)
-                rows.append(row)
-        summary = summarize_lfs(rows) if args.first_lfs else summarize(rows)
-        report = dict(
-            binary=str(binary),
-            sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
-            git=git("version").decode().strip(),
-            n=args.n,
-            summary=summary,
-            runs=rows,
-        )
-        with args.output.open("x") as out:
-            json.dump(report, out, indent=2)
-        print(json.dumps(summary, indent=2))
+        with worker(binary, uds, storage):
+            rows = []
+            for i in range(args.n):
+                for case in cases:
+                    row = first_lfs(i + 1) if args.first_lfs else cycle(case, i + 1)
+                    print(json.dumps(row), flush=True)
+                    rows.append(row)
+            summary = summarize_lfs(rows) if args.first_lfs else summarize(rows)
+            report = dict(
+                binary=str(binary),
+                sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+                git=git("version").decode().strip(),
+                n=args.n,
+                summary=summary,
+                runs=rows,
+            )
+            with args.output.open("x") as out:
+                json.dump(report, out, indent=2)
+            print(json.dumps(summary, indent=2))
     finally:
-        worker.terminate()
-        worker.wait(timeout=10)
         server.shutdown()
         server.server_close()
