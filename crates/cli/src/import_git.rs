@@ -1,5 +1,5 @@
 // [INPUT]: 受信客户端的 Git 来源、导入进程核准的 HTTPS 或自建 GitLab HTTP 来源、隔离空目录和临时目标授权
-// [OUTPUT]: 完整引用与 LFS 清单、预检统计、受保护的原子推送和按引用核验
+// [OUTPUT]: 完整引用与 LFS 清单、按批核对历史目录树的预检统计、受保护的原子推送和按引用核验
 // [POS]: 导入进程与 og 共用，不检出仓库、不执行钩子、不递归访问子模块
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -19,6 +19,12 @@ use std::{
 use tokio::{io::AsyncReadExt, process::Command};
 
 pub use crate::import_lfs::download_lfs;
+
+#[path = "import_tree.rs"]
+mod import_tree;
+#[cfg(test)]
+#[path = "import_git_tests.rs"]
+mod scan_tests;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 pub enum Provider {
@@ -168,12 +174,28 @@ fn pointer(data: &[u8]) -> Result<Option<(String, i64)>> {
     Ok(Some((oid.to_owned(), size)))
 }
 
-fn scan(dir: &Path, branch: &str, refs: Refs) -> Result<Snapshot> {
+#[derive(Default)]
+struct Pending {
+    todo: Vec<Oid>,
+    seen: HashSet<Oid>,
+}
+
+impl Pending {
+    // 多个版本可能共享相同树，入栈时去重，限制待处理引用的峰值内存。
+    fn enqueue(&mut self, id: Oid) -> Result<()> {
+        if self.seen.insert(id) {
+            ensure!(self.seen.len() <= 1_000_000, "OBJECT_LIMIT");
+            self.todo.push(id);
+        }
+        Ok(())
+    }
+}
+
+async fn scan(dir: &Path, branch: &str, refs: Refs) -> Result<Snapshot> {
     let repo = Repository::open_bare(dir)?;
     ensure!(!repo.is_shallow(), "SHALLOW_SOURCE");
     let odb = repo.odb()?;
-    let mut todo = Vec::new();
-    let mut seen = HashSet::new();
+    let mut pending = Pending::default();
     let mut modules = HashSet::new();
     let mut bytes = 0;
     let mut lfs = BTreeMap::new();
@@ -182,55 +204,84 @@ fn scan(dir: &Path, branch: &str, refs: Refs) -> Result<Snapshot> {
         if !key.starts_with("refs/tags/") {
             ensure!(odb.read_header(id)?.1 == Kind::Commit, "INVALID_REF_TARGET");
         }
-        if seen.insert(id) {
-            todo.push(id);
-        }
+        pending.enqueue(id)?;
     }
-    while let Some(oid) = todo.pop() {
-        // 多个版本可能共享相同树，入栈时去重，限制待处理引用的峰值内存。
-        let mut enqueue = |id| -> Result<()> {
-            if seen.insert(id) {
-                ensure!(seen.len() <= 1_000_000, "OBJECT_LIMIT");
-                todo.push(id);
+    let mut trees = Vec::new();
+    let mut reader = None;
+    let mut processed = 0usize;
+    while !pending.todo.is_empty() {
+        while let Some(oid) = pending.todo.pop() {
+            // 即使连续处理大量文件而无需等待管道，也要定期响应取消。
+            processed += 1;
+            if processed.is_multiple_of(1024) {
+                tokio::task::yield_now().await;
+            }
+            let (n, kind) = odb.read_header(oid)?;
+            ensure!(n <= 256 * 1024 * 1024, "OBJECT_TOO_LARGE");
+            bytes += n as u64;
+            match kind {
+                Kind::Commit => {
+                    let obj = repo.find_commit(oid)?;
+                    pending.enqueue(obj.tree_id())?;
+                    for id in obj.parent_ids() {
+                        pending.enqueue(id)?;
+                    }
+                }
+                Kind::Tree => {
+                    trees.push((oid, n));
+                    // 限制暂存的树描述符数量，不必等整个提交历史遍历完才开始读取。
+                    if trees.len() == 4096 {
+                        break;
+                    }
+                }
+                Kind::Tag => pending.enqueue(repo.find_tag(oid)?.target_id())?,
+                Kind::Blob => {
+                    if n <= 1024
+                        && let Some((key, size)) = pointer(odb.read(oid)?.data())?
+                    {
+                        ensure!(
+                            lfs.insert(key, size)
+                                .is_none_or(|previous| previous == size),
+                            "LFS_CONFLICT"
+                        );
+                        ensure!(lfs.len() <= 10_000, "LFS_LIMIT");
+                    }
+                }
+                _ => bail!("UNSUPPORTED_OBJECT"),
+            }
+        }
+        if trees.is_empty() {
+            break;
+        }
+        let mut visit = |id, module: bool| {
+            if module {
+                modules.insert(id);
+                ensure!(modules.len() <= 1_000_000, "OBJECT_LIMIT");
+            } else {
+                pending.enqueue(id)?;
             }
             Ok(())
         };
-        let (n, kind) = odb.read_header(oid)?;
-        ensure!(n <= 256 * 1024 * 1024, "OBJECT_TOO_LARGE");
-        bytes += n as u64;
-        match kind {
-            Kind::Commit => {
-                let obj = repo.find_commit(oid)?;
-                enqueue(obj.tree_id())?;
-                for id in obj.parent_ids() {
-                    enqueue(id)?;
-                }
-            }
-            Kind::Tree => {
-                for entry in repo.find_tree(oid)?.iter() {
-                    if entry.filemode_raw() == 0o160000 {
-                        modules.insert(entry.id());
-                        ensure!(modules.len() <= 1_000_000, "OBJECT_LIMIT");
-                    } else {
-                        enqueue(entry.id())?;
-                    }
-                }
-            }
-            Kind::Tag => enqueue(repo.find_tag(oid)?.target_id())?,
-            Kind::Blob => {
-                if n <= 1024
-                    && let Some((key, size)) = pointer(odb.read(oid)?.data())?
-                {
-                    ensure!(
-                        lfs.insert(key, size)
-                            .is_none_or(|previous| previous == size),
-                        "LFS_CONFLICT"
-                    );
-                    ensure!(lfs.len() <= 10_000, "LFS_LIMIT");
-                }
-            }
-            _ => bail!("UNSUPPORTED_OBJECT"),
+        if reader.is_none() && trees.len() >= import_tree::BATCH {
+            reader = Some(import_tree::TreeBatch::open(dir)?);
         }
+        if let Some(batch) = reader.as_mut() {
+            tokio::time::timeout(Duration::from_secs(900), batch.visit(&trees, visit))
+                .await
+                .context("GIT_TIMEOUT")??;
+        } else {
+            for &(id, _) in &trees {
+                for entry in repo.find_tree(id)?.iter() {
+                    visit(entry.id(), entry.filemode_raw() == 0o160000)?;
+                }
+            }
+        }
+        trees.clear();
+    }
+    if let Some(batch) = reader {
+        tokio::time::timeout(Duration::from_secs(900), batch.finish())
+            .await
+            .context("GIT_TIMEOUT")??;
     }
     ensure!(
         lfs.values()
@@ -242,7 +293,7 @@ fn scan(dir: &Path, branch: &str, refs: Refs) -> Result<Snapshot> {
         branch: branch.to_owned(),
         digest: digest(&refs),
         refs,
-        objects: seen.len() as u64,
+        objects: pending.seen.len() as u64,
         bytes,
         submodules: modules.len() as u64,
         lfs,
@@ -417,7 +468,17 @@ pub(crate) async fn capture(
     ensure!(refs == actual, "SNAPSHOT_CHANGED");
     let dir = dir.to_path_buf();
     let branch = branch.to_string();
-    tokio::task::spawn_blocking(move || scan(&dir, &branch, refs)).await?
+    // libgit2 的同步遍历留在阻塞线程。外层被取消时也要中断管道读取并回收 Git 进程组。
+    let (_guard, cancelled) = tokio::sync::oneshot::channel::<()>();
+    tokio::task::spawn_blocking(move || {
+        tokio::runtime::Handle::current().block_on(async {
+            tokio::select! {
+                _ = cancelled => bail!("CANCELLED"),
+                result = scan(&dir, &branch, refs) => result,
+            }
+        })
+    })
+    .await?
 }
 
 pub(super) const DEFAULT_QUOTA: u64 = 10 * 1024 * 1024 * 1024;
@@ -577,8 +638,8 @@ mod tests {
         assert!(pointer(format!("{text}size 8\n").as_bytes()).is_err());
     }
 
-    #[test]
-    fn ignores_submodule_and_rejects_conflicting_lfs_size() {
+    #[tokio::test]
+    async fn ignores_submodule_and_rejects_conflicting_lfs_size() {
         let dir = tempfile::tempdir().unwrap();
         let repo = Repository::init_bare(dir.path()).unwrap();
         let oid = "c".repeat(64);
@@ -603,16 +664,19 @@ mod tests {
                 BTreeMap::from([("refs/tags/tag".into(), root.to_string())]),
             )
         };
-        let snapshot = read(tree.write().unwrap()).unwrap();
+        let snapshot = read(tree.write().unwrap()).await.unwrap();
         assert_eq!(snapshot.objects, 2);
         assert_eq!(snapshot.submodules, 1);
         assert_eq!(snapshot.lfs.len(), 1);
         assert_eq!(snapshot.lfs[&oid], 7);
         tree.insert("two", pointer(8), 0o100644).unwrap();
         assert_eq!(
-            read(tree.write().unwrap()).err().unwrap().to_string(),
+            read(tree.write().unwrap()).await.err().unwrap().to_string(),
             "LFS_CONFLICT"
         );
-        assert_eq!(read(pointer(-1)).err().unwrap().to_string(), "LFS_INVALID");
+        assert_eq!(
+            read(pointer(-1)).await.err().unwrap().to_string(),
+            "LFS_INVALID"
+        );
     }
 }

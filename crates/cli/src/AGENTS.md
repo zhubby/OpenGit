@@ -8,7 +8,9 @@
 - api.rs 从内置描述符发出动态一元请求，支持匿名 Health 与 ProtoJSON，拒绝直接输出 Credential。
 - repo.rs 定位仓库、转移、派生和克隆。仅同主机 opengit:// 继承环境令牌。
 - mirror.rs 通过客户端 Git 导入和重试私有空仓库，批量导出、预演和周期性同步分支、标签、notes。
-- import_git.rs 按 GitHub 或 GitLab 类型选取认证方式，限制 Git 子进程仅使用所核准的来源协议，在临时裸仓核对来源引用、默认分支和历史对象，检查子模块及 LFS 指针，原子推送并回读。
+- import_git.rs 按 GitHub 或 GitLab 类型选取认证方式，限制 Git 子进程仅使用所核准的来源协议，在临时裸仓核对来源引用、默认分支和历史对象，按批扫描历史目录树，检查子模块及 LFS 指针，原子推送并回读。
+- import_tree.rs 在临时裸仓复用隔离的 Git 进程，逐棵核对目录树 ID、类型、大小、原始名称和模式。小批次首次读取沿用 libgit2。
+- import_git_tests.rs 验证多批历史目录树、非 UTF-8 文件名、共享对象、子模块、历史 LFS 指针和异常对象。
 - import_state.rs 管理 og 单仓预检、独占状态文件、幂等建仓及按仓库 ID 恢复。
 - import_lfs.rs 通过 Batch 下载和校验 LFS 对象，自建来源限同源下载，目标补传、回读和外部存储始终使用 HTTPS，隔离平台和存储凭证。
 - import_worker.rs 通过本地受限套接字处理 Web 导入任务，核对 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的实例与凭证类型。只有自建 GitLab 可直接使用 HTTP，来源协议、主机、端口与路径前缀须和凭证实例一致。等待连接名额后接收本地请求，管理临时快照与取消，向本机调度器报告仍在占用执行槽的任务。
