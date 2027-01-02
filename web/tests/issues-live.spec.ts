@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人及 reader/outsider 身份与真实 Web BFF。
- * [OUTPUT]: 双语回复与依赖选项、短路由建单、富文本回读、标签管理与下拉选择、实时同步、附件补传、回执核对、分支冲突、权限及双语移动端交互验收。
+ * [OUTPUT]: 双语回复与依赖选项、短路由建单、富文本回读、标签管理与下拉选择、实时同步、附件补传、回执核对、不可预览文件只读保护、分支冲突、权限及双语移动端交互验收。
  * [POS]: 只修改 runner 自有临时实例，缺少完整配置时不伪称真实验收。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -413,6 +413,37 @@ test("retries only pending attachments and confirms lost Issue and comment respo
     const saved = (await (await context.request.get(path)).json()).data.comments;
     expect(saved).toHaveLength(1);
     expect((await reply.json()).data).toEqual({ number, id: saved[0].id });
+  } finally { await context.close(); }
+});
+
+test("keeps truncated, binary and invalid UTF-8 files out of the text editor", async ({ browser }) => {
+  const context = await actor(browser, file!, "en");
+  const api = `/api/repos/${repo}`;
+  const branch = "preview-" + crypto.randomUUID().slice(0, 8);
+  try {
+    const headers = await csrf(context.request);
+    const response = await context.request.get(api + "/code", { params: { action: "file", revision: "main", path: "src/example.txt" } });
+    const { oid } = (await response.json()).data;
+    expect((await context.request.post(api + "/refs", { headers, data: { name: branch, target: oid } })).status()).toBe(201);
+    const samples = [
+      { path: "README.md", buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 65), reason: /exceeds 2 MiB/ },
+      { path: "nul.bin", buffer: Buffer.from([65, 0, 66]), reason: /binary/ },
+      { path: "encoding.txt", buffer: Buffer.from([65, 255, 66]), reason: /binary/ },
+    ];
+    const files = [];
+    for (const { path, buffer } of samples) {
+      const upload = await context.request.post(api + "/upload", { headers,
+        multipart: { file: { name: path, mimeType: "application/octet-stream", buffer } } });
+      expect(upload.status()).toBe(201);
+      files.push({ path, uploadId: (await upload.json()).data.uploadId, branch, message: "Preview edge cases", expected: oid });
+    }
+    expect((await context.request.post(api + "/commit", { headers, data: { files } })).status()).toBe(200);
+    const page = await context.newPage();
+    for (const { path, reason } of samples) {
+      await page.goto(`/${repo}/tree/${path}?ref=${branch}`);
+      await expect(page.getByText(reason)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Edit file", exact: true })).toHaveCount(0);
+    }
   } finally { await context.close(); }
 });
 

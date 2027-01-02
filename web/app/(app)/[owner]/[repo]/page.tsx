@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 短路径中的仓库所有者、名称、默认分支与配置的 Web 数据源。
- * [OUTPUT]: 支持读取失败后安全刷新，默认分支 README、提交历史入口、可选源码预览、根目录许可证链接与最近发布信息，空仓保留简介。
+ * [OUTPUT]: 支持读取失败后安全刷新，默认分支 README 和不可预览提示、提交历史入口、可选源码预览、根目录许可证链接与最近发布信息，空仓保留简介。
  * [POS]: 仓库概览路由，真实和演示仓库共用正文及缺省展示，代码统计由独立标签页读取。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -45,6 +45,7 @@ async function overview(owner: string, repo: string, revision: string, remote: b
     return {
       licenses,
       filename,
+      unavailable: readme && readme.kind === "file" ? readme.unavailable : undefined,
       source: readme && readme.kind === "file" ? readme.lines.join("\n") : "",
       preview: preview?.kind === "file" ? preview : undefined,
       previewPath: tree.previewPath,
@@ -91,7 +92,11 @@ export default async function RepoPage({ params }: Props) {
                 <HistoryLink owner={owner} repo={repo} revision={revision} />
               </div>
             </header>
-            {content.filename && content.source.trim() ? (
+            {content.unavailable ? (
+              <p role="status" className="p-5 text-sm text-[var(--amber)]">
+                {content.unavailable === "truncated" ? t("file_too_large") : t("file_not_text")}
+              </p>
+            ) : content.filename && content.source.trim() ? (
               <RepositoryReadme owner={owner} repo={repo} revision={revision} filename={content.filename} source={content.source} />
             ) : (
               <div className="space-y-4 p-5">

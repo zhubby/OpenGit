@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 静态仓库、分支和路径片段。
+ * [INPUT]: 静态仓库、分支、路径片段和远端文件预览状态。
  * [OUTPUT]: 对应分支的只读目录、源码、Markdown README 和保留分支的浏览短链接。
- * [POS]: 总览和代码树共用的演示数据，后续由 ReadCode 响应替换。
+ * [POS]: 总览和代码树共用的文件模型、演示数据和路径工具。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
@@ -13,6 +13,7 @@ export type TreeFile = {
   kind: "file";
   oid: string;
   lines: string[];
+  unavailable?: "truncated" | "binary";
 };
 
 export type TreeDirectory = {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 数据源环境、当前会话 Cookie、BFF JSON、Git 作者账号映射、可见仓库及直接上游所有者身份和仓库、Issue、仓库通知与导入通知分页元数据。
- * [OUTPUT]: 受控读取错误与请求标识、演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计和完整趋势样例，代码读取按需保留分页日志及指定父提交补丁，源码按 LF 或 CRLF 切行。
+ * [OUTPUT]: 受控读取错误与请求标识、演示样例、真实资源和个人主页 HomeSummary，活动按最新五条补充详情，独立读取仓库代码统计和完整趋势样例，代码读取按需保留分页日志及指定父提交补丁，仅将完整 UTF-8 文本按 LF 或 CRLF 切行。
  * [POS]: 服务端组件与真实 OpenGit P0 页面的数据源边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -116,11 +116,19 @@ function mapIssue(item: RemoteIssue): Issue {
   return { repo: item.repo ?? "", number: item.number, kind: item.kind === "mr" ? "mr" : "issue", title: item.title ?? "", state: String(item.state ?? "OPEN").toUpperCase() as Issue["state"], author: item.author ?? "", updated: item.updated ?? "", labels: item.labels ?? [], comments: null };
 }
 
-function decodeBase64(value: string): Uint8Array {
-  return Uint8Array.from(Buffer.from(value, "base64"));
+function textCode(code: RemoteCode): string { return Buffer.from(code.dataBase64, "base64").toString("utf8"); }
+function fileNode(code: RemoteCode): TreeFile {
+  const file: TreeFile = { kind: "file", oid: code.oid, lines: [] };
+  if (code.truncated) return { ...file, unavailable: "truncated" };
+  const bytes = Buffer.from(code.dataBase64, "base64");
+  if (bytes.includes(0)) return { ...file, unavailable: "binary" };
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { ...file, lines: text.split(/\r?\n/) };
+  } catch {
+    return { ...file, unavailable: "binary" };
+  }
 }
-function textCode(code: RemoteCode): string { return Buffer.from(decodeBase64(code.dataBase64)).toString("utf8"); }
-function fileNode(code: RemoteCode): TreeFile { return { kind: "file", oid: code.oid, lines: textCode(code).split(/\r?\n/) }; }
 function parseTree(code: RemoteCode): TreeDirectory {
   const entries: Record<string, TreeNode> = {};
   for (const line of textCode(code).split("\n")) {

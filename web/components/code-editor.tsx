@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 文件、分支与编辑开始时的提交版本，用户选择的原始文件。
- * [OUTPUT]: 在线编辑与上传、按原分支头提交、冲突时读回对比和保留草稿。
+ * [OUTPUT]: 在线编辑与上传、按原分支头提交、冲突时仅对比完整 UTF-8 文本并保留草稿。
  * [POS]: 分支创建和文件提交分别确认，上传引用仅在同一页面和授权下复用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -103,7 +103,8 @@ export function CodeEditor({ owner, repo, branch, path: initialPath = "", initia
       const latest = await readResource<{ oid: string; dataBase64: string; truncated: boolean }>(base + "/code?" + query);
       if (!/^[0-9a-f]{40}$/.test(latest.oid) || latest.truncated) throw new Error();
       const bytes = Uint8Array.from(atob(latest.dataBase64), ch => ch.charCodeAt(0));
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (bytes.includes(0)) throw new Error();
+      const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       setCurrent({ oid: latest.oid, content: text });
       setPreview(!file);
     } catch (cause) {

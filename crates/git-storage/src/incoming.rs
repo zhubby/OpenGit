@@ -1,5 +1,5 @@
 // [INPUT]: 受限 Pack 字节流、仓库配额与已有对象
-// [OUTPUT]: 独立索引、校验通过的隔离仓库与对象提升
+// [OUTPUT]: 独立索引、区分子模块和本仓依赖的可达性校验与对象提升
 // [POS]: 只在业务层完成授权和策略检查后安装包
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -62,7 +62,9 @@ impl Quarantine {
     pub fn receive(repo: &Repository, input: &mut impl BufRead, limit: u64) -> Result<Self> {
         let mut tmp = Self::empty(repo.path())?;
         let odb = repo.odb()?;
-        let mut index = Indexer::new(Some(&odb), &tmp.pack_dir(), 0, true)?;
+        // libgit2 的连通性检查会要求子模块提交也在本仓。索引仍校验包和摘要，
+        // 发布前由 validate 从所有目标引用遍历对象图，仅跳过模式 160000。
+        let mut index = Indexer::new(Some(&odb), &tmp.pack_dir(), 0, false)?;
         let mut bounded = input.take(limit);
         copy_pack(&mut bounded, &mut index, limit, &mut tmp.bases)?;
         index.commit()?;
@@ -226,4 +228,33 @@ fn delta_length(bytes: &mut impl Iterator<Item = u8>) -> Result<u64> {
         }
     }
     bail!("delta length overflow")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // 只传树对象。子模块的提交属于外部仓库，普通文件的内容必须随包到达。
+    #[test]
+    fn distinguishes_gitlinks_from_missing_blobs() -> Result<()> {
+        let source = tempfile::tempdir()?;
+        let target = tempfile::tempdir()?;
+        let repo = Repository::init_bare(source.path())?;
+        let dest = Repository::init_bare(target.path())?;
+        let blob = repo.blob(b"omitted")?;
+        for mode in [0o160000, 0o100644] {
+            let mut tree = repo.treebuilder(None)?;
+            tree.insert("entry", blob, mode)?;
+            let id = tree.write()?;
+            let mut pack = repo.packbuilder()?;
+            pack.insert_object(id, None)?;
+            let mut bytes = git2::Buf::new();
+            pack.write_buf(&mut bytes)?;
+            let stage = Quarantine::receive(&dest, &mut &bytes[..], 65536)?;
+            let result = stage.validate(&dest, &[id]);
+            assert_eq!(result.is_ok(), mode == 0o160000);
+            assert!(!dest.odb()?.exists(id));
+        }
+        Ok(())
+    }
 }

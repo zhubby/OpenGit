@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Web 个人来源凭证、GitHub 与 GitLab 项目、自建 GitLab 的 HTTP 或 HTTPS 根地址、导入进程和目标权限。
-[OUTPUT]: Web 导入来源限制、仓库列表重试、默认分支检测、单仓预检、平台排队、心跳、预检名额与平台终态核对、Git 与 LFS 核验、可选协作历史和 GitLab 分页续读、导入结果通知、故障恢复、1.18.6 导入镜像权限检查和部署指南。
+[OUTPUT]: Web 导入来源限制、仓库列表重试、默认分支检测、单仓预检、平台排队、心跳、预检名额与平台终态核对、子模块指针、Git 与 LFS 核验、可选协作历史和 GitLab 分页续读、导入结果通知、故障恢复、1.18.6 导入镜像权限检查和部署指南。
 [POS]: 面向仓库所有者与管理员。命令行离线操作、LFS 日常使用和协议另见各自指南。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -57,7 +57,7 @@ Web 导入向导使用个人保存的来源 Token 列出项目。来源 Token �
 
 ### 引用与大文件范围
 
-只包含 `refs/heads/*`、`refs/tags/*` 和 `refs/notes/*` 的可达历史。保留子模块指针，不递归访问子模块。Git LFS 批量请求使用 Basic 认证。自建 GitLab 的 HTTP 来源限同源下载，其他来源和 OpenGit 目标端要求 HTTPS。LFS 对象按 SHA-256 和长度校验，覆盖历史中已删除的文件。忽略仓库指定的替代 LFS 地址。来源返回的跨站下载仅支持允许的云端存储域名，平台 Token 不会转发给存储主机。自建 GitLab 和 GHES 须提供可直接访问的同源 LFS 下载地址。
+只包含 `refs/heads/*`、`refs/tags/*` 和 `refs/notes/*` 的可达历史。保留所有历史版本中的子模块指针，不递归访问子模块。接收端按 Git 文件模式区分子模块和普通文件。子模块的外部提交无需随包上传，普通文件缺失仍会阻止整个批次发布。Git LFS 批量请求使用 Basic 认证。自建 GitLab 的 HTTP 来源限同源下载，其他来源和 OpenGit 目标端要求 HTTPS。LFS 对象按 SHA-256 和长度校验，覆盖历史中已删除的文件。忽略仓库指定的替代 LFS 地址。来源返回的跨站下载仅支持允许的云端存储域名，平台 Token 不会转发给存储主机。自建 GitLab 和 GHES 须提供可直接访问的同源 LFS 下载地址。
 
 ## 协作历史与编号
 

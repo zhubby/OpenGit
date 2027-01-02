@@ -171,6 +171,8 @@
   "lfs_objects": "对象数量",
   "lfs_storage": "已用存储",
   "lfs_quota": "仓库配额",
+  "file_too_large": "文件超过 2 MiB，无法在线预览或编辑。请克隆仓库后查看完整文件。",
+  "file_not_text": "文件为二进制或非 UTF-8 文本，无法在线预览或编辑。请克隆仓库后查看原文件。",
   "lfs_pointer": "Git LFS 指针文件",
   "download_lfs_file": "下载原文件",
   "create_new_branch": "从此提交创建新分支",

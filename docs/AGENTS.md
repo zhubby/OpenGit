@@ -35,7 +35,7 @@
 - [wiki.md](wiki.md) 说明 Web 目录和历史预览、修订、删除和恢复、检索与 Markdown 导出。
 - [history.md](history.md) 说明第三方协作历史离线格式、导入和去重续传。
 - [GitHub 和 GitLab 仓库导入计划](plans/2026-12-21-005-feat-github-gitlab-import-plan.md) 记录单仓导入、LFS 和协作历史的实现与验收边界。
-- [imports.md](imports.md) 说明 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、[仓库列表重试与默认分支检测](imports.md#选择来源仓库)、迁入步骤、[GitLab 协作历史分页](imports.md#协作历史与编号)、[收件箱结果与重试](imports.md#查看导入结果)、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
+- [imports.md](imports.md) 说明历史子模块指针的核验规则、 GitHub.com、GitLab.com、自建 GitLab 和 GHES 的凭证、自建 GitLab 的 HTTP 与 HTTPS 地址及明文传输风险、Web 来源限制、[仓库列表重试与默认分支检测](imports.md#选择来源仓库)、迁入步骤、[GitLab 协作历史分页](imports.md#协作历史与编号)、[收件箱结果与重试](imports.md#查看导入结果)、平台导入队列、心跳与租约、预检名额回收、平台终态核对与无人值守恢复、导入镜像权限检查和运行配置。
 
 - [mirrors.md](mirrors.md) 说明镜像预演、同步和批量导出。
 - [webhooks.md](webhooks.md) 说明 Web 仓库订阅、服务端签名投递、实时出站例外、恢复及独立客户端重投。

@@ -171,6 +171,8 @@
   "lfs_objects": "Objects",
   "lfs_storage": "Used storage",
   "lfs_quota": "Repository quota",
+  "file_too_large": "This file exceeds 2 MiB. Clone the repository to view or edit the complete file.",
+  "file_not_text": "This file is binary or uses a different encoding than UTF-8. Clone the repository to view or edit it.",
   "lfs_pointer": "Git LFS pointer",
   "download_lfs_file": "Download original file",
   "create_new_branch": "Create a new branch from this commit",

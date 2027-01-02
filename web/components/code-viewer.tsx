@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 文件路径、分支、只读文件和可选的详情链接。
- * [OUTPUT]: 当前语言的服务端高亮源码区，保留键盘滚动、独立行号和搜索行锚点。
+ * [OUTPUT]: 完整文本的高亮源码、键盘滚动、行号和搜索行锚点，其他文件仅显示不可预览原因。
  * [POS]: 总览和代码树共用的服务端源码展示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,6 +24,14 @@ type CodeViewerProps = {
 export function CodeViewer({ file, owner, repo, path, revision, href, expected }: CodeViewerProps) {
   const t = useTranslations("repository");
   const name = path.join("/");
+  if (file.unavailable) return (
+    <section className="panel min-w-0 p-4 text-sm" aria-label={t("source_preview")}>
+      <h2 className="break-all">{name}</h2>
+      <p role="status" className="mt-3 text-[var(--amber)]">
+        {file.unavailable === "truncated" ? t("file_too_large") : t("file_not_text")}
+      </p>
+    </section>
+  );
   const pointerLines = [...file.lines];
   while (pointerLines.at(-1) === "") pointerLines.pop();
   const pointer = pointerLines[0] === "version https://git-lfs.github.com/spec/v1"
