@@ -2,7 +2,7 @@
 
 <!--
 [INPUT]: docs 下的指南、设计、验收记录和实施计划。
-[OUTPUT]: OpenGit 手册的章节导航和阅读顺序。
+[OUTPUT]: OpenGit 手册的章节导航和阅读顺序，含集群导入验收。
 [POS]: mdBook 目录，新增正文时在对应分区登记。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -57,6 +57,7 @@
 # 部署与验收记录
 
 - [默认集群环境](cluster.md)
+  - [GitLab 导入与文件预览修复](cluster-gitlab.md)
 - [发布前代码审查](review.md)
 - [验收记录](validation.md)
 
