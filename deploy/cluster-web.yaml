@@ -1,4 +1,4 @@
-# [INPUT]: 主线 a8610d2 的 Web 会话清理优化与独立导入进程并发控制，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
+# [INPUT]: Web 沿用 a8610d2，独立导入进程使用 9592421 的大仓预检优化，沿用 TLS、会话密钥、CA 和平台任务令牌 Secret。
 # [OUTPUT]: 单副本 Web 和独立导入进程、持久会话与凭证 PVC、NodePort 30821 和 Tailscale Web、Git HTTPS 与 SSH 入口。
 # [POS]: 默认 Web 部署环境，仅受信集群与 Tailnet 使用。
 # [PROTOCOL]: Update this header, then check AGENTS.md
@@ -25,6 +25,6 @@ nodeSelector:
   kubernetes.io/arch: amd64
 imports:
   enabled: true
-  image: "10.169.1.237:32345/opengit/opengit-import:import-a8610d2c0af6@sha256:191e6bb3dac9a60d624f31e008bf03dabfab4c4d1575ee2afbfb66373f0f6b38"
+  image: "10.169.1.237:32345/opengit/opengit-import:preview-959242135963@sha256:69dfdff7ad767156e4df9eb6a477050d3aa94c8f9e6682d5376c28972a597b63"
   lfsOrigin: "https://opengit.opengit.svc.cluster.local:8443"
   platformTaskTokenSecret: opengit-web-import-worker
