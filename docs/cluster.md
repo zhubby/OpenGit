@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 用户确认的集群、既有 PostgreSQL 与应用卷、NodePort、本机代理和 Tailscale。
-[OUTPUT]: 附件对象存储上线、仓库管理与账号邮箱上线、Web 国际化修复上线、Wiki 与讨论区上线、部署配置上线、访问令牌与系统设置上线、管理功能与文档入口上线、系统配置与限流上线、1.18.6 同格式生产升级与验收、永久站点凭据轮换、站点托管与格式 36 生产迁移、1.18.5 生产迁移与验收、默认部署与导入入口、1.14.5 仓库代码统计发布与线上验收、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
+[OUTPUT]: 个人主页贡献图上线、附件对象存储上线、仓库管理与账号邮箱上线、Web 国际化修复上线、Wiki 与讨论区上线、部署配置上线、访问令牌与系统设置上线、管理功能与文档入口上线、系统配置与限流上线、1.18.6 同格式生产升级与验收、永久站点凭据轮换、站点托管与格式 36 生产迁移、1.18.5 生产迁移与验收、默认部署与导入入口、1.14.5 仓库代码统计发布与线上验收、1.14.3 全版本发布与线上验收、1.14.2 Web 代码三列布局验收、1.14.1 Git LFS 网页下载与用量验收、1.13.0 个人主页与登录保持验收、1.12.1 同格式升级与导入镜像修复、格式 21/22 停写备份和恢复演练、搜索格式 24 至 26 隔离升级与撤权演练、个人设置、组织设置、提交历史与差异、管理员手册与动效、仓库概览与全局搜索、仓库设置与导入、真实协作与权限、账号密码、双语字体、通知铃铛和 Admin 升级、验收与清理边界。
 [POS]: codehub-release 的现有 OpenGit 环境，保留数据和凭据，替代本机测试实例。
 [PROTOCOL]: Update this header, then check AGENTS.md
 -->
@@ -8,6 +8,12 @@
 # 默认集群环境
 
 后续部署使用集群 `18bb87c4-2b3b-40de-a3b7-e5177e823eed`。用户已确认其 API 地址为 `https://10.169.1.237:6443`，本机 context 为 `codehub-release`，命名空间为 `opengit`。部署脚本始终显式传递 context，不改变 kubeconfig 的当前上下文。
+
+## 个人主页贡献图上线
+
+2027-01-02 02:07:59 UTC 开始切换，02:08:39 通过就绪检查。[Web](../deploy/cluster-web.yaml) 从 Helm 修订 114 升至 115，使用主线 `8dbdb30`，包含 26 周贡献图和对象存储设置弹窗。仅 Web 镜像变更，Core 修订 73、数据库修订 1、格式 36 和导入镜像保持不变。上线前已备份 Helm 配置、会话库和导入库，两份 SQLite 副本的完整性和外键检查通过。回退前核对当前修订和在途导入任务，再恢复 Web 修订 114，保留数据卷。
+
+正式入口逐格核对了 182 个 UTC 时段和提交次数，验证了桌面悬浮、键盘操作和 390、320 像素视口的轻触提示。验收账号的提交次数均为零。相同镜像在本地用样例数据验证了八档绿色、独立零值和非零提示，中英文共 6 项检查通过。验收会话已退出，临时令牌已撤销。
 
 ## 附件对象存储上线
 
@@ -322,8 +328,6 @@ Web 镜像从该提交的干净 Git 归档构建，平台为 Linux AMD64，运�
 
 2026-12-23 完成产品层旧概念清理并发布 OpenGit 1.7.2。源码提交为 `e7e950f`，清理功能提交为 `511eec2`，版本提交为 `33b91bb`。正式 GitHub Release 为 [v1.7.2](https://github.com/zhubby/OpenGit/releases/tag/v1.7.2)，tag CI 的 Web、Linux AMD64、Linux ARM64、Web live integration 和 publish 全部成功。
 
-部署固定镜像摘要如下。
-
 | 组件 | 固定镜像 |
 |---|---|
 | OpenGit | `10.169.1.237:32345/opengit/opengit:1.7.2-e7e950f@sha256:85c48592d47e3ad856aa7e80eaf4fd5d9f98179c73b2d9763b0eccdd1b9b272b` |
@@ -578,8 +582,6 @@ GitHub `origin/main` 推送在本机两次尝试均因连接 `github.com:443` �
 
 在 snippets 下线前的常驻集群验收中创建临时私有仓库 `admin/search-v1110-20261225104934`，推送提交 `f305c8b2cd006780ffa6d2e70bc9d5b3894fa541`，写入 Wiki 和共享片段。该段仅保留为历史证据，不能视为当前功能承诺。首次索引状态为 `missing`。全量重建任务最终为 `ready`，文档数为 21，符号索引为 ready 且包含 3 个符号。一次等待式重建请求返回 `ResourceExhausted · capacity exceeded`，但任务随后异步成功。第二次不等待重建返回 task ID，并在 2 秒后回读为 ready。这一瞬态错误已保留为部署后缺陷，不能视作客户端等待语义稳定。
 
-真实命中和边界如下。
-
 - `SearchCode` 命中 3 条代码结果，签名 cursor 分页从 1 条续读到剩余 2 条。伪造 cursor 返回 `InvalidArgument`。`src` 目录和 `src/search_fixture.rs` 文件路径过滤均通过。
 - `SearchSymbols` 命中 Rust `search_fixture` 函数，返回 `index_lag=false`。
 - 当时的 `SearchResources` 命中 repository、code、Wiki 和共享片段。该结果属于 snippets 下线前的历史证据，当前统一资源搜索只提供 repository、code、Issue、MR、Release 和 Wiki。
@@ -770,8 +772,6 @@ GitHub Release 包含两个架构离线包、两个 Docker 归档、协议文件
 | 导入进程 | `10.169.1.237:32345/opengit/opengit-import:1.14.11-a996bdc-amd64@sha256:93f5b5c918005b49f43336e0917e488ec7e5ee139c115226292253db5b8757b4` |
 
 在 `codehub-release/opengit` 执行 `./deploy/cluster.sh --deploy` 后，核心 Helm revision 为 54，Web revision 为 79，PostgreSQL revision 保持 1。`opengit-0`、`opengit-db-0` 和 Web Pod 均为 Ready，四个应用容器重启数均为 0。运行中的 imageID 与上表摘要逐一一致，三个 PVC 均为 Bound，五个运行时 Secret 的 UID 和 resourceVersion 保持原对象。
-
-线上回读结果如下。
 
 - `https://macbook-pro.civet-beta.ts.net:9451/api/live` 返回 `{"data":{"live":true}}`。
 - `/api/ready` 返回 `ready=true`、`session=true` 和 `opengit=true`。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本人可用的第三方凭证、来源仓库列表、目标所有者、未结束任务和可选的通知目标。
- * [OUTPUT]: 导入预检、确认、取消和从通知恢复的单项重试，任务结束后引导去收件箱。
+ * [OUTPUT]: 来源列表独立重试、默认分支自动检测提示、导入预检、确认、取消和从通知恢复的单项重试。
  * [POS]: 导入页面主交互，凭证由 BFF 保管，结束的任务只保留版本号以拦截迟到的轮询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,6 +44,7 @@ export function ImportPanel({ initial, linked }: { initial: Initial; linked?: Re
   const [branch, setBranch] = useState("");
   const [history, setHistory] = useState(false);
   const [loadingRepositories, setLoadingRepositories] = useState(false);
+  const [repositoryFailure, setRepositoryFailure] = useState<WriteFailure>();
   const linkedFinished = !!linked && isFinished(linked.state) && !canRetry(linked.state);
   const [jobs, setJobs] = useState(() => {
     if (!linked) return initial.jobs;
@@ -80,6 +81,7 @@ export function ImportPanel({ initial, linked }: { initial: Initial; linked?: Re
 
   async function chooseCredential(id: string) {
     repositoryRequest.current?.abort();
+    setRepositoryFailure(undefined);
     setCredentialId(id);
     setRepositories([]);
     setRepositoryId("");
@@ -93,15 +95,13 @@ export function ImportPanel({ initial, linked }: { initial: Initial; linked?: Re
     repositoryRequest.current = controller;
     try {
       const response = await fetch(`/api/imports/repositories?credentialId=${encodeURIComponent(id)}`, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw await readFailure(response);
       const result = await response.json() as { data?: { repositories?: SourceRepository[] } };
       if (controller.signal.aborted) return;
-      if (!response.ok || !Array.isArray(result.data?.repositories)) {
-        setError("repositories_unavailable");
-        return;
-      }
+      if (!Array.isArray(result.data?.repositories)) throw new Error();
       setRepositories(result.data.repositories);
       if (!result.data.repositories.length) setNotice("no_source_repositories");
-    } catch { if (!controller.signal.aborted) setError("repositories_unavailable"); }
+    } catch (cause) { if (!controller.signal.aborted) setRepositoryFailure(asFailure(cause)); }
     finally { if (!controller.signal.aborted) setLoadingRepositories(false); }
   }
 
@@ -180,8 +180,13 @@ export function ImportPanel({ initial, linked }: { initial: Initial; linked?: Re
             <p role="status" className="leading-5 text-amber-500">{t("http_warning")}</p>}
         </div>
         {credentialId && <div className="grid gap-2">
-          <Select name="sourceRepository" disabled={pendingForm || loadingRepositories} label={t("source_repository")} value={repositoryId} onChange={chooseRepository}
-            options={[{ value: "", label: loadingRepositories ? t("loading_repositories") : t("select_source_repository") }, ...repositories.map(row => ({ value: row.id, label: `${row.fullName} · ${row.branch}` }))]} />
+          <Select name="sourceRepository" disabled={pendingForm || loadingRepositories || !repositories.length} label={t("source_repository")} value={repositoryId} onChange={chooseRepository}
+            options={[{ value: "", label: loadingRepositories ? t("loading_repositories") : t("select_source_repository") }, ...repositories.map(row => ({ value: row.id, label: `${row.fullName} · ${row.branch || t("automatic")}` }))]} />
+          {repositoryFailure && <RequestFailure failure={repositoryFailure}
+            message={repositoryFailure.code === "IMPORT_SOURCE_DENIED" ? t("repositories_denied") : t("repositories_unavailable")}
+            onRetry={() => void chooseCredential(credentialId)} />}
+          {repositoryFailure?.code === "IMPORT_SOURCE_BLOCKED" && <p>{t("repositories_blocked")}</p>}
+          {repositoryFailure?.code === "IMPORT_SOURCE_DENIED" && <Link className="terminal-link" href="/account/credentials">{t("open_credentials")}</Link>}
           {selected?.description && <p className="text-[11px] leading-5 text-muted-foreground">{selected.description}</p>}
         </div>}
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -196,7 +201,7 @@ export function ImportPanel({ initial, linked }: { initial: Initial; linked?: Re
         </div>
         <label className="grid min-w-0 gap-2">{t("branch")}
           <input name="branch" className={field} maxLength={240} value={branch} readOnly placeholder={t("source_default_branch")} />
-          <span className="text-[11px] leading-5 text-muted-foreground">{t("branch_help")}</span>
+          <span className="text-[11px] leading-5 text-muted-foreground">{t(selected && !branch ? "branch_detect" : "branch_help")}</span>
         </label>
         <label className="flex items-start gap-3 text-sm"><input className="mt-1" type="checkbox" name="history" disabled={pendingForm} checked={history} onChange={event => setHistory(event.target.checked)} />{t("history")}</label>
         <p className="leading-5 text-muted-foreground">{t("history_help")}</p>

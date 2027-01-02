@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 路由请求上下文和包含导入字段校验在内的 API 错误码。
+ * [INPUT]: 路由请求上下文和包含导入字段、来源许可与访问失败在内的 API 错误码。
  * [OUTPUT]: 包含同一请求复用的标识与可本地化错误码的稳定 JSON 响应。
  * [POS]: BFF 统一响应边界，不暴露上游错误详情。
  * [PROTOCOL]: Update this header, then check AGENTS.md
@@ -14,6 +14,10 @@ export type ApiErrorCode =
   | "FORBIDDEN"
   | "BAD_REQUEST"
   | "IMPORT_SOURCE_INVALID"
+  | "IMPORT_SOURCE_BLOCKED"
+  | "IMPORT_SOURCE_DENIED"
+  | "IMPORT_SOURCE_LIMITED"
+  | "IMPORT_SOURCE_UNAVAILABLE"
   | "IMPORT_CREDENTIAL_MISMATCH"
   | "IMPORT_OWNER_INVALID"
   | "IMPORT_NAME_INVALID"

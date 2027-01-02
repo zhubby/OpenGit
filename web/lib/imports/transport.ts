@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 凭证绑定的来源实例、当前导入许可、只读 API 请求、可选私有 CA 和取消信号。
- * [OUTPUT]: 限制来源及路径的 GET 传输、GitHub 与 GitLab 客户端和仅本次操作使用的连接池。
+ * [OUTPUT]: 限制来源及路径的 GET 传输、脱敏的来源错误、保留下一页信号的 GitLab 客户端、GitHub 客户端及本次连接池。
  * [POS]: 仓库列表与协作历史共用，拒绝重定向，限制响应大小与重试次数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,24 @@ export function withinApi(url: URL, base: URL) {
   return url.origin === base.origin && url.pathname.startsWith(base.pathname) && !url.username && !url.password;
 }
 
+export class SourceApiError extends Error {
+  constructor(readonly reason: "denied" | "limited" | "policy", readonly retryAfter?: number) {
+    super(reason === "limited" ? "HISTORY_RATE" : reason === "policy" ? "SOURCE_INVALID" : "HISTORY_ACCESS");
+  }
+}
+
+// Octokit 会用 RequestError 包装 fetch 异常。只提取本模块的枚举和等待时间，丢弃请求头和响应内容。
+export function sourceApiError(error: unknown) {
+  if (error instanceof SourceApiError) return error;
+  if (error instanceof Error && error.cause instanceof SourceApiError) return error.cause;
+}
+
+function retrySeconds(value?: string, reset?: string) {
+  const seconds = value && /^\d+$/.test(value) ? Number(value)
+    : Math.ceil(((value ? Date.parse(value) : Number(reset) * 1000) - Date.now()) / 1000);
+  return Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 86400 ? seconds : undefined;
+}
+
 // SDK 负责认证、路径编码和参数。传输只接受已配置实例的只读请求，绝不跟随任意 Link 地址。
 export function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
   return async (input: string | URL, headers: Record<string, string>) => {
@@ -31,12 +49,19 @@ export function transport(base: URL, agent: Dispatcher, signal?: AbortSignal) {
       const status = result.statusCode;
       if (status !== 200) {
         result.body.on("error", () => {}).destroy();
-        const after = Number(result.headers["retry-after"] ?? 1);
-        if (attempt < 2 && (status === 429 || status === 502 || status === 403 && result.headers["retry-after"]) && after >= 0 && after <= 15) {
-          await delay(1000 * after, undefined, { signal });
+        const retry = result.headers["retry-after"];
+        const exhausted = result.headers["x-ratelimit-remaining"] === "0";
+        const limited = status === 429 || status === 403 && (!!retry || exhausted);
+        const reset = exhausted ? result.headers["x-ratelimit-reset"] : undefined;
+        const after = retrySeconds(typeof retry === "string" ? retry : undefined, typeof reset === "string" ? reset : undefined);
+        const backoff = retry || exhausted ? after : 1;
+        if (attempt < 2 && (limited || status === 502) && backoff !== undefined && backoff <= 15) {
+          await delay(1000 * backoff, undefined, { signal });
           continue;
         }
-        throw new Error(status === 429 ? "HISTORY_RATE" : "HISTORY_ACCESS");
+        if (limited) throw new SourceApiError("limited", after);
+        if (status === 401 || status === 403) throw new SourceApiError("denied");
+        throw new Error("HISTORY_ACCESS");
       }
       const chunks: Buffer[] = [];
       let size = 0;
@@ -60,13 +85,19 @@ export function githubClient(baseUrl: string, get: ReturnType<typeof transport>,
   } }, log: { debug() {}, info() {}, warn() {}, error() {} } });
 }
 
+export const hasNext = (link?: string) => /;\s*rel\s*=\s*(?:"next"|next)(?=\s*[,;]|\s*$)/i.test(link ?? "");
+
 export function gitlabClient(instance: string, get: ReturnType<typeof transport>, token?: string) {
   const requesterFn = createRequesterFn(async (_, options) => options, async (endpoint, options) => {
     const params = options as RequestOptions;
     const url = new URL(endpoint, String(params.prefixUrl).replace(/\/?$/, "/"));
     url.search = params.searchParams || "";
     const result = await get(url, params.headers ?? {});
-    return { status: result.status, headers: result.headers, body: JSON.parse(result.data) };
+    // GitBeaker 的 offset 分页只保留 X-Next-Page。只取 Link 的续页信号，不采用其中的地址或参数。
+    const page = Number(url.searchParams.get("page"));
+    const headers = Number.isSafeInteger(page) && page > 0 && hasNext(result.headers.link)
+      ? { ...result.headers, "x-next-page": String(page + 1) } : result.headers;
+    return { status: result.status, headers, body: JSON.parse(result.data) };
   });
   return new Gitlab({ host: instance, requesterFn, ...(token ? { token } : {}) });
 }
@@ -81,7 +112,7 @@ for (const [ip, bits] of [
 ] as const) excluded.addSubnet(ip, bits);
 
 export async function sourceAgent({ provider, instance }: Instance) {
-  if (!isCanonicalInstance({ provider, instance }) || !importAllowed(instance)) throw new Error("SOURCE_INVALID");
+  if (!isCanonicalInstance({ provider, instance }) || !importAllowed(instance)) throw new SourceApiError("policy");
   const ca = provider === "ghes" ? process.env.WEB_IMPORT_GHES_CA : process.env.WEB_IMPORT_GITLAB_CA;
   const custom = provider === "ghes" || provider === "gitlab-self-managed";
   return new Agent({ connect: custom ? { timeout: 12000, ...(ca && instance.startsWith("https://") ? { ca: await readFile(ca) } : {}) } : {
@@ -97,7 +128,7 @@ export async function sourceAgent({ provider, instance }: Instance) {
     },
   } }).compose(dispatch => (options, handler) => {
     // 列表、历史分页和延迟重试都在真正发起请求前重新读取策略。
-    if (!importAllowed(instance)) throw new Error("SOURCE_INVALID");
+    if (!importAllowed(instance)) throw new SourceApiError("policy");
     return dispatch(options, handler);
   });
 }

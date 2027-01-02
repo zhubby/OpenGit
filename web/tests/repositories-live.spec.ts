@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时真实 TLS OpenGit、本人和外人 Token 以及可丢弃实例。
- * [OUTPUT]: 顶栏建仓、仓库短链接、导航同步、README 脚注与跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、保存通知与 Webhook 投递验收。
+ * [OUTPUT]: 顶栏建仓、仓库短链接、未知评论数隐藏、导航同步、README 脚注与跳转、多仓保存查询、顶栏代码直达、符号搜索与提交定位、主页推送摘要及跳转、源码高亮、提交作者邮箱匹配与历史、父提交差异、Git 标签移动、排序与星标、空仓、仓库设置标签与访问权限、保存通知与 Webhook 投递验收。
  * [POS]: 第一批仓库闭环回归，仅修改 runner 创建的临时资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -254,7 +254,7 @@ test("renders repository and Issue records after the first 200 without invented 
     await page.goto(`/${repo}/issues`);
     await expect(page.getByRole("link", { name: /Pagination issue 201/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open 201", exact: true })).toBeVisible();
-    expect(await page.getByRole("link", { name: /Pagination issue 201/ }).innerText()).not.toContain("0 comments");
+    await expect(page.getByRole("link", { name: /Pagination issue 201/ })).not.toHaveAccessibleName(/comments/i);
   } finally { await context.close(); }
 });
 

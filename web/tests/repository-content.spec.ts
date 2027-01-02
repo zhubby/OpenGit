@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 生产版演示仓库、桌面、平板与手机宽度的 Chromium。
- * [OUTPUT]: 共享短路由的组织仓库和个人公开仓库隔离、仓库导航顺序与窄屏分组、独立代码统计与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
+ * [OUTPUT]: 共享短路由的组织仓库和个人公开仓库隔离、仓库导航顺序与窄屏分组、独立代码统计、完整 90 天趋势与 Git 标签、详情页权限入口、README 与侧栏宽度、许可证缺省、发布跳转、Markdown 语义和源码交互断言。
  * [POS]: 仓库概览、代码统计和代码树的浏览器回归，私有图片权限另由真实 TLS 套件验收。
  * [PROTOCOL]: 修改后核对文件头、web/AGENTS.md 和项目地图。
  */
@@ -77,6 +77,13 @@ test("code statistics load only on their own repository tab", async ({ page }, i
   await expect(panel).toContainText("trunk");
   await expect(panel).toContainText("TypeScript");
   await expect(panel.getByRole("heading", { name: "Commit changes" })).toBeVisible();
+  const buckets = panel.getByRole("img", { name: /UTC/ });
+  await expect(buckets).toHaveCount(13);
+  await expect(buckets.first()).toHaveAccessibleName(/1 commit · \+128 \/ -0/);
+  await expect(buckets.last()).toHaveAccessibleName(/0 commits · \+0 \/ -0/);
+  await expect(panel.getByText("Commits in the last 90 days").locator("..")).toHaveText(/days1$/);
+  expect((await buckets.first().locator("span").first().boundingBox())!.height).toBeGreaterThan(50);
+  await expect(buckets.last().locator("span").first()).toHaveCSS("height", "0px");
   await page.reload();
   await expect(stats).toHaveAttribute("aria-current", "page");
   await expect(panel).toBeVisible();

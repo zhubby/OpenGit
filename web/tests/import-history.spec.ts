@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Octokit、GitBeaker、受控 HTTPS 响应与临时只读凭证。
- * [OUTPUT]: 公有及私有实例的 API 路径与重定向限制、分页、重试、父项匹配、评审和项目身份校验。
+ * [OUTPUT]: 公有及私有实例的 API 路径与重定向限制、GitLab 短页续读、重试、父项匹配、评审和项目身份校验。
  * [POS]: 只替换网络传输，真实调用 SDK，不使用外部账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -108,6 +108,35 @@ test("GitLab.com and self-managed GitLab keep API v4, token headers and distinct
       const page = await collect({ source: instance + "/example/demo", token: "test-gl", instances: privateInstances }, agent);
       expect(page.source).toBe(expected);
       expect(page.records).toMatchObject([{ kind: "label", title: "bug" }]);
+    }
+    agent.assertNoPendingInterceptors();
+  } finally { await agent.close(); }
+});
+
+test("GitLab follows short Link-only pages of issues and notes using the original project and parent", async () => {
+  const agent = new MockAgent();
+  agent.disableNetConnect();
+  const host = agent.get(privateOrigin);
+  const input = { source: gitlab + "/example/demo", instances: privateInstances, token: "test-gl" };
+  const next = { ...headers, link: '<https://unrelated.invalid/other?page=7>; rel="next"' };
+  const page = (route: string, n: number) => host.intercept({
+    headers: { "private-token": "test-gl" },
+    path: value => {
+      const url = new URL(value, privateOrigin);
+      return url.pathname === "/gitlab/api/v4/projects/42/" + route && url.searchParams.get("page") === String(n);
+    },
+  });
+  const note = { system: false, internal: false, noteable_iid: 3, body: "Reply" };
+  page("issues", 1).reply(200, [{ id: 10, iid: 3, confidential: false, title: "Issue" }], { headers: next });
+  page("issues/3/notes", 1).reply(200, [{ ...note, id: 11 }], { headers: next });
+  page("issues/3/notes", 2).reply(200, [{ ...note, id: 12 }], { headers });
+  page("issues", 2).reply(200, [{ id: 13, iid: 4, confidential: false, title: "Next issue" }], { headers });
+  try {
+    let cursor = Buffer.from(JSON.stringify({ id: 42, stage: "issues", page: 1, parents: [] })).toString("base64url");
+    for (const [id, number] of [["10", "3"], ["11", "3"], ["12", "3"], ["13", "4"]]) {
+      const batch = await collect({ ...input, cursor }, agent);
+      expect(batch.records).toMatchObject([{ externalId: id, number }]);
+      cursor = batch.next;
     }
     agent.assertNoPendingInterceptors();
   } finally { await agent.close(); }

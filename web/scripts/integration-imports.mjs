@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 一次性 TLS、临时 SQLite 或 PostgreSQL 平台任务库、临时账号、本地 Git、导入进程和生产 Web。
- * [OUTPUT]: 四类凭证、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和协作历史恢复断言，不回显凭证。
+ * [OUTPUT]: 四类凭证、列仓拒绝与限流、失败后重试、Git HEAD 检测、浏览器快照确认、顶栏进度、收件箱终态与已读隔离、取消和超时、跨账号恢复、旧任务和过期会话隔离、真实 Git、LFS 和 GitLab 历史短页续读与恢复断言，不回显凭证。
  * [POS]: 回环 HTTP 与 HTTPS 来源和协议不一致的克隆地址，模拟自建 GitLab 和 GHES，不访问第三方私有项目。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,6 +84,7 @@ export async function importFixture({ tls, temporary, coreDatabase, daemon, bina
   const seen = [];
   const previewGate = { paused: false, reached: false };
   let rejected = false;
+  const listingFailures = [403, 429, 503];
   const tlsConfig = { key: await readFile(path.join(tls,"tls.key")), cert: await readFile(path.join(tls,"tls.crt")) };
   async function handle(req, res) {
     const plain = !req.socket.encrypted;
@@ -122,9 +123,14 @@ export async function importFixture({ tls, temporary, coreDatabase, daemon, bina
             { id: 44, path_with_namespace: "group/../other/repo", default_branch: "main" }]);
           }
           if (url.searchParams.get("page") !== "1") return fail(400);
-          if (!plain) res.setHeader("x-next-page", "2");
+          if (!plain && listingFailures.length) {
+            const status = listingFailures.shift();
+            if (status === 429) res.setHeader("Retry-After", "30");
+            return fail(status);
+          }
+          if (!plain) res.setHeader("link", '<https://unrelated.invalid/api/v4/projects?page=2>; rel="next"');
           return json([{ id: 42, path: "repo", path_with_namespace: "group/sub/repo", http_url_to_repo: url.origin.replace(/^https:/, "http:") + repo,
-            default_branch: "trunk", description: "Imported fixture", visibility: "private" }]);
+            default_branch: plain ? "trunk" : null, description: "Imported fixture", visibility: "private" }]);
         }
         if (route.toLowerCase() === "group%2fsub%2frepo") return json({ id: 42, path_with_namespace: "group/sub/repo" });
         if (url.searchParams.get("per_page") !== "10") return fail(400);
@@ -133,7 +139,7 @@ export async function importFixture({ tls, temporary, coreDatabase, daemon, bina
           const first = url.searchParams.get("page") === "1";
           if (first) {
             res.setHeader("link", "<" + instance + "/api/v4/projects/42/labels?per_page=10&page=2>; rel=\"next\"");
-            res.setHeader("x-next-page","2");
+            if (plain) res.setHeader("x-next-page","2");
           }
           return json([{ id: first ? 1 : 2, name: first ? "bug" : "patch", color: "#cccccc" }]);
         }
@@ -353,10 +359,41 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     assert.equal(await page.getByText(/^(Recent imports|No imports yet\.)$/).count(), 0);
     const credential = combo("Choose a source credential");
     assert.equal(await credential.textContent(), "Select a saved third-party credential");
-    const repositoriesResponse = page.waitForResponse(response => response.url().includes("/api/imports/repositories?credentialId=") && response.request().method() === "GET");
+    const listing = () => page.waitForResponse(response => response.url().endsWith("/api/imports/repositories?credentialId=" + id) && response.request().method() === "GET");
+    const form = page.locator("form").filter({ has: credential });
+    const deniedListing = listing();
     await credential.tap();
     await option("read-only · Self-managed GitLab").tap();
+    const denied = await deniedListing;
+    assert.equal(denied.status(), 502);
+    assert.equal((await denied.json()).error.code, "IMPORT_SOURCE_DENIED");
+    await form.getByRole("alert").filter({ hasText: "The source denied access" }).waitFor();
+    await form.locator('a[href="/account/credentials"]').waitFor();
+    const reload = form.getByRole("button", { name: "Try again", exact: true });
+    const limitedListing = listing();
+    await reload.tap();
+    const limited = await limitedListing;
+    assert.equal(limited.status(), 429);
+    assert.equal(limited.headers()["retry-after"], "30");
+    assert.equal((await limited.json()).error.code, "IMPORT_SOURCE_LIMITED");
+    await form.getByRole("alert").filter({ hasText: "Too many requests" }).waitFor();
+    assert(await reload.isDisabled());
+    await page.clock.install();
+    await page.clock.fastForward(31_000);
+    const failedListing = listing();
+    await reload.tap();
+    const unavailable = await failedListing;
+    assert.equal(unavailable.status(), 503);
+    assert.equal((await unavailable.json()).error.code, "IMPORT_SOURCE_UNAVAILABLE");
+    await form.getByRole("alert").filter({ hasText: "Cannot load repositories" }).waitFor();
+    await form.getByText(unavailable.headers()["x-request-id"], { exact: true }).waitFor();
+    assert(await combo("Source repository").isDisabled());
+    assert(await noOverflow(), "Repository list error exceeds 320px");
+    const repositoriesResponse = listing();
+    await reload.tap();
     const projects = (await (await repositoriesResponse).json()).data.repositories;
+    await form.getByRole("alert").waitFor({ state: "hidden" });
+    assert.equal((await api(imports)).jobs.length, 0, "Reloading repositories must not start a preview");
     assert.equal(projects[0].source, source + ".git", "The HTTPS credential must override GitLab’s HTTP clone URL");
     assert.equal(projects.length, 2, "Expected both pages without the invalid project path");
     assert.equal(projects[1].source, base + "/69520/sigmaos.git");
@@ -367,7 +404,9 @@ async function test({ origin, token, base, httpBase, httpToken, ghes, ghesToken,
     assert.equal(await page.locator("input[name=name]").inputValue(), "sigmaos");
     assert.equal(await page.locator("input[name=branch]").inputValue(), "main");
     await sourceRepository.tap();
-    await option("group/sub/repo · trunk").tap();
+    await option("group/sub/repo · Detect automatically").tap();
+    assert.equal(await page.locator("input[name=branch]").inputValue(), "");
+    await form.getByText(/preview will read Git HEAD/).waitFor();
     assert.equal(await credential.textContent(), "read-only · Self-managed GitLab");
     await api(imports, { ...options, source: ghes + "/example/demo" }, 400);
     await api(imports, { ...options, source: base + "-other/group/sub/repo" }, 400);

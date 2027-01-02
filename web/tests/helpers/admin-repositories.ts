@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时 TLS 实例中的管理员页面、普通仓库所有者会话和逐次读取的 CSRF 证明。
- * [OUTPUT]: 跨所有者建仓、普通读取隔离、改名与公开、版本冲突、归档、回收站、恢复及分页回读。
+ * [OUTPUT]: 跨所有者建仓、普通读取隔离、改名与公开、版本冲突、归档、回收站、恢复、分页回读及重新设为私有。
  * [POS]: admin-live 专用操作路径，所有写入仅作用于本次随机命名的仓库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -123,4 +123,13 @@ export async function checkAdminRepositories(page: Page, owner: APIRequestContex
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ q: key, owner: "reader", state: "active" });
   await page.getByRole("link", { name: "Previous page" }).click();
   await expect(item).toBeVisible();
+
+  // 共享验收实例中的公开仓库会改变后续访客可见范围和分页总数。
+  await item.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("Visible to everyone").uncheck();
+  await button("Review").click();
+  const hidden = await confirm("Confirm changes");
+  expect(hidden).toMatchObject({ id: original.id, public: false, canRead: false });
+  expect((await request.get("/api/repos/" + path)).status()).toBe(404);
+  expect((await owner.get("/api/repos/" + path)).status()).toBe(200);
 }

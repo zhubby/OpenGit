@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 按仓库和类型筛选后的 Issue 数据、仓库标签与授权入口。
- * [OUTPUT]: 当前语言的状态筛选、计数、标签管理弹窗、空列表与指向 Issue 详情的短链接。
+ * [OUTPUT]: 当前语言的状态筛选、已知的评论数、标签管理弹窗、空列表与指向 Issue 详情的短链接。
  * [POS]: Issue 列表交互边界，演示模式禁用写操作，真实模式链接建单页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,9 +67,9 @@ export function IssueBrowser({ issues, newIssueHref, archived, manager, labels =
                 <IssueLabels names={issue.labels} labels={labels} />
               </span>
             </span>
-            <span className="flex items-center gap-1 pt-1 text-xs text-muted-foreground">
+            {issue.comments !== null && <span className="flex items-center gap-1 pt-1 text-xs text-muted-foreground">
               <MessageSquare size={14} aria-hidden />{issue.comments}<span className="sr-only"> {t("comments")}</span>
-            </span>
+            </span>}
           </Link>
         );
       })}
